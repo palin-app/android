@@ -6,7 +6,9 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +23,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,63 +94,103 @@ internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
 private fun AppShell(settings: AppSettings, onAction: (AppAction) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     val scrollStates = rememberSaveableStateHolder()
+    val colors = MaterialTheme.colorScheme
     BackHandler(enabled = selected != Destination.Inbox) { selected = Destination.Inbox }
 
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             BrandLockup(
                 Modifier.widthIn(max = Space.contentWidth)
                     .fillMaxWidth()
                     .padding(horizontal = Space.gutter, vertical = Space.compact),
             )
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Crossfade(
-            targetState = selected,
-            modifier = Modifier.weight(1f).widthIn(max = Space.contentWidth).fillMaxWidth(),
-            animationSpec = tween(Motion.ScreenFadeMillis),
-            label = "destination",
-        ) { destination ->
-            scrollStates.SaveableStateProvider(destination.name) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = Space.gutter, vertical = Space.gutter),
-                ) {
-                    when (destination) {
-                        Destination.Inbox -> InboxScreen()
-                        Destination.Archive -> ArchiveScreen()
-                        Destination.Protection -> ProtectionScreen()
-                        Destination.Settings -> SettingsScreen(settings, onAction)
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                if (wide) {
+                    SideNavigation(selected) { selected = it }
+                    VerticalDivider(color = colors.outlineVariant)
+                }
+
+                Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                    Crossfade(
+                        targetState = selected,
+                        modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
+                        animationSpec = tween(Motion.ScreenFadeMillis),
+                        label = "destination",
+                    ) { destination ->
+                        scrollStates.SaveableStateProvider(destination.name) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = Space.gutter, vertical = Space.gutter),
+                            ) {
+                                when (destination) {
+                                    Destination.Inbox -> InboxScreen()
+                                    Destination.Archive -> ArchiveScreen()
+                                    Destination.Protection -> ProtectionScreen()
+                                    Destination.Settings -> SettingsScreen(settings, onAction)
+                                }
+                            }
+                        }
                     }
                 }
             }
+            if (!wide) {
+                HorizontalDivider(color = colors.outlineVariant)
+                BottomNavigation(selected) { selected = it }
+            }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-            Box(contentAlignment = Alignment.Center) {
-                NavigationBar(
-                    modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                ) {
-                    Destination.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = selected == destination,
-                            onClick = { selected = destination },
-                            icon = { AppIcon(destination.icon) },
-                            label = {
-                                Text(
-                                    stringResource(destination.title),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = TextAlign.Center,
-                                )
-                            },
-                        )
-                    }
+    }
+}
+
+@Composable
+private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
+        Box(contentAlignment = Alignment.Center) {
+            NavigationBar(
+                modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxWidth(),
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                Destination.entries.forEach { destination ->
+                    NavigationBarItem(
+                        selected = selected == destination,
+                        onClick = { onSelect(destination) },
+                        icon = { AppIcon(destination.icon) },
+                        label = { DestinationLabel(destination) },
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SideNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Destination.entries.forEach { destination ->
+                NavigationRailItem(
+                    selected = selected == destination,
+                    onClick = { onSelect(destination) },
+                    icon = { AppIcon(destination.icon) },
+                    label = { DestinationLabel(destination) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DestinationLabel(destination: Destination) {
+    Text(
+        stringResource(destination.title),
+        style = MaterialTheme.typography.labelMedium,
+        textAlign = TextAlign.Center,
+    )
 }

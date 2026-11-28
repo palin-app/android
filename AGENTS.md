@@ -16,7 +16,7 @@
 
 - [Android CLI](https://developer.android.com/cli) و [Android Agent Skills](https://github.com/android/skills)
 - [Android Developers](https://developer.android.com/) و [معماری اندروید](https://developer.android.com/topic/architecture)
-- [Kotlin](https://kotlinlang.org/docs/home.html)، [Jetpack Compose](https://developer.android.com/compose) و [کارایی Compose](https://developer.android.com/develop/ui/compose/performance)
+- [Kotlin](https://kotlinlang.org/docs/home.html)، [Kotlin Agent Skills](https://github.com/Kotlin/kotlin-agent-skills)، [Jetpack Compose](https://developer.android.com/compose) و [کارایی Compose](https://developer.android.com/develop/ui/compose/performance)
 - [Material Design 3](https://m3.material.io/) و [نسخه‌های AndroidX](https://developer.android.com/jetpack/androidx/versions)
 - [Gradle](https://docs.gradle.org/) و [Android Gradle Plugin](https://developer.android.com/build/releases/gradle-plugin)
 - [Telephony](https://developer.android.com/reference/android/provider/Telephony)، [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager) و [Room](https://developer.android.com/training/data-storage/room)

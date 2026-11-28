@@ -3,7 +3,7 @@ package org.persiansms.app.design
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -171,7 +171,7 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialTheme(colorScheme = scheme, typography = persianType, shapes = shape) {
+        MaterialExpressiveTheme(colorScheme = scheme, typography = persianType, shapes = shape) {
             content(isDark)
         }
     }

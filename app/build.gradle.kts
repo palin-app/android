@@ -93,7 +93,9 @@ abstract class GenerateBranding : DefaultTask() {
     }
 }
 
-val ktlint by configurations.creating
+val ktlint = configurations.create("ktlint") {
+    isCanBeConsumed = false
+}
 
 dependencyLocking {
     lockAllConfigurations()
@@ -127,5 +129,5 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.preview)
-    ktlint(libs.ktlint)
+    add(ktlint.name, libs.ktlint)
 }

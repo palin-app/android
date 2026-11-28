@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,7 +79,10 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
             Button(
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-                shape = MaterialTheme.shapes.medium,
+                shapes = ButtonDefaults.shapes(
+                    shape = MaterialTheme.shapes.medium,
+                    pressedShape = MaterialTheme.shapes.small,
+                ),
             ) {
                 Text(stringResource(R.string.onboarding_continue))
                 Spacer(Modifier.width(Space.small))
