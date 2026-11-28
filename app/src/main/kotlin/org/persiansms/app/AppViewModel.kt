@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.ThemeMode
@@ -17,11 +18,13 @@ internal data class AppUiState(
     val settings: AppSettings = AppSettings(),
     val loading: Boolean = true,
     val notice: Int? = null,
+    val language: AppLanguage = AppLanguage.Device,
 )
 
 internal sealed interface AppAction {
     data object CompleteOnboarding : AppAction
     data class ChooseTheme(val theme: ThemeMode) : AppAction
+    data class ChooseLanguage(val language: AppLanguage) : AppAction
     data class UseDynamicColor(val enabled: Boolean) : AppAction
     data object DismissNotice : AppAction
 }
@@ -33,11 +36,17 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
 
     init {
         viewModelScope.launch {
-            try {
-                mutableState.value = AppUiState(settings = repository.load(), loading = false)
+            val settings = try {
+                repository.load()
             } catch (_: IOException) {
-                mutableState.value = AppUiState(loading = false, notice = R.string.settings_read_error)
+                mutableState.value = AppUiState(
+                    loading = false,
+                    notice = R.string.settings_read_error,
+                    language = AppLanguage.current(),
+                )
+                return@launch
             }
+            mutableState.value = initializeLanguage(settings)
         }
     }
 
@@ -45,9 +54,49 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
         when (action) {
             AppAction.CompleteOnboarding -> save(repository::completeOnboarding)
             is AppAction.ChooseTheme -> save { repository.setTheme(action.theme) }
+            is AppAction.ChooseLanguage -> {
+                if (mutableState.value.settings.languageInitialized) {
+                    setLanguage(action.language)
+                } else {
+                    save { repository.markLanguageInitialized().also { setLanguage(action.language) } }
+                }
+            }
             is AppAction.UseDynamicColor -> save { repository.setDynamicColor(action.enabled) }
             AppAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
         }
+    }
+
+    fun refreshLanguage() {
+        val language = AppLanguage.current()
+        mutableState.update { it.copy(language = language) }
+    }
+
+    private suspend fun initializeLanguage(settings: AppSettings): AppUiState {
+        if (settings.languageInitialized) {
+            return AppUiState(settings = settings, loading = false, language = AppLanguage.current())
+        }
+        if (AppLanguage.current() == AppLanguage.Device) {
+            AppLanguage.Persian.apply()
+        }
+        return try {
+            AppUiState(
+                settings = repository.markLanguageInitialized(),
+                loading = false,
+                language = AppLanguage.current(),
+            )
+        } catch (_: IOException) {
+            AppUiState(
+                settings = settings,
+                loading = false,
+                notice = R.string.settings_write_error,
+                language = AppLanguage.current(),
+            )
+        }
+    }
+
+    private fun setLanguage(language: AppLanguage) {
+        language.apply()
+        mutableState.update { it.copy(language = language) }
     }
 
     private fun save(write: suspend () -> AppSettings) {

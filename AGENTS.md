@@ -1,25 +1,58 @@
 # PersianSMS
 
-## قواعد پروژه
+## Project Rules
 
-- رابط را با Kotlin، Jetpack Compose و Material 3 پایدار بسازید. حداقل API پروژه ۲۴ است. برای ساخت از JDK 17 و Android SDK Platform 37.2 استفاده کنید.
-- معماری هر قابلیت را در پوشهٔ خودش نگه دارید. رویدادها به ViewModel و وضعیت فقط‌خواندنی از StateFlow به رابط منتقل می‌شود. تنظیمات ساده در DataStore ذخیره می‌شوند. Room را هنگام نیاز به ذخیرهٔ پیامک اضافه کنید.
-- رشته‌های رابط را در منابع اندروید نگه دارید و در همهٔ صفحه‌ها راست‌به‌چپ، دسترس‌پذیری و افزایش اندازهٔ قلم را رعایت کنید. برای متن پیام از جهت متن مبتنی بر محتوا با پیش‌فرض راست‌به‌چپ و برای شماره‌ها و کدها از جهت چپ‌به‌راست استفاده کنید.
-- نام نمایشی در `config/branding.properties` تعریف می‌شود. برای نمایش نام از `R.string.app_name` استفاده کنید. شناسهٔ بسته مستقل از نام نمایشی است. آیکون راه‌انداز از `ic_launcher_foreground.xml`، `ic_launcher_background.xml` و منابع سازگار با API ۲۴ استفاده می‌کند.
-- برنامه در زمان اجرا آفلاین است. مجوز اینترنت، تله‌متری، تبلیغات و سرویس ابری اضافه نکنید. محتوای پیامک و کدهای یک‌بارمصرف را در گزارش‌ها ثبت نکنید. پشتیبان‌گیری ابری و انتقال دادهٔ برنامه را غیرفعال نگه دارید.
-- تا پیاده‌سازی و تأیید دریافت و ذخیرهٔ پایدار پیامک، نقش برنامهٔ پیش‌فرض پیامک را درخواست نکنید. پیام‌ها را خودکار حذف نکنید. در مراحل بعد، پیام‌های نامطمئن عادی نمایش داده شوند و اعلان معمولی دریافت کنند.
-- نسخه‌های پایدار و سازگار را در `gradle/libs.versions.toml` نگه دارید و فایل‌های قفل را همراه تغییر وابستگی‌ها ثبت کنید. برای اندروید از Gradle و برای ابزارهای جاوااسکریپت از PNPM استفاده کنید.
-- فرمان‌های گردش کار در `package.json` تعریف شده‌اند. انتشار محلی بدون امضا ساخته می‌شود. کلیدهای امضا و تنظیمات محلی را در Git ثبت نکنید.
-- کامنت یا فرمان اضافه نکنید و لینت را فقط با درخواست صریح اجرا کنید.
+- Build the UI with Kotlin, Jetpack Compose, and stable Material 3. Keep the minimum Android API level at 24. Build with JDK 17 and Android SDK Platform 37.2.
+- Organize code by feature. Send UI events to the ViewModel and expose read-only UI state through StateFlow. Use DataStore for simple settings. Add Room when SMS storage is needed.
+- Keep the application fully offline at runtime. Do not add internet permission, telemetry, ads, or cloud services. Never log SMS content or one-time codes. Keep cloud backup and app data transfer disabled.
+- Request the default SMS role only after SMS reception and durable storage have been implemented and verified. Never delete messages automatically. In future filtering features, show uncertain messages normally and send standard notifications for them.
+- Keep stable, compatible dependency versions in `gradle/libs.versions.toml` and commit lockfile updates with dependency changes. Use Gradle for Android and PNPM for JavaScript tooling.
+- Keep development commands in `package.json`. Local release builds are unsigned. Never commit signing keys or local configuration to Git.
+- Do not add comments or extra commands. Run lint only when explicitly requested.
 
-## منابع رسمی
+## Language, Localization, and Branding
 
-- [Android CLI](https://developer.android.com/cli) و [Android Agent Skills](https://github.com/android/skills)
-- [Android Developers](https://developer.android.com/) و [معماری اندروید](https://developer.android.com/topic/architecture)
-- [Kotlin](https://kotlinlang.org/docs/home.html)، [Kotlin Agent Skills](https://github.com/Kotlin/kotlin-agent-skills)، [Jetpack Compose](https://developer.android.com/compose) و [کارایی Compose](https://developer.android.com/develop/ui/compose/performance)
-- [Material Design 3](https://m3.material.io/) و [نسخه‌های AndroidX](https://developer.android.com/jetpack/androidx/versions)
-- [Gradle](https://docs.gradle.org/) و [Android Gradle Plugin](https://developer.android.com/build/releases/gradle-plugin)
-- [Telephony](https://developer.android.com/reference/android/provider/Telephony)، [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager) و [Room](https://developer.android.com/training/data-storage/room)
+- Support Persian (`fa`) and English (`en`) in every new feature. Use Persian on first launch. Offer Persian, English, and the device language in settings. Persist the choice across restarts, and apply changes without a manual restart using official Android per-app language APIs and their compatibility support from API 24.
+- Translate every user-facing string into both languages and store both translations in standard Android resources. Never hardcode user-facing text. Cover screens, settings, dialogs, buttons, empty states, errors, and accessibility descriptions. Use localized plurals and locale-aware formatting for dates, times, and numbers.
+- Make every new UI component work in RTL and LTR, with accessible layouts and support for larger font sizes. Use local Vazirmatn typography for Persian and native Android typography for English. Mirror directional icons, navigation, alignment, padding, and animations where appropriate. Reuse components across locales.
+- Preserve SMS content exactly as received. Use content-based text direction with an RTL fallback for Persian message layouts. Keep phone numbers and one-time codes left-to-right.
+- Keep localized display names centralized in `config/branding.properties` under `APP_NAME_FA` and `APP_NAME_EN`. Generate the localized `app_name` resources at build time and reference `R.string.app_name` wherever the name appears. Keep the application ID independent of the display name and unchanged by branding updates. The launcher icon uses `ic_launcher_foreground.xml`, `ic_launcher_background.xml`, and resources compatible with API 24.
+- Write AGENTS.md, technical documentation, identifiers, Git commit messages, configuration files, and development scripts in English. Write any explicitly requested source code comments in English. Provide development updates and final reports in Persian.
+
+## Development and Verification Policy
+
+- During normal feature development, do not write or run automated tests. This includes unit, integration, UI, and screenshot tests.
+- Do not capture screenshots, render Compose previews, or perform automated visual inspections.
+- Do not run lint or comprehensive validation after every change. Do not repeatedly build APKs for verification.
+- Generate release APKs only when explicitly requested.
+- The developer tests the application manually using the running Android Emulator. Let the existing development watcher handle automatic builds and deployment.
+- Fix reported compilation errors and runtime issues when necessary.
+- Reserve comprehensive testing, linting, security audits, performance benchmarks, and release verification for the final development phase or an explicit request. The rules requiring an explicit request for lint and release APKs still apply.
+
+## Development Efficiency
+
+- Minimize token consumption. Read only files relevant to the task and avoid repeatedly scanning the project.
+- Avoid unnecessary commands and tool calls. Stay within the scope of the task.
+- Reuse existing components and utilities. Keep implementations clean, modular, and maintainable.
+- Keep Persian progress updates and final reports concise.
+
+## Git Workflow
+
+- After completing each requested implementation, review the Git changes and create a local commit for all relevant project changes. Include new and modified files, configuration changes, and dependency lockfiles.
+- Use concise, descriptive English Conventional Commit messages. Create local commits without requesting confirmation, and report the commit hash and message in the final response.
+- Preserve existing user changes. Never commit secrets, credentials, signing keys, local environment files, caches, or generated build artifacts.
+- Push to remote repositories only when explicitly requested.
+- Before committing, run builds, tests, lint, screenshot capture, or previews only when explicitly requested and permitted by the verification policy.
+
+## Official Resources
+
+- [Android CLI](https://developer.android.com/cli) and [Android Agent Skills](https://github.com/android/skills)
+- [Android Developers](https://developer.android.com/) and [Android architecture](https://developer.android.com/topic/architecture)
+- [Android localization](https://developer.android.com/guide/topics/resources/localization) and [per-app languages](https://developer.android.com/guide/topics/resources/app-languages)
+- [Kotlin](https://kotlinlang.org/docs/home.html), [Kotlin Agent Skills](https://github.com/Kotlin/kotlin-agent-skills), [Jetpack Compose](https://developer.android.com/compose), and [Compose performance](https://developer.android.com/develop/ui/compose/performance)
+- [Material Design 3](https://m3.material.io/) and [AndroidX releases](https://developer.android.com/jetpack/androidx/versions)
+- [Gradle](https://docs.gradle.org/) and [Android Gradle Plugin](https://developer.android.com/build/releases/gradle-plugin)
+- [Telephony](https://developer.android.com/reference/android/provider/Telephony), [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager), and [Room](https://developer.android.com/training/data-storage/room)
 - [DataStore](https://developer.android.com/topic/libraries/architecture/datastore)
-- [PNPM](https://pnpm.io/)، [Biome](https://biomejs.dev/)، [Ktlint](https://github.com/pinterest/ktlint) و [Android Lint](https://developer.android.com/studio/write/lint)
-- [Vazirmatn](https://github.com/rastikerdar/vazirmatn) با مجوز [SIL OFL 1.1](app/src/main/res/raw/vazirmatn_ofl.txt)
+- [PNPM](https://pnpm.io/), [Biome](https://biomejs.dev/), [Ktlint](https://github.com/pinterest/ktlint), and [Android Lint](https://developer.android.com/studio/write/lint)
+- [Vazirmatn](https://github.com/rastikerdar/vazirmatn) under the [SIL OFL 1.1 license](app/src/main/res/raw/vazirmatn_ofl.txt)

@@ -19,12 +19,14 @@ internal data class AppSettings(
     val onboardingComplete: Boolean = false,
     val theme: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = false,
+    val languageInitialized: Boolean = false,
 )
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 private val onboardingKey = booleanPreferencesKey("onboarding_complete")
 private val themeKey = stringPreferencesKey("theme_mode")
 private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
+private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 
 internal class SettingsRepository(context: Context) {
     private val store = context.applicationContext.settingsStore
@@ -40,9 +42,13 @@ internal class SettingsRepository(context: Context) {
     suspend fun setDynamicColor(enabled: Boolean): AppSettings =
         store.edit { it[dynamicColorKey] = enabled }.toSettings()
 
+    suspend fun markLanguageInitialized(): AppSettings =
+        store.edit { it[languageInitializedKey] = true }.toSettings()
+
     private fun Preferences.toSettings(): AppSettings = AppSettings(
         onboardingComplete = this[onboardingKey] ?: false,
         theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: ThemeMode.System,
         dynamicColor = this[dynamicColorKey] ?: false,
+        languageInitialized = this[languageInitializedKey] ?: false,
     )
 }

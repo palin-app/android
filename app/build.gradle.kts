@@ -69,12 +69,17 @@ abstract class GenerateBranding : DefaultTask() {
     fun generate() {
         val properties = Properties()
         config.get().asFile.reader(Charsets.UTF_8).use(properties::load)
-        val name = properties.getProperty("app.name")?.trim()
-        require(!name.isNullOrEmpty() && name.none(Char::isISOControl)) {
-            "config/branding.properties must contain a single-line app.name"
+        for ((directory, key) in mapOf("values" to "APP_NAME_EN", "values-fa" to "APP_NAME_FA")) {
+            val name = properties.getProperty(key)?.trim()
+            require(!name.isNullOrEmpty() && name.none(Char::isISOControl)) {
+                "config/branding.properties must contain a single-line $key"
+            }
+            writeName(directory, name)
         }
+    }
 
-        val output = outputDirectory.file("values/branding.xml").get().asFile
+    private fun writeName(directory: String, name: String) {
+        val output = outputDirectory.file("$directory/branding.xml").get().asFile
         output.parentFile.mkdirs()
         output.writer(Charsets.UTF_8).use { stream ->
             val xml = XMLOutputFactory.newFactory().createXMLStreamWriter(stream)
@@ -83,7 +88,6 @@ abstract class GenerateBranding : DefaultTask() {
                 xml.writeStartElement("resources")
                 xml.writeStartElement("string")
                 xml.writeAttribute("name", "app_name")
-                xml.writeAttribute("translatable", "false")
                 xml.writeAttribute("formatted", "false")
                 val escapedName = name.replace("\\", "\\\\").replace("\"", "\\\"")
                 xml.writeCharacters("\"$escapedName\"")
@@ -124,6 +128,7 @@ tasks.register<JavaExec>("ktlintFormat") {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
+    implementation(libs.appcompat)
     implementation(libs.compose.animation)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.BrandLockup
@@ -80,7 +81,7 @@ internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
                 !state.settings.onboardingComplete -> OnboardingScreen {
                     onAction(AppAction.CompleteOnboarding)
                 }
-                else -> AppShell(state.settings, onAction)
+                else -> AppShell(state.settings, state.language, onAction)
             }
             SnackbarHost(
                 hostState = snackbars,
@@ -91,7 +92,7 @@ internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
 }
 
 @Composable
-private fun AppShell(settings: AppSettings, onAction: (AppAction) -> Unit) {
+private fun AppShell(settings: AppSettings, language: AppLanguage, onAction: (AppAction) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     val scrollStates = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
@@ -129,7 +130,7 @@ private fun AppShell(settings: AppSettings, onAction: (AppAction) -> Unit) {
                                     Destination.Inbox -> InboxScreen()
                                     Destination.Archive -> ArchiveScreen()
                                     Destination.Protection -> ProtectionScreen()
-                                    Destination.Settings -> SettingsScreen(settings, onAction)
+                                    Destination.Settings -> SettingsScreen(settings, language, onAction)
                                 }
                             }
                         }

@@ -1,12 +1,11 @@
 package org.persiansms.app
 
 import android.os.Bundle
-import android.view.View
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,7 +14,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.design.PersianTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val model by viewModels<AppViewModel> {
         viewModelFactory {
             initializer { AppViewModel(SettingsRepository(applicationContext)) }
@@ -24,7 +23,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         enableEdgeToEdge()
 
         setContent {
@@ -45,5 +43,10 @@ class MainActivity : ComponentActivity() {
                 PersianSmsApp(state = state, onAction = model::onAction)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.refreshLanguage()
     }
 }

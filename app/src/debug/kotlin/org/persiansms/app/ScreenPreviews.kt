@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.PersianTheme
@@ -53,7 +54,9 @@ private fun ProtectionPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun SettingsAmoledPreview() {
-    PreviewPage(ThemeMode.Amoled) { settings -> SettingsScreen(settings, onAction = {}) }
+    PreviewPage(ThemeMode.Amoled) { settings ->
+        SettingsScreen(settings, AppLanguage.Persian, onAction = {})
+    }
 }
 
 @Composable

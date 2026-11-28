@@ -1,6 +1,8 @@
 package org.persiansms.app.design
 
 import android.os.Build
+import android.text.TextUtils
+import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -13,19 +15,23 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.text.intl.Locale as TextLocale
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import org.persiansms.app.R
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
@@ -60,34 +66,40 @@ private val persianFont = FontFamily(
     Font(R.font.vazirmatn_bold, FontWeight.Bold),
 )
 
-private val persianLocale = LocaleList(Locale("fa-IR"))
+internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 
-private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
-    fontFamily = persianFont,
-    fontWeight = weight,
-    fontSize = size.sp,
-    lineHeight = height.sp,
-    localeList = persianLocale,
-    textDirection = TextDirection.ContentOrRtl,
-)
+private fun typography(locale: Locale, isRtl: Boolean): Typography {
+    val font = if (locale.language == "fa") persianFont else FontFamily.Default
+    val locales = LocaleList(TextLocale(locale.toLanguageTag()))
+    val direction = if (isRtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr
 
-private val persianType = Typography(
-    displayLarge = type(44, 66, FontWeight.Bold),
-    displayMedium = type(38, 56, FontWeight.Bold),
-    displaySmall = type(33, 50, FontWeight.Bold),
-    headlineLarge = type(30, 45, FontWeight.Bold),
-    headlineMedium = type(26, 39, FontWeight.Bold),
-    headlineSmall = type(23, 35, FontWeight.Bold),
-    titleLarge = type(20, 30, FontWeight.Bold),
-    titleMedium = type(16, 26, FontWeight.Bold),
-    titleSmall = type(14, 23, FontWeight.Medium),
-    bodyLarge = type(16, 28),
-    bodyMedium = type(14, 25),
-    bodySmall = type(12, 21),
-    labelLarge = type(15, 24, FontWeight.Bold),
-    labelMedium = type(13, 21, FontWeight.Medium),
-    labelSmall = type(11, 18, FontWeight.Medium),
-)
+    fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+        fontFamily = font,
+        fontWeight = weight,
+        fontSize = size.sp,
+        lineHeight = height.sp,
+        localeList = locales,
+        textDirection = direction,
+    )
+
+    return Typography(
+        displayLarge = type(44, 66, FontWeight.Bold),
+        displayMedium = type(38, 56, FontWeight.Bold),
+        displaySmall = type(33, 50, FontWeight.Bold),
+        headlineLarge = type(30, 45, FontWeight.Bold),
+        headlineMedium = type(26, 39, FontWeight.Bold),
+        headlineSmall = type(23, 35, FontWeight.Bold),
+        titleLarge = type(20, 30, FontWeight.Bold),
+        titleMedium = type(16, 26, FontWeight.Bold),
+        titleSmall = type(14, 23, FontWeight.Medium),
+        bodyLarge = type(16, 28),
+        bodyMedium = type(14, 25),
+        bodySmall = type(12, 21),
+        labelLarge = type(15, 24, FontWeight.Bold),
+        labelMedium = type(13, 21, FontWeight.Medium),
+        labelSmall = type(11, 18, FontWeight.Medium),
+    )
+}
 
 private val light = lightColorScheme(
     primary = Color(0xFF205844),
@@ -170,8 +182,22 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialExpressiveTheme(colorScheme = scheme, typography = persianType, shapes = shape) {
+    val language = stringResource(R.string.app_locale)
+    val configuredLocales = LocalConfiguration.current.locales
+    val locale = remember(language, configuredLocales) {
+        (0 until configuredLocales.size())
+            .firstNotNullOfOrNull { index -> configuredLocales[index]?.takeIf { it.language == language } }
+            ?: Locale.forLanguageTag(language)
+    }
+    val isRtl = TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+    val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val type = remember(locale, isRtl) { typography(locale, isRtl) }
+
+    CompositionLocalProvider(
+        LocalAppLocale provides locale,
+        LocalLayoutDirection provides layoutDirection,
+    ) {
+        MaterialExpressiveTheme(colorScheme = scheme, typography = type, shapes = shape) {
             content(isDark)
         }
     }

@@ -1,6 +1,9 @@
 package org.persiansms.app.feature.settings
 
 import android.os.Build
+import android.text.BidiFormatter
+import android.text.TextDirectionHeuristics
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,30 +20,66 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDirection
+import java.text.DecimalFormatSymbols
 import org.persiansms.app.AppAction
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
+import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 
 @Composable
-internal fun SettingsScreen(settings: AppSettings, onAction: (AppAction) -> Unit) {
+internal fun SettingsScreen(
+    settings: AppSettings,
+    language: AppLanguage,
+    onAction: (AppAction) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalAppLocale.current
+    val version = remember(locale) {
+        val zeroDigit = DecimalFormatSymbols.getInstance(locale).zeroDigit
+        val digits = BuildConfig.VERSION_NAME.map { if (it in '0'..'9') zeroDigit + (it - '0') else it }
+        BidiFormatter.getInstance(locale).unicodeWrap(digits.joinToString(""), TextDirectionHeuristics.LTR)
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.gutter),
     ) {
         PageHeading(stringResource(R.string.settings_title))
+        Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+            SectionTitle(stringResource(R.string.language_title))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainerLow,
+            ) {
+                Column(Modifier.selectableGroup()) {
+                    AppLanguage.entries.forEach { option ->
+                        val label = when (option) {
+                            AppLanguage.Persian -> R.string.language_persian
+                            AppLanguage.English -> R.string.language_english
+                            AppLanguage.Device -> R.string.language_system
+                        }
+                        PreferenceOption(
+                            label = label,
+                            selected = language == option,
+                            onClick = { onAction(AppAction.ChooseLanguage(option)) },
+                        )
+                    }
+                }
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.settings_appearance))
             Surface(
@@ -56,8 +95,14 @@ internal fun SettingsScreen(settings: AppSettings, onAction: (AppAction) -> Unit
                     )
                     Column(Modifier.selectableGroup()) {
                         ThemeMode.entries.forEach { theme ->
-                            ThemeOption(
-                                theme = theme,
+                            val label = when (theme) {
+                                ThemeMode.System -> R.string.theme_system
+                                ThemeMode.Light -> R.string.theme_light
+                                ThemeMode.Dark -> R.string.theme_dark
+                                ThemeMode.Amoled -> R.string.theme_amoled
+                            }
+                            PreferenceOption(
+                                label = label,
                                 selected = settings.theme == theme,
                                 onClick = { onAction(AppAction.ChooseTheme(theme)) },
                             )
@@ -79,21 +124,14 @@ internal fun SettingsScreen(settings: AppSettings, onAction: (AppAction) -> Unit
             ) {
                 BrandLockup(Modifier.weight(1f))
                 Text(
-                    stringResource(R.string.about_version, localizedVersion),
-                    style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Rtl),
+                    stringResource(R.string.about_version, version),
+                    style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant,
                 )
             }
         }
     }
 }
-
-private val localizedVersion = BuildConfig.VERSION_NAME.map {
-    when (it) {
-        in '0'..'9' -> '۰' + (it - '0')
-        else -> it
-    }
-}.joinToString("")
 
 @Composable
 private fun SectionTitle(title: String) {
@@ -106,13 +144,7 @@ private fun SectionTitle(title: String) {
 }
 
 @Composable
-private fun ThemeOption(theme: ThemeMode, selected: Boolean, onClick: () -> Unit) {
-    val label = when (theme) {
-        ThemeMode.System -> R.string.theme_system
-        ThemeMode.Light -> R.string.theme_light
-        ThemeMode.Dark -> R.string.theme_dark
-        ThemeMode.Amoled -> R.string.theme_amoled
-    }
+private fun PreferenceOption(@StringRes label: Int, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = Space.touch)
