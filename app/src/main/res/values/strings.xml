@@ -49,7 +49,7 @@
     <string name="sms_role_pending">Default SMS access is unavailable until incoming message handling is verified.</string>
     <string name="sms_role_unavailable">This device does not offer a default SMS role for this app.</string>
     <string name="sms_role_active">This is your default SMS app.</string>
-    <string name="sms_role_description">Set this app as the default SMS app to send and receive messages.</string>
+    <string name="sms_role_description">This app is not your default SMS app. Set it as default to send and receive messages.</string>
     <string name="sms_role_request">Set as default</string>
     <string name="sms_role_denied">The default SMS app did not change.</string>
     <string name="sms_role_lost">Default SMS access was removed.</string>

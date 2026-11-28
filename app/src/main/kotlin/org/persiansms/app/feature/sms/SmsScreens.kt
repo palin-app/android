@@ -175,8 +175,7 @@ private fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
         !access.roleReady -> R.string.sms_role_pending
         !access.available -> R.string.sms_role_unavailable
         !access.held -> R.string.sms_role_description
-        access.missingSmsPermissions().isEmpty() -> R.string.sms_role_active
-        else -> R.string.sms_permissions_description
+        else -> R.string.sms_role_active
     }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(Space.medium)) {
@@ -187,7 +186,11 @@ private fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
                         Text(stringResource(R.string.sms_role_request))
                     }
                 }
-                access.held && access.missingSmsPermissions().isNotEmpty() -> {
+                access.roleReady && access.held && access.missingSmsPermissions().isNotEmpty() -> {
+                    Text(
+                        stringResource(R.string.sms_permissions_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Messages)) }) {
                         Text(stringResource(R.string.sms_permissions_request))
                     }
@@ -468,7 +471,7 @@ internal fun SmsSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
             color = MaterialTheme.colorScheme.primary,
         )
         SmsAccessPanel(state, onAction)
-        if (state.access.held && !state.access.notifications && Build.VERSION.SDK_INT >= 33) {
+        if (state.access.roleReady && state.access.held && !state.access.notifications && Build.VERSION.SDK_INT >= 33) {
             TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }) {
                 Text(stringResource(R.string.sms_notifications_permission))
             }

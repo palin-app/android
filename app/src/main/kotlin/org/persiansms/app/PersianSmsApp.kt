@@ -89,9 +89,13 @@ internal fun PersianSmsApp(
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                !state.settings.onboardingComplete -> OnboardingScreen {
-                    onAction(AppAction.CompleteOnboarding)
-                }
+                !state.settings.onboardingComplete -> OnboardingScreen(
+                    smsRoleHeld = smsState.access.held,
+                    smsSetup = {
+                        if (smsState.access.roleReady) SmsSettings(smsState, onSmsAction)
+                    },
+                    onContinue = { onAction(AppAction.CompleteOnboarding) },
+                )
                 else -> AppShell(state.settings, state.language, onAction, smsState, onSmsAction, contacts)
             }
             SnackbarHost(

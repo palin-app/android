@@ -111,10 +111,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     fun permissions(group: SmsPermission): Array<String> {
         val access = services.access.snapshot()
         return when (group) {
-            SmsPermission.Messages -> if (access.held) access.missingSmsPermissions() else emptyArray()
+            SmsPermission.Messages -> if (access.roleReady && access.held) access.missingSmsPermissions() else emptyArray()
             SmsPermission.Contacts -> if (access.contacts) emptyArray() else arrayOf(Manifest.permission.READ_CONTACTS)
             SmsPermission.Sim -> if (access.sims) emptyArray() else arrayOf(Manifest.permission.READ_PHONE_STATE)
-            SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 && !access.notifications) {
+            SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 &&
+                access.roleReady && access.held && !access.notifications
+            ) {
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 emptyArray()

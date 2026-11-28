@@ -5,7 +5,7 @@
 - Build the UI with Kotlin, Jetpack Compose, and stable Material 3. Keep the minimum Android API level at 24. Build with JDK 17 and Android SDK Platform 37.2.
 - Organize code by feature. Send UI events to the ViewModel and expose read-only UI state through StateFlow. Use DataStore for simple settings. Add Room when SMS storage is needed.
 - Keep the application fully offline at runtime. Do not add internet permission, telemetry, ads, or cloud services. Never log SMS content or one-time codes. Keep cloud backup and app data transfer disabled.
-- Request the default SMS role only after SMS reception and durable storage have been implemented and verified. Never delete messages automatically. In future filtering features, show uncertain messages normally and send standard notifications for them.
+- Allow debug builds to request the default SMS role for manual emulator verification. Keep the role disabled in production until SMS and MMS reception and durable storage are verified. Never delete messages automatically. In future filtering features, show uncertain messages normally and send standard notifications for them.
 - Keep stable, compatible dependency versions in `gradle/libs.versions.toml` and commit lockfile updates with dependency changes. Use Gradle for Android and PNPM for JavaScript tooling.
 - Keep development commands in `package.json`. Local release builds are unsigned. Never commit signing keys or local configuration to Git.
 - Do not add comments or extra commands. Run lint only when explicitly requested.

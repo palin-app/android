@@ -49,7 +49,7 @@
     <string name="sms_role_pending">دسترسی پیش‌فرض پیامک پس از تأیید دریافت و ذخیرهٔ پیام‌ها فعال می‌شود.</string>
     <string name="sms_role_unavailable">نقش پیش‌فرض پیامک برای این برنامه روی دستگاه در دسترس نیست.</string>
     <string name="sms_role_active">این برنامه، پیامک‌رسان پیش‌فرض دستگاه است.</string>
-    <string name="sms_role_description">برای ارسال و دریافت، این برنامه را به‌عنوان پیامک‌رسان پیش‌فرض انتخاب کنید.</string>
+    <string name="sms_role_description">این برنامه پیامک‌رسان پیش‌فرض نیست. برای ارسال و دریافت، آن را به‌عنوان پیش‌فرض انتخاب کنید.</string>
     <string name="sms_role_request">انتخاب به‌عنوان پیش‌فرض</string>
     <string name="sms_role_denied">برنامهٔ پیش‌فرض پیامک تغییر نکرد.</string>
     <string name="sms_role_lost">دسترسی پیش‌فرض پیامک برداشته شد.</string>

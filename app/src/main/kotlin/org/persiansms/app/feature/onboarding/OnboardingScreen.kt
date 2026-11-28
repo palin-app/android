@@ -34,7 +34,11 @@ import org.persiansms.app.design.SignalArt
 import org.persiansms.app.design.Space
 
 @Composable
-internal fun OnboardingScreen(onContinue: () -> Unit) {
+internal fun OnboardingScreen(
+    smsRoleHeld: Boolean,
+    smsSetup: @Composable () -> Unit,
+    onContinue: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val compact = maxHeight < 660.dp
@@ -70,12 +74,15 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
                         title = stringResource(R.string.offline_title),
                         description = stringResource(R.string.offline_description),
                     )
-                    DetailRow(
-                        icon = R.drawable.ic_lock,
-                        title = stringResource(R.string.onboarding_privacy_title),
-                        description = stringResource(R.string.onboarding_privacy_description),
-                    )
+                    if (!smsRoleHeld) {
+                        DetailRow(
+                            icon = R.drawable.ic_lock,
+                            title = stringResource(R.string.onboarding_privacy_title),
+                            description = stringResource(R.string.onboarding_privacy_description),
+                        )
+                    }
                 }
+                smsSetup()
             }
             Spacer(Modifier.height(Space.small))
             Button(

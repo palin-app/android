@@ -1,6 +1,5 @@
 package org.persiansms.app
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -32,9 +31,9 @@ class MainActivity : AppCompatActivity() {
             initializer { SmsViewModel(SmsServices.get(applicationContext)) }
         }
     }
-    private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         sms.refreshAccess()
-        if (result.resultCode != Activity.RESULT_OK && !sms.state.value.access.held) {
+        if (!sms.state.value.access.held) {
             sms.alert(R.string.sms_role_denied)
         }
     }
@@ -95,7 +94,11 @@ class MainActivity : AppCompatActivity() {
     private fun onSmsAction(action: SmsAction) {
         when (action) {
             SmsAction.RequestRole -> {
-                val request = sms.roleRequest() ?: return
+                val request = sms.roleRequest()
+                if (request == null) {
+                    sms.refreshAccess()
+                    return
+                }
                 try {
                     role.launch(request)
                 } catch (_: ActivityNotFoundException) {
