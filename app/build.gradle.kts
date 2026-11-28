@@ -126,5 +126,6 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
+    debugImplementation(libs.compose.preview)
     ktlint(libs.ktlint)
 }
