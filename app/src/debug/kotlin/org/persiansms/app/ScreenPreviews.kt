@@ -1,5 +1,6 @@
 package org.persiansms.app
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -60,10 +61,12 @@ private fun PreviewPage(theme: ThemeMode, content: @Composable (AppSettings) -> 
     val settings = AppSettings(onboardingComplete = true, theme = theme)
     PersianTheme(settings) {
         Surface(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.gutter),
+            modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            content(settings)
+            Box(Modifier.verticalScroll(rememberScrollState()).padding(Space.gutter)) {
+                content(settings)
+            }
         }
     }
 }

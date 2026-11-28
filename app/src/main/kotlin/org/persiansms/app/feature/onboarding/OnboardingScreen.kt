@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.BrandLockup
@@ -35,47 +37,47 @@ import org.persiansms.app.design.Space
 internal fun OnboardingScreen(onContinue: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val compact = maxHeight < 660.dp
         Column(
-            Modifier.widthIn(max = Space.contentWidth)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(horizontal = Space.gutter, vertical = Space.gutter),
+            Modifier.widthIn(max = Space.contentWidth).fillMaxWidth().fillMaxHeight()
+                .padding(horizontal = Space.gutter),
         ) {
-            BrandLockup()
-            Spacer(Modifier.height(Space.gutter))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = colors.primaryContainer,
-                shape = MaterialTheme.shapes.extraLarge,
+            Column(
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    .padding(vertical = Space.gutter),
+                verticalArrangement = Arrangement.spacedBy(if (compact) Space.medium else Space.gutter),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    SignalArt(R.drawable.ic_mark, featured = true)
+                BrandLockup()
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.primaryContainer,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        SignalArt(R.drawable.ic_mark, featured = true, compact = compact)
+                    }
+                }
+                PageHeading(
+                    title = stringResource(R.string.onboarding_title),
+                    description = stringResource(
+                        R.string.onboarding_description,
+                        stringResource(R.string.app_name),
+                    ),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+                    DetailRow(
+                        icon = R.drawable.ic_device,
+                        title = stringResource(R.string.offline_title),
+                        description = stringResource(R.string.offline_description),
+                    )
+                    DetailRow(
+                        icon = R.drawable.ic_lock,
+                        title = stringResource(R.string.onboarding_privacy_title),
+                        description = stringResource(R.string.onboarding_privacy_description),
+                    )
                 }
             }
-            Spacer(Modifier.height(Space.gutter))
-            PageHeading(
-                title = stringResource(R.string.onboarding_title),
-                description = stringResource(
-                    R.string.onboarding_description,
-                    stringResource(R.string.app_name),
-                ),
-            )
-            Spacer(Modifier.height(Space.gutter))
-            Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-                DetailRow(
-                    icon = R.drawable.ic_device,
-                    title = stringResource(R.string.offline_title),
-                    description = stringResource(R.string.offline_description),
-                )
-                DetailRow(
-                    icon = R.drawable.ic_lock,
-                    title = stringResource(R.string.onboarding_privacy_title),
-                    description = stringResource(R.string.onboarding_privacy_description),
-                )
-            }
-            Spacer(Modifier.height(Space.gutter))
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(Space.small))
             Button(
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
@@ -86,8 +88,9 @@ internal fun OnboardingScreen(onContinue: () -> Unit) {
             ) {
                 Text(stringResource(R.string.onboarding_continue))
                 Spacer(Modifier.width(Space.small))
-                AppIcon(R.drawable.ic_arrow_back)
+                AppIcon(R.drawable.ic_arrow_forward)
             }
+            Spacer(Modifier.height(Space.gutter))
         }
     }
 }

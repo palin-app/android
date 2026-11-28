@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,27 +86,47 @@ internal fun MessageEmptyState(
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.large),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            SignalArt(icon)
-            Spacer(Modifier.height(Space.medium))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(Space.small))
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 300.dp),
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 480.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = Space.gutter, vertical = Space.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.medium),
+                ) {
+                    EmptyStateText(title, description, TextAlign.Start, Modifier.weight(1f))
+                    SignalArt(icon, compact = true)
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(Space.gutter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SignalArt(icon)
+                    Spacer(Modifier.height(Space.medium))
+                    EmptyStateText(title, description, TextAlign.Center, Modifier.widthIn(max = 300.dp))
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun EmptyStateText(title: String, description: String, align: TextAlign, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.small)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = align,
+            modifier = Modifier.fillMaxWidth().semantics { heading() },
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = align,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -114,12 +135,27 @@ internal fun SignalArt(
     @DrawableRes icon: Int,
     modifier: Modifier = Modifier,
     featured: Boolean = false,
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val artColor = colors.primary
-    val width = if (featured) 270.dp else 184.dp
-    val height = if (featured) 168.dp else 120.dp
-    val badge = if (featured) 76.dp else 58.dp
+    val width = when {
+        featured && !compact -> 270.dp
+        featured -> 200.dp
+        compact -> 132.dp
+        else -> 184.dp
+    }
+    val height = when {
+        featured && !compact -> 168.dp
+        featured -> 112.dp
+        compact -> 92.dp
+        else -> 120.dp
+    }
+    val badge = when {
+        featured && !compact -> 76.dp
+        compact -> 52.dp
+        else -> 58.dp
+    }
     Box(
         modifier = modifier.size(width, height),
         contentAlignment = Alignment.Center,
@@ -158,7 +194,7 @@ internal fun SignalArt(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(if (featured) 38.dp else 30.dp),
+                modifier = Modifier.size(if (featured && !compact) 38.dp else 30.dp),
                 tint = if (featured) colors.onPrimary else colors.onPrimaryContainer,
             )
         }

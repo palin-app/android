@@ -91,7 +91,6 @@ internal fun SettingsScreen(settings: AppSettings, onAction: (AppAction) -> Unit
 private val localizedVersion = BuildConfig.VERSION_NAME.map {
     when (it) {
         in '0'..'9' -> '۰' + (it - '0')
-        '.' -> '٫'
         else -> it
     }
 }.joinToString("")
