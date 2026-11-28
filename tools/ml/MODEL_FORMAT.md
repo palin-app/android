@@ -22,6 +22,7 @@ The logistic regression artifact is a single binary file with four numeric table
 | `promotion_threshold` | Number or null | Validation-selected threshold, or disabled |
 | `requires_existing_unprotected_promotion` | Boolean | true |
 | `automatic_archive` | Boolean | false |
+| `experimental` | Optional boolean | true for a weak-supervision export, with `promotion_threshold` null |
 
 Before use, reject unsupported versions, oversized files, inconsistent lengths, trailing data, non-finite values, non-positive IDF, invalid threshold ordering, or policy fields that differ from the supported values. Apply the protection and notification policy in the README before considering a recommendation.
 

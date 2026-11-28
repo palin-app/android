@@ -89,5 +89,5 @@ class RuleSuggestions:
         contradictory = (promo_cue and bool(protection)) or protection.bit_count() > 1
         confidence = "HIGH" if category not in {"UNKNOWN", "POSSIBLE_AUTHENTICATION"} and not contradictory else "LIMITED"
         return {"category": category, "version": self.version, "protection": protection,
-                "promotion_cue": promo_cue, "confidence": confidence, "contradictory": contradictory,
+                "promotion_cue": promo_cue, "offer": offer, "confidence": confidence, "contradictory": contradictory,
                 "source": "desktop_rule_suggestion"}

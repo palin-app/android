@@ -14,11 +14,13 @@ def main():
     preparation.add_argument("--labels", action="append", default=[], type=private_path)
     preparation.add_argument("--predictions", action="append", default=[], type=private_path)
     preparation.add_argument("--active-model", type=private_path)
+    preparation.add_argument("--weak", action="store_true", help="Also prepare an experimental weak-label dataset.")
     preparation.add_argument("--redact-terms", type=private_path)
     preparation.add_argument("--validation-start")
     preparation.add_argument("--test-start")
     training = commands.add_parser("train", help="Train and evaluate the baselines and write the versioned model.")
     training.add_argument("--work-dir", required=True, type=private_path)
+    training.add_argument("--weak", action="store_true", help="Train using the experimental weak-label dataset.")
     try:
         args = parser.parse_args()
         if args.command == "prepare":
@@ -29,7 +31,7 @@ def main():
         else:
             from model import train
 
-            train(args.work_dir)
+            train(args.work_dir, args.weak)
     except PipelineError as error:
         print(error, file=sys.stderr)
         return 1

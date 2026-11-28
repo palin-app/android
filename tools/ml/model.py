@@ -8,8 +8,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, make_pipeline
 from sklearn.preprocessing import normalize
+from sklearn.utils.class_weight import compute_sample_weight
 
-from dataset import encoded, PipelineError, read_dataset, write_private
+from dataset import encoded, PipelineError, read_dataset, training_label, write_private
 from text import NORMALIZATION_VERSION, words
 
 
@@ -18,7 +19,8 @@ MODEL_VERSION = 1
 MAX_MODEL_BYTES = 2_000_000
 LOW_THRESHOLD = 0.05
 HIGH_THRESHOLDS = (0.99, 0.995, 0.999, 0.9995, 0.9999)
-PROTECTED_CATEGORIES = {"otp": "AUTHENTICATION", "banking": "FINANCIAL"}
+PROTECTED_CATEGORIES = {"otp": "AUTHENTICATION", "banking": "FINANCIAL",
+                        "security": "ACCOUNT_SECURITY", "service": "SERVICE"}
 MIN_VALIDATION_POSITIVE_GROUPS = 20
 MIN_VALIDATION_PROTECTED_GROUPS = 5
 
@@ -83,7 +85,7 @@ def review_priorities(path, candidates):
 
 
 def labels(rows):
-    return np.asarray([row["verified_label"]["target"] for row in rows], dtype=bool)
+    return np.asarray([training_label(row)["target"] for row in rows], dtype=bool)
 
 
 def ratio(numerator, denominator):
@@ -99,7 +101,7 @@ def metrics(rows, actual, scores, threshold, low=None):
     tn = int((~actual & ~positive).sum())
     protected = {}
     for name, category in PROTECTED_CATEGORIES.items():
-        mask = np.asarray([row["verified_label"]["category"] == category for row in rows], dtype=bool) & ~actual
+        mask = np.asarray([training_label(row)["category"] == category for row in rows], dtype=bool) & ~actual
         count = int(mask.sum())
         errors = int((positive & mask).sum())
         groups = {row["group"] for row, included in zip(rows, mask) if included}
@@ -122,8 +124,8 @@ def choose_threshold(rows, actual, scores):
         positive_groups = {row["group"] for row, score in zip(rows, scores) if score >= threshold}
         evaluated.append({"threshold": threshold, "positive_groups": len(positive_groups), **result})
         if (result["false_positives"] == 0 and len(positive_groups) >= MIN_VALIDATION_POSITIVE_GROUPS
-                and all(item["groups"] >= MIN_VALIDATION_PROTECTED_GROUPS
-                        for item in result["protected_false_positive_rates"].values())):
+                and all(result["protected_false_positive_rates"][name]["groups"] >= MIN_VALIDATION_PROTECTED_GROUPS
+                        for name in ("otp", "banking"))):
             return threshold, evaluated
     return None, evaluated
 
@@ -152,7 +154,7 @@ def evaluate(rows, scores, threshold, earlier):
     return report
 
 
-def export_model(vectorizer, model, high):
+def export_model(vectorizer, model, high, experimental=False):
     header = encoded({
         "normalization_version": NORMALIZATION_VERSION,
         "buckets_per_channel": BUCKETS,
@@ -161,6 +163,7 @@ def export_model(vectorizer, model, high):
         "promotion_threshold": high,
         "requires_existing_unprotected_promotion": True,
         "automatic_archive": False,
+        "experimental": experimental,
     })
     idfs = [pipe.named_steps["tfidftransformer"].idf_ for _, pipe in vectorizer.transformer_list]
     weights = np.split(model.coef_[0], 2)
@@ -172,8 +175,8 @@ def export_model(vectorizer, model, high):
     return contents
 
 
-def train(work):
-    dataset, data_hash = read_dataset(work)
+def train(work, weak=False):
+    dataset, data_hash = read_dataset(work, weak)
     splits = dataset["splits"]
     train_rows, validation_rows, test_rows = (splits[name] for name in ("train", "validation", "test"))
     vectorizer = FeatureUnion([("characters", channel(character_ngrams)), ("words", channel(word_ngrams))])
@@ -186,24 +189,35 @@ def train(work):
     x_validation = vectorizer.transform([row["text"] for row in validation_rows])
     x_test = vectorizer.transform([row["text"] for row in test_rows])
     y_train, y_validation = labels(train_rows), labels(validation_rows)
+    weights = compute_sample_weight("balanced", y_train) if weak else None
     classifiers = {
         "logistic_regression": LogisticRegression(solver="liblinear", max_iter=1000, random_state=0),
         "multinomial_naive_bayes": MultinomialNB(alpha=1.0),
     }
     results = {}
     for name, model in classifiers.items():
-        model.fit(x_train, y_train)
+        model.fit(x_train, y_train, sample_weight=weights)
         if name == "logistic_regression":
             model.coef_ = model.coef_.astype(np.float32).astype(np.float64)
-        high, evaluated = choose_threshold(validation_rows, y_validation, model.predict_proba(x_validation)[:, 1])
+        if weak:
+            high, evaluated = None, []
+        else:
+            high, evaluated = choose_threshold(validation_rows, y_validation, model.predict_proba(x_validation)[:, 1])
+        scores = model.predict_proba(x_test)[:, 1]
         results[name] = {
             "promotion_threshold": high,
             "validation_thresholds": evaluated,
-            "test": evaluate(test_rows, model.predict_proba(x_test)[:, 1], high, train_rows + validation_rows),
+            "test": evaluate(test_rows, scores, high, train_rows + validation_rows),
         }
+        if weak:
+            references = {"held_out_weak": "weak_label", "held_out_human": "verified_label"}
+            for reference, field in references.items():
+                mask = np.asarray([row.get(field) is not None for row in test_rows], dtype=bool)
+                subset = [row for row, keep in zip(test_rows, mask, strict=True) if keep]
+                results[name][reference] = evaluate(subset, scores[mask], None, train_rows + validation_rows)
 
     model = export_model(
-        vectorizer, classifiers["logistic_regression"], results["logistic_regression"]["promotion_threshold"]
+        vectorizer, classifiers["logistic_regression"], results["logistic_regression"]["promotion_threshold"], weak
     )
     report = {
         "dataset_sha256": data_hash,
@@ -216,6 +230,12 @@ def train(work):
         "export": {"version": MODEL_VERSION, "bytes": len(model), "sha256": hashlib.sha256(model).hexdigest()},
         "classifiers": results,
     }
-    write_private(work / "sms-model.psml", (model,))
-    write_private(work / "sms-report.json", (encoded(report), b"\n"))
+    if weak:
+        report["reference"] = "weak_supervision_and_separate_human_subset"
+        report["limitation"] = "Held-out weak agreement measures reproduction of labeling rules, not real-world accuracy."
+        report["weak_statistics"] = dataset["weak_statistics"]
+        report["training_weights"] = "balanced_by_binary_class"
+    prefix = "sms-weak" if weak else "sms"
+    write_private(work / f"{prefix}-model.psml", (model,))
+    write_private(work / f"{prefix}-report.json", (encoded(report), b"\n"))
     print("Wrote the offline evaluation report and logistic regression model.")

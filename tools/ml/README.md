@@ -31,7 +31,28 @@ After an initial local model exists, append `--active-model "$private\work\sms-m
 
 The desktop suggestion adapter reads regular expressions from Android's classifier source and uses simplified local scoring. Its results can differ from the on-device classifier. Imported historical predictions and review-time predictions retain their provenance as suggestions. The aggregate `sms-stats.json` includes raw and unique counts by direction, distinct exact and similar-template counts, separate provisional and confirmed category distributions, counts by chronological window, and supervised retention. Automatic cutoffs use the 70th and 85th percentiles of nonempty incoming SMS rounded to UTC dates, with distinct nonempty windows. These are candidates for evaluation. Check confirmed coverage and group retention before training.
 
-## Optional training setup
+## Phase 4.3 experimental weak supervision
+
+Run preparation with `--weak` to add a separate dataset for experimental training. Keep the original private inputs, existing `--labels` or `--feedback` files, and the same UTC cutoffs. The commands below use the Python environment configured in [training setup](#training-setup).
+
+~~~powershell
+$private = Join-Path $env:USERPROFILE 'SMS-Dataset'
+$work = Join-Path $private 'work'
+$stats = Get-Content -Raw -LiteralPath "$work\sms-stats.json" | ConvertFrom-Json
+$options = @('--work-dir', $work, '--xml', "$private\sms.xml", '--weak',
+    '--validation-start', $stats.validation_start_utc, '--test-start', $stats.test_start_utc)
+if (Test-Path -LiteralPath "$work\sms-labels.jsonl") { $options += @('--labels', "$work\sms-labels.jsonl") }
+pnpm ml:prepare @options
+if ($LASTEXITCODE -eq 0) { pnpm ml:train --work-dir $work --weak }
+~~~
+
+Labeling functions vote or abstain using Persian and English language cues, the desktop Android-rule adapter, opt-out markers and template structure such as OTP placeholders, financial fields, security alerts and transactional identifiers. Sender identity supplies no label. Functions within one evidence family share a single vote. Same-category pairs with at least 20 shared votes and a Jaccard overlap of at least 0.80 on training-only groups are merged for that category. This is a conservative dependency heuristic. Tentative labels require agreement from two remaining families. Protected signals veto promotional votes and conflicting categories abstain. Repeated templates can corroborate an already supported decision or expose conflicts within a chronological window. They supply no independent votes. A human decision takes precedence, including a decision to leave a message unresolved.
+
+Weak decisions and their provenance are saved in `sms-weak-labels.jsonl`. The separate `sms-weak-data.json` uses the same chronological and template/campaign split policy as the verified dataset. The two experimental classifiers use balanced binary class weights. `sms-weak-report.json` reports coverage, conflicts, abstentions, class balance, purging, and separate held-out weak and human metrics. Weak-label metrics measure agreement with the labeling rules on unseen groups. They cannot establish real-world accuracy. Use the human slice only when it has independent reviewed examples.
+
+The experimental logistic regression export is `sms-weak-model.psml`. Its promotion threshold is disabled. Keep it in the private workspace and complete a privacy review before any publication. The Android runtime retains its existing protection and notification decisions.
+
+## Training setup
 
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.
 

@@ -130,6 +130,7 @@ class Message:
     campaigns: set = field(default_factory=set)
     label: dict | None = None
     prediction: dict | None = None
+    rule_prediction: dict | None = None
     excluded: bool = False
 
 
@@ -189,8 +190,9 @@ def load_messages(args, key, categories, suggest):
             text, hosts = redact(body, terms, suggest.rules["unsubscribe"])
             sender = fingerprint(key, "sender", address) if address else ""
             campaigns = {fingerprint(key, "host", host) for host in hosts} if direction == "incoming" else set()
+            prediction = suggest(body) if text else None
             messages[message_id] = Message(message_id, sender, timestamp, text, direction, campaigns,
-                                           prediction=suggest(body) if text else None)
+                                           prediction=prediction, rule_prediction=prediction)
         return messages[message_id]
 
     def find_message(row, location):
@@ -347,6 +349,11 @@ def prepare(args, work):
     if validation_start >= test_start:
         raise PipelineError("Validation must start before the test period.")
     templates, roots, exact_count = template_groups(messages)
+    weak_labels, weak_stats = {}, None
+    if args.weak:
+        from weak_labels import weak_decisions
+
+        weak_labels, weak_stats = weak_decisions(messages, templates, roots, validation_start, test_start)
     active_priorities = {}
     if args.active_model:
         from model import review_priorities
@@ -358,29 +365,41 @@ def prepare(args, work):
                       and (message.label is None or message.label["target"] is None)
                       and message.date_ms < validation_start and group not in held_out_groups]
         active_priorities = review_priorities(args.active_model, candidates)
-    group_ids, template_ids, latest_partition = {}, {}, {}
-    eligible = []
+    group_ids, template_ids = {}, {}
     for message, template, group in zip(messages, templates, roots):
         group_ids.setdefault(group, message.id)
         template_ids.setdefault(template, message.id)
-        if (message.direction != "incoming" or message.excluded or not message.text
-                or message.label is None or message.label["target"] is None):
-            continue
-        partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
-        latest_partition[group] = max(partition, latest_partition.get(group, partition))
-        eligible.append((message, group, partition))
     sections = ("train", "validation", "test")
-    splits = {name: [] for name in sections}
-    purged = 0
-    for message, group, partition in eligible:
-        if partition != latest_partition[group]:
-            purged += 1
-            continue
-        splits[sections[partition]].append({
-            "id": message.id, "group": group_ids[group], "sender": message.sender,
-            "utc_day_ms": message.date_ms // DAY_MS * DAY_MS,
-            "text": message.text, "verified_label": message.label,
-        })
+
+    def build_splits(include_weak):
+        latest_partition, eligible = {}, []
+        for message, group in zip(messages, roots, strict=True):
+            if message.direction != "incoming" or message.excluded or not message.text:
+                continue
+            weak = weak_labels.get(message.id, {}).get("weak_label") if include_weak else None
+            label = message.label if message.label is not None else weak
+            if label is None or label["target"] is None:
+                continue
+            partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
+            latest_partition[group] = max(partition, latest_partition.get(group, partition))
+            eligible.append((message, group, partition, weak))
+        splits = {name: [] for name in sections}
+        purged = 0
+        for message, group, partition, weak in eligible:
+            if partition != latest_partition[group]:
+                purged += 1
+                continue
+            row = {
+                "id": message.id, "group": group_ids[group], "sender": message.sender,
+                "utc_day_ms": message.date_ms // DAY_MS * DAY_MS,
+                "text": message.text, "verified_label": message.label,
+            }
+            if include_weak:
+                row["weak_label"] = weak
+            splits[sections[partition]].append(row)
+        return splits, purged
+
+    splits, purged = build_splits(False)
 
     dataset = {
         "version": DATASET_VERSION, "normalization_version": NORMALIZATION_VERSION,
@@ -434,6 +453,19 @@ def prepare(args, work):
              "active_learning_candidates": len(active_priorities)}
     write_private(work / "sms-review.jsonl", review)
     write_private(work / "sms-data.json", (encoded(dataset),))
+    if args.weak:
+        weak_splits, weak_purged = build_splits(True)
+        weak_stats["retained_examples"] = {
+            name: Counter("promotion" if training_label(row)["target"] else "non_promotion" for row in rows)
+            for name, rows in weak_splits.items()
+        }
+        weak_stats["purged_across_cutoffs"] = weak_purged
+        experimental = {**dataset, "splits": weak_splits, "purged": weak_purged,
+                        "experimental": True, "weak_statistics": weak_stats}
+        write_private(work / "sms-weak-labels.jsonl", (encoded({"id": key, **decision}) + b"\n"
+                                                        for key, decision in weak_labels.items()))
+        write_private(work / "sms-weak-data.json", (encoded(experimental),))
+        stats["weak_supervision"] = weak_stats
     write_private(work / "sms-review-sample.json", (encoded(sample), b"\n"))
     write_private(work / "sms-stats.json", (encoded(stats), b"\n"))
     counts = ", ".join(f"{name}={len(rows)}" for name, rows in splits.items())
@@ -441,11 +473,17 @@ def prepare(args, work):
           f"Verified split rows: {counts}. Purged across cutoffs: {purged}.")
 
 
-def read_dataset(work):
-    raw = (work / "sms-data.json").read_bytes()
+def training_label(row):
+    return row["verified_label"] or row.get("weak_label")
+
+
+def read_dataset(work, weak=False):
+    raw = (work / ("sms-weak-data.json" if weak else "sms-data.json")).read_bytes()
     dataset = json.loads(raw)
     if (dataset.get("version") != DATASET_VERSION or dataset.get("normalization_version") != NORMALIZATION_VERSION):
         raise PipelineError("Unsupported prepared dataset version. Run preparation again.")
+    if dataset.get("experimental", False) != weak:
+        raise PipelineError("The prepared dataset does not match the requested training mode.")
     validation_start, test_start = utc_midnight(dataset["validation_start"]), utc_midnight(dataset["test_start"])
     splits = dataset["splits"]
     groups, ids = set(), set()
@@ -453,12 +491,15 @@ def read_dataset(work):
                              ("test", test_start, 253402300800000)):
         rows = splits[name]
         for row in rows:
-            label = row["verified_label"]
-            if (label["source"] not in {"feedback", "manual"} or type(label["target"]) is not bool
+            verified, provisional = row["verified_label"], row.get("weak_label")
+            label = training_label(row)
+            if ((verified is not None and (verified["source"] not in {"feedback", "manual"} or provisional is not None))
+                    or (verified is None and (not weak or provisional is None or provisional["source"] != "weak_supervision"))
+                    or type(label["target"]) is not bool
                     or not start <= row["utc_day_ms"] < end or row["id"] in ids or row["group"] in groups):
                 raise PipelineError("Prepared data has invalid labels, chronology, or group overlap.")
             ids.add(row["id"])
         groups.update(row["group"] for row in rows)
-        if {row["verified_label"]["target"] for row in rows} != {False, True}:
-            raise PipelineError(f"Verified {name} data must contain both promotional and non-promotional messages.")
+        if {training_label(row)["target"] for row in rows} != {False, True}:
+            raise PipelineError(f"The {name} split must contain both promotional and non-promotional messages.")
     return dataset, hashlib.sha256(raw).hexdigest()
