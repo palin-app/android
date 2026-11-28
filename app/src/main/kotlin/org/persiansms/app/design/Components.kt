@@ -46,7 +46,7 @@ internal fun BrandLockup(modifier: Modifier = Modifier) {
             contentColor = colors.onPrimary,
             shape = MaterialTheme.shapes.small,
         ) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
                 AppIcon(R.drawable.ic_mark)
             }
         }
@@ -182,7 +182,7 @@ internal fun DetailRow(
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             shape = MaterialTheme.shapes.small,
         ) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
                 AppIcon(icon)
             }
         }
