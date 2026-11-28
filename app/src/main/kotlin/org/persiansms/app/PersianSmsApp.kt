@@ -50,7 +50,9 @@ import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.Motion
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
+import org.persiansms.app.feature.protection.ProtectionAction
 import org.persiansms.app.feature.protection.ProtectionScreen
+import org.persiansms.app.feature.protection.ProtectionUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsArchiveScreen
@@ -74,6 +76,8 @@ internal fun PersianSmsApp(
     smsState: SmsUiState = SmsUiState(),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,
+    protectionState: ProtectionUiState = ProtectionUiState(),
+    onProtectionAction: (ProtectionAction) -> Unit = {},
 ) {
     val snackbars = remember { SnackbarHostState() }
     val notice = (state.notice ?: smsState.notice)?.let { stringResource(it) }
@@ -96,7 +100,10 @@ internal fun PersianSmsApp(
                     },
                     onContinue = { onAction(AppAction.CompleteOnboarding) },
                 )
-                else -> AppShell(state.settings, state.language, onAction, smsState, onSmsAction, contacts)
+                else -> AppShell(
+                    state.settings, state.language, onAction, smsState, onSmsAction, contacts,
+                    protectionState, onProtectionAction,
+                )
             }
             SnackbarHost(
                 hostState = snackbars,
@@ -114,6 +121,8 @@ private fun AppShell(
     smsState: SmsUiState,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
+    protectionState: ProtectionUiState,
+    onProtectionAction: (ProtectionAction) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
@@ -136,6 +145,9 @@ private fun AppShell(
                 },
             ),
         )
+    }
+    LaunchedEffect(selected, smsState.access.read) {
+        onProtectionAction(ProtectionAction.Visible(selected == Destination.Protection && smsState.access.read))
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -161,7 +173,7 @@ private fun AppShell(
                         label = "destination",
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings || destination == Destination.Protection
+                            val scrollable = destination == Destination.Settings
                             Box(
                                 Modifier.fillMaxSize()
                                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -172,6 +184,9 @@ private fun AppShell(
                                     Destination.Archive -> SmsArchiveScreen(smsState, onSmsAction)
                                     Destination.Protection -> ProtectionScreen(
                                         filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
+                                        canRead = smsState.access.read,
+                                        state = protectionState,
+                                        onAction = onProtectionAction,
                                     )
                                     Destination.Settings -> SettingsScreen(settings, language, onAction) {
                                         SmsSettings(smsState, onSmsAction)

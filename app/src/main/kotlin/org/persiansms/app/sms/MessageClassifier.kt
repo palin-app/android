@@ -13,6 +13,16 @@ internal enum class Classification {
     SERVICE,
     MIXED_SERVICE_PROMOTION,
     PROMOTION,
+    PERSONAL,
+}
+
+internal enum class ClassificationConfidence { HIGH, LIMITED }
+
+internal enum class ProtectionSignal(val mask: Int) {
+    AUTHENTICATION(1),
+    FINANCIAL(2),
+    SECURITY(4),
+    SERVICE(8),
 }
 
 internal enum class ClassificationReason {
@@ -43,12 +53,20 @@ internal enum class ClassificationReason {
 internal data class ClassificationDecision(
     val classification: Classification,
     val reasons: Set<ClassificationReason> = emptySet(),
+    val protection: Set<ProtectionSignal> = emptySet(),
 ) {
-    val archive: Boolean get() = classification == Classification.PROMOTION
-    val notifyNormally: Boolean get() = !archive
+    val confidence: ClassificationConfidence
+        get() = if (protection.isNotEmpty() || classification == Classification.UNKNOWN || classification == Classification.POSSIBLE_AUTHENTICATION) {
+            ClassificationConfidence.LIMITED
+        } else {
+            ClassificationConfidence.HIGH
+        }
+    val archive: Boolean get() = classification == Classification.PROMOTION && protection.isEmpty()
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
+    const val VERSION = 1
+
     override fun classify(body: String): ClassificationDecision {
         val message = ClassificationText(body)
         AuthenticationDetector.detect(message)?.let {
@@ -75,6 +93,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
         return ClassificationDecision(
             if (promotion.highConfidence) Classification.PROMOTION else Classification.UNKNOWN,
             promotion.reasons,
+            reviewProtectionSignals(message),
         )
     }
 }

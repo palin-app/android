@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.OutgoingRequest
+import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.File
 import java.io.IOException
@@ -33,6 +34,7 @@ internal class SmsTransport(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
     private val notifications: SmsNotifications,
+    private val classificationLock: Mutex,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
     private val mutex = Mutex()
@@ -171,14 +173,18 @@ internal class SmsTransport(
             journal.delete()
             return
         }
-        val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
-        val decision = classifier.classify(message.body)
-        if (decision.notifyNormally) notifications.incoming(checkNotNull(provider.get(id)))
-        metadata.completeIncoming(
-            IncomingReceipt(message.key, id),
-            decision.classification,
-            message.receivedAt.takeIf { decision.archive },
-        )
+        classificationLock.withLock {
+            val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
+            val cached = metadata.currentPrediction(id, OfflineMessageClassifier.VERSION)
+            val decision = if (cached == null) classifier.classify(message.body) else null
+            val archiveAt = message.receivedAt.takeIf { decision?.archive == true && metadata.canAutoArchive(id) }
+            if (archiveAt == null) notifications.incoming(checkNotNull(provider.get(id)))
+            metadata.completeIncoming(
+                IncomingReceipt(message.key, id),
+                cached ?: SmsClassification(id, checkNotNull(decision)),
+                archiveAt,
+            )
+        }
         journal.delete()
     }
 

@@ -1,5 +1,17 @@
 package org.persiansms.app.sms
 
+internal fun reviewProtectionSignals(message: ClassificationText): Set<ProtectionSignal> = buildSet {
+    val rules = ClassificationRules
+    val text = message.text
+    if (rules.explicitAuthentication.containsMatchIn(text) || rules.genericAuthentication.containsMatchIn(text) ||
+        rules.codeLabel.findAll(text).any { label -> rules.otherCodeLabel.findAll(text).none { it.overlaps(label) } } ||
+        message.hasRetrieverHash()
+    ) add(ProtectionSignal.AUTHENTICATION)
+    if (rules.bankingReviewCue.containsMatchIn(text)) add(ProtectionSignal.FINANCIAL)
+    if (rules.securitySubject.containsMatchIn(text)) add(ProtectionSignal.SECURITY)
+    if (rules.serviceReviewCue.containsMatchIn(text)) add(ProtectionSignal.SERVICE)
+}
+
 internal object FinancialDetector {
     fun matches(text: String): Boolean = with(ClassificationRules) {
         financialReceipt.containsMatchIn(text) ||

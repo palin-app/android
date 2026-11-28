@@ -11,14 +11,12 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
-import org.persiansms.app.sms.Classification
 
 @Entity(tableName = "archive")
 internal data class ArchivedMessage(@PrimaryKey val smsId: Long, val archivedAt: Long)
-
-@Entity(tableName = "sms_classification")
-internal data class SmsClassification(@PrimaryKey val smsId: Long, val classification: Classification)
 
 @Entity(tableName = "incoming_sms")
 internal data class IncomingReceipt(
@@ -60,13 +58,28 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun archive(row: ArchivedMessage)
 
     @Query("DELETE FROM archive WHERE smsId = :id")
-    abstract suspend fun restore(id: Long)
+    protected abstract suspend fun unarchive(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun rememberRestored(row: SmsArchiveOverride)
+
+    @Transaction
+    open suspend fun restore(id: Long) {
+        rememberRestored(SmsArchiveOverride(id))
+        unarchive(id)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun saveClassification(row: SmsClassification)
 
-    @Query("SELECT classification FROM sms_classification WHERE smsId = :id")
-    abstract suspend fun classification(id: Long): Classification?
+    @Query("SELECT * FROM sms_classification WHERE smsId = :id AND version = :version")
+    abstract suspend fun currentPrediction(id: Long, version: Int): SmsClassification?
+
+    @Query(
+        """SELECT NOT EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
+            AND NOT EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id AND spam = 0)""",
+    )
+    abstract suspend fun canAutoArchive(id: Long): Boolean
 
     @Query("SELECT smsId FROM incoming_sms WHERE `key` = :key")
     abstract suspend fun receivedSmsId(key: String): Long?
@@ -77,11 +90,13 @@ internal abstract class SmsMetadataDao {
     @Transaction
     open suspend fun completeIncoming(
         receipt: IncomingReceipt,
-        classification: Classification,
+        prediction: SmsClassification,
         archivedAt: Long?,
     ) {
-        saveClassification(SmsClassification(receipt.smsId, classification))
-        if (archivedAt != null) archive(ArchivedMessage(receipt.smsId, archivedAt))
+        saveClassification(prediction)
+        if (archivedAt != null && canAutoArchive(receipt.smsId)) {
+            archive(ArchivedMessage(receipt.smsId, archivedAt))
+        }
         rememberIncoming(receipt)
     }
 
@@ -154,15 +169,46 @@ internal abstract class SmsMetadataDao {
         OutgoingRequest::class,
         OutgoingPart::class,
         MmsRecord::class,
+        SmsFeedback::class,
+        SmsArchiveOverride::class,
+        SmsScan::class,
     ],
-    version = 1,
+    views = [SmsReview::class],
+    version = 2,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
     abstract fun metadata(): SmsMetadataDao
+    abstract fun classifications(): ClassificationDao
 
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
-            Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db").build()
+            Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sms_classification ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sms_classification ADD COLUMN confidence TEXT NOT NULL DEFAULT 'LIMITED'")
+                db.execSQL("ALTER TABLE sms_classification ADD COLUMN reasons TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE sms_classification ADD COLUMN protection INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS sms_feedback (
+                        smsId INTEGER NOT NULL PRIMARY KEY, category TEXT, spam INTEGER, reviewedAt INTEGER NOT NULL,
+                        predictionAtReview TEXT NOT NULL, versionAtReview INTEGER NOT NULL
+                    )""",
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS sms_archive_override (smsId INTEGER NOT NULL PRIMARY KEY)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS sms_scan (
+                        id INTEGER NOT NULL PRIMARY KEY, version INTEGER NOT NULL, status TEXT NOT NULL,
+                        upperId INTEGER NOT NULL, lastId INTEGER NOT NULL, processed INTEGER NOT NULL,
+                        elapsedMillis INTEGER NOT NULL
+                    )""",
+                )
+                db.execSQL("CREATE VIEW `sms_review` AS $CLASSIFICATION_REVIEW_QUERY")
+            }
+        }
     }
 }

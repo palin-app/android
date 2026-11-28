@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.design.PersianTheme
+import org.persiansms.app.feature.protection.ProtectionViewModel
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsViewModel
 import org.persiansms.app.sms.SmsServices
@@ -29,6 +30,11 @@ class MainActivity : AppCompatActivity() {
     private val sms by viewModels<SmsViewModel> {
         viewModelFactory {
             initializer { SmsViewModel(SmsServices.get(applicationContext)) }
+        }
+    }
+    private val protection by viewModels<ProtectionViewModel> {
+        viewModelFactory {
+            initializer { ProtectionViewModel(SmsServices.get(applicationContext).classification) }
         }
     }
     private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -50,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
+            val protectionState by protection.state.collectAsStateWithLifecycle()
             PersianTheme(state.settings) { dark ->
                 LaunchedEffect(dark) {
                     val bars = if (dark) {
@@ -69,6 +76,8 @@ class MainActivity : AppCompatActivity() {
                     smsState = smsState,
                     onSmsAction = ::onSmsAction,
                     contacts = sms.contacts,
+                    protectionState = protectionState,
+                    onProtectionAction = protection::onAction,
                 )
             }
         }
@@ -78,6 +87,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         model.refreshLanguage()
         sms.setForeground(true)
+        protection.resumeInterruptedScan()
     }
 
     override fun onPause() {

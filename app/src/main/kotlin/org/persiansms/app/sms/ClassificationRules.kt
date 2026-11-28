@@ -88,6 +88,14 @@ internal object ClassificationRules {
     val bankingAmount = phrase(
         """(?:واریز|برداشت|مبلغ (?:خرید|انتقال|تراکنش))\s*[:=]\s*[+\-−]?\s*[0-9][0-9,.٬،]{2,}""",
     )
+    val bankingReviewCue = phrase(
+        """حساب بانکی|از حساب|به حساب|شماره (?:حساب|کارت|شبا)|موجودی|برداشت از|واریز به|کارت به کارت|انتقال وجه|""" +
+            """bank account|card ending|debited|credited|balance due|account balance|bank transfer|transaction (?:id|reference)""",
+    )
+    val serviceReviewCue = phrase(
+        """سفارش (?:شما|تان)|سفارشتان|شماره (?:سفارش|مرسوله)|کد (?:رهگیری|پیگیری)|قبض شما|فاکتور شما|تیکت شما|اعتبار بسته|""" +
+            """your (?:order|shipment|invoice|ticket|data balance)|order (?:number|id)|tracking (?:number|id)|invoice (?:number|id)""",
+    )
     val installment = phrase("""قسط(?: ها| شما)?|اقساط|installments?|instalments?""")
     val installmentStatus = phrase(
         """پرداخت شد|پرداخت شما|پرداخت موفق|پرداخت ثبت شد|سررسید|معوق|موعد پرداخت|رسید پرداخت|payment received|payment confirmed|paid|past due|overdue|due date""",

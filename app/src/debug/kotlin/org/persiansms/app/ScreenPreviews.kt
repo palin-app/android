@@ -18,6 +18,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsArchiveScreen
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.protection.ProtectionScreen
+import org.persiansms.app.feature.protection.ProtectionUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 
 @Preview(widthDp = 393, heightDp = 800)
@@ -49,7 +50,9 @@ private fun ArchiveDarkPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun ProtectionPreview() {
-    PreviewPage(ThemeMode.Light) { ProtectionScreen(filteringActive = true) }
+    PreviewPage(ThemeMode.Light, scroll = false) {
+        ProtectionScreen(filteringActive = true, canRead = true, state = ProtectionUiState(), onAction = {})
+    }
 }
 
 @Preview(widthDp = 393, heightDp = 800)

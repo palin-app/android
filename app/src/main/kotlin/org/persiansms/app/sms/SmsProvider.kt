@@ -138,6 +138,66 @@ internal class SmsProvider(context: Context) {
         resolver.query(ContentUris.withAppendedId(Sms.CONTENT_URI, id), projection, null, null, null)
             ?.use { if (it.moveToFirst()) it.toMessage() else null }
 
+    fun incomingCount(): Int = incomingIds(null, null, ascending = true).use { it.count }
+
+    fun latestIncomingId(): Long = incomingIds(null, null, ascending = false).use {
+        if (it.moveToFirst()) it.getLong(0) else 0
+    }
+
+    suspend fun scanIncomingIds(after: Long, through: Long, batchSize: Int, consume: suspend (List<Long>) -> Unit) {
+        incomingIds(
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
+            arrayOf(after.toString(), through.toString()),
+            ascending = true,
+        ).use { cursor ->
+            do {
+                currentCoroutineContext().ensureActive()
+                val batch = buildList {
+                    while (size < batchSize && cursor.moveToNext()) add(cursor.getLong(0))
+                }
+                consume(batch)
+            } while (batch.size == batchSize && batch.last() < through)
+        }
+    }
+
+    fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> {
+        if (ids.isEmpty()) return emptyMap()
+        val placeholders = ids.joinToString(",") { "?" }
+        return checkNotNull(
+            resolver.query(
+                Sms.Inbox.CONTENT_URI, projection, "${BaseColumns._ID} IN ($placeholders)",
+                ids.map(Long::toString).toTypedArray(), "${BaseColumns._ID} ASC",
+            ),
+        ).use { cursor ->
+            buildMap {
+                while (cursor.moveToNext()) {
+                    val message = cursor.toMessage()
+                    put(message.id, message)
+                }
+            }
+        }
+    }
+
+    fun presentIncomingIds(ids: List<Long>): List<Long> {
+        if (ids.isEmpty()) return emptyList()
+        val placeholders = ids.joinToString(",") { "?" }
+        return incomingIds(
+            "${BaseColumns._ID} IN ($placeholders)", ids.map(Long::toString).toTypedArray(), ascending = true,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.getLong(0))
+            }
+        }
+    }
+
+    private fun incomingIds(selection: String?, arguments: Array<String>?, ascending: Boolean): Cursor =
+        checkNotNull(
+            resolver.query(
+                Sms.Inbox.CONTENT_URI, arrayOf(BaseColumns._ID), selection, arguments,
+                if (ascending) "${BaseColumns._ID} ASC" else "${BaseColumns._ID} DESC",
+            ),
+        )
+
     fun recoverIncoming(message: IncomingSms): Long? {
         val sameSubscription = if (message.subscriptionId >= 0) " AND ${Columns.SUBSCRIPTION_ID}=?" else ""
         val where = "${Columns.TYPE}=? AND ${Columns.ADDRESS}=? AND ${Columns.DATE}=? AND " +
