@@ -65,7 +65,7 @@ internal data class ClassificationDecision(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 1
+    const val VERSION = 2
 
     override fun classify(body: String): ClassificationDecision {
         val message = ClassificationText(body)

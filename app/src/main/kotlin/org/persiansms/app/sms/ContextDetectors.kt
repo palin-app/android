@@ -14,10 +14,11 @@ internal fun reviewProtectionSignals(message: ClassificationText): Set<Protectio
 
 internal object FinancialDetector {
     fun matches(text: String): Boolean = with(ClassificationRules) {
-        financialReceipt.containsMatchIn(text) ||
-            bankingAmount.containsMatchIn(text) ||
-            text.hasRelated(financialEvent, financialContext) ||
+        if (financialReceipt.containsMatchIn(text) || bankingAmount.containsMatchIn(text) ||
             text.hasRelated(installment, installmentStatus)
+        ) return true
+        val transactionText = conditionalPurchaseCredit.replace(text, " ")
+        transactionText.hasRelated(financialEvent, financialContext)
     }
 }
 

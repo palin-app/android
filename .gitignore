@@ -8,15 +8,10 @@ node_modules/
 artifacts/
 *.jks
 *.keystore
-__pycache__/
-.venv/
-ml-private/
 identity.key
-*.jsonl
-*.psml
+sms.xml
 sms-*.xml
 sms-*.csv
 sms-*.db
 sms-*.sqlite*
 sms-*.json
-sms-review.lock

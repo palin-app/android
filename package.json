@@ -14,9 +14,7 @@
     "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 check",
     "logs": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 logs",
     "screenshot": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 screenshot",
-    "clean": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 clean",
-    "ml:prepare": "python tools/ml/pipeline.py prepare",
-    "ml:train": "python tools/ml/pipeline.py train"
+    "clean": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 clean"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9"
