@@ -9,8 +9,11 @@ import android.provider.BaseColumns
 import android.provider.Telephony.Sms
 import android.provider.Telephony.TextBasedSmsColumns as Columns
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import org.persiansms.app.data.PersianSearch
 
 internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
 
@@ -49,17 +52,24 @@ internal class SmsProvider(context: Context) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }
 
-    fun conversations(query: String, archived: Set<Long>, limit: Int): SmsPage<SmsConversation> {
-        val pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        val selection = if (query.isBlank()) null else
-            "(${Columns.BODY} LIKE ? ESCAPE '\\' OR ${Columns.ADDRESS} LIKE ? ESCAPE '\\')"
-        val args = if (selection == null) null else arrayOf(pattern, pattern)
+    suspend fun conversations(
+        search: PersianSearch,
+        archived: Set<Long>,
+        limit: Int,
+        matchesContact: (String) -> Boolean,
+    ): SmsPage<SmsConversation> {
+        val context = currentCoroutineContext()
         val latest = linkedMapOf<Long, SmsMessageRow>()
-        queryRows(selection, args).use { cursor ->
+        queryRows(null, null).use { cursor ->
             while (latest.size <= limit && cursor.moveToNext()) {
+                context.ensureActive()
                 val id = cursor.getLong(0)
                 val thread = cursor.getLong(1)
-                if (id !in archived && thread > 0 && thread !in latest) latest[thread] = cursor.toMessage()
+                if (id !in archived && thread > 0 && thread !in latest &&
+                    cursor.matches(search, matchesContact)
+                ) {
+                    latest[thread] = cursor.toMessage()
+                }
             }
         }
 
@@ -82,18 +92,34 @@ internal class SmsProvider(context: Context) {
         return SmsPage(visible.map { SmsConversation(it, unread.getOrDefault(it.threadId, 0)) }, latest.size > limit)
     }
 
-    fun messages(threadId: Long?, archived: Set<Long>, limit: Int): SmsPage<SmsMessageRow> {
+    suspend fun messages(
+        threadId: Long?,
+        archived: Set<Long>,
+        limit: Int,
+        search: PersianSearch,
+        matchesContact: (String) -> Boolean,
+    ): SmsPage<SmsMessageRow> {
+        val context = currentCoroutineContext()
         if (threadId == null && archived.isEmpty()) return SmsPage(emptyList(), false)
         val selected = threadId?.let { "${Columns.THREAD_ID}=?" }
         val args = threadId?.let { arrayOf(it.toString()) }
         val messages = mutableListOf<SmsMessageRow>()
         queryRows(selected, args).use { cursor ->
             while (messages.size <= limit && cursor.moveToNext()) {
-                if ((cursor.getLong(0) in archived) == (threadId == null)) messages += cursor.toMessage()
+                context.ensureActive()
+                if ((cursor.getLong(0) in archived) == (threadId == null) &&
+                    cursor.matches(search, matchesContact)
+                ) {
+                    messages += cursor.toMessage()
+                }
             }
         }
         return SmsPage(messages.take(limit), messages.size > limit)
     }
+
+    private fun Cursor.matches(search: PersianSearch, matchesContact: (String) -> Boolean): Boolean =
+        search.isEmpty || search.matches(getString(3).orEmpty()) ||
+            search.matches(getString(2).orEmpty()) || matchesContact(getString(2).orEmpty())
 
     fun markRead(messages: List<SmsMessageRow>) {
         val ids = messages.filter { !it.read && it.delivery == SmsDelivery.Received }.map(SmsMessageRow::id)

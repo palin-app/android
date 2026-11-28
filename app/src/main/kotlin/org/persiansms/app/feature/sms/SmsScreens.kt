@@ -22,13 +22,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,16 +45,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.design.LocalAppLocale
+import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsDelivery
@@ -94,13 +93,7 @@ private fun ConversationList(state: SmsUiState, contacts: SmsContacts?, onAction
                     TextButton(onClick = { onAction(SmsAction.Media) }) { Text(stringResource(R.string.mms_title)) }
                 }
                 if (state.access.read) {
-                    OutlinedTextField(
-                        value = state.query,
-                        onValueChange = { onAction(SmsAction.Search(it)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.sms_search)) },
-                        singleLine = true,
-                    )
+                    MessageSearchField(state.query, onAction)
                     if (!state.access.contacts) {
                         TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }) {
                             Text(stringResource(R.string.sms_contacts_permission))
@@ -208,8 +201,14 @@ private fun MessageList(
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts)
+    var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        TextButton(onClick = { onAction(SmsAction.Back) }) { Text(stringResource(R.string.sms_back)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { onAction(SmsAction.Back) }) { Text(stringResource(R.string.sms_back)) }
+            if (state.access.read && !showSearch) {
+                TextButton(onClick = { showSearch = true }) { Text(stringResource(R.string.sms_search)) }
+            }
+        }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -218,12 +217,17 @@ private fun MessageList(
             Avatar(contact, thread.address)
             Identity(contact, thread.address)
         }
+        if (state.access.read && (showSearch || state.threadQuery.isNotEmpty())) {
+            MessageSearchField(state.threadQuery, onAction)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
                 state.loading -> LoadingRow()
                 state.failed -> ErrorRow(onAction)
-                state.messages.isEmpty() -> Text(stringResource(R.string.sms_thread_empty))
+                state.messages.isEmpty() -> Text(
+                    stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
+                )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     reverseLayout = true,
@@ -257,22 +261,20 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
     val draft = state.draft
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
-            OutlinedTextField(
+            UnicodeTextField(
                 value = draft.address,
                 onValueChange = { onAction(SmsAction.EditAddress(it)) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.sms_recipient)) },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
+                label = stringResource(R.string.sms_recipient),
+                kind = InputKind.Phone,
                 enabled = !state.sending,
             )
         }
-        OutlinedTextField(
+        UnicodeTextField(
             value = draft.body,
             onValueChange = { onAction(SmsAction.EditBody(it)) },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.sms_body_label)) },
+            label = stringResource(R.string.sms_body_label),
             minLines = if (editRecipient) 3 else 1,
             maxLines = if (editRecipient) 8 else 4,
             enabled = !state.sending,
@@ -335,6 +337,9 @@ private fun SimPicker(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
         item { PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle)) }
+        if (state.access.read) {
+            item { MessageSearchField(state.archiveQuery, onAction) }
+        }
         when {
             !state.access.read -> item { SmsAccessPanel(state, onAction) }
             state.loading -> item { LoadingRow() }
@@ -342,8 +347,8 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
             state.archive.isEmpty() -> item {
                 MessageEmptyState(
                     icon = R.drawable.ic_archive,
-                    title = stringResource(R.string.archive_empty_title),
-                    description = stringResource(R.string.archive_empty_body),
+                    title = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_title else R.string.sms_no_matches),
+                    description = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_body else R.string.sms_search_hint),
                 )
             }
             else -> {
@@ -352,6 +357,17 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
             }
         }
     }
+}
+
+@Composable
+private fun MessageSearchField(query: String, onAction: (SmsAction) -> Unit) {
+    UnicodeTextField(
+        value = query,
+        onValueChange = { onAction(SmsAction.Search(it)) },
+        label = stringResource(R.string.sms_search),
+        modifier = Modifier.fillMaxWidth(),
+        kind = InputKind.Search,
+    )
 }
 
 @Composable

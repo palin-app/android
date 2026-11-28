@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.data.PersianSearch
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.sms.SmsAccess
@@ -57,6 +58,8 @@ internal data class SmsUiState(
     val route: SmsRoute = SmsRoute.Inbox,
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
+    val threadQuery: String = "",
+    val archiveQuery: String = "",
     val more: Boolean = false,
     val loading: Boolean = false,
     val failed: Boolean = false,
@@ -244,7 +247,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             )
             is SmsAction.Search -> {
                 limit = PAGE_SIZE
-                mutableState.update { it.copy(query = action.query, more = false) }
+                mutableState.update {
+                    when {
+                        surface == SmsSurface.Archive -> it.copy(archiveQuery = action.query, more = false)
+                        it.route is SmsRoute.Thread -> it.copy(threadQuery = action.query, more = false)
+                        else -> it.copy(query = action.query, more = false)
+                    }
+                }
                 refresh(debounce = true)
             }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
@@ -280,6 +289,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update {
             it.copy(
                 route = route, draft = draft, messages = emptyList(), more = false,
+                threadQuery = if (route == it.route) it.threadQuery else "",
                 openInbox = if (external) System.nanoTime() else it.openInbox,
             )
         }
@@ -354,13 +364,25 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             try {
                 val updated = withContext(Dispatchers.IO) {
                     val archived = services.metadata.observeArchivedIds().first().toHashSet()
+                    val query = when {
+                        currentSurface == SmsSurface.Archive -> snapshot.archiveQuery
+                        snapshot.route is SmsRoute.Thread -> snapshot.threadQuery
+                        else -> snapshot.query
+                    }
+                    val search = PersianSearch(query)
+                    val contactMatches = mutableMapOf<String, Boolean>()
+                    val matchesContact: (String) -> Boolean = { address ->
+                        snapshot.access.contacts && contactMatches.getOrPut(address) {
+                            contacts.nameForSearch(address)?.let(search::matches) == true
+                        }
+                    }
                     when {
                         currentSurface == SmsSurface.Archive -> {
-                            val page = services.provider.messages(null, archived, pageSize)
+                            val page = services.provider.messages(null, archived, pageSize, search, matchesContact)
                             SmsContent(messages = page.items, more = page.more)
                         }
                         snapshot.route is SmsRoute.Thread -> {
-                            val page = services.provider.messages(snapshot.route.id, archived, pageSize)
+                            val page = services.provider.messages(snapshot.route.id, archived, pageSize, search, matchesContact)
                             val address = snapshot.route.address.ifBlank { page.items.firstOrNull()?.address.orEmpty() }
                             ensureActive()
                             if (snapshot.access.held) services.provider.markRead(page.items)
@@ -368,7 +390,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             SmsContent(messages = page.items, more = page.more, address = address)
                         }
                         snapshot.route == SmsRoute.Inbox -> {
-                            val page = services.provider.conversations(snapshot.query, archived, pageSize)
+                            val page = services.provider.conversations(search, archived, pageSize, matchesContact)
                             SmsContent(conversations = page.items, more = page.more)
                         }
                         else -> SmsContent()
