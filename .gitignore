@@ -19,3 +19,4 @@ sms-*.csv
 sms-*.db
 sms-*.sqlite*
 sms-*.json
+sms-review.lock

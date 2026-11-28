@@ -1,8 +1,29 @@
-# PersianSMS Phase 4.1 offline training
+# PersianSMS offline preparation, review, and training
 
 The command-line pipeline works on a desktop. The Android app continues to use its existing classifier and notification policy. The historical scanner introduced in `c674e65` produces heuristic predictions. Only explicit message-level review or manual labels qualify as supervised data.
 
-## Run manually
+## Prepare and review the private backup
+
+Run from the repository root using Windows PowerShell and Python. Preparation and WPF review use local dependencies already provided by Windows and the Python standard library.
+
+~~~powershell
+$private = Join-Path $env:USERPROFILE 'SMS-Dataset'
+pnpm ml:prepare --work-dir "$private\work" --xml "$private\sms.xml"
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tools\ml\review.ps1 -WorkDir "$private\work"
+~~~
+
+The review window opens in Persian RTL by default. Append `-Language en` for English LTR. Review incoming and outgoing messages using the direction selector. The queue starts with promotional candidates, potential false positives and ambiguous findings. Each group shows the full redacted text of each distinct variant for inspection. Identical redacted variants with the same suggestion, protection and review status are combined. Select one or several variants, choose a category with keys 1–8, and save with Ctrl+Enter. Ctrl+A selects all variants when the list has focus. Ctrl+G advances to a group with unreviewed messages. Confirm the bulk dialog only after reading the selected variants. Choose Unknown for unresolved messages or exclude a row with residual sensitive text. Select and save again to correct a decision. Closing the window saves the current position, and relaunching resumes review.
+
+Review decisions are written to `sms-labels.jsonl`. Pass that file explicitly to preparation after reviewing. Keep the two proposed UTC cutoff dates from `sms-stats.json` fixed for subsequent runs. Excluded rows are omitted from regenerated review data. To restore one afterward, update its decision in the label file and rerun preparation.
+
+~~~powershell
+$stats = Get-Content -Raw -LiteralPath "$private\work\sms-stats.json" | ConvertFrom-Json
+pnpm ml:prepare --work-dir "$private\work" --xml "$private\sms.xml" --labels "$private\work\sms-labels.jsonl" --validation-start $stats.validation_start_utc --test-start $stats.test_start_utc
+~~~
+
+The desktop suggestion adapter reads regular expressions from Android's classifier source and uses simplified local scoring. Its results can differ from the on-device classifier. Imported historical predictions and review-time predictions retain their provenance as suggestions. The aggregate `sms-stats.json` includes raw and unique counts by direction, distinct exact and similar-template counts, separate provisional and confirmed category distributions, counts by chronological window, and supervised retention. Automatic cutoffs use the 70th and 85th percentiles of nonempty incoming SMS rounded to UTC dates, with distinct nonempty windows. These are candidates for evaluation. Check confirmed coverage and group retention before training.
+
+## Optional training setup
 
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.
 
@@ -30,7 +51,7 @@ Pass the reviewed feedback file with `--feedback`. Pass a UTF-8 text file with `
 
 ## Inputs and label provenance
 
-- Backup XML accepts the SMS Backup & Restore `smses` root and incoming `sms` rows with `type="1"`, `address`, `date` in Unix milliseconds and `body`. XML is read incrementally. Outgoing SMS and MMS are skipped.
+- Backup XML accepts the SMS Backup & Restore `smses` root and reads all `sms` records incrementally. Type 1 is incoming. Types 2, 4, 5 and 6 are outgoing. Drafts and unrecognized types are grouped under Other. MMS is counted separately. Review groups are direction-specific. Only verified incoming SMS is eligible for supervised splits.
 - UTF-8 feedback JSONL takes an existing review `id` or the exact `address`, `date_ms` and `body` of a reviewed incoming SMS. Supply a positive `reviewed_at_ms` and explicit `category`, `spam` or both. Fields accept a classification enum name, a JSON boolean, or null as applicable. Optional `prediction_at_review` and `version_at_review` record the review-time heuristic separately. The latest review timestamp wins. Feedback from Android requires an offline join of actual `sms_feedback` rows to the corresponding incoming SMS. The app's `SmsReview.category` can fall back to a rule prediction. Use the explicit stored `sms_feedback.category` and `spam`. This phase provides the import contract.
 - Manual JSONL uses `id` from the review file. Set `category` or `spam` to add or replace the full verified label. Manual changes take precedence over feedback, with files processed in command order and later lines winning. Use `exclude: true` to withhold a row with residual private data or questionable provenance. A later label, or `exclude: false`, can restore eligibility. Set the same `campaign` string on messages from a known campaign to join their split groups, even for messages with different wording or links.
 - Optional prediction JSONL uses `id`, `category`, `version` and optional `protection` bitmask. These records populate `heuristic_prediction` in the review file. The prepared training data contains `verified_label` and excludes prediction fields.

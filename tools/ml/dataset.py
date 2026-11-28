@@ -7,7 +7,7 @@ import re
 import tempfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timezone, datetime
+from datetime import date, timezone, datetime, timedelta
 from pathlib import Path
 from xml.parsers import expat
 
@@ -125,13 +125,14 @@ class Message:
     sender: str
     date_ms: int
     text: str
+    direction: str
     campaigns: set = field(default_factory=set)
     label: dict | None = None
     prediction: dict | None = None
     excluded: bool = False
 
 
-def read_backup(path, add_message):
+def read_backup(path, add_message, counts):
     parser = expat.ParserCreate()
     depth = 0
 
@@ -140,11 +141,16 @@ def read_backup(path, add_message):
         depth += 1
         if depth == 1 and name != "smses":
             raise PipelineError("Expected an SMS Backup & Restore smses document.")
-        if depth == 2 and name == "sms" and attrs.get("type") == "1":
+        if depth == 2 and name == "mms":
+            counts["mms"] += 1
+        if depth == 2 and name == "sms":
+            kind = attrs.get("type")
+            direction = "incoming" if kind == "1" else "outgoing" if kind in {"2", "4", "5", "6"} else "other"
+            counts[direction] += 1
             timestamp = attrs.get("date", "")
             if not re.fullmatch(r"[0-9]{1,15}", timestamp):
-                raise PipelineError("Invalid timestamp in incoming backup SMS.")
-            add_message(attrs.get("address"), int(timestamp), attrs.get("body"), "backup SMS")
+                raise PipelineError("Invalid timestamp in backup SMS.")
+            add_message(attrs.get("address"), int(timestamp), attrs.get("body"), "backup SMS", direction)
 
     def end(_name):
         nonlocal depth
@@ -163,24 +169,27 @@ def read_backup(path, add_message):
             raise PipelineError(f"Invalid backup XML at line {error.lineno}.") from None
 
 
-def load_messages(args, key, categories):
+def load_messages(args, key, categories, suggest):
     messages = {}
+    counts = Counter({"incoming": 0, "outgoing": 0, "other": 0, "mms": 0})
     terms = None
     if args.redact_terms:
         with args.redact_terms.open(encoding="utf-8-sig") as stream:
             terms = private_terms(stream)
 
-    def add_message(address, timestamp, body, location):
+    def add_message(address, timestamp, body, location, direction="incoming"):
         if (type(address) is not str or type(body) is not str or type(timestamp) is not int
                 or not 0 < timestamp < 253402300800000):
             raise PipelineError(f"Invalid address, date_ms, or body in {location}.")
         address = sender_key(address) if address.strip().lower() != "null" else ""
-        message_id = fingerprint(key, "message", address, timestamp, body)
+        scope = "message" if direction == "incoming" else f"message-{direction}"
+        message_id = fingerprint(key, scope, address, timestamp, body)
         if message_id not in messages:
             text, hosts = redact(body, terms)
             sender = fingerprint(key, "sender", address) if address else ""
-            campaigns = {fingerprint(key, "host", host) for host in hosts}
-            messages[message_id] = Message(message_id, sender, timestamp, text, campaigns)
+            campaigns = {fingerprint(key, "host", host) for host in hosts} if direction == "incoming" else set()
+            messages[message_id] = Message(message_id, sender, timestamp, text, direction, campaigns,
+                                           prediction=suggest(body) if suggest and text else None)
         return messages[message_id]
 
     def find_message(row, location):
@@ -190,7 +199,7 @@ def load_messages(args, key, categories):
         return messages[message_id]
 
     for path in args.xml:
-        read_backup(path, add_message)
+        read_backup(path, add_message, counts)
 
     feedback_times = {}
     for row, location in read_objects(args.feedback, "feedback"):
@@ -211,12 +220,18 @@ def load_messages(args, key, categories):
             raise PipelineError(f"Use either ID or raw SMS fields in {location}.")
         message = (find_message(row, location) if "id" in row else
                    add_message(row.get("address"), row.get("date_ms"), row.get("body"), location))
-        previous_review = feedback_times.get(message.id, -1)
-        if reviewed == previous_review and (message.label != label or message.prediction != prediction):
+        if message.direction != "incoming":
+            raise PipelineError(f"Feedback must reference an incoming SMS in {location}.")
+        previous_review, previous_prediction = feedback_times.get(message.id, (-1, None))
+        if reviewed == previous_review and (message.label != label or previous_prediction != prediction):
             raise PipelineError(f"Conflicting reviews with the same timestamp in {location}.")
         if reviewed > previous_review:
-            feedback_times[message.id] = reviewed
-            message.label, message.prediction = label, prediction
+            feedback_times[message.id] = reviewed, prediction
+            message.label = label
+
+    for message_id, (_, prediction) in feedback_times.items():
+        if prediction is not None:
+            messages[message_id].prediction = prediction
 
     for row, location in read_objects(args.predictions, "predictions"):
         require_fields(row, {"id", "category", "version", "protection"}, location)
@@ -238,7 +253,7 @@ def load_messages(args, key, categories):
             if type(campaign) is not str or not campaign.strip():
                 raise PipelineError(f"Invalid campaign ID in {location}.")
             message.campaigns.add(fingerprint(key, "campaign", campaign.strip().casefold()))
-    return list(messages.values())
+    return list(messages.values()), counts
 
 
 def template_groups(messages):
@@ -265,14 +280,12 @@ def template_groups(messages):
     for index, message in enumerate(messages):
         if not message.text:
             continue
-        for campaign in message.campaigns:
-            join(index, campaigns.setdefault(campaign, index))
-        template = template_text(message.text)
+        template = (message.direction, template_text(message.text))
         first = exact.setdefault(template, index)
         if index != first:
             join(index, first)
             continue
-        padded = "^" + template + "$"
+        padded = "^" + template[1] + "$"
         shingles[index] = {padded[i:i + 3] for i in range(len(padded) - 2)}
 
     frequency = Counter(piece for pieces in shingles.values() for piece in pieces)
@@ -283,14 +296,20 @@ def template_groups(messages):
         candidates = {candidate for piece in prefix for candidate in postings[piece]}
         for candidate in candidates:
             other = shingles[candidate]
-            if len(other) < TEMPLATE_SIMILARITY * len(pieces) or root(index) == root(candidate):
+            if (messages[index].direction != messages[candidate].direction
+                    or len(other) < TEMPLATE_SIMILARITY * len(pieces) or root(index) == root(candidate)):
                 continue
             shared = len(pieces & other)
             if shared / (len(pieces) + len(other) - shared) >= TEMPLATE_SIMILARITY:
                 join(index, candidate)
         for piece in prefix:
             postings[piece].append(index)
-    return [root(index) for index in range(len(messages))]
+    templates = [root(index) for index in range(len(messages))]
+    for index, message in enumerate(messages):
+        if message.text and message.direction == "incoming":
+            for campaign in message.campaigns:
+                join(index, campaigns.setdefault(campaign, index))
+    return templates, [root(index) for index in range(len(messages))], len(exact)
 
 
 def utc_midnight(value):
@@ -304,17 +323,35 @@ def utc_midnight(value):
 
 
 def prepare(args, work):
+    from suggestions import RuleSuggestions
+
+    categories = taxonomy()
+    messages, counts = load_messages(args, workspace_key(work), categories, RuleSuggestions())
+    messages.sort(key=lambda message: (message.date_ms, message.id))
+    incoming = [message for message in messages if message.direction == "incoming" and message.text and not message.excluded]
+    if bool(args.validation_start) != bool(args.test_start):
+        raise PipelineError("Supply both split dates or let preparation suggest them.")
+    if not args.validation_start:
+        days = [message.date_ms // DAY_MS for message in incoming]
+        distinct = sorted(set(days))
+        if len(distinct) < 3:
+            raise PipelineError("At least three UTC dates are needed for automatic cutoffs. Supply explicit dates.")
+        validation_day = min(max(days[len(days) * 70 // 100], distinct[1]), distinct[-2])
+        test_day = max(days[len(days) * 85 // 100], validation_day + 1)
+        epoch = date(1970, 1, 1)
+        args.validation_start, args.test_start = ((epoch + timedelta(days=day)).isoformat()
+                                                for day in (validation_day, test_day))
     validation_start, test_start = utc_midnight(args.validation_start), utc_midnight(args.test_start)
     if validation_start >= test_start:
         raise PipelineError("Validation must start before the test period.")
-    categories = taxonomy()
-    messages = sorted(load_messages(args, workspace_key(work), categories), key=lambda message: (message.date_ms, message.id))
-    roots = template_groups(messages)
-    group_ids, latest_partition = {}, {}
+    templates, roots, exact_count = template_groups(messages)
+    group_ids, template_ids, latest_partition = {}, {}, {}
     eligible = []
-    for message, group in zip(messages, roots):
+    for message, template, group in zip(messages, templates, roots):
         group_ids.setdefault(group, message.id)
-        if message.excluded or not message.text or message.label is None or message.label["target"] is None:
+        template_ids.setdefault(template, message.id)
+        if (message.direction != "incoming" or message.excluded or not message.text
+                or message.label is None or message.label["target"] is None):
             continue
         partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
         latest_partition[group] = max(partition, latest_partition.get(group, partition))
@@ -339,14 +376,36 @@ def prepare(args, work):
     }
     review = (
         encoded({
-            "id": message.id, "text": message.text, "template_or_campaign_group": group_ids[group],
+            "id": message.id, "text": message.text, "direction": message.direction,
+            "template_group": template_ids[template], "template_or_campaign_group": group_ids[group],
             "verified_label": message.label, "heuristic_prediction": message.prediction,
         }) + b"\n"
-        for message, group in zip(messages, roots)
+        for message, template, group in zip(messages, templates, roots)
         if message.text and not message.excluded
     )
+    windows = {name: Counter() for name in sections}
+    directions = {name: Counter() for name in ("incoming", "outgoing", "other")}
+    confirmed = {name: Counter() for name in directions}
+    for message in messages:
+        if not message.text or message.excluded:
+            continue
+        category = (message.prediction or {}).get("category", "UNAVAILABLE")
+        directions[message.direction][category] += 1
+        if message.label is not None:
+            confirmed[message.direction][message.label["category"] or "BINARY_ONLY"] += 1
+        if message.direction == "incoming":
+            partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
+            windows[sections[partition]][category] += 1
+    stats = {"xml_rows": counts, "unique_sms": Counter(message.direction for message in messages),
+             "exact_templates": exact_count, "similar_template_groups": len({template for message, template
+                                                                              in zip(messages, templates) if message.text}),
+             "provisional_by_direction": directions, "confirmed_by_direction": confirmed,
+             "validation_start_utc": args.validation_start, "test_start_utc": args.test_start,
+             "incoming_provisional_by_window": windows,
+             "supervised_rows": {name: len(rows) for name, rows in splits.items()}, "purged_supervised_rows": purged}
     write_private(work / "sms-review.jsonl", review)
     write_private(work / "sms-data.json", (encoded(dataset),))
+    write_private(work / "sms-stats.json", (encoded(stats), b"\n"))
     counts = ", ".join(f"{name}={len(rows)}" for name, rows in splits.items())
     print(f"Prepared {len(messages)} unique messages in {len(group_ids)} groups. "
           f"Verified split rows: {counts}. Purged across cutoffs: {purged}.")

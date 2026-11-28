@@ -14,8 +14,8 @@ def main():
     preparation.add_argument("--labels", action="append", default=[], type=private_path)
     preparation.add_argument("--predictions", action="append", default=[], type=private_path)
     preparation.add_argument("--redact-terms", type=private_path)
-    preparation.add_argument("--validation-start", required=True)
-    preparation.add_argument("--test-start", required=True)
+    preparation.add_argument("--validation-start")
+    preparation.add_argument("--test-start")
     training = commands.add_parser("train", help="Train and evaluate the baselines and write the versioned model.")
     training.add_argument("--work-dir", required=True, type=private_path)
     try:
