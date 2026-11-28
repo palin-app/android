@@ -33,7 +33,7 @@ foreach ($line in [IO.File]::ReadLines($reviewFile, $utf8)) {
     if (-not $id) { throw 'Prepare this workspace with Phase 4.2 before opening review.' }
     if (-not $groupsById.ContainsKey($id)) {
         $groupsById[$id] = [pscustomobject]@{ Id = $id; Direction = $row.direction; Priority = 3
-            Stratum = ''; Active = -1; Contradictory = $false
+            Stratum = ''; Active = -1; Contradictory = $false; SampleOrder = $row.sample_order
             Rows = [Collections.Generic.List[object]]::new() }
     }
     $group = $groupsById[$id]
@@ -286,10 +286,11 @@ function Set-Queue($Anchor) {
     if (-not $stratum.SelectedItem) { return }
     $groups = $stratum.SelectedItem.Groups
     if ($order.SelectedIndex -eq 1) {
-        $buckets = @($groups | Group-Object Stratum | Sort-Object Name | ForEach-Object {
+        $sample = @($groups | Where-Object { $null -ne $_.SampleOrder } | Sort-Object SampleOrder)
+        $buckets = @($groups | Where-Object { $null -eq $_.SampleOrder } | Group-Object Stratum | Sort-Object Name | ForEach-Object {
             ,@($_.Group | Sort-Object Id)
         })
-        $script:queue = @(for ($round = 0; ; $round++) {
+        $script:queue = $sample + @(for ($round = 0; ; $round++) {
             $added = $false
             foreach ($bucket in $buckets) {
                 if ($round -lt $bucket.Count) { $bucket[$round]; $added = $true }

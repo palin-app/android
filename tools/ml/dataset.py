@@ -324,6 +324,7 @@ def utc_midnight(value):
 
 
 def prepare(args, work):
+    from sampling import review_sample
     from suggestions import RuleSuggestions
 
     categories = taxonomy()
@@ -386,12 +387,15 @@ def prepare(args, work):
         "validation_start": args.validation_start, "test_start": args.test_start,
         "messages": len(messages), "purged": purged, "splits": splits,
     }
+    sample = review_sample(messages, templates, roots, template_ids)
+    sample_order = {row["template_group"]: index for index, row in enumerate(sample["templates"])}
     review = (
         encoded({
             "id": message.id, "text": message.text, "direction": message.direction,
             "template_group": template_ids[template], "template_or_campaign_group": group_ids[group],
             "verified_label": message.label, "heuristic_prediction": message.prediction,
             "active_priority": active_priorities.get(message.id),
+            "sample_order": sample_order.get(template_ids[template]),
         }) + b"\n"
         for message, template, group in zip(messages, templates, roots)
         if message.text and not message.excluded
@@ -399,11 +403,19 @@ def prepare(args, work):
     windows = {name: Counter() for name in sections}
     directions = {name: Counter() for name in ("incoming", "outgoing", "other")}
     confirmed = {name: Counter() for name in directions}
+    confidence = {name: Counter() for name in directions}
+    confidence_by_category = {name: defaultdict(Counter) for name in directions}
+    unsubscribe_markers = Counter()
     for message in messages:
         if not message.text or message.excluded:
             continue
-        category = (message.prediction or {}).get("category", "UNAVAILABLE")
+        prediction = message.prediction or {}
+        category = prediction.get("category", "UNAVAILABLE")
+        level = prediction.get("confidence", "UNAVAILABLE")
         directions[message.direction][category] += 1
+        confidence[message.direction][level] += 1
+        confidence_by_category[message.direction][category][level] += 1
+        unsubscribe_markers[message.direction] += message.text.count("zzunsubscribe11zz")
         if message.label is not None:
             confirmed[message.direction][message.label["category"] or "BINARY_ONLY"] += 1
         if message.direction == "incoming":
@@ -413,12 +425,16 @@ def prepare(args, work):
              "exact_templates": exact_count, "similar_template_groups": len({template for message, template
                                                                               in zip(messages, templates) if message.text}),
              "provisional_by_direction": directions, "confirmed_by_direction": confirmed,
+             "confidence_by_direction": confidence, "confidence_by_category": confidence_by_category,
+             "unsubscribe_11_markers_by_direction": unsubscribe_markers,
+             "stratified_template_counts": sample["counts"],
              "validation_start_utc": args.validation_start, "test_start_utc": args.test_start,
              "incoming_provisional_by_window": windows,
              "supervised_rows": {name: len(rows) for name, rows in splits.items()}, "purged_supervised_rows": purged,
              "active_learning_candidates": len(active_priorities)}
     write_private(work / "sms-review.jsonl", review)
     write_private(work / "sms-data.json", (encoded(dataset),))
+    write_private(work / "sms-review-sample.json", (encoded(sample), b"\n"))
     write_private(work / "sms-stats.json", (encoded(stats), b"\n"))
     counts = ", ".join(f"{name}={len(rows)}" for name, rows in splits.items())
     print(f"Prepared {len(messages)} unique messages in {len(group_ids)} groups. "
