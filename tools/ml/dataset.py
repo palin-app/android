@@ -116,7 +116,8 @@ def heuristic(row, categories, location):
     if (type(category) is not str or category not in categories or type(version) is not int or version < 0
             or (protection is not None and (type(protection) is not int or not 0 <= protection <= 15))):
         raise PipelineError(f"Invalid heuristic prediction in {location}.")
-    return {"category": category, "version": version, "protection": protection}
+    confidence = "LIMITED" if category in AMBIGUOUS or protection else "HIGH" if protection == 0 else "UNAVAILABLE"
+    return {"category": category, "version": version, "protection": protection, "confidence": confidence}
 
 
 @dataclass
@@ -185,11 +186,11 @@ def load_messages(args, key, categories, suggest):
         scope = "message" if direction == "incoming" else f"message-{direction}"
         message_id = fingerprint(key, scope, address, timestamp, body)
         if message_id not in messages:
-            text, hosts = redact(body, terms)
+            text, hosts = redact(body, terms, suggest.rules["unsubscribe"])
             sender = fingerprint(key, "sender", address) if address else ""
             campaigns = {fingerprint(key, "host", host) for host in hosts} if direction == "incoming" else set()
             messages[message_id] = Message(message_id, sender, timestamp, text, direction, campaigns,
-                                           prediction=suggest(body) if suggest and text else None)
+                                           prediction=suggest(body) if text else None)
         return messages[message_id]
 
     def find_message(row, location):
@@ -345,6 +346,17 @@ def prepare(args, work):
     if validation_start >= test_start:
         raise PipelineError("Validation must start before the test period.")
     templates, roots, exact_count = template_groups(messages)
+    active_priorities = {}
+    if args.active_model:
+        from model import review_priorities
+
+        held_out_groups = {group for message, group in zip(messages, roots)
+                           if message.direction == "incoming" and message.date_ms >= validation_start}
+        candidates = [message for message, group in zip(messages, roots)
+                      if message.direction == "incoming" and message.text and not message.excluded
+                      and (message.label is None or message.label["target"] is None)
+                      and message.date_ms < validation_start and group not in held_out_groups]
+        active_priorities = review_priorities(args.active_model, candidates)
     group_ids, template_ids, latest_partition = {}, {}, {}
     eligible = []
     for message, template, group in zip(messages, templates, roots):
@@ -379,6 +391,7 @@ def prepare(args, work):
             "id": message.id, "text": message.text, "direction": message.direction,
             "template_group": template_ids[template], "template_or_campaign_group": group_ids[group],
             "verified_label": message.label, "heuristic_prediction": message.prediction,
+            "active_priority": active_priorities.get(message.id),
         }) + b"\n"
         for message, template, group in zip(messages, templates, roots)
         if message.text and not message.excluded
@@ -402,7 +415,8 @@ def prepare(args, work):
              "provisional_by_direction": directions, "confirmed_by_direction": confirmed,
              "validation_start_utc": args.validation_start, "test_start_utc": args.test_start,
              "incoming_provisional_by_window": windows,
-             "supervised_rows": {name: len(rows) for name, rows in splits.items()}, "purged_supervised_rows": purged}
+             "supervised_rows": {name: len(rows) for name, rows in splits.items()}, "purged_supervised_rows": purged,
+             "active_learning_candidates": len(active_priorities)}
     write_private(work / "sms-review.jsonl", review)
     write_private(work / "sms-data.json", (encoded(dataset),))
     write_private(work / "sms-stats.json", (encoded(stats), b"\n"))

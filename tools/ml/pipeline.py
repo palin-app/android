@@ -13,6 +13,7 @@ def main():
     preparation.add_argument("--feedback", action="append", default=[], type=private_path)
     preparation.add_argument("--labels", action="append", default=[], type=private_path)
     preparation.add_argument("--predictions", action="append", default=[], type=private_path)
+    preparation.add_argument("--active-model", type=private_path)
     preparation.add_argument("--redact-terms", type=private_path)
     preparation.add_argument("--validation-start")
     preparation.add_argument("--test-start")

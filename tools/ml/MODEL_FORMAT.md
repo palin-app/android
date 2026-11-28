@@ -15,7 +15,7 @@ The logistic regression artifact is a single binary file with four numeric table
 
 | Header field | Type | Version 1 value or meaning |
 | --- | --- | --- |
-| `normalization_version` | Integer | 1, text pipeline in `text.py` |
+| `normalization_version` | Integer | 2 for current exports, text pipeline in `text.py` |
 | `buckets_per_channel` | Integer | 65536 |
 | `intercept` | Number | Finite logistic regression intercept |
 | `low_threshold` | Number | 0.05 |
@@ -27,7 +27,7 @@ Before use, reject unsupported versions, oversized files, inconsistent lengths, 
 
 ## Feature extraction and scoring
 
-1. Use version 1 normalized and redacted text from `text.py`. The optional workspace-specific mask terms are private and are absent from the binary. Verify preprocessing and masking parity on an approved corpus before interpreting desktop scores on Android.
+1. Match the normalization version in the header. Version 2 preserves a recognized unsubscribe-11 instruction as `zzunsubscribe11zz`. The optional workspace-specific mask terms are private and are absent from the binary. Verify preprocessing and masking parity on an approved corpus before interpreting desktop scores on Android.
 2. Generate overlapping character 3-, 4- and 5-grams from Unicode code points in the full prepared string, including spaces and punctuation. Use contiguous slices without padding. For the word channel, split into runs of Unicode letter and number categories (L and N), excluding underscores. Emit each word and each adjacent two-word sequence joined by a single ASCII space.
 3. For each UTF-8 n-gram, use MurmurHash3 x86 32-bit with seed zero. Interpret the hash as a signed integer, widen to a signed 64-bit integer, then take its absolute value modulo 65536. Count occurrences independently per channel. Feature signs are always positive.
 4. Multiply each bucket count by its channel's stored IDF. Divide the resulting channel vector by its Euclidean norm, or leave it at zero if empty. The exported IDF is the smoothed training IDF `1 + ln((1 + n) / (1 + df))` at bucket level.

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import struct
 
 import numpy as np
@@ -6,6 +7,7 @@ from sklearn.feature_extraction.text import HashingVectorizer, TfidfTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, make_pipeline
+from sklearn.preprocessing import normalize
 
 from dataset import encoded, PipelineError, read_dataset, write_private
 from text import NORMALIZATION_VERSION, words
@@ -39,6 +41,45 @@ def channel(analyzer):
         HashingVectorizer(analyzer=analyzer, n_features=BUCKETS, alternate_sign=False, norm=None),
         TfidfTransformer(norm="l2", use_idf=True, smooth_idf=True, sublinear_tf=False),
     )
+
+
+def review_priorities(path, candidates):
+    prefix = struct.Struct("<8sII")
+    with path.open("rb") as stream:
+        contents = stream.read(MAX_MODEL_BYTES + 1)
+    if not prefix.size <= len(contents) < MAX_MODEL_BYTES:
+        raise PipelineError("Invalid active-learning model size.")
+    magic, version, header_length = prefix.unpack_from(contents)
+    tables_offset = prefix.size + header_length
+    if (magic != b"PSMSML\0\0" or version != MODEL_VERSION
+            or tables_offset + 16 * BUCKETS != len(contents)):
+        raise PipelineError("Invalid active-learning model format.")
+    header = json.loads(contents[prefix.size:tables_offset])
+    intercept = header.get("intercept")
+    if (header.get("normalization_version") != NORMALIZATION_VERSION or header.get("buckets_per_channel") != BUCKETS
+            or type(intercept) not in {float, int} or not np.isfinite(intercept)):
+        raise PipelineError("The active-learning model is incompatible with current preprocessing.")
+    tables = np.frombuffer(contents, dtype="<f4", offset=tables_offset).reshape(4, BUCKETS)
+    if not np.isfinite(tables).all() or not (tables[::2] > 0).all():
+        raise PipelineError("Invalid active-learning model weights.")
+    vectorizers = [channel(analyzer).named_steps["hashingvectorizer"]
+                   for analyzer in (character_ngrams, word_ngrams)]
+    priorities = {}
+    for start in range(0, len(candidates), 512):
+        batch = candidates[start:start + 512]
+        texts = [message.text for message in batch]
+        logits = np.full(len(batch), intercept, dtype=np.float64)
+        for vectorizer, idf, weights in zip(vectorizers, tables[::2], tables[1::2], strict=True):
+            logits += normalize(vectorizer.transform(texts).multiply(idf), norm="l2") @ weights
+        probabilities = 1 / (1 + np.exp(-np.clip(logits, -700, 700)))
+        for message, score in zip(batch, probabilities, strict=True):
+            priority = 1 - 2 * abs(score - 0.5)
+            prediction = (message.prediction or {}).get("category")
+            if prediction not in {None, "UNKNOWN", "POSSIBLE_AUTHENTICATION"}:
+                disagreement = 1 - score if prediction == "PROMOTION" else score
+                priority = max(priority, disagreement)
+            priorities[message.id] = float(priority)
+    return priorities
 
 
 def labels(rows):

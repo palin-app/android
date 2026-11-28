@@ -85,5 +85,9 @@ class RuleSuggestions:
             category = "MIXED_SERVICE_PROMOTION" if offer else "SERVICE"
         else:
             category = "PROMOTION" if corroborated and not protection else "UNKNOWN"
+        promo_cue = offer or footer
+        contradictory = (promo_cue and bool(protection)) or protection.bit_count() > 1
+        confidence = "HIGH" if category not in {"UNKNOWN", "POSSIBLE_AUTHENTICATION"} and not contradictory else "LIMITED"
         return {"category": category, "version": self.version, "protection": protection,
-                "promotion_cue": offer or footer, "source": "desktop_rule_suggestion"}
+                "promotion_cue": promo_cue, "confidence": confidence, "contradictory": contradictory,
+                "source": "desktop_rule_suggestion"}

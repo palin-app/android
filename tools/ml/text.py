@@ -3,7 +3,8 @@ import unicodedata
 from urllib.parse import urlsplit
 
 
-NORMALIZATION_VERSION = 1
+NORMALIZATION_VERSION = 2
+FOOTER_SENTINEL = "\ue000"
 FOLDS = str.maketrans({
     "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه", "ۀ": "ه",
     "أ": "ا", "إ": "ا", "ٱ": "ا", "ـ": None, "\u200c": " ",
@@ -88,8 +89,8 @@ def private_terms(lines):
     return re.compile(r"(?<!\w)(?:" + "|".join(alternatives) + r")(?!\w)")
 
 
-def redact(body, terms):
-    body = normalize(body)
+def redact(body, terms, unsubscribe):
+    body = normalize(body).replace(FOOTER_SENTINEL, " zzprivatezz ")
     campaigns = set()
 
     def remove_web_identifier(match):
@@ -113,6 +114,7 @@ def redact(body, terms):
         body = terms.sub(" zzprivatezz ", body)
     body = PRIVATE_FIELD.sub(r"\g<label>: zzprivatezz ", body)
     body = GREETING_NAME.sub(r"\g<label>zzprivatezz", body)
+    body = unsubscribe.sub(f" {FOOTER_SENTINEL} ", body)
 
     def redact_line(line):
         line = FINANCIAL_ID.sub(r"\g<label> zzfinanceidzz ", line)
@@ -133,7 +135,8 @@ def redact(body, terms):
         return NUMBER.sub(" zznumzz ", line)
 
     lines = [" ".join(redact_line(line).split()) for line in body.split("\n")]
-    return " zzlinezz ".join(line for line in lines if line), campaigns
+    text = " zzlinezz ".join(line for line in lines if line)
+    return text.replace(FOOTER_SENTINEL, "zzunsubscribe11zz"), campaigns
 
 
 def words(text):
@@ -142,6 +145,6 @@ def words(text):
 
 def template_text(text):
     return " ".join(
-        "zzslotzz" if word.startswith("zz") and word.endswith("zz") else word
+        "zzslotzz" if word.startswith("zz") and word.endswith("zz") and word != "zzunsubscribe11zz" else word
         for word in words(text) if word != "zzlinezz"
     ) or text
