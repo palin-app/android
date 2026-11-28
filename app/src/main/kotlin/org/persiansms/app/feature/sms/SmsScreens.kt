@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,12 +33,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
@@ -82,7 +88,9 @@ internal fun SmsInboxScreen(state: SmsUiState, contacts: SmsContacts?, onAction:
 
 @Composable
 private fun ConversationList(state: SmsUiState, contacts: SmsContacts?, onAction: (SmsAction) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+    val listState = rememberLazyListState()
+    LoadMoreOnScroll(listState, state, state.conversations.size + 2, onAction)
+    LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
         item { PageHeading(stringResource(R.string.inbox_title), stringResource(R.string.inbox_subtitle)) }
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -158,7 +166,7 @@ private fun ConversationList(state: SmsUiState, contacts: SmsContacts?, onAction
                         }
                     }
                 }
-                if (state.more) item { MoreButton(onAction) }
+                if (state.loadingMore && state.more) item { LoadingRow() }
             }
         }
     }
@@ -231,14 +239,19 @@ private fun MessageList(
                 state.messages.isEmpty() -> Text(
                     stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
                 )
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    reverseLayout = true,
-                    verticalArrangement = Arrangement.spacedBy(Space.small),
-                    contentPadding = PaddingValues(vertical = Space.small),
-                ) {
-                    items(state.messages, key = SmsMessageRow::id) { MessageBubble(it, false, onAction) }
-                    if (state.more) item { MoreButton(onAction) }
+                else -> {
+                    val listState = rememberLazyListState()
+                    LoadMoreOnScroll(listState, state, state.messages.size, onAction)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        reverseLayout = true,
+                        verticalArrangement = Arrangement.spacedBy(Space.small),
+                        contentPadding = PaddingValues(vertical = Space.small),
+                    ) {
+                        items(state.messages, key = SmsMessageRow::id) { MessageBubble(it, false, onAction) }
+                        if (state.loadingMore && state.more) item { LoadingRow() }
+                    }
                 }
             }
         }
@@ -338,7 +351,9 @@ private fun SimPicker(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 
 @Composable
 internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+    val listState = rememberLazyListState()
+    LoadMoreOnScroll(listState, state, state.archive.size + 2, onAction)
+    LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
         item { PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle)) }
         if (state.access.read) {
             item { MessageSearchField(state.archiveQuery, onAction) }
@@ -356,7 +371,7 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
             }
             else -> {
                 items(state.archive, key = SmsMessageRow::id) { MessageBubble(it, true, onAction) }
-                if (state.more) item { MoreButton(onAction) }
+                if (state.loadingMore && state.more) item { LoadingRow() }
             }
         }
     }
@@ -554,8 +569,23 @@ private fun LoadingRow() {
 }
 
 @Composable
-private fun MoreButton(onAction: (SmsAction) -> Unit) {
-    TextButton(onClick = { onAction(SmsAction.More) }) { Text(stringResource(R.string.sms_more)) }
+private fun LoadMoreOnScroll(
+    listState: LazyListState,
+    state: SmsUiState,
+    itemCount: Int,
+    onAction: (SmsAction) -> Unit,
+) {
+    val canLoadMore = state.canLoadMore
+    val dispatch by rememberUpdatedState(onAction)
+    LaunchedEffect(listState, itemCount, canLoadMore) {
+        if (canLoadMore) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                layout.totalItemsCount == itemCount && layout.visibleItemsInfo.any { it.index >= itemCount - 3 }
+            }.first { it }
+            dispatch(SmsAction.More)
+        }
+    }
 }
 
 @Composable

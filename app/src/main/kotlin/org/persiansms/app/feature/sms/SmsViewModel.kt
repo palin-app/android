@@ -62,11 +62,15 @@ internal data class SmsUiState(
     val archiveQuery: String = "",
     val more: Boolean = false,
     val loading: Boolean = false,
+    val loadingMore: Boolean = false,
     val failed: Boolean = false,
     val sending: Boolean = false,
     val notice: Int? = null,
     val openInbox: Long = 0,
-)
+) {
+    val canLoadMore: Boolean
+        get() = access.read && more && !loading && !loadingMore && !failed
+}
 
 internal sealed interface SmsAction {
     data object RequestRole : SmsAction
@@ -227,8 +231,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.More -> {
-                limit += PAGE_SIZE
-                refresh()
+                if (mutableState.value.canLoadMore) {
+                    limit += PAGE_SIZE
+                    mutableState.update { it.copy(loadingMore = true) }
+                    refresh()
+                }
             }
             SmsAction.Send -> send()
             SmsAction.Retry -> refreshAccess()
@@ -348,7 +355,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         if (!foreground || !snapshot.access.read || currentSurface == SmsSurface.Other ||
             (currentSurface == SmsSurface.Inbox && (snapshot.route == SmsRoute.Media || snapshot.route is SmsRoute.Composer))
         ) {
-            mutableState.update { it.copy(loading = false, failed = false) }
+            mutableState.update { it.copy(loading = false, loadingMore = false, failed = false) }
             return
         }
         load = viewModelScope.launch {
@@ -413,13 +420,14 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         },
                         more = updated.more,
                         loading = false,
+                        loadingMore = false,
                         route = if (route is SmsRoute.Thread && address != null) route.copy(address = address) else route,
                         draft = if (address != null) current.draft.copy(address = address) else current.draft,
                     )
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                mutableState.update { it.copy(loading = false, failed = true) }
+                mutableState.update { it.copy(loading = false, loadingMore = false, failed = true) }
             }
         }
     }

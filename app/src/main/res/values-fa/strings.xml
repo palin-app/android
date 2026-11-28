@@ -90,7 +90,6 @@
     <string name="sms_archive_message">بایگانی پیام</string>
     <string name="sms_restore_message">بازگرداندن پیام</string>
     <string name="sms_archive_error">به‌روزرسانی بایگانی انجام نشد.</string>
-    <string name="sms_more">نمایش بیشتر</string>
     <string name="sms_retry">تلاش دوباره</string>
     <string name="sms_read_error">خواندن پیام‌ها انجام نشد.</string>
     <string name="sms_storage_error">پردازش یکی از پیام‌ها کامل نشد. برای بررسی وضعیت، برنامه را باز کنید.</string>

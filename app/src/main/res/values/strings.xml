@@ -90,7 +90,6 @@
     <string name="sms_archive_message">Archive message</string>
     <string name="sms_restore_message">Restore message</string>
     <string name="sms_archive_error">Could not update the archive.</string>
-    <string name="sms_more">Load more</string>
     <string name="sms_retry">Try again</string>
     <string name="sms_read_error">Could not load messages.</string>
     <string name="sms_storage_error">A message operation was interrupted. Open the app to check its status.</string>
