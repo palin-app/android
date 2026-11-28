@@ -1,0 +1,120 @@
+package org.persiansms.app.sms
+
+import org.persiansms.app.data.PersianSearch
+
+internal object AuthenticationDetector {
+    fun codeForCopy(body: String): String? {
+        val code = detect(ClassificationText(body))?.code ?: return null
+        return ClassificationRules.originalDigits.findAll(body)
+            .firstOrNull { PersianSearch.normalize(it.value) == code }?.value ?: code
+    }
+
+    fun detect(message: ClassificationText): Match? {
+        val rules = ClassificationRules
+        if (rules.code.matches(message.lines.trim())) {
+            return Match(ClassificationReason.STANDALONE_NUMBER)
+        }
+
+        val text = message.lines
+        val numbers = rules.code.findAll(text).toList()
+        if (numbers.isEmpty()) return null
+        val foreignLabels = rules.otherCodeLabel.findAll(text).toList()
+        val explicitLabels = rules.explicitAuthentication.findAll(text).toList()
+        val excluded = rules.unrelatedNumberFormats.flatMap { it.findAll(text).toList() }
+        val candidates = numbers.filterNot { number ->
+            excluded.any { it.overlaps(number) } ||
+                hasNumericUnit(text, number) ||
+                foreignLabels.any { label ->
+                    if (followsLabel(text, label, number)) {
+                        true
+                    } else {
+                        val gap = gapBetween(text, number, label)
+                        gap != null && gap.none { it in "\n.!?؟؛;" } && rules.backwardCodeLink.matches(gap) &&
+                            numbers.none { followsLabel(text, label, it) } &&
+                            (gap.any(Char::isLetter) || explicitLabels.none { followsLabel(text, it, number) })
+                    }
+                }
+        }
+        if (candidates.isEmpty()) return null
+
+        val explicitCodes = candidates.filter { number ->
+            explicitLabels.any { label -> linked(text, label, number) || nearExplicitLabel(text, label, number) }
+        }
+        if (explicitCodes.isNotEmpty()) return resolve(explicitCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
+
+        val genericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text))
+            .filter { label -> foreignLabels.none { it.overlaps(label) } }
+            .toList()
+        val genericCodes = candidates.filter { number ->
+            genericLabels.any { linked(text, it, number) } && !hasCommercialPurpose(text, number)
+        }
+        if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
+
+        if (message.hasRetrieverHash()) {
+            val retrieverCodes = candidates.filter { number ->
+                !hasCommercialPurpose(text, number) && (isCodeLine(text, number) ||
+                    (message.hasRetrieverPrefix && candidates.size == 1 && text.hasHashAfter(number)))
+            }
+            if (retrieverCodes.isNotEmpty()) return resolve(retrieverCodes, ClassificationReason.SMS_RETRIEVER_FORMAT)
+        }
+        return if (explicitLabels.isNotEmpty()) Match(ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE) else null
+    }
+
+    private fun linked(text: String, label: MatchResult, number: MatchResult): Boolean =
+        followsLabel(text, label, number) ||
+            gapBetween(text, number, label)?.let(ClassificationRules.backwardCodeLink::matches) == true
+
+    private fun followsLabel(text: String, label: MatchResult, number: MatchResult): Boolean =
+        gapBetween(text, label, number)?.let(ClassificationRules.forwardCodeLink::matches) == true
+
+    private fun nearExplicitLabel(text: String, label: MatchResult, number: MatchResult): Boolean {
+        val gap = gapBetween(text, label, number) ?: return false
+        return (gap.trimEnd().endsWith(':') || ('\n' in gap && isCodeLine(text, number))) &&
+            gap.count { it == '\n' } <= 1 && gap.none(Char::isDigit) &&
+            gap.none { it in ".!?؟؛;" } && !ClassificationRules.otherCodeLabel.containsMatchIn(gap)
+    }
+
+    private fun gapBetween(text: String, left: MatchResult, right: MatchResult): String? {
+        val start = left.range.last + 1
+        return if (right.range.first - start in 0..MAX_CODE_GAP) text.substring(start, right.range.first) else null
+    }
+
+    private fun hasNumericUnit(text: String, number: MatchResult): Boolean {
+        val rules = ClassificationRules
+        val before = text.substring(lineStart(text, number), number.range.first).trimEnd()
+        val after = text.substring(number.range.last + 1, lineEnd(text, number)).trimStart()
+        return rules.amountPrefix.containsMatchIn(before) ||
+            rules.amountSuffix.matchAt(after, 0) != null || rules.numericUnit.matchAt(after, 0) != null
+    }
+
+    private fun hasCommercialPurpose(text: String, number: MatchResult): Boolean {
+        val start = maxOf(lineStart(text, number), number.range.first - MAX_CODE_GAP)
+        val end = minOf(lineEnd(text, number), number.range.last + MAX_CODE_GAP + 1)
+        return ClassificationRules.commercialCodePurpose.containsMatchIn(text.substring(start, end))
+    }
+
+    private fun isCodeLine(text: String, number: MatchResult): Boolean =
+        text.substring(lineStart(text, number), lineEnd(text, number)).trim() == number.value
+
+    private fun lineStart(text: String, number: MatchResult): Int =
+        text.lastIndexOf('\n', number.range.first - 1) + 1
+
+    private fun lineEnd(text: String, number: MatchResult): Int =
+        text.indexOf('\n', number.range.last + 1).takeIf { it >= 0 } ?: text.length
+
+    private fun String.hasHashAfter(number: MatchResult): Boolean =
+        substring(number.range.last + 1).let { tail ->
+            '\n' in tail && ClassificationRules.appHash.matches(tail.trimEnd().substringAfterLast('\n').trim())
+        }
+
+    private fun resolve(codes: List<MatchResult>, reason: ClassificationReason): Match =
+        codes.map(MatchResult::value).distinct().singleOrNull()?.let { Match(reason, it) }
+            ?: Match(ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE)
+
+    internal class Match(val reason: ClassificationReason, val code: String? = null)
+
+    private const val MAX_CODE_GAP = 48
+}
+
+internal fun MatchResult.overlaps(other: MatchResult): Boolean =
+    range.first <= other.range.last && other.range.first <= range.last

@@ -31,6 +31,7 @@ internal class SmsTransport(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
     private val notifications: SmsNotifications,
+    private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
     private val mutex = Mutex()
     private val pendingDirectory = File(context.noBackupFilesDir, "incoming_sms")
@@ -168,9 +169,13 @@ internal class SmsTransport(
             return
         }
         val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
-        val row = checkNotNull(provider.get(id))
-        notifications.incoming(row)
-        metadata.rememberIncoming(IncomingReceipt(message.key, id))
+        val decision = classifier.classify(message.body)
+        if (decision.notifyNormally) notifications.incoming(checkNotNull(provider.get(id)))
+        metadata.completeIncoming(
+            IncomingReceipt(message.key, id),
+            decision.classification,
+            message.receivedAt.takeIf { decision.archive },
+        )
         journal.delete()
     }
 

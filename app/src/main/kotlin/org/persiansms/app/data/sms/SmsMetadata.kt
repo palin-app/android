@@ -63,7 +63,7 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun restore(id: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    abstract suspend fun saveClassification(row: SmsClassification)
+    protected abstract suspend fun saveClassification(row: SmsClassification)
 
     @Query("SELECT classification FROM sms_classification WHERE smsId = :id")
     abstract suspend fun classification(id: Long): Classification?
@@ -72,7 +72,18 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun receivedSmsId(key: String): Long?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun rememberIncoming(row: IncomingReceipt)
+    protected abstract suspend fun rememberIncoming(row: IncomingReceipt)
+
+    @Transaction
+    open suspend fun completeIncoming(
+        receipt: IncomingReceipt,
+        classification: Classification,
+        archivedAt: Long?,
+    ) {
+        saveClassification(SmsClassification(receipt.smsId, classification))
+        if (archivedAt != null) archive(ArchivedMessage(receipt.smsId, archivedAt))
+        rememberIncoming(receipt)
+    }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun reserveSend(request: OutgoingRequest): Long

@@ -48,6 +48,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.design.LocalAppLocale
@@ -56,6 +58,7 @@ import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.sms.AuthenticationDetector
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsDelivery
@@ -376,9 +379,6 @@ private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
-    val code = remember(message.body) {
-        if (OTP_HINT.containsMatchIn(message.body)) OTP_DIGITS.findAll(message.body).singleOrNull()?.value else null
-    }
     var menu by remember(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
     val color = if (incoming || archived) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.primaryContainer
@@ -414,11 +414,16 @@ private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (
                         text = { Text(stringResource(R.string.sms_copy_message)) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
                     )
-                    if (code != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sms_copy_otp)) },
-                            onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
-                        )
+                    if (menu && incoming) {
+                        val authCode by produceState<String?>(null, message.body) {
+                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
+                        }
+                        authCode?.let { code ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sms_copy_otp)) },
+                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
+                            )
+                        }
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
@@ -570,6 +575,3 @@ private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
     SmsDelivery.Failed -> R.string.sms_failed
     SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
 }
-
-private val OTP_HINT = Regex("(?i)\\b(?:otp|code|passcode|verification)\\b|کد|رمز")
-private val OTP_DIGITS = Regex("(?<![\\p{L}\\p{Nd}])[0-9٠-٩۰-۹]{4,8}(?![\\p{L}\\p{Nd}])")

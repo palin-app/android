@@ -16,7 +16,7 @@ import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 
 @Composable
-internal fun ProtectionScreen() {
+internal fun ProtectionScreen(filteringActive: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(Space.gutter)) {
         PageHeading(
@@ -30,8 +30,12 @@ internal fun ProtectionScreen() {
         ) {
             DetailRow(
                 icon = R.drawable.ic_shield,
-                title = stringResource(R.string.protection_status),
-                description = stringResource(R.string.protection_status_description),
+                title = stringResource(
+                    if (filteringActive) R.string.protection_status_active else R.string.protection_status,
+                ),
+                description = stringResource(
+                    if (filteringActive) R.string.protection_status_active_description else R.string.protection_status_description,
+                ),
                 modifier = Modifier.padding(Space.medium),
             )
         }

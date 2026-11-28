@@ -170,7 +170,9 @@ private fun AppShell(
                                 when (destination) {
                                     Destination.Inbox -> SmsInboxScreen(smsState, contacts, onSmsAction)
                                     Destination.Archive -> SmsArchiveScreen(smsState, onSmsAction)
-                                    Destination.Protection -> ProtectionScreen()
+                                    Destination.Protection -> ProtectionScreen(
+                                        filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
+                                    )
                                     Destination.Settings -> SettingsScreen(settings, language, onAction) {
                                         SmsSettings(smsState, onSmsAction)
                                     }
