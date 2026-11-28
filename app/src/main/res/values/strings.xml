@@ -30,6 +30,7 @@
     <string name="dynamic_description">هماهنگ با رنگ‌های انتخابی اندروید</string>
     <string name="dynamic_amoled_description">در پوستهٔ مشکی خالص غیرفعال است.</string>
     <string name="about_title">دربارهٔ برنامه</string>
+    <string name="about_version">نسخهٔ %1$s</string>
     <string name="offline_title">کارکرد آفلاین</string>
     <string name="offline_description">داده‌ها روی همین دستگاه می‌مانند.</string>
     <string name="onboarding_title">پیامک‌ها، روی همین دستگاه</string>
