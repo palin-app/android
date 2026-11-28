@@ -259,6 +259,59 @@ def exported_public_adapter(output, encoder_path, stress, candidate):
     return benchmark(asset, values)
 
 
+def benchmark_transformer_e2e(output, encoder_path, stress):
+    import onnx
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+
+    formats = {}
+    for variant in ("fp32", "fp16", "int8"):
+        path = output / f"sms-minilm-{variant}.onnx"
+        if not path.is_file():
+            formats[variant] = {"status": "no_export"}
+            continue
+        try:
+            graph = onnx.load(path, load_external_data=False)
+            operators = sorted({f"{node.domain or 'ai.onnx'}::{node.op_type}" for node in graph.graph.node})
+            opsets = {op.domain or "ai.onnx": op.version for op in graph.opset_import}
+            del graph
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = CPU_THREADS
+            options.inter_op_num_threads = 1
+            started = time.perf_counter()
+            tokenizer = Tokenizer.from_file(str(encoder_path / "tokenizer.json"))
+            tokenizer.enable_truncation(max_length=MAX_LENGTH)
+            tokenizer.enable_padding(length=MAX_LENGTH, pad_id=tokenizer.token_to_id("<pad>"), pad_token="<pad>")
+            session = ort.InferenceSession(path, sess_options=options, providers=["CPUExecutionProvider"])
+            inputs = {name.name for name in session.get_inputs()}
+            startup = time.perf_counter() - started
+
+            def infer(text):
+                message = cleaned(text)
+                values = public_inputs(tokenizer.encode(message), inputs)
+                if "structure" in inputs:
+                    values["structure"] = np.asarray([features(message)], dtype=np.float32)
+                return decode(session.run(None, values)[0])[0]
+
+            infer(stress[0]["text"])
+            intervals = []
+            for row in stress:
+                started = time.perf_counter()
+                scores = infer(row["text"])
+                intervals.append((time.perf_counter() - started) * 1000)
+                if not np.isfinite(scores).all():
+                    raise ValueError("Nonfinite ONNX output.")
+            formats[variant] = {"status": "desktop_cpu_verified", "bytes": path.stat().st_size,
+                                "initialization_seconds_including_tokenizer": startup,
+                                "median_ms": float(np.median(intervals)), "p95_ms": float(np.quantile(intervals, 0.95)),
+                                "synthetic_inputs": len(stress), "working_set": working_set(), "operator_domains": opsets,
+                                "operators": operators, "android_abi": "arm64-v8a/x86_64 not tested on device"}
+            del session
+        except Exception as error:
+            formats[variant] = {"status": "unverified", "error_class": type(error).__name__, "bytes": path.stat().st_size}
+    return formats
+
+
 def deployment_experiment(output, encoder_path, trained, matrix, local_best, semantic_best, scores, stress_pos, stress):
     from model import labels
 

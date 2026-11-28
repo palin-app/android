@@ -74,10 +74,12 @@ def decode(logits):
 
 
 def fit_adapter(cache, structures, train_indices, valid_indices, targets, masks, weights, valid_target,
-                valid_protected, seed, use_structure, tune, checkpoint=None):
+                valid_protected, seed, use_structure, tune, checkpoint=None, *, epochs=None, accumulation=1, soft=None):
     torch = cache.torch
     torch.manual_seed(seed)
-    last = copy.deepcopy(cache.last).requires_grad_(tune)
+    last = copy.deepcopy(cache.last).requires_grad_(bool(tune))
+    if isinstance(last, torch.nn.ModuleList) and tune == 1:
+        last[0].requires_grad_(False)
     features_size = len(STRUCTURE) if use_structure else 0
     head = torch.nn.Sequential(torch.nn.Linear(cache.hidden_size + features_size, 96), torch.nn.GELU(),
                                torch.nn.Dropout(0.15), torch.nn.Linear(96, SIZE))
@@ -89,13 +91,16 @@ def fit_adapter(cache, structures, train_indices, valid_indices, targets, masks,
     valid_cache, valid_extra = valid_indices
     best, best_rank, history = None, None, []
     start = time.perf_counter()
-    epochs = 5 if tune else 7
+    epochs = epochs or (5 if tune else 7)
     patience = 2
     unchanged = 0
     first_epoch = 0
-    identity = hashlib.sha256(encoded([cache.provenance, seed, use_structure, tune, epochs]))
+    identity = hashlib.sha256(encoded([cache.provenance, seed, use_structure, tune, epochs, accumulation]))
     for value in (*train_indices, *valid_indices, targets, masks, weights, valid_target, valid_protected):
         identity.update(np.asarray(value).tobytes())
+    if soft is not None:
+        identity.update(np.asarray(soft).tobytes())
+        soft = torch.from_numpy(np.asarray(soft, dtype=np.float32))
     signature = identity.hexdigest()
     if checkpoint and checkpoint.is_file():
         saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
@@ -108,26 +113,37 @@ def fit_adapter(cache, structures, train_indices, valid_indices, targets, masks,
     for epoch in range(first_epoch if unchanged < patience else epochs, epochs):
         torch.manual_seed(seed + epoch)
         head.train()
-        last.train(tune)
+        last.train(bool(tune))
+        if isinstance(last, torch.nn.ModuleList) and tune == 1:
+            last[0].eval()
         order = np.random.default_rng(seed + epoch).permutation(len(cache_indices))
         loss_sum = 0.0
-        for start_index in range(0, len(order), 32):
-            positions = order[start_index:start_index + 32]
+        optimizer.zero_grad(set_to_none=True)
+        batch_size = 16 if accumulation > 1 else 32
+        batch_count = (len(order) + batch_size - 1) // batch_size
+        for batch_index, start_index in enumerate(range(0, len(order), batch_size)):
+            positions = order[start_index:start_index + batch_size]
             state, attention = cache.batch(cache_indices[positions])
             hidden = pooled(last, state, attention)
             if use_structure:
                 hidden = torch.cat([hidden, torch.from_numpy(structures[extra[positions]])], dim=1)
             raw = head(hidden)
             cross = torch.nn.functional.cross_entropy(raw[:, :3], target[positions, :3].argmax(dim=1), reduction="none")
+            if soft is not None:
+                distill = soft[positions]
+                available = distill.sum(dim=1) > 0
+                soft_cross = -(distill * raw[:, :3].log_softmax(dim=1)).sum(dim=1)
+                cross = torch.where(available, 0.65 * cross + 0.35 * soft_cross, cross)
             multi = torch.nn.functional.binary_cross_entropy_with_logits(raw[:, 3:], target[positions, 3:], reduction="none")
             active = mask[positions, 3:]
             misc = (multi * active).sum(dim=1) / active.sum(dim=1).clamp_min(1)
             batch_weights = weight[positions]
             loss = ((cross + 0.8 * misc) * batch_weights).sum() / batch_weights.sum()
-            optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(list(last.parameters()) + list(head.parameters()), 1.0)
-            optimizer.step()
+            (loss / min(accumulation, batch_count - (batch_index // accumulation) * accumulation)).backward()
+            if (batch_index + 1) % accumulation == 0 or batch_index + 1 == batch_count:
+                torch.nn.utils.clip_grad_norm_(list(last.parameters()) + list(head.parameters()), 1.0)
+                optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
             loss_sum += float(loss.detach()) * len(positions)
         output = infer_adapter(cache, structures, valid_cache, valid_extra, last, head, use_structure)
         rank = validation_rank(output[:, 1], valid_target, valid_protected)
@@ -148,8 +164,15 @@ def fit_adapter(cache, structures, train_indices, valid_indices, targets, masks,
             break
     last.load_state_dict(best[0])
     head.load_state_dict(best[1])
+    original = dict(cache.last.named_parameters())
+    changes = {name: float((value.detach() - original[name].detach()).abs().max())
+               for name, value in last.named_parameters()}
     return last.eval(), head.eval(), {"epochs": history, "best_epoch": best[2],
-                                    "resumed_from_epoch": first_epoch, "seconds": time.perf_counter() - start}
+                                    "resumed_from_epoch": first_epoch, "seconds": time.perf_counter() - start,
+                                    "trainable_backbone_parameters": sum(p.numel() for p in last.parameters() if p.requires_grad),
+                                    "trainable_head_parameters": sum(p.numel() for p in head.parameters()),
+                                    "changed_backbone_parameter_tensors": sum(value > 0 for value in changes.values()),
+                                    "maximum_backbone_parameter_change": max(changes.values()), "gradient_accumulation": accumulation}
 
 
 def infer_adapter(cache, structures, indexes, extra, last, head, use_structure):

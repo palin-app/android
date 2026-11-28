@@ -11,7 +11,7 @@ from semantic_heads import PROMOTIONAL, cleaned
 from text import sender_key, template_text
 
 
-def load_private(work, xml, output):
+def load_private(work, xml, output, extra_stress=()):
     phase = work / "phase45"
     dataset, digest = read_dataset(phase, weak=True)
     incoming = [row for row in read_rows(phase / "sms-review.jsonl") if row["direction"] == "incoming"]
@@ -57,7 +57,7 @@ def load_private(work, xml, output):
                    {name: dataset[f"{name}_start"] for name in ("validation", "test")},
                "independent_evaluation": False,
                "limitation": "The existing corpus was previously examined. No independently labeled external set was available."}
-    synthetic, stress, robust = synthetic_data()
+    synthetic, stress, robust = synthetic_data(extra_stress)
     write_private(output / "sms-synthetic-train.json", (encoded(synthetic), b"\n"))
     write_private(output / "sms-synthetic-stress-inputs.json", (encoded(stress), b"\n"))
     return incoming, index, decisions, splits, historical, summary, synthetic, stress, robust
@@ -69,10 +69,10 @@ def synthetic_row(family, category, text, source):
                                                   "target": category in PROMOTIONAL}}
 
 
-def synthetic_data():
+def synthetic_data(extra_stress=()):
     training = [synthetic_row(f"{family}/{index}", category, text, "synthetic_training")
                 for family, category, texts in TRAIN for index, text in enumerate(texts)]
-    stress = [synthetic_row(family, category, text, "synthetic_stress") for family, category, text in STRESS]
+    stress = [synthetic_row(family, category, text, "synthetic_stress") for family, category, text in (*STRESS, *extra_stress)]
     if ({row["family"] for row in training} & {row["family"] for row in stress}
             or {template_text(row["text"]) for row in training} & {template_text(row["text"]) for row in stress}):
         raise PipelineError("Synthetic training and stress templates overlap.")

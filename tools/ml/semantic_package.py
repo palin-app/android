@@ -13,9 +13,10 @@ from semantic_metrics import reliability_svg
 
 
 def package(destination, incoming, decisions, index, splits, scores, semantic_scores, guarded, actions, report,
-            agreement, learned_guard):
+            agreement, learned_guard, teacher_extra=None):
     salt = token_bytes(32)
     row_split = {row["id"]: name for name, rows in splits.items() for row in rows}
+    teacher_extra = teacher_extra or {}
 
     def identifier(scope, value):
         return scope + "_" + hmac.digest(salt, value.encode("ascii"), "sha256").hex()[:24]
@@ -62,6 +63,9 @@ def package(destination, incoming, decisions, index, splits, scores, semantic_sc
             **action,
             **{key: round(float(values[position]), 8) for key, values in scores.items()},
         })
+        if "phase47" in report:
+            records[-1]["teacher_augmented_fit"] = key in teacher_extra
+            records[-1]["teacher_category_for_augmented_fit"] = teacher_extra[key]["weak_label"]["category"] if key in teacher_extra else ""
     files = {
         "dataset_statistics.json": report["dataset"], "architecture_and_training.json": report["configuration"],
         "model_comparison.json": {"selected": report["selected"], "semantic_head": report["best_semantic"],
@@ -89,6 +93,12 @@ def package(destination, incoming, decisions, index, splits, scores, semantic_sc
         "model_disagreements.csv": [row for row in records if row["model_disagreement"]],
         "verified_errors.csv": [row for row in records if row["verified_error_at_0_5"] is True],
     }
+    if "phase47" in report:
+        phase = report["phase47"]
+        files.update({"environment_and_downloads.json": {"environment": phase["environment"], "assets": phase["assets"]},
+                      "historical_v4_metrics.json": phase["historical_v4"],
+                      "independent_data_review.json": phase["independent_data"],
+                      "fine_tuning_and_distillation.json": {key: phase[key] for key in ("fine_tuning", "distillation")}})
     with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".zip", delete=False) as stream:
         temporary = Path(stream.name)
     try:

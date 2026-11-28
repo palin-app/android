@@ -26,10 +26,12 @@ def main():
     training.add_argument("--debias", action="store_true", help="Train and compare Phase 4.4 variants.")
     training.add_argument("--contextual", action="store_true", help="Train and evaluate Phase 4.5 and its hybrid simulation.")
     training.add_argument("--semantic", action="store_true", help="Run the private Phase 4.6 semantic pipeline.")
+    training.add_argument("--semantic-v5", action="store_true", help="Run Phase 4.7 qualification and fine-tuning.")
     training.add_argument("--xml", type=private_path)
     training.add_argument("--encoder-dir", type=private_path)
     training.add_argument("--teacher-dir", type=private_path)
     training.add_argument("--fallback-only", action="store_true")
+    training.add_argument("--teacher-limit", type=int, default=0)
     training.add_argument("--evaluation", type=private_path)
     training.add_argument("--previous-evaluation", type=private_path)
     try:
@@ -39,12 +41,16 @@ def main():
                 raise PipelineError("Provide at least one XML backup or reviewed feedback source.")
             args.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             prepare(args, args.work_dir)
-        elif args.semantic:
+        elif args.semantic or args.semantic_v5:
             if not args.xml or not args.evaluation:
                 raise PipelineError("Phase 4.6 requires --xml and --evaluation.")
             from semantic_pipeline import train_semantic
 
-            train_semantic(args.work_dir, args.xml, args.evaluation, args.encoder_dir, args.teacher_dir, args.fallback_only)
+            if args.semantic_v5 and (not args.previous_evaluation or args.fallback_only or args.teacher_limit < 0
+                                     or args.previous_evaluation == args.evaluation):
+                raise PipelineError("Phase 4.7 requires a separate previous evaluation, no fallback-only flag, and a nonnegative teacher limit.")
+            train_semantic(args.work_dir, args.xml, args.evaluation, args.encoder_dir, args.teacher_dir, args.fallback_only,
+                           args.previous_evaluation if args.semantic_v5 else None, args.teacher_limit)
         elif args.debias or args.contextual:
             from debias_model import train_debiased
 

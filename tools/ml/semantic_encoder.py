@@ -44,19 +44,22 @@ def local_transformer(path, causal=False):
 
 
 class EncoderCache:
-    def __init__(self, path, work, texts):
+    def __init__(self, path, work, texts, tail_blocks=1):
         self.torch = offline_runtime()
         torch = self.torch
         self.tokenizer, self.base = local_transformer(path)
         if self.base.config.model_type != "bert":
             raise PipelineError("The Phase 4.6 last-block adapter requires the approved BERT-shaped MiniLM.")
-        self.last = copy.deepcopy(self.base.encoder.layer[-1]).eval()
-        self.base.encoder.layer = torch.nn.ModuleList(list(self.base.encoder.layer[:-1]))
+        layers = list(self.base.encoder.layer)
+        self.last = (copy.deepcopy(layers[-1]) if tail_blocks == 1 else
+                     torch.nn.ModuleList(copy.deepcopy(layers[-tail_blocks:]))).eval()
+        self.base.encoder.layer = torch.nn.ModuleList(layers[:-tail_blocks])
         self.base.requires_grad_(False)
         self.unique = list(dict.fromkeys(texts))
         self.mapping = {text: index for index, text in enumerate(self.unique)}
         self.hidden_size = self.base.config.hidden_size
         settings = {"encoder_revision": ENCODER_REVISION, "max_length": MAX_LENGTH, "pre_layer_dtype": "float16",
+                     "tail_blocks": tail_blocks,
                     "input_digest": hashlib.sha256(encoded(self.unique)).hexdigest(),
                     "weights_digest": hash_file(path / "model.safetensors"),
                     "tokenizer_digest": hash_file(path / "tokenizer.json"),
@@ -112,9 +115,17 @@ def hash_file(path):
 
 def pooled(last, state, mask):
     attention = (~mask[:, None, None, :]).to(state.dtype) * -10000
-    encoded_state = last(state, attention_mask=attention)[0]
+    layers = last if isinstance(last, last_module_list()) else (last,)
+    for layer in layers:
+        state = layer(state, attention_mask=attention)[0]
     weights = mask[:, :, None].to(state.dtype)
-    return (encoded_state * weights).sum(dim=1) / weights.sum(dim=1).clamp_min(1)
+    return (state * weights).sum(dim=1) / weights.sum(dim=1).clamp_min(1)
+
+
+def last_module_list():
+    from torch.nn import ModuleList
+
+    return ModuleList
 
 
 def public_inputs(item, input_names):

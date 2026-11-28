@@ -114,6 +114,14 @@ The archive combines results from fixed weak benchmarks, separately authored syn
 
 ## Training setup
 
+Phase 4.7 uses the Windows x64 Python 3.11 environment in `work\phase47\.venv` and `semantic-v5-windows.lock.txt`. Use official PyPI wheels or a verified local wheelhouse. The Phase 4.7 snapshot verifier checks the pinned weight, tokenizer, configuration, and license/card digests without network access. `semantic_assets.download` can resume SHA-256-verified public large-file downloads, including compatible Phase 4.6 range files.
+
+~~~powershell
+pnpm ml:train --semantic-v5 --work-dir $work --xml "$private\sms.xml" --previous-evaluation "$private\evaluation_v4.zip" --evaluation "$private\evaluation_v5.zip" --encoder-dir "$work\public-models\minilm" --teacher-dir "$work\public-models\qwen"
+~~~
+
+Teacher qualification uses original synthetic contrasts, two constrained prompts, and a fixed acceptance gate. A rejected teacher contributes no labels or distributions. If the teacher qualifies, new fitting rows must pass chronological/campaign isolation and contextual corroboration; private batch files can resume and no label is propagated to an unscored row. `--teacher-limit` optionally bounds a qualification-passing desktop pilot. The pipeline compares a trained frozen head, one- and two-block fine-tuning, structure ablation, repeated seeds, and, only when qualified targets exist, hard-label augmentation versus soft distillation. Each experiment reports actual changes to initialized backbone parameters. No part of this workflow changes Android runtime behavior.
+
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.
 
 From the repository root, set the paths and select two UTC dates in `YYYY-MM-DD` format. The example variables are placeholders for your own paths and cutoffs.

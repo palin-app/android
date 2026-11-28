@@ -75,7 +75,7 @@ def stacked_baseline(train_rows, train_pos, synthetic_pos, texts, matrix, target
 
 
 def feature_scorer(output, work, encoder_path, all_texts, structures, train_pos, val_pos, synthetic_pos, targets, masks,
-                   weights, valid_targets, guarded):
+                   weights, valid_targets, guarded, phase47=False, distillation=None):
     matrix = local_vectors(all_texts, structures)
     training_rows = np.r_[train_pos, synthetic_pos]
     scores, notes = {}, {}
@@ -97,26 +97,38 @@ def feature_scorer(output, work, encoder_path, all_texts, structures, train_pos,
     encoder_export = None
     if encoder_path and (encoder_path / "model.safetensors").is_file():
         try:
-            cache = EncoderCache(encoder_path, output, all_texts)
+            cache = EncoderCache(encoder_path, output, all_texts, tail_blocks=2 if phase47 else 1)
         except (ImportError, PipelineError, OSError, RuntimeError, ValueError) as error:
             notes["last_block_initialization"] = {"status": "blocked", "error_class": type(error).__name__}
             if isinstance(error, ModuleNotFoundError):
                 notes["last_block_initialization"]["missing_module"] = error.name
     if cache is not None:
         indexed = cache.indexes(all_texts)
+        unique, first, inverse = np.unique(indexed, return_index=True, return_inverse=True)
         candidates = {}
-        for structure, tune, seed in ((False, False, 46), (False, True, 46), (True, True, 46), (True, True, 146)):
-            key = f"minilm_{'last_block' if tune else 'frozen_head'}_{'structural' if structure else 'lexical'}_seed{seed}"
+        variants = ((False, 0, 46), (False, 1, 46), (True, 1, 46), (True, 2, 46), (True, 1, 146)) if phase47 else (
+            (False, 0, 46), (False, 1, 46), (True, 1, 46), (True, 1, 146))
+        variants = [(structure, tune, seed, "") for structure, tune, seed in variants]
+        if distillation:
+            variants += [(True, 1, 46, "distilled_hard_"), (True, 1, 46, "distilled_soft_")]
+        for structure, tune, seed, mode in variants:
+            depth = ("frozen_head", "last_block", "last_two_blocks")[tune]
+            key = f"minilm_{mode}{depth}_{'structural' if structure else 'lexical'}_seed{seed}"
+            fit_pos, fit_targets, fit_mask, fit_weight, soft = (
+                distillation if mode else (training_rows, targets, masks, weights, None))
             last, head, timings = fit_adapter(
-                cache, structures, (indexed[training_rows], training_rows), (indexed[val_pos], val_pos),
-                targets, masks, weights, valid_targets, guarded, seed, structure, tune,
+                cache, structures, (indexed[fit_pos], fit_pos), (indexed[val_pos], val_pos),
+                fit_targets, fit_mask, fit_weight, valid_targets, guarded, seed, structure, tune,
                 output / f"sms-checkpoint-{key}.pt",
+                epochs=3 if phase47 else None, accumulation=2 if phase47 else 1,
+                soft=soft if mode == "distilled_soft_" else None,
             )
-            scores[key] = infer_adapter(cache, structures, indexed, np.arange(len(indexed)), last, head, structure)
+            scores[key] = infer_adapter(cache, structures, unique, first, last, head, structure)[inverse]
             notes[key] = timings
             candidates[key] = last, head, structure
             print(f"Completed {key}.", flush=True)
-        best = min(candidates, key=lambda name: validation_rank(scores[name][val_pos, 1], valid_targets, guarded))
+        eligible = [name for name in candidates if notes[name]["changed_backbone_parameter_tensors"]] if phase47 else []
+        best = min(eligible or candidates, key=lambda name: validation_rank(scores[name][val_pos, 1], valid_targets, guarded))
         last, head, structure = candidates[best]
         encoder_export = cache, last, head, structure, best
         notes["encoder_status"] = {"status": "completed", "unique_inputs": len(cache.unique),
@@ -124,7 +136,7 @@ def feature_scorer(output, work, encoder_path, all_texts, structures, train_pos,
     else:
         notes["encoder_status"] = {"status": "last_block_initialization_blocked" if "last_block_initialization" in notes
                                    else "approved_safetensors_not_available"}
-        if encoder_path and (encoder_path / "model_public_int8.onnx").is_file():
+        if not phase47 and encoder_path and (encoder_path / "model_public_int8.onnx").is_file():
             try:
                 embeddings, details = public_int8_embeddings(encoder_path, output, all_texts)
                 notes["public_int8_backbone"] = details
@@ -142,14 +154,19 @@ def feature_scorer(output, work, encoder_path, all_texts, structures, train_pos,
     return scores, notes, sizes, matrix, local_best, encoder_export
 
 
-def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False):
+def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False, previous=None, teacher_limit=0):
     from semantic_package import package
     from semantic_deploy import deployment_experiment, physical_memory
 
     started = time.perf_counter()
-    output = work / "phase46"
+    output = work / ("phase47" if previous else "phase46")
     output.mkdir(mode=0o700, exist_ok=True)
-    incoming, index, decisions, splits, historical, data, synthetic, stress, robust = load_private(work, xml, output)
+    extra_stress = ()
+    if previous:
+        from semantic_phase47 import STRESS_V5
+
+        extra_stress = STRESS_V5
+    incoming, index, decisions, splits, historical, data, synthetic, stress, robust = load_private(work, xml, output, extra_stress)
     normal_texts = [row["text"] for row in incoming]
     n = len(incoming)
     raw = normal_texts + [row["text"] for row in synthetic + stress]
@@ -167,7 +184,24 @@ def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False
     target, mask = (np.asarray(group) for group in zip(*(supervision(row) for row in splits["train"] + synthetic), strict=True))
 
     teacher_summary, teacher_records = {"status": "teacher_weights_not_available"}, {}
-    if teacher and not fallback_only and (teacher / "model.safetensors").is_file():
+    phase = None
+    distillation, extra = None, {}
+    if previous:
+        from semantic_phase47 import distillation_inputs, environment, teacher_run
+
+        phase = environment(work, encoder, teacher, previous)
+        if not phase["assets"]["minilm"]["loadable_assets_present"] or not phase["environment"]["runtime"]["verified"]:
+            raise PipelineError("Phase 4.7 needs the verified MiniLM assets and working PyTorch; no frozen substitute was run.")
+        try:
+            teacher_summary, teacher_records, extra = teacher_run(output, teacher, incoming, splits, historical,
+                                                                   decisions, phase, teacher_limit)
+            if extra:
+                distillation = distillation_inputs(splits["train"], synthetic, index, train_pos, synth_pos, extra, teacher_records)
+        except (ImportError, PipelineError, OSError, RuntimeError, ValueError, TypeError) as error:
+            teacher_summary = {"status": "qualification_or_labeling_failed", "error_class": type(error).__name__}
+        phase["distillation"] = {"status": "executing_hard_and_soft" if distillation else "not_run_no_qualified_labels",
+                                 "teacher_augmented_rows": len(extra) if distillation else 0}
+    elif teacher and not fallback_only and (teacher / "model.safetensors").is_file():
         try:
             from semantic_teacher import teacher_labels
 
@@ -175,11 +209,11 @@ def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False
         except (ImportError, PipelineError, OSError, RuntimeError, ValueError, TypeError) as error:
             teacher_summary = {"status": "teacher_inference_unavailable", "error_class": type(error).__name__}
     guarded = protection(incoming)
-    weights = fit_weights(splits["train"], synthetic, teacher_records)
+    weights = fit_weights(splits["train"], synthetic, {} if previous else teacher_records)
     valid_targets = labels(splits["validation"])
     heads, notes, sizes, matrix, local_best, encoder_export = feature_scorer(
         output, work, None if fallback_only else encoder, all_texts, structures, train_pos, val_pos, synth_pos,
-        target, mask, weights, valid_targets, guarded[val_pos],
+        target, mask, weights, valid_targets, guarded[val_pos], bool(previous), distillation,
     )
     if fallback_only:
         notes["encoder_status"]["status"] = "fallback_experiment_requested"
@@ -198,6 +232,8 @@ def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False
     all_scores["group_oof_stacking"] = stack.predict_proba(np.column_stack([all_scores[f"local_mlp_structural_seed{SEEDS[0]}"],
                                                                           current_lr]))[:, 1]
     pool = [name for name in heads if name.startswith("minilm")] or list(heads)
+    if previous:
+        pool = [name for name in pool if notes[name].get("changed_backbone_parameter_tensors")] or pool
     best_semantic = min(pool, key=lambda name: validation_rank(all_scores[name][val_pos], valid_targets, guarded[val_pos]))
     for weight in FUSION_WEIGHTS:
         all_scores[f"weighted_fusion_{weight:g}"] = weight * all_scores[best_semantic] + (1 - weight) * all_scores["v3_character"]
@@ -285,20 +321,37 @@ def train_semantic(work, xml, destination, encoder, teacher, fallback_only=False
         item.update(protected_design_expectation=item["category"] in ESSENTIAL or item["category"] == "AMBIGUOUS",
                      rule_category=rule_view["category"], hybrid_decision=decision, hybrid_reason=reason)
     baseline_stress["rule_only"] = measurements_synthetic(stress, np.asarray(stress_rules))
+    if extra_stress:
+        k = len(extra_stress)
+        report["synthetic"]["new_v5_suite"] = {
+            name: measurements_synthetic(stress[-k:], values[stress_pos[-k:]]) for name, values in all_scores.items()
+            if name != "rule_only"}
+        report["synthetic"]["new_v5_suite"]["rule_only"] = measurements_synthetic(stress[-k:], np.asarray(stress_rules[-k:]))
     changed = {key: sum(robust[row["id"]][key] != row["text"] for row in stress) for key in transformation_keys}
     report["robustness"] = counterfactual_report(all_scores[selected][stress_pos],
                                                 {key: all_scores[selected][positions] for key, positions in transformation_pos.items()}, changed)
     report["model_deployment"] = deployment_experiment(output, encoder, encoder_export, matrix, local_best,
-                                                       best_semantic, all_scores, stress_pos, stress)
+                                                        best_semantic, all_scores, stress_pos, stress)
+    if previous and encoder_export:
+        from semantic_deploy import benchmark_transformer_e2e
+
+        report["model_deployment"]["end_to_end_desktop"] = benchmark_transformer_e2e(output, encoder, stress)
     report["resource"] = {"cpu": platform.processor() or platform.machine(), "logical_cores": os.cpu_count(),
                           "elapsed_seconds": time.perf_counter() - started,
                           "torch_cuda_used": False, "environment": platform.platform(),
                           "memory": physical_memory()}
     report["privacy"] = privacy_counts(normal_texts)
     report["research"] = json.loads(Path(__file__).with_name("semantic_research.json").read_bytes())
+    if phase:
+        phase["distillation"]["status"] = ("completed" if any("distilled" in name for name in heads) else
+                                           "blocked_encoder" if distillation else phase["distillation"]["status"])
+        phase["fine_tuning"] = {"changed_backbone_models": [name for name in heads
+                                                            if notes[name].get("changed_backbone_parameter_tensors")],
+                                 "full_and_parameter_efficient": "not run within bounded CPU budget"}
+        report["phase47"] = phase
     write_private(output / "sms-semantic-report.json", (encoded(report), b"\n"))
     package(destination, incoming, decisions, index, splits, all_scores, heads[best_semantic], guarded, actions, report,
-            agreement[:n], learned_guard[:n])
+            agreement[:n], learned_guard[:n], teacher_extra=extra)
     print(f"Phase 4.6 scored {n} incoming messages. Selected: {selected}.", flush=True)
 
 
