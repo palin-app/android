@@ -96,6 +96,22 @@ The simulation compares the stored desktop rule decision, an ML-only 0.5 diagnos
 
 Reports include both frozen weak-reference comparisons at message and template level. Template scores average members with an agreed binary reference. Per-category intervals are descriptive and may understate uncertainty when messages share templates. Original synthetic stress examples run separately after fitting. The ZIP contains static semantic events and structural placeholders in place of message wording. The two earlier evaluations covered the available corpus, so the new chronological test cannot serve as an independent external set.
 
+## Phase 4.6 semantic transfer and ensemble evaluation
+
+Phase 4.6 validates the complete XML against the Phase 4.5 private preparation, freezes all three historical diagnostics, and writes new models and reports under `work\phase46`. The pipeline uses the existing `ml:train` command. It has no automated publishing or Android integration.
+
+Use the offline training environment described below. The optional neural backend needs the official CPU wheel for PyTorch 2.7.1 and `semantic-requirements.txt`. Install approved wheels from a local wheelhouse. Download only approved public assets from the pinned revisions in `semantic_encoder.py` and provide the local asset directories. The loader verifies the approved weight digests, accepts SafeTensors or the specifically pinned public ONNX graph, disables remote model code, and enables offline mode before model loading. The research manifest records sources and licensing review.
+
+~~~powershell
+$private = Join-Path $env:USERPROFILE 'SMS-Dataset'
+$work = Join-Path $private 'work'
+pnpm ml:train --semantic --work-dir $work --xml "$private\sms.xml" --evaluation "$private\evaluation_v4.zip" --encoder-dir "$work\public-models\minilm" --teacher-dir "$work\public-models\qwen"
+~~~
+
+MiniLM last-block adaptation trains primary intent, independent protection and promotional intent, and multilabel detail heads. Both lexical and structural input are compared. Resumable checkpoints contain the optimizer and an input signature. If SafeTensors or PyTorch is unavailable, the pinned public INT8 graph can supply frozen embeddings with trained task heads. The INT8 path encodes one unpadded message at a time in both training and export verification because dynamic activation quantization makes scores sensitive to padding and to other messages in the batch. `--fallback-only` runs the non-TF-IDF nonlinear baseline, current statistical features, grouped out-of-fold stacking and weighted fusion without pretrained assets. Teacher output uses constrained option scores and agreement across two distinct prompts on diverse fitting templates only. It stays separate from weak and human labels and supplies a bounded agreement weight.
+
+The archive combines results from fixed weak benchmarks, separately authored synthetic data and synthetic robustness transformations. Temperature and Platt estimates fitted on weak validation are diagnostic. Isotonic estimation is skipped if a class lacks support. Structured review rows omit original text. Model weights and checkpoints remain in the private workspace. There is no 2 MB limit for the new formats. ONNX benchmarks are desktop CPU runs without tokenization. Device latency, startup, memory and battery remain unverified until measured on a phone.
+
 ## Training setup
 
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.

@@ -48,7 +48,7 @@ def protection_kind(rule, context):
     return ""
 
 
-def hybrid_action(rule, context, score, operating_point):
+def hybrid_action(rule, context, score, operating_point, *, agreement=True, learned_protection=False):
     protection = protection_kind(rule, context)
     if protection:
         return "keep", protection
@@ -56,6 +56,10 @@ def hybrid_action(rule, context, score, operating_point):
         return "abstain", "inference_unavailable_or_invalid"
     if operating_point is None:
         return "abstain", "operating_point_not_validated"
+    if learned_protection:
+        return "abstain", "learned_protection_or_ambiguous_intent"
+    if not agreement:
+        return "abstain", "model_disagreement"
     if not context["explicit_offer"] or rule.get("category") != "PROMOTION" or rule.get("contradictory"):
         return "abstain", "missing_or_conflicting_promotional_evidence"
     if score >= operating_point:
@@ -147,14 +151,16 @@ def compare_fixed(rows, before, after):
         "interval_limitation": "Descriptive Wilson intervals assume independent messages. Use template metrics to inspect clustering."}
 
 
-def run_simulation(incoming, scores, points, decisions, benchmark):
+def run_simulation(incoming, scores, points, decisions, benchmark, agreement=None, learned_protection=None):
     selected, validation = points
     actions = []
-    for row, score in zip(incoming, scores, strict=True):
+    for index, (row, score) in enumerate(zip(incoming, scores, strict=True)):
         rule, context = row["heuristic_prediction"] or {}, row["semantics"]
         protection = protection_kind(rule, context)
         rule_archive = rule.get("category") == "PROMOTION" and not rule.get("protection")
-        hybrid, reason = hybrid_action(rule, context, float(score), selected)
+        hybrid, reason = hybrid_action(rule, context, float(score), selected,
+                                       agreement=agreement is None or bool(agreement[index]),
+                                       learned_protection=learned_protection is not None and bool(learned_protection[index]))
         actions.append({
             "rule_only_archive_candidate": rule_archive, "ml_only_archive_candidate": bool(score >= 0.5),
             "hybrid_archive_candidate": hybrid == "archive_candidate", "hybrid_decision": hybrid,

@@ -25,6 +25,11 @@ def main():
     training.add_argument("--weak", action="store_true", help="Train using the experimental weak-label dataset.")
     training.add_argument("--debias", action="store_true", help="Train and compare Phase 4.4 variants.")
     training.add_argument("--contextual", action="store_true", help="Train and evaluate Phase 4.5 and its hybrid simulation.")
+    training.add_argument("--semantic", action="store_true", help="Run the private Phase 4.6 semantic pipeline.")
+    training.add_argument("--xml", type=private_path)
+    training.add_argument("--encoder-dir", type=private_path)
+    training.add_argument("--teacher-dir", type=private_path)
+    training.add_argument("--fallback-only", action="store_true")
     training.add_argument("--evaluation", type=private_path)
     training.add_argument("--previous-evaluation", type=private_path)
     try:
@@ -34,6 +39,12 @@ def main():
                 raise PipelineError("Provide at least one XML backup or reviewed feedback source.")
             args.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             prepare(args, args.work_dir)
+        elif args.semantic:
+            if not args.xml or not args.evaluation:
+                raise PipelineError("Phase 4.6 requires --xml and --evaluation.")
+            from semantic_pipeline import train_semantic
+
+            train_semantic(args.work_dir, args.xml, args.evaluation, args.encoder_dir, args.teacher_dir, args.fallback_only)
         elif args.debias or args.contextual:
             from debias_model import train_debiased
 
