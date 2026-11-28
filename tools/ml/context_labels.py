@@ -84,6 +84,30 @@ def context_votes(message):
         if "?" in text or "؟" in text or PERSONAL_TURN.search(text):
             votes["personal_turn"] = "PERSONAL"
 
+    semantics = message.semantics
+    if semantics is not None:
+        facts = set(semantics["facts"])
+        strong = set(semantics["strong"])
+        protected_layout = {"AUTHENTICATION": "authentication_layout", "FINANCIAL": "banking_layout",
+                            "ACCOUNT_SECURITY": "security_layout", "SERVICE": "service_layout"}
+        if len(strong) == 1:
+            category = next(iter(strong))
+            votes[protected_layout[category]] = category
+            if category in protected or desktop == category or (
+                category == "FINANCIAL" and "balance_warning" in facts and BANK.search(text)
+                and (SERVICE_INTERRUPTION.search(text) or len(set(BANK_FIELD.findall(text))) >= 2)
+            ):
+                votes["protected_language"] = category
+        if "conditional_or_future" in facts or "negated_event" in facts:
+            for category in ("FINANCIAL", "SERVICE"):
+                if category not in strong:
+                    votes.pop(protected_layout[category], None)
+        if not semantics["explicit_offer"]:
+            votes.pop("offer_layout", None)
+        guard = guard or bool(strong) or semantics["uncertain_auth"] or semantics["mixed"]
+        service = service or "SERVICE" in strong
+        offer = semantics["explicit_offer"]
+
     layouts = {name for name in votes if name.endswith("_layout")}
     hard = []
     for active, reason in (
@@ -97,4 +121,16 @@ def context_votes(message):
     ):
         if active:
             hard.append(reason)
+    if semantics is not None:
+        if "commercial_code" in facts and desktop == "POSSIBLE_AUTHENTICATION":
+            hard.append("commercial_code_with_authentication_rule")
+        if "tracking_identifier" in facts and desktop == "POSSIBLE_AUTHENTICATION":
+            hard.append("tracking_with_authentication_rule")
+        if "ussd_command" in facts:
+            hard.append("ussd_command")
+        if "short_numeric_authentication_candidate" in facts:
+            hard.append("bare_numeric_authentication_candidate")
+        if footer and ("confirmed_financial_event" in facts or "completed_service_event" in facts):
+            hard.append("completed_transaction_with_footer")
+        return votes, guard, semantics["mixed"] and "service_layout" in layouts, hard
     return votes, guard, service and "service_layout" in layouts and offer, hard

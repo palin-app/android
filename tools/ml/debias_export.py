@@ -42,6 +42,13 @@ def display_text(text):
     return " ".join(safe).replace(" \n ", "\n").strip() or "[redacted]"
 
 
+def semantic_display(text, facts):
+    tokens = set(text.split())
+    evidence = [fact.replace("_", " ") for fact in facts]
+    evidence.extend(label for marker, label in MARKERS.items() if marker in tokens and marker != "zzlinezz")
+    return " | ".join(evidence) or "[no public structure]"
+
+
 def csv_member(archive, path, fields, rows):
     with archive.open(path, "w") as destination:
         with io.TextIOWrapper(destination, encoding="utf-8-sig", newline="") as stream:
@@ -50,7 +57,7 @@ def csv_member(archive, path, fields, rows):
             writer.writerows(rows)
 
 
-def export_evaluation(destination, incoming, decisions, splits, scores, report, guarded, historical_test, footers):
+def export_evaluation(destination, incoming, decisions, splits, scores, report, guarded, historical_test, footers, actions=None):
     if len(incoming) != len(guarded) or any(len(values) != len(incoming) for values in scores.values()):
         raise PipelineError("Mismatched incoming evaluation scores.")
     selected = report["selected"]
@@ -71,7 +78,13 @@ def export_evaluation(destination, incoming, decisions, splits, scores, report, 
         if split != "excluded" and split != row["chronological_window"]:
             raise PipelineError("An exported row escaped its chronological window.")
         score = scores[selected][index]
-        text = "[redacted]" if row["excluded_by_human"] else display_text(row["text"])
+        semantics = row.get("semantics")
+        if row["excluded_by_human"]:
+            text = "[redacted]"
+        elif semantics is not None:
+            text = semantic_display(row["text"], semantics["facts"])
+        else:
+            text = display_text(row["text"])
         numeric = text.replace("[unsubscribe-11]", "")
         if re.search(r"\d|[@/\\]", numeric) or numeric.lstrip().startswith(("=", "+", "-", "@")):
             raise PipelineError("Unsafe review body.")
@@ -99,6 +112,10 @@ def export_evaluation(destination, incoming, decisions, splits, scores, report, 
             "protected_rule_conflict_at_0_5": bool(guarded[index] and score >= 0.5),
             **{name: format(float(values[index]), ".10g") for name, values in scores.items()},
         }
+        if actions is not None:
+            record.update(actions[index])
+            record["semantic_evidence"] = "|".join(semantics["facts"])
+            record["strong_context_categories"] = "|".join(semantics["strong"])
         records.append(record)
 
     summaries = {
@@ -134,6 +151,21 @@ def export_evaluation(destination, incoming, decisions, splits, scores, report, 
         "weak_label_disagreements.csv": [row for row in records if row["weak_reference_disagreement_at_0_5"]],
         "human_verified_disagreements.csv": [row for row in records if row["human_reference_disagreement_at_0_5"]],
     }
+    if actions is not None:
+        summaries.update({
+            "frozen_benchmark_comparison.json": report["frozen_diagnostics"],
+            "hybrid_simulation.json": report["hybrid_simulation"],
+            "synthetic_stress.json": report["synthetic_stress"],
+            "weak_label_before_after.json": {"phase44": report["previous_weak_statistics"], "phase45": report["weak_statistics"]},
+        })
+        summaries["split_verification.json"]["frozen_group_overlap_with_fit_or_validation"] = (
+            report["frozen_group_overlap_with_fit_or_validation"]
+        )
+        summaries["review_notes.json"]["synthetic"] = "Designed stress cases are separate from private corpus scores and all fitting and threshold selection."
+        summaries["review_notes.json"]["display_text"] = (
+            "Bodies are represented by fixed semantic events and structural placeholders. Original words, "
+            "personal conversation, addresses and identifiers are absent."
+        )
     with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".zip", delete=False) as stream:
         temporary = Path(stream.name)
     try:

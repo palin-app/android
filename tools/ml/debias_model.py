@@ -14,6 +14,7 @@ from sklearn.preprocessing import normalize
 from context_labels import PROTECTION as GUARDED_CATEGORIES
 from dataset import PipelineError, encoded, read_dataset, training_label, write_private
 from model import BUCKETS, channel, character_ngrams, export_arrays, labels, metrics, word_ngrams
+from semantics import structural_text
 from text import without_unsubscribe
 
 
@@ -119,11 +120,15 @@ def validation_ranking(scores, alternate, values, protected, rows):
     return sweep, rank
 
 
-def replay_legacy(work, texts):
-    contents = (work / "sms-weak-model.psml").read_bytes()
+def replay_export(path, texts):
+    contents = path.read_bytes()
     _, _, length = struct.unpack_from("<8sII", contents)
     offset = 16 + length
     header = json.loads(contents[16:offset])
+    if header.get("structural_features") == 1:
+        texts = [structural_text(text) for text in texts]
+    elif header.get("exclude_unsubscribe_footer"):
+        texts = [without_unsubscribe(text) for text in texts]
     tables = np.frombuffer(contents, dtype="<f4", offset=offset).reshape(4, BUCKETS)
     logits = np.full(len(texts), header["intercept"], dtype=np.float64)
     for name, idf, weights in zip(ANALYZERS, tables[::2], tables[1::2], strict=True):
@@ -132,13 +137,13 @@ def replay_legacy(work, texts):
     return sigmoid(logits)
 
 
-def train_debiased(work, evaluation=None, previous_evaluation=None):
+def train_debiased(work, evaluation=None, previous_evaluation=None, contextual=False):
     from debias_export import export_evaluation
 
-    output = work / "phase44"
+    output = work / ("phase45" if contextual else "phase44")
     dataset, digest = read_dataset(output, weak=True)
-    if not dataset.get("debias"):
-        raise PipelineError("Prepare Phase 4.4 data before training.")
+    if not dataset.get("debias") or dataset.get("contextual", False) != contextual:
+        raise PipelineError("Prepare the requested phase before training.")
     splits = dataset["splits"]
     incoming = [row for row in read_rows(output / "sms-review.jsonl") if row["direction"] == "incoming"]
     decisions = {row["id"]: row for row in read_rows(output / "sms-weak-labels.jsonl")}
@@ -156,9 +161,16 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
         raise PipelineError("Chronological template or campaign split leaked.")
     legacy_dataset = json.loads((work / "sms-weak-data.json").read_bytes())
     historical_test = {row["id"]: row for row in legacy_dataset["splits"]["test"]}
-    legacy_test_groups = {incoming[indexes[key]]["template_or_campaign_group"] for key in historical_test}
-    historical_leak = len(legacy_test_groups & (group_sets["group"]["train"] | group_sets["group"]["validation"]))
-    if historical_leak:
+    diagnostics_books = {"phase43": historical_test}
+    if contextual:
+        prior_dataset = json.loads((work / "phase44" / "sms-weak-data.json").read_bytes())
+        diagnostics_books["phase44"] = {row["id"]: row for row in prior_dataset["splits"]["test"]}
+    frozen_overlap = {
+        name: len({incoming[indexes[key]]["template_or_campaign_group"] for key in rows}
+                  & (group_sets["group"]["train"] | group_sets["group"]["validation"]))
+        for name, rows in diagnostics_books.items()
+    }
+    if any(frozen_overlap.values()):
         raise PipelineError("A prior test campaign entered training or validation.")
     texts = [row["text"] for row in incoming]
     stripped = [without_unsubscribe(text) for text in texts]
@@ -171,12 +183,25 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
                                  or (row["heuristic_prediction"] or {}).get("category") in GUARDED_CATEGORIES
                                  for row in incoming])
     guarded = rule_protected | np.asarray([decisions[row["id"]]["context_protected"] for row in incoming])
+    if contextual:
+        from hybrid_eval import protection_kind
+
+        guarded |= np.asarray([bool(protection_kind(row["heuristic_prediction"] or {}, row["semantics"]))
+                               for row in incoming])
     weights = model_weights(splits["train"])
     results, scores, ranks, saved, export_parts = {}, {}, {}, {}, {}
     validation = positions["validation"]
     validation_mask = np.zeros(len(incoming), dtype=bool)
     validation_mask[validation] = True
-    for mode, tokens, alternate_text in (("with_footer", texts, toggled), ("without_footer", stripped, None)):
+    modes = (("without_footer", stripped, None),)
+    if contextual:
+        contextual_text = [structural_text(text) for text in texts]
+        if contextual_text != [structural_text(text) for text in toggled]:
+            raise PipelineError("Structural features are not footer invariant.")
+        modes += (("without_footer_structural", contextual_text, None),)
+    else:
+        modes = (("with_footer", texts, toggled),) + modes
+    for mode, tokens, alternate_text in modes:
         channels = {name: fit_channel(analyzer, tokens, positions["train"], alternate_text)
                     for name, analyzer in ANALYZERS.items()}
         for name, values in channels.items():
@@ -184,8 +209,9 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
         for features, used in FEATURES.items():
             matrix = assemble(channels, used, 1)
             alternate = matrix if alternate_text is None else assemble(channels, used, 2)
-            models = {"logistic_regression": LogisticRegression(solver="liblinear", max_iter=1000, random_state=0),
-                      "multinomial_naive_bayes": MultinomialNB()}
+            models = {"logistic_regression": LogisticRegression(solver="liblinear", max_iter=1000, random_state=0)}
+            if not contextual:
+                models["multinomial_naive_bayes"] = MultinomialNB()
             for family, model in models.items():
                 key = f"{family}_{features}_{mode}"
                 model.fit(matrix[positions["train"]], labels(splits["train"]), sample_weight=weights)
@@ -204,16 +230,17 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
                     "probability_calibration": "uncalibrated",
                 }
                 saved[f"{key}_weights"], saved[f"{key}_bias"] = coef, np.asarray(intercept)
-                if mode == "without_footer":
+                if mode.startswith("without_footer"):
                     parts = dict(zip(used, np.split(coef, len(used)), strict=True))
                     export_parts[key] = ([channels[name][0] if name in parts else np.ones(BUCKETS) for name in ANALYZERS],
                                          [parts.get(name, np.zeros(BUCKETS)) for name in ANALYZERS], intercept)
 
-    selected = min((key for key in results if key.endswith("_without_footer")), key=ranks.get)
+    selected = min(export_parts, key=ranks.get)
     modelsizes = {}
-    for family in ("logistic_regression", "multinomial_naive_bayes"):
+    for family in (("logistic_regression",) if contextual else ("logistic_regression", "multinomial_naive_bayes")):
         best = min((key for key in export_parts if key.startswith(family)), key=ranks.get)
         artifact = export_arrays(*export_parts[best], None, True, exclude_unsubscribe_footer=True,
+                                 **({"structural_features": 1} if best.endswith("_structural") else {}),
                                  classifier=family, variant=best)
         write_private(output / f"sms-debiased-{family}.psml", (artifact,))
         modelsizes[family] = {"variant": best, "bytes": len(artifact)}
@@ -222,8 +249,8 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
     write_private(output / "sms-debiased-variants.npz", (buffer.getvalue(),))
     modelsizes["all_variant_weights_and_idf"] = buffer.tell()
 
-    prior = replay_legacy(work, texts)
-    prior_toggled = replay_legacy(work, toggled)
+    prior = replay_export(work / "sms-weak-model.psml", texts)
+    prior_toggled = replay_export(work / "sms-weak-model.psml", toggled)
     diagnostic_rows = []
     for key, row in historical_test.items():
         current = incoming[indexes[key]]
@@ -233,7 +260,8 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
     previous_metrics = None
     if previous_evaluation:
         with ZipFile(previous_evaluation) as old_archive:
-            previous_metrics = json.loads(old_archive.read("model_comparison.json"))["held_out_weak_at_0_5"]
+            archived = json.loads(old_archive.read("model_comparison.json"))
+            previous_metrics = archived["prior_reference"] if contextual else archived["held_out_weak_at_0_5"]
     historical = {"old_logistic_regression": category_metrics(diagnostic_rows, prior[historical_positions], earlier,
                                                                footers[historical_positions])}
     hard_cues = sorted({cue for decision in decisions.values() for cue in decision["hard_negative_cues"]})
@@ -243,6 +271,13 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
     masks.update({state: np.asarray([decisions[row["id"]]["status"] == state for row in incoming])
                   for state in ("ambiguous", "conflict", "template_conflict")})
     all_scores = {"phase_4_3_logistic_regression": prior, **scores}
+    if contextual:
+        prior44 = replay_export(work / "phase44" / "sms-debiased-logistic_regression.psml", texts)
+        all_scores["phase_4_4_selected"] = prior44
+        old_decisions = {row["id"]: row for row in read_rows(work / "phase44" / "sms-weak-labels.jsonl")}
+        masks["phase44_protection_cohort"] = rule_protected | np.asarray(
+            [old_decisions[row["id"]]["context_protected"] for row in incoming]
+        )
     diagnostics = {key: {name: score_risk(values, mask) for name, mask in masks.items()}
                    for key, values in all_scores.items()}
     for key, values in scores.items():
@@ -271,7 +306,7 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
               "dataset_sha256": digest, "validation_start": dataset["validation_start"], "test_start": dataset["test_start"],
               "independent_evaluation": False, "independence_reason": "The previous evaluation covered the complete available corpus. "
               "Validation and chronological test are diagnostic weak-label references, and prior test groups were reserved.",
-              "split_overlap": leakage, "prior_test_group_overlap_with_fit_or_validation": historical_leak,
+              "split_overlap": leakage, "prior_test_group_overlap_with_fit_or_validation": frozen_overlap["phase43"],
               "splits": {name: len(rows) for name, rows in splits.items()}, "split_category_and_footer": balance,
               "training_template_counts": training_templates,
               "prior_counterfactual": {"all": stability(prior, prior_toggled, np.ones(len(incoming), dtype=bool)),
@@ -282,7 +317,36 @@ def train_debiased(work, evaluation=None, previous_evaluation=None):
               "weak_statistics": dataset["weak_statistics"], "variants": results, "historical_test": historical,
               "archived_phase_4_3": previous_metrics, "footer_and_protection_diagnostics": diagnostics,
               "hard_negatives": hard, "model_sizes": modelsizes}
+    if contextual:
+        from hybrid_eval import compare_fixed, run_simulation, synthetic_stress, verified_operating_point
+
+        references = {}
+        report["frozen_diagnostics"] = {}
+        for name, examples in diagnostics_books.items():
+            rows = [{**row, "template_group": incoming[indexes[row["id"]]]["template_group"]} for row in examples.values()]
+            selected_indices = np.asarray([indexes[row["id"]] for row in rows], dtype=np.int64)
+            references[name] = list(zip(selected_indices, rows, strict=True))
+            report["frozen_diagnostics"][name] = compare_fixed(rows, prior44[selected_indices], scores[selected][selected_indices])
+        point = verified_operating_point(splits["validation"], scores[selected][validation],
+                                         [incoming[index] for index in validation])
+        actions, report["hybrid_simulation"] = run_simulation(incoming, scores[selected], point, decisions, references)
+        report["frozen_group_overlap_with_fit_or_validation"] = frozen_overlap
+        report["previous_weak_statistics"] = prior_dataset["weak_statistics"]
+        probable_auth = np.asarray([((row["heuristic_prediction"] or {}).get("category") == "POSSIBLE_AUTHENTICATION")
+                                    for row in incoming])
+        code_advertisement = np.asarray(["commercial_code" in row["semantics"]["facts"] for row in incoming])
+        report["hard_negatives"]["possible_authentication_high_scores"] = {
+            name: {"all_possible_authentication": score_risk(values, probable_auth),
+                   "with_explicit_commercial_code_context": score_risk(values, probable_auth & code_advertisement)}
+            for name, values in (("phase44", prior44), ("phase45", scores[selected]))
+        }
+        for cue, mask in hard_masks.items():
+            report["hard_negatives"][cue]["phase44"] = score_risk(prior44, mask)
+        path = output / "sms-debiased-logistic_regression.psml"
+        report["synthetic_stress"] = synthetic_stress(lambda examples: replay_export(path, examples), point[0])
+        write_private(output / "sms-synthetic-stress.json", (encoded(report["synthetic_stress"]), b"\n"))
     write_private(output / "sms-debiased-report.json", (encoded(report), b"\n"))
     if evaluation:
-        export_evaluation(evaluation, incoming, decisions, splits, all_scores, report, guarded, historical_test, footers)
+        export_evaluation(evaluation, incoming, decisions, splits, all_scores, report, guarded, historical_test,
+                          footers, actions=actions if contextual else None)
     print(f"Trained {len(scores)} variants; selected {selected}; scored {len(incoming)} incoming messages.")

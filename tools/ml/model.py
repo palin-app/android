@@ -69,8 +69,13 @@ def review_priorities(path, candidates):
     priorities = {}
     for start in range(0, len(candidates), 512):
         batch = candidates[start:start + 512]
-        texts = [without_unsubscribe(message.text) if header.get("exclude_unsubscribe_footer") else message.text
-                 for message in batch]
+        if header.get("structural_features") == 1:
+            from semantics import structural_text
+
+            texts = [structural_text(message.text) for message in batch]
+        else:
+            texts = [without_unsubscribe(message.text) if header.get("exclude_unsubscribe_footer") else message.text
+                     for message in batch]
         logits = np.full(len(batch), intercept, dtype=np.float64)
         for vectorizer, idf, weights in zip(vectorizers, tables[::2], tables[1::2], strict=True):
             logits += normalize(vectorizer.transform(texts).multiply(idf), norm="l2") @ weights

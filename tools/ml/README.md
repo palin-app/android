@@ -75,6 +75,27 @@ Selection compares footer-free variants on validation at a fixed 0.5 diagnostic 
 
 The two `sms-debiased-*.psml` files store the best footer-free candidate in each model family. Both disable the promotion threshold and automatic archiving. `sms-debiased-variants.npz` contains all variants. Arrays named `<mode>_<channel>_idf` are shared by model family and feature selection. Arrays named `<family>_<features>_<mode>_weights` and `..._bias` store the binary log-odds coefficients and intercept. The score is the sigmoid of the sum of the per-channel L2-normalized TF-IDF dot products plus bias. The combined channel order is character followed by word. Keep all model files private.
 
+## Phase 4.5 contextual and hybrid evaluation
+
+Phase 4.5 uses both previous weak datasets as frozen references, keeps the existing chronological boundaries, and writes into `work\phase45`. Keep the same identity key and private human labels or feedback.
+
+~~~powershell
+$private = Join-Path $env:USERPROFILE 'SMS-Dataset'
+$work = Join-Path $private 'work'
+$options = @('--work-dir', $work, '--xml', "$private\sms.xml", '--contextual')
+if (Test-Path -LiteralPath "$work\sms-labels.jsonl") { $options += @('--labels', "$work\sms-labels.jsonl") }
+pnpm ml:prepare @options
+if ($LASTEXITCODE -eq 0) {
+    pnpm ml:train --work-dir $work --contextual --evaluation "$private\evaluation_v3.zip" --previous-evaluation "$private\evaluation_v2.zip"
+}
+~~~
+
+Clause features distinguish descriptive events, conditional and future language, negated actions and offers. The local adapter treats financial and service events, authentication context, tracking, and USSD structure as separate evidence. Contextual disagreements and unresolved numeric authentication remain protected or abstain. No model score votes for a weak label. Validation compares footer-free character, word and combined logistic regression, with and without optional structural tokens, using protected-context errors before F1.
+
+The simulation compares the stored desktop rule decision, an ML-only 0.5 diagnostic threshold, and a guarded hybrid. The hybrid keeps strong and unresolved protections and requires an explicit offer, an independently promotional rule decision, and a validated model score before proposing an archive candidate. The operating point requires human-verified validation support across distinct templates for promotion and each protected category plus zero observed protected score conflicts and false positives. Missing or invalid inference abstains. Even if an offline point passes, this phase cannot activate Android archiving or change notifications.
+
+Reports include both frozen weak-reference comparisons at message and template level. Template scores average members with an agreed binary reference. Per-category intervals are descriptive and may understate uncertainty when messages share templates. Original synthetic stress examples run separately after fitting. The ZIP contains static semantic events and structural placeholders in place of message wording. The two earlier evaluations covered the available corpus, so the new chronological test cannot serve as an independent external set.
+
 ## Training setup
 
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.

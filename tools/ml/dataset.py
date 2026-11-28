@@ -131,6 +131,7 @@ class Message:
     label: dict | None = None
     prediction: dict | None = None
     rule_prediction: dict | None = None
+    semantics: dict | None = None
     excluded: bool = False
 
 
@@ -172,6 +173,7 @@ def read_backup(path, add_message, counts):
 
 
 def load_messages(args, key, categories, suggest):
+    from semantics import examine, raw_shapes
     messages = {}
     counts = Counter({"incoming": 0, "outgoing": 0, "other": 0, "mms": 0})
     terms = None
@@ -192,7 +194,8 @@ def load_messages(args, key, categories, suggest):
             campaigns = {fingerprint(key, "host", host) for host in hosts} if direction == "incoming" else set()
             prediction = suggest(body) if text else None
             messages[message_id] = Message(message_id, sender, timestamp, text, direction, campaigns,
-                                           prediction=prediction, rule_prediction=prediction)
+                                           prediction=prediction, rule_prediction=prediction,
+                                           semantics=examine(text, raw_shapes(body)) if args.contextual else None)
         return messages[message_id]
 
     def find_message(row, location):
@@ -330,6 +333,7 @@ def prepare(args, work):
     from suggestions import RuleSuggestions
 
     output = work
+    args.debias |= args.contextual
     if args.debias:
         args.weak = True
         legacy = json.loads((work / "sms-weak-data.json").read_bytes())
@@ -337,7 +341,7 @@ def prepare(args, work):
                 or (args.test_start and args.test_start != legacy["test_start"])):
             raise PipelineError("Phase 4.4 keeps the historical chronological cutoffs for comparison.")
         args.validation_start, args.test_start = legacy["validation_start"], legacy["test_start"]
-        output = work / "phase44"
+        output = work / ("phase45" if args.contextual else "phase44")
         output.mkdir(mode=0o700, exist_ok=True)
     categories = taxonomy()
     messages, counts = load_messages(args, workspace_key(work), categories, RuleSuggestions())
@@ -362,11 +366,16 @@ def prepare(args, work):
     reserved = {}
     if args.debias:
         roots_by_id = {message.id: group for message, group in zip(messages, roots, strict=True)}
-        for partition, name in enumerate(("validation", "test"), 1):
-            for row in legacy["splits"][name]:
-                if row["id"] not in roots_by_id:
-                    raise PipelineError("The prior evaluation population does not match the input dataset.")
-                reserved[roots_by_id[row["id"]]] = partition
+        benchmarks = [legacy]
+        if args.contextual:
+            benchmarks.append(json.loads((work / "phase44" / "sms-weak-data.json").read_bytes()))
+        for benchmark in benchmarks:
+            for partition, name in enumerate(("validation", "test"), 1):
+                for row in benchmark["splits"][name]:
+                    if row["id"] not in roots_by_id:
+                        raise PipelineError("The prior evaluation population does not match the input dataset.")
+                    group = roots_by_id[row["id"]]
+                    reserved[group] = max(reserved.get(group, 0), partition)
     weak_labels, weak_stats = {}, None
     if args.weak:
         from weak_labels import weak_decisions
@@ -437,6 +446,7 @@ def prepare(args, work):
             "verified_label": message.label, "heuristic_prediction": message.prediction,
             "active_priority": active_priorities.get(message.id),
             "sample_order": sample_order.get(template_ids[template]),
+            **({"semantics": message.semantics} if args.contextual else {}),
             **({"chronological_window": sections[int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)],
                 "sender": message.sender, "historical_reservation": sections[reserved[group]] if group in reserved else None,
                 "excluded_by_human": message.excluded} if args.debias else {}),
@@ -489,6 +499,8 @@ def prepare(args, work):
                         "experimental": True, "weak_statistics": weak_stats}
         if args.debias:
             experimental["debias"] = True
+        if args.contextual:
+            experimental["contextual"] = True
         write_private(output / "sms-weak-labels.jsonl", (encoded({"id": key, **decision}) + b"\n"
                                                         for key, decision in weak_labels.items()))
         write_private(output / "sms-weak-data.json", (encoded(experimental),))
