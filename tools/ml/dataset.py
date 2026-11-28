@@ -329,6 +329,16 @@ def prepare(args, work):
     from sampling import review_sample
     from suggestions import RuleSuggestions
 
+    output = work
+    if args.debias:
+        args.weak = True
+        legacy = json.loads((work / "sms-weak-data.json").read_bytes())
+        if ((args.validation_start and args.validation_start != legacy["validation_start"])
+                or (args.test_start and args.test_start != legacy["test_start"])):
+            raise PipelineError("Phase 4.4 keeps the historical chronological cutoffs for comparison.")
+        args.validation_start, args.test_start = legacy["validation_start"], legacy["test_start"]
+        output = work / "phase44"
+        output.mkdir(mode=0o700, exist_ok=True)
     categories = taxonomy()
     messages, counts = load_messages(args, workspace_key(work), categories, RuleSuggestions())
     messages.sort(key=lambda message: (message.date_ms, message.id))
@@ -349,11 +359,21 @@ def prepare(args, work):
     if validation_start >= test_start:
         raise PipelineError("Validation must start before the test period.")
     templates, roots, exact_count = template_groups(messages)
+    reserved = {}
+    if args.debias:
+        roots_by_id = {message.id: group for message, group in zip(messages, roots, strict=True)}
+        for partition, name in enumerate(("validation", "test"), 1):
+            for row in legacy["splits"][name]:
+                if row["id"] not in roots_by_id:
+                    raise PipelineError("The prior evaluation population does not match the input dataset.")
+                reserved[roots_by_id[row["id"]]] = partition
     weak_labels, weak_stats = {}, None
     if args.weak:
         from weak_labels import weak_decisions
 
-        weak_labels, weak_stats = weak_decisions(messages, templates, roots, validation_start, test_start)
+        weak_labels, weak_stats = weak_decisions(
+            messages, templates, roots, validation_start, test_start, args.debias, reserved
+        )
     active_priorities = {}
     if args.active_model:
         from model import review_priorities
@@ -372,8 +392,8 @@ def prepare(args, work):
     sections = ("train", "validation", "test")
 
     def build_splits(include_weak):
-        latest_partition, eligible = {}, []
-        for message, group in zip(messages, roots, strict=True):
+        latest_partition, eligible = dict(reserved) if include_weak else {}, []
+        for message, template, group in zip(messages, templates, roots, strict=True):
             if message.direction != "incoming" or message.excluded or not message.text:
                 continue
             weak = weak_labels.get(message.id, {}).get("weak_label") if include_weak else None
@@ -382,10 +402,10 @@ def prepare(args, work):
                 continue
             partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
             latest_partition[group] = max(partition, latest_partition.get(group, partition))
-            eligible.append((message, group, partition, weak))
+            eligible.append((message, template, group, partition, weak))
         splits = {name: [] for name in sections}
         purged = 0
-        for message, group, partition, weak in eligible:
+        for message, template, group, partition, weak in eligible:
             if partition != latest_partition[group]:
                 purged += 1
                 continue
@@ -396,6 +416,8 @@ def prepare(args, work):
             }
             if include_weak:
                 row["weak_label"] = weak
+            if args.debias:
+                row["template_group"] = template_ids[template]
             splits[sections[partition]].append(row)
         return splits, purged
 
@@ -415,9 +437,12 @@ def prepare(args, work):
             "verified_label": message.label, "heuristic_prediction": message.prediction,
             "active_priority": active_priorities.get(message.id),
             "sample_order": sample_order.get(template_ids[template]),
+            **({"chronological_window": sections[int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)],
+                "sender": message.sender, "historical_reservation": sections[reserved[group]] if group in reserved else None,
+                "excluded_by_human": message.excluded} if args.debias else {}),
         }) + b"\n"
         for message, template, group in zip(messages, templates, roots)
-        if message.text and not message.excluded
+        if (args.debias and message.direction == "incoming") or (message.text and not message.excluded)
     )
     windows = {name: Counter() for name in sections}
     directions = {name: Counter() for name in ("incoming", "outgoing", "other")}
@@ -451,8 +476,8 @@ def prepare(args, work):
              "incoming_provisional_by_window": windows,
              "supervised_rows": {name: len(rows) for name, rows in splits.items()}, "purged_supervised_rows": purged,
              "active_learning_candidates": len(active_priorities)}
-    write_private(work / "sms-review.jsonl", review)
-    write_private(work / "sms-data.json", (encoded(dataset),))
+    write_private(output / "sms-review.jsonl", review)
+    write_private(output / "sms-data.json", (encoded(dataset),))
     if args.weak:
         weak_splits, weak_purged = build_splits(True)
         weak_stats["retained_examples"] = {
@@ -462,12 +487,14 @@ def prepare(args, work):
         weak_stats["purged_across_cutoffs"] = weak_purged
         experimental = {**dataset, "splits": weak_splits, "purged": weak_purged,
                         "experimental": True, "weak_statistics": weak_stats}
-        write_private(work / "sms-weak-labels.jsonl", (encoded({"id": key, **decision}) + b"\n"
+        if args.debias:
+            experimental["debias"] = True
+        write_private(output / "sms-weak-labels.jsonl", (encoded({"id": key, **decision}) + b"\n"
                                                         for key, decision in weak_labels.items()))
-        write_private(work / "sms-weak-data.json", (encoded(experimental),))
+        write_private(output / "sms-weak-data.json", (encoded(experimental),))
         stats["weak_supervision"] = weak_stats
-    write_private(work / "sms-review-sample.json", (encoded(sample), b"\n"))
-    write_private(work / "sms-stats.json", (encoded(stats), b"\n"))
+    write_private(output / "sms-review-sample.json", (encoded(sample), b"\n"))
+    write_private(output / "sms-stats.json", (encoded(stats), b"\n"))
     counts = ", ".join(f"{name}={len(rows)}" for name, rows in splits.items())
     print(f"Prepared {len(messages)} unique messages in {len(group_ids)} groups. "
           f"Verified split rows: {counts}. Purged across cutoffs: {purged}.")

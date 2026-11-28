@@ -11,7 +11,7 @@ from sklearn.preprocessing import normalize
 from sklearn.utils.class_weight import compute_sample_weight
 
 from dataset import encoded, PipelineError, read_dataset, training_label, write_private
-from text import NORMALIZATION_VERSION, words
+from text import NORMALIZATION_VERSION, without_unsubscribe, words
 
 
 BUCKETS = 65536
@@ -69,7 +69,8 @@ def review_priorities(path, candidates):
     priorities = {}
     for start in range(0, len(candidates), 512):
         batch = candidates[start:start + 512]
-        texts = [message.text for message in batch]
+        texts = [without_unsubscribe(message.text) if header.get("exclude_unsubscribe_footer") else message.text
+                 for message in batch]
         logits = np.full(len(batch), intercept, dtype=np.float64)
         for vectorizer, idf, weights in zip(vectorizers, tables[::2], tables[1::2], strict=True):
             logits += normalize(vectorizer.transform(texts).multiply(idf), norm="l2") @ weights
@@ -155,18 +156,23 @@ def evaluate(rows, scores, threshold, earlier):
 
 
 def export_model(vectorizer, model, high, experimental=False):
+    idfs = [pipe.named_steps["tfidftransformer"].idf_ for _, pipe in vectorizer.transformer_list]
+    weights = np.split(model.coef_[0], 2)
+    return export_arrays(idfs, weights, model.intercept_[0], high, experimental)
+
+
+def export_arrays(idfs, weights, intercept, high, experimental, **metadata):
     header = encoded({
         "normalization_version": NORMALIZATION_VERSION,
         "buckets_per_channel": BUCKETS,
-        "intercept": float(model.intercept_[0]),
+        "intercept": float(intercept),
         "low_threshold": LOW_THRESHOLD,
         "promotion_threshold": high,
         "requires_existing_unprotected_promotion": True,
         "automatic_archive": False,
         "experimental": experimental,
+        **metadata,
     })
-    idfs = [pipe.named_steps["tfidftransformer"].idf_ for _, pipe in vectorizer.transformer_list]
-    weights = np.split(model.coef_[0], 2)
     arrays = [part for pair in zip(idfs, weights) for part in pair]
     contents = struct.pack("<8sII", b"PSMSML\0\0", MODEL_VERSION, len(header)) + header
     contents += b"".join(np.asarray(array, dtype="<f4").tobytes() for array in arrays)

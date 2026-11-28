@@ -143,6 +143,10 @@ def words(text):
     return re.findall(r"[^\W_]+", text)
 
 
+def without_unsubscribe(text):
+    return re.sub(r"\s+", " ", re.sub(r"(?:\bzzlinezz\s+)?\bzzunsubscribe11zz\b", " ", text)).strip()
+
+
 def template_text(text):
     return " ".join(
         "zzslotzz" if word.startswith("zz") and word.endswith("zz") and word != "zzunsubscribe11zz" else word

@@ -52,6 +52,29 @@ Weak decisions and their provenance are saved in `sms-weak-labels.jsonl`. The se
 
 The experimental logistic regression export is `sms-weak-model.psml`. Its promotion threshold is disabled. Keep it in the private workspace and complete a privacy review before any publication. The Android runtime retains its existing protection and notification decisions.
 
+## Phase 4.4 debiased experiments
+
+Run with the existing offline training environment. Phase 4.4 reads the prior weak dataset and archives but writes its dataset and models under `work\phase44`. Keep the same workspace identity key and pass any private human label or feedback inputs used previously.
+
+~~~powershell
+$private = Join-Path $env:USERPROFILE 'SMS-Dataset'
+$work = Join-Path $private 'work'
+$options = @('--work-dir', $work, '--xml', "$private\sms.xml", '--debias')
+if (Test-Path -LiteralPath "$work\sms-labels.jsonl") { $options += @('--labels', "$work\sms-labels.jsonl") }
+pnpm ml:prepare @options
+if ($LASTEXITCODE -eq 0) {
+    pnpm ml:train --work-dir $work --debias --evaluation "$private\evaluation_v2.zip" --previous-evaluation "$private\evaluation.zip"
+}
+~~~
+
+Contextual labeling separates observed events and codes from sales language. A promotional suggestion requires both intent and offer structure. The opt-out marker remains metadata and casts no Phase 4.4 vote. Correlated functions share evidence on matching categories. Protected events can receive a weak negative label only with corroboration. Contradictory messages abstain. A supported completed service event with a supported offer can receive the mixed-service label. Human decisions retain precedence.
+
+Each classifier has character, word, and combined TF-IDF variants, each with and without the footer. Training uses inverse square-root template frequency and balanced class weights. Vocabulary hashing, IDF and weights use the training split. Prior validation and test groups are kept out of fitting. Prior test groups also stay out of validation. There is no independent untouched partition because the previous evaluation covered the complete available corpus. Both test references are diagnostics against weak labels unless a separately reported human slice exists.
+
+Selection compares footer-free variants on validation at a fixed 0.5 diagnostic threshold, prioritizing fewer protected-context promotions, then F1 and counterfactual stability. Adding or removing the canonical marker is a scoring comparison and creates no training labels. The ZIP includes all incoming rows and uncalibrated scores for the twelve fitted variants. Display text uses fixed review vocabulary and placeholders. The export includes neither weights nor the original text.
+
+The two `sms-debiased-*.psml` files store the best footer-free candidate in each model family. Both disable the promotion threshold and automatic archiving. `sms-debiased-variants.npz` contains all variants. Arrays named `<mode>_<channel>_idf` are shared by model family and feature selection. Arrays named `<family>_<features>_<mode>_weights` and `..._bias` store the binary log-odds coefficients and intercept. The score is the sigmoid of the sum of the per-channel L2-normalized TF-IDF dot products plus bias. The combined channel order is character followed by word. Keep all model files private.
+
 ## Training setup
 
 Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.

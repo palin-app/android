@@ -15,12 +15,16 @@ def main():
     preparation.add_argument("--predictions", action="append", default=[], type=private_path)
     preparation.add_argument("--active-model", type=private_path)
     preparation.add_argument("--weak", action="store_true", help="Also prepare an experimental weak-label dataset.")
+    preparation.add_argument("--debias", action="store_true", help="Prepare the Phase 4.4 dataset in a private subfolder.")
     preparation.add_argument("--redact-terms", type=private_path)
     preparation.add_argument("--validation-start")
     preparation.add_argument("--test-start")
     training = commands.add_parser("train", help="Train and evaluate the baselines and write the versioned model.")
     training.add_argument("--work-dir", required=True, type=private_path)
     training.add_argument("--weak", action="store_true", help="Train using the experimental weak-label dataset.")
+    training.add_argument("--debias", action="store_true", help="Train and compare Phase 4.4 variants.")
+    training.add_argument("--evaluation", type=private_path)
+    training.add_argument("--previous-evaluation", type=private_path)
     try:
         args = parser.parse_args()
         if args.command == "prepare":
@@ -28,6 +32,10 @@ def main():
                 raise PipelineError("Provide at least one XML backup or reviewed feedback source.")
             args.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             prepare(args, args.work_dir)
+        elif args.debias:
+            from debias_model import train_debiased
+
+            train_debiased(args.work_dir, args.evaluation, args.previous_evaluation)
         else:
             from model import train
 

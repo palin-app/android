@@ -54,13 +54,13 @@ def votes_for(message):
     return votes
 
 
-def correlation(training_votes):
+def correlation(training_votes, families, min_overlap=0.8):
     supports = defaultdict(set)
     for index, votes in enumerate(training_votes):
         for name, category in votes.items():
             supports[name, category].add(index)
     parents = {(family, category): (family, category)
-               for family in FAMILY.values() for category in (*sorted(PROTECTED), PROMOTION)}
+               for family in families.values() for category in (*sorted(PROTECTED), PROMOTION, "PERSONAL")}
 
     def root(family):
         while parents[family] != family:
@@ -69,35 +69,52 @@ def correlation(training_votes):
 
     correlated = []
     for (left, category), (right, other_category) in combinations(sorted(supports), 2):
-        if category != other_category or FAMILY[left] == FAMILY[right]:
+        if category != other_category or families[left] == families[right]:
             continue
         first, second = supports[left, category], supports[right, category]
         shared = len(first & second)
         overlap = shared / len(first | second)
-        if shared >= 20 and overlap >= 0.8:
-            parents[root((FAMILY[right], category))] = root((FAMILY[left], category))
+        if shared >= 20 and overlap >= min_overlap:
+            parents[root((families[right], category))] = root((families[left], category))
             correlated.append({"functions": [left, right], "category": category,
                                "shared_training_votes": shared, "jaccard": overlap})
     return {family: root(family) for family in parents}, correlated
 
 
-def weak_decisions(messages, templates, campaign_groups, validation_start, test_start):
+def weak_decisions(messages, templates, campaign_groups, validation_start, test_start, debias=False, reserved=()):
+    from context_labels import CONTEXT_FAMILIES, context_votes
+
+    declared = CONTEXT_FAMILIES if debias else FAMILY
+    evidence = {}
     rows = []
     for message, template, campaign in zip(messages, templates, campaign_groups, strict=True):
         if message.direction != "incoming":
             continue
         partition = int(message.date_ms >= validation_start) + int(message.date_ms >= test_start)
-        votes = votes_for(message) if message.text and not message.excluded and message.label is None else {}
+        votes = {}
+        if message.text and not message.excluded and message.label is None:
+            if debias:
+                votes, guard, mixed, hard = context_votes(message)
+                evidence[message.id] = (guard, mixed, hard)
+            else:
+                votes = votes_for(message)
         rows.append((message, template, campaign, partition, votes))
 
     later_groups = {campaign for _, _, campaign, partition, _ in rows if partition}
-    families, correlated = correlation(votes for _, _, campaign, partition, votes in rows
-                                       if partition == 0 and campaign not in later_groups)
+    correlation_rows = [votes for _, _, campaign, partition, votes in rows
+                        if partition == 0 and campaign not in later_groups and campaign not in reserved]
+    families, correlated = correlation(correlation_rows, declared, min_overlap=0.9 if debias else 0.8)
+    overlaps = Counter()
+    if debias:
+        for votes in correlation_rows:
+            for left, right in combinations(sorted(votes), 2):
+                outcome = "agreement" if votes[left] == votes[right] else "disagreement"
+                overlaps[f"{left}|{right}|{outcome}"] += 1
     decisions, recurrence = {}, defaultdict(Counter)
     for message, template, _, partition, votes in rows:
         by_category = defaultdict(set)
         for name, category in votes.items():
-            by_category[category].add(families[FAMILY[name], category])
+            by_category[category].add(families[declared[name], category])
         categories = set(by_category)
         guard = message.rule_prediction or {}
         protected = bool(guard.get("protection")) or guard.get("category") in {
@@ -105,6 +122,20 @@ def weak_decisions(messages, templates, campaign_groups, validation_start, test_
         }
         status = "ambiguous"
         label = None
+        contextual_guard, mixed, hard = evidence.get(message.id, (False, False, []))
+        protected |= contextual_guard
+        supported = {category for category in categories if len(by_category[category]) >= 2}
+        if debias:
+            supported = {category for category in supported if
+                         category == "PERSONAL" or any(name.endswith("_layout") and value == category
+                                                        for name, value in votes.items())}
+        if debias and len(supported & PROTECTED) == 1 and not ((supported - {PROMOTION}) - PROTECTED):
+            candidate = next(iter(supported & PROTECTED))
+            if not ((categories - {PROMOTION, candidate}) & PROTECTED):
+                if candidate == "SERVICE" and mixed:
+                    categories, supported = {"MIXED_SERVICE_PROMOTION"}, {"MIXED_SERVICE_PROMOTION"}
+                elif PROMOTION not in supported or candidate in {"AUTHENTICATION", "FINANCIAL", "ACCOUNT_SECURITY"}:
+                    categories, supported = {candidate}, {candidate}
         if message.excluded or not message.text:
             status = "excluded"
         elif message.label is not None:
@@ -113,11 +144,13 @@ def weak_decisions(messages, templates, campaign_groups, validation_start, test_
             status = "conflict"
         elif len(categories) == 1:
             category = next(iter(categories))
-            if len(by_category[category]) >= 2:
+            if category in supported:
                 status = "accepted"
                 label = {"source": "weak_supervision", "category": category, "target": category == PROMOTION}
                 recurrence[partition, template][category] += 1
         decisions[message.id] = {"status": status, "votes": votes, "weak_label": label}
+        if debias:
+            decisions[message.id].update(hard_negative_cues=hard, context_protected=contextual_guard)
 
     for message, template, _, partition, _ in rows:
         decision = decisions[message.id]
@@ -136,7 +169,8 @@ def weak_decisions(messages, templates, campaign_groups, validation_start, test_
         "statuses": status_counts, "eligible_for_weak_labeling": eligible,
         "accepted_coverage": status_counts["accepted"] / eligible if eligible else None,
         "accepted_by_category": Counter(row["weak_label"]["category"] for row in decisions.values() if row["weak_label"]),
-        "declared_function_families": FAMILY, "correlations": correlated,
-        "function_counts": {name: {"votes": votes[name], "abstentions": eligible - votes[name]} for name in FAMILY},
+        "declared_function_families": declared, "correlations": correlated,
+        "function_counts": {name: {"votes": votes[name], "abstentions": eligible - votes[name]} for name in declared},
+        "training_function_pair_outcomes": overlaps,
         "accepted_with_recurrence": sum(row.get("template_confirmations", 0) > 0 for row in decisions.values()),
     }

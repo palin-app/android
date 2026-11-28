@@ -23,6 +23,9 @@ The logistic regression artifact is a single binary file with four numeric table
 | `requires_existing_unprotected_promotion` | Boolean | true |
 | `automatic_archive` | Boolean | false |
 | `experimental` | Optional boolean | true for a weak-supervision export, with `promotion_threshold` null |
+| `exclude_unsubscribe_footer` | Optional boolean | If true, remove the canonical unsubscribe marker and its immediately preceding line marker, then collapse whitespace to ASCII spaces and trim before generating features |
+| `classifier` | Optional string | Model family. A binary Naive Bayes export stores class-1 minus class-0 log feature likelihoods and log priors, so it uses the same sigmoid scoring formula |
+| `variant` | Optional string | Name of the private training variant. Unused feature channels carry zero weights and unit IDF |
 
 Before use, reject unsupported versions, oversized files, inconsistent lengths, trailing data, non-finite values, non-positive IDF, invalid threshold ordering, or policy fields that differ from the supported values. Apply the protection and notification policy in the README before considering a recommendation.
 
