@@ -133,5 +133,6 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
     debugImplementation(libs.compose.preview)
+    debugImplementation(libs.compose.tooling)
     add(ktlint.name, libs.ktlint)
 }
