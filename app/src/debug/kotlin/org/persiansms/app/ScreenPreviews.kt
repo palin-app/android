@@ -49,7 +49,7 @@ private fun ArchiveDarkPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun ProtectionPreview() {
-    PreviewPage(ThemeMode.Light) { ProtectionScreen() }
+    PreviewPage(ThemeMode.Light) { ProtectionScreen(filteringActive = true) }
 }
 
 @Preview(widthDp = 393, heightDp = 800)

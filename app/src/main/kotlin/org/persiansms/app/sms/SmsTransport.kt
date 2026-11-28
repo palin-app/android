@@ -12,6 +12,7 @@ import android.telephony.PhoneNumberUtils
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import android.util.AtomicFile
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,6 +23,7 @@ import org.persiansms.app.data.sms.OutgoingRequest
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.File
 import java.io.IOException
+import java.io.Serializable
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -42,7 +44,8 @@ internal class SmsTransport(
         val sender = first.originatingAddress ?: return@withContext false
         if (parts.any { it.originatingAddress != sender || it.messageBody == null }) return@withContext false
         val subscriptionId = intent.incomingSubscription()
-        val pdus = (intent.extras?.get("pdus") as? Array<*>)?.mapNotNull { it as? ByteArray }.orEmpty()
+        val rawPdus = IntentCompat.getSerializableExtra(intent, "pdus", Serializable::class.java) as? Array<*>
+        val pdus = rawPdus?.mapNotNull { it as? ByteArray }.orEmpty()
         if (pdus.isEmpty() || pdus.size != parts.size) return@withContext false
         val key = fingerprint(listOf(subscriptionId.toString().toByteArray()) + pdus)
         val message = IncomingSms(
