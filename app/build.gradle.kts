@@ -5,6 +5,7 @@ import javax.xml.stream.XMLOutputFactory
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -137,6 +138,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
     debugImplementation(libs.compose.preview)
     debugImplementation(libs.compose.tooling)
     add(ktlint.name, libs.ktlint)

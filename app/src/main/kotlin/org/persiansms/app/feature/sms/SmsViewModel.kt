@@ -1,0 +1,414 @@
+package org.persiansms.app.feature.sms
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.persiansms.app.R
+import org.persiansms.app.data.sms.ArchivedMessage
+import org.persiansms.app.data.sms.MmsRecord
+import org.persiansms.app.sms.SmsAccess
+import org.persiansms.app.sms.SmsConversation
+import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsServices
+import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.SmsSimUnavailable
+import java.util.UUID
+
+internal enum class SmsSurface { Inbox, Archive, Other }
+internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
+
+internal sealed interface SmsRoute {
+    data object Inbox : SmsRoute
+    data object Media : SmsRoute
+    data class Thread(val id: Long, val address: String) : SmsRoute
+    data class Composer(val parent: Thread? = null) : SmsRoute
+}
+
+internal data class SmsDraft(
+    val address: String = "",
+    val body: String = "",
+    val sim: Int? = null,
+    val key: String = UUID.randomUUID().toString(),
+)
+
+internal data class SmsUiState(
+    val access: SmsAccess = SmsAccess(),
+    val sims: List<SmsSim> = emptyList(),
+    val conversations: List<SmsConversation> = emptyList(),
+    val messages: List<SmsMessageRow> = emptyList(),
+    val archive: List<SmsMessageRow> = emptyList(),
+    val media: List<MmsRecord> = emptyList(),
+    val route: SmsRoute = SmsRoute.Inbox,
+    val draft: SmsDraft = SmsDraft(),
+    val query: String = "",
+    val more: Boolean = false,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val sending: Boolean = false,
+    val notice: Int? = null,
+    val openInbox: Long = 0,
+)
+
+internal sealed interface SmsAction {
+    data object RequestRole : SmsAction
+    data object Write : SmsAction
+    data object Media : SmsAction
+    data object Back : SmsAction
+    data object More : SmsAction
+    data object Send : SmsAction
+    data object Retry : SmsAction
+    data object DismissNotice : SmsAction
+    data class RequestPermission(val permission: SmsPermission) : SmsAction
+    data class SurfaceShown(val surface: SmsSurface) : SmsAction
+    data class OpenThread(val row: SmsMessageRow) : SmsAction
+    data class Search(val query: String) : SmsAction
+    data class EditAddress(val address: String) : SmsAction
+    data class EditBody(val body: String) : SmsAction
+    data class ChooseSim(val id: Int?) : SmsAction
+    data class Archive(val id: Long, val archived: Boolean) : SmsAction
+    data class DownloadMms(val key: String) : SmsAction
+    data class ExportMms(val key: String, val target: Uri) : SmsAction
+}
+
+internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
+    private val mutableState = MutableStateFlow(SmsUiState())
+    val state = mutableState.asStateFlow()
+    val contacts = services.contacts
+    private var surface = SmsSurface.Other
+    private var foreground = false
+    private var limit = PAGE_SIZE
+    private var load: Job? = null
+    private var observer: Job? = null
+    private var pendingRecovery: Job? = null
+
+    init {
+        viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
+        viewModelScope.launch {
+            services.metadata.observeMms()
+                .catch { if (it is CancellationException) throw it else alert(R.string.sms_read_error) }
+                .collectLatest { media -> mutableState.update { it.copy(media = media) } }
+        }
+    }
+
+    fun roleRequest(): Intent? = services.access.roleRequest()
+
+    fun permissions(group: SmsPermission): Array<String> {
+        val access = services.access.snapshot()
+        return when (group) {
+            SmsPermission.Messages -> if (access.held) access.missingSmsPermissions() else emptyArray()
+            SmsPermission.Contacts -> if (access.contacts) emptyArray() else arrayOf(Manifest.permission.READ_CONTACTS)
+            SmsPermission.Sim -> if (access.sims) emptyArray() else arrayOf(Manifest.permission.READ_PHONE_STATE)
+            SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 && !access.notifications) {
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                emptyArray()
+            }
+        }
+    }
+
+    fun setForeground(active: Boolean) {
+        foreground = active
+        if (active) {
+            refreshAccess()
+        } else {
+            load?.cancel()
+            observer?.cancel()
+            observer = null
+        }
+    }
+
+    fun refreshAccess() {
+        val old = mutableState.value.access
+        val access = services.access.snapshot()
+        mutableState.update { current ->
+            current.copy(
+                access = access,
+                conversations = if (access.read) current.conversations else emptyList(),
+                messages = if (access.read) current.messages else emptyList(),
+                archive = if (access.read) current.archive else emptyList(),
+            )
+        }
+        if (old.held && !access.held) alert(R.string.sms_role_lost)
+        viewModelScope.launch {
+            val sims = withContext(Dispatchers.IO) {
+                try {
+                    services.access.activeSims()
+                } catch (_: SecurityException) {
+                    emptyList()
+                } catch (_: UnsupportedOperationException) {
+                    emptyList()
+                }
+            }
+            mutableState.update { current ->
+                if (current.access.sims) current.copy(sims = sims) else current.copy(sims = emptyList())
+            }
+        }
+        if (foreground && access.read && observer?.isActive != true) {
+            observer = viewModelScope.launch {
+                services.provider.changes()
+                    .catch { if (it is CancellationException) throw it else alert(R.string.sms_read_error) }
+                    .collectLatest { refresh() }
+            }
+        } else if (!access.read) {
+            observer?.cancel()
+        }
+        if (pendingRecovery?.isActive != true) {
+            pendingRecovery = viewModelScope.launch {
+                try {
+                    val mmsStored = services.mms.replayNotices()
+                    val smsStored = !access.held || services.transport.replayPending()
+                    if (!smsStored || !mmsStored) alert(R.string.sms_storage_error)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    alert(R.string.sms_storage_error)
+                }
+            }
+        }
+        refresh()
+    }
+
+    fun openIntent(intent: Intent) {
+        val uri = intent.data ?: return
+        when {
+            intent.action == Intent.ACTION_VIEW && uri.scheme == "persiansms" && uri.authority == "message" -> {
+                val parts = uri.pathSegments
+                when (parts.firstOrNull()) {
+                    "thread" -> parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }?.let { id ->
+                        show(SmsRoute.Thread(id, ""), SmsDraft(), external = true)
+                    }
+                    "media" -> {
+                        parts.getOrNull(1)?.takeIf { it.matches(MMS_KEY) }?.let(services.notifications::dismissMms)
+                        show(SmsRoute.Media, SmsDraft(), external = true)
+                    }
+                    "inbox" -> show(SmsRoute.Inbox, SmsDraft(), external = true)
+                }
+            }
+            intent.action == Intent.ACTION_SENDTO &&
+                uri.scheme in setOf("sms", "smsto", "mms", "mmsto") -> {
+                val address = Uri.decode(uri.encodedSchemeSpecificPart.orEmpty().substringBefore('?'))
+                val body = intent.getCharSequenceExtra("sms_body")?.toString()
+                    ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+                show(SmsRoute.Composer(), SmsDraft(address = address, body = body), external = true)
+                if (intent.hasExtra(Intent.EXTRA_STREAM)) alert(R.string.sms_attachment_unsupported)
+            }
+        }
+    }
+
+    fun onAction(action: SmsAction) {
+        when (action) {
+            SmsAction.Write -> if (mutableState.value.access.canSend) show(SmsRoute.Composer(), SmsDraft())
+            SmsAction.Media -> show(SmsRoute.Media, SmsDraft())
+            SmsAction.Back -> {
+                val current = mutableState.value
+                if (!current.sending) {
+                    val parent = (current.route as? SmsRoute.Composer)?.parent
+                    show(parent ?: SmsRoute.Inbox, SmsDraft(address = parent?.address.orEmpty()))
+                }
+            }
+            SmsAction.More -> {
+                limit += PAGE_SIZE
+                refresh()
+            }
+            SmsAction.Send -> send()
+            SmsAction.Retry -> refreshAccess()
+            SmsAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
+            is SmsAction.SurfaceShown -> {
+                if (surface != action.surface) {
+                    surface = action.surface
+                    limit = PAGE_SIZE
+                    mutableState.update { it.copy(more = false) }
+                    refresh()
+                }
+            }
+            is SmsAction.OpenThread -> show(
+                SmsRoute.Thread(action.row.threadId, action.row.address),
+                SmsDraft(address = action.row.address),
+            )
+            is SmsAction.Search -> {
+                limit = PAGE_SIZE
+                mutableState.update { it.copy(query = action.query, more = false) }
+                refresh(debounce = true)
+            }
+            is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
+            is SmsAction.EditBody -> edit { it.copy(body = action.body) }
+            is SmsAction.ChooseSim -> edit { it.copy(sim = action.id) }
+            is SmsAction.Archive -> changeArchive(action)
+            is SmsAction.DownloadMms -> viewModelScope.launch {
+                try {
+                    if (!services.mms.download(action.key)) alert(R.string.mms_download_error)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    alert(if (error is SmsSimUnavailable) R.string.sms_sim_required else R.string.mms_download_error)
+                }
+            }
+            is SmsAction.ExportMms -> viewModelScope.launch {
+                try {
+                    if (!services.mms.export(action.key, action.target)) alert(R.string.mms_export_error)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    alert(R.string.mms_export_error)
+                }
+            }
+            SmsAction.RequestRole, is SmsAction.RequestPermission -> Unit
+        }
+    }
+
+    fun alert(message: Int) {
+        mutableState.update { it.copy(notice = message) }
+    }
+
+    private fun show(route: SmsRoute, draft: SmsDraft, external: Boolean = false) {
+        limit = PAGE_SIZE
+        mutableState.update {
+            it.copy(
+                route = route, draft = draft, messages = emptyList(), more = false,
+                openInbox = if (external) System.nanoTime() else it.openInbox,
+            )
+        }
+        refresh()
+    }
+
+    private fun edit(update: (SmsDraft) -> SmsDraft) {
+        mutableState.update { if (it.sending) it else it.copy(draft = update(it.draft)) }
+    }
+
+    private fun send() {
+        val snapshot = mutableState.value
+        if (!snapshot.access.canSend || snapshot.sending || snapshot.draft.body.isBlank()) return
+        val draft = snapshot.draft
+        mutableState.update { it.copy(sending = true) }
+        viewModelScope.launch {
+            try {
+                val message = services.transport.send(draft.address, draft.body, draft.sim, draft.key)
+                if (mutableState.value.draft.key == draft.key) {
+                    show(SmsRoute.Thread(message.threadId, message.address), SmsDraft(address = message.address, sim = draft.sim))
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(
+                    when (error) {
+                        is SmsSimUnavailable -> R.string.sms_sim_required
+                        is IllegalArgumentException -> R.string.sms_invalid_message
+                        else -> R.string.sms_send_error
+                    },
+                )
+            } finally {
+                mutableState.update { it.copy(sending = false) }
+            }
+        }
+    }
+
+    private fun changeArchive(action: SmsAction.Archive) = viewModelScope.launch {
+        try {
+            if (action.archived) {
+                services.metadata.archive(ArchivedMessage(action.id, System.currentTimeMillis()))
+            } else {
+                services.metadata.restore(action.id)
+            }
+            refresh()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            alert(R.string.sms_archive_error)
+        }
+    }
+
+    private fun refresh(debounce: Boolean = false) {
+        load?.cancel()
+        val snapshot = mutableState.value
+        val currentSurface = surface
+        val pageSize = limit
+        if (!foreground || !snapshot.access.read || currentSurface == SmsSurface.Other ||
+            (currentSurface == SmsSurface.Inbox && (snapshot.route == SmsRoute.Media || snapshot.route is SmsRoute.Composer))
+        ) {
+            mutableState.update { it.copy(loading = false, failed = false) }
+            return
+        }
+        load = viewModelScope.launch {
+            if (debounce) delay(200)
+            mutableState.update {
+                val empty = if (currentSurface == SmsSurface.Inbox && snapshot.route == SmsRoute.Inbox) {
+                    it.conversations.isEmpty()
+                } else {
+                    if (currentSurface == SmsSurface.Archive) it.archive.isEmpty() else it.messages.isEmpty()
+                }
+                it.copy(loading = empty, failed = false)
+            }
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    val archived = services.metadata.observeArchivedIds().first().toHashSet()
+                    when {
+                        currentSurface == SmsSurface.Archive -> {
+                            val page = services.provider.messages(null, archived, pageSize)
+                            SmsContent(messages = page.items, more = page.more)
+                        }
+                        snapshot.route is SmsRoute.Thread -> {
+                            val page = services.provider.messages(snapshot.route.id, archived, pageSize)
+                            val address = snapshot.route.address.ifBlank { page.items.firstOrNull()?.address.orEmpty() }
+                            ensureActive()
+                            if (snapshot.access.held) services.provider.markRead(page.items)
+                            page.items.forEach { services.notifications.dismissSms(it.id) }
+                            SmsContent(messages = page.items, more = page.more, address = address)
+                        }
+                        snapshot.route == SmsRoute.Inbox -> {
+                            val page = services.provider.conversations(snapshot.query, archived, pageSize)
+                            SmsContent(conversations = page.items, more = page.more)
+                        }
+                        else -> SmsContent()
+                    }
+                }
+                mutableState.update { current ->
+                    val address = updated.address
+                    val route = current.route
+                    current.copy(
+                        conversations = updated.conversations ?: current.conversations,
+                        messages = if (currentSurface == SmsSurface.Inbox) {
+                            updated.messages ?: current.messages
+                        } else {
+                            current.messages
+                        },
+                        archive = if (currentSurface == SmsSurface.Archive) {
+                            updated.messages ?: current.archive
+                        } else {
+                            current.archive
+                        },
+                        more = updated.more,
+                        loading = false,
+                        route = if (route is SmsRoute.Thread && address != null) route.copy(address = address) else route,
+                        draft = if (address != null) current.draft.copy(address = address) else current.draft,
+                    )
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.update { it.copy(loading = false, failed = true) }
+            }
+        }
+    }
+
+    private data class SmsContent(
+        val conversations: List<SmsConversation>? = null,
+        val messages: List<SmsMessageRow>? = null,
+        val more: Boolean = false,
+        val address: String? = null,
+    )
+
+    private companion object {
+        const val PAGE_SIZE = 40
+        val MMS_KEY = Regex("[a-f0-9]{64}")
+    }
+}

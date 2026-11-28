@@ -15,7 +15,8 @@ import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.design.Space
-import org.persiansms.app.feature.archive.ArchiveScreen
+import org.persiansms.app.feature.sms.SmsArchiveScreen
+import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.protection.ProtectionScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 
@@ -42,7 +43,7 @@ private fun InboxPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun ArchiveDarkPreview() {
-    PreviewPage(ThemeMode.Dark) { ArchiveScreen() }
+    PreviewPage(ThemeMode.Dark, scroll = false) { SmsArchiveScreen(SmsUiState(), onAction = {}) }
 }
 
 @Preview(widthDp = 393, heightDp = 800)
@@ -60,14 +61,15 @@ private fun SettingsAmoledPreview() {
 }
 
 @Composable
-private fun PreviewPage(theme: ThemeMode, content: @Composable (AppSettings) -> Unit) {
+private fun PreviewPage(theme: ThemeMode, scroll: Boolean = true, content: @Composable (AppSettings) -> Unit) {
     val settings = AppSettings(onboardingComplete = true, theme = theme)
     PersianTheme(settings) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            Box(Modifier.verticalScroll(rememberScrollState()).padding(Space.gutter)) {
+            val scrolling = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Box(scrolling.padding(Space.gutter)) {
                 content(settings)
             }
         }

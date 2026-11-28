@@ -1,0 +1,255 @@
+package org.persiansms.app.sms
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Telephony.Sms.Intents
+import android.provider.Telephony.TextBasedSmsColumns as Columns
+import android.telephony.PhoneNumberUtils
+import android.telephony.SmsMessage
+import android.telephony.SubscriptionManager
+import android.util.AtomicFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.persiansms.app.data.sms.IncomingReceipt
+import org.persiansms.app.data.sms.OutgoingRequest
+import org.persiansms.app.data.sms.SmsMetadataDao
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.Locale
+
+internal class SmsTransport(
+    private val context: Context,
+    private val access: SmsAccessManager,
+    private val provider: SmsProvider,
+    private val metadata: SmsMetadataDao,
+    private val notifications: SmsNotifications,
+) {
+    private val mutex = Mutex()
+    private val pendingDirectory = File(context.noBackupFilesDir, "incoming_sms")
+
+    suspend fun receive(intent: Intent): Boolean = withContext(Dispatchers.IO) {
+        val parts = Intents.getMessagesFromIntent(intent).orEmpty()
+        val first = parts.firstOrNull() ?: return@withContext false
+        val sender = first.originatingAddress ?: return@withContext false
+        if (parts.any { it.originatingAddress != sender || it.messageBody == null }) return@withContext false
+        val subscriptionId = intent.incomingSubscription()
+        val pdus = (intent.extras?.get("pdus") as? Array<*>)?.mapNotNull { it as? ByteArray }.orEmpty()
+        if (pdus.isEmpty() || pdus.size != parts.size) return@withContext false
+        val key = fingerprint(listOf(subscriptionId.toString().toByteArray()) + pdus)
+        val message = IncomingSms(
+            key, sender, parts.joinToString("") { it.messageBody }, first.timestampMillis,
+            System.currentTimeMillis(), subscriptionId,
+        )
+        mutex.withLock {
+            if (metadata.receivedSmsId(key) != null) return@withLock true
+            val pending = File(pendingDirectory, "$key.json")
+            val journal = AtomicFile(pending)
+            val saved = if (pending.exists() || File(pending.path + ".bak").exists()) {
+                readPending(pending)
+            } else {
+                writeAtomically(pending, encode(message))
+                message
+            }
+            persist(saved, journal)
+        }
+        true
+    }
+
+    suspend fun replayPending(): Boolean = withContext(Dispatchers.IO) {
+        val state = access.snapshot()
+        if (!state.held || !state.read) return@withContext true
+        mutex.withLock {
+            var stored = true
+            val files = pendingDirectory.listFiles().orEmpty()
+            val names = files.map { it.name.removeSuffix(".bak") }
+                .filter { it.matches(Regex("[a-f0-9]{64}\\.json")) }
+                .distinct()
+            for (name in names) {
+                val file = File(pendingDirectory, name)
+                try {
+                    persist(readPending(file), AtomicFile(file))
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    stored = false
+                    notifications.problem()
+                }
+            }
+            for (id in metadata.pendingOutgoingUpdates()) {
+                syncOutgoing(id)
+            }
+            stored
+        }
+    }
+
+    suspend fun send(address: String, body: String, selectedSim: Int?, requestKey: String): SmsMessageRow =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val destination = address.trim()
+                require(destination.all { it.isDigit() || it in "+ -().\u00a0" })
+                require(destination.count { it == '+' } == if (destination.startsWith("+")) 1 else 0)
+                val normalized = PhoneNumberUtils.normalizeNumber(destination)
+                require(normalized.any(Char::isDigit) && body.isNotBlank())
+                check(access.snapshot().canSend)
+                val subscriptionId = access.resolveSim(selectedSim) ?: throw SmsSimUnavailable()
+                val manager = access.manager(subscriptionId)
+                val parts = manager.divideMessage(body)
+                require(parts.size in 1..255)
+                if (metadata.reserveSend(OutgoingRequest(requestKey)) == -1L) {
+                    val prior = metadata.outgoingSmsId(requestKey)
+                    return@withLock checkNotNull(prior?.let(provider::get))
+                }
+                val id = provider.insertOutgoing(normalized, body, subscriptionId)
+                try {
+                    metadata.startSend(requestKey, id, parts.size)
+                    val message = checkNotNull(provider.get(id))
+                    val sent = ArrayList(parts.indices.map { callback(id, it, false) })
+                    val delivered = ArrayList(parts.indices.map { callback(id, it, true) })
+                    if (parts.size == 1) {
+                        manager.sendTextMessage(normalized, null, parts.single(), sent.single(), delivered.single())
+                    } else {
+                        manager.sendMultipartTextMessage(normalized, null, parts, sent, delivered)
+                    }
+                    message
+                } catch (_: Exception) {
+                    metadata.failUnsubmittedParts(id)
+                    provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
+                    metadata.finishOutgoingUpdate(id)
+                    checkNotNull(provider.get(id))
+                }
+            }
+        }
+
+    suspend fun recordStatus(intent: Intent, result: Int) = withContext(Dispatchers.IO) {
+        val path = intent.data?.pathSegments ?: return@withContext
+        if (path.size != 2) return@withContext
+        val id = path[0].toLongOrNull()?.takeIf { it > 0 } ?: return@withContext
+        val part = path[1].toIntOrNull()?.takeIf { it >= 0 } ?: return@withContext
+        mutex.withLock {
+            when (intent.action) {
+                SENT -> metadata.recordSent(id, part, result == Activity.RESULT_OK)
+                DELIVERED -> deliveryResult(intent, result)?.let { metadata.recordDelivery(id, part, it) }
+                else -> return@withLock
+            }
+            if (!access.isDefault()) return@withLock
+            syncOutgoing(id)
+        }
+    }
+
+    private suspend fun syncOutgoing(id: Long) {
+        val parts = metadata.parts(id)
+        if (parts.none { it.syncPending }) return
+        if (parts.any { it.sent == false }) {
+            provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
+        } else if (parts.all { it.sent == true || it.delivered != null }) {
+            val status = when {
+                parts.any { it.delivered == false } -> Columns.STATUS_FAILED
+                parts.all { it.delivered == true } -> Columns.STATUS_COMPLETE
+                else -> Columns.STATUS_PENDING
+            }
+            val previous = provider.get(id)
+            val sentAt = if (previous?.delivery == SmsDelivery.Sending) System.currentTimeMillis() else 0L
+            provider.updateOutgoing(id, Columns.MESSAGE_TYPE_SENT, status, sentAt)
+        }
+        metadata.finishOutgoingUpdate(id)
+    }
+
+    private suspend fun persist(message: IncomingSms, journal: AtomicFile) {
+        val previous = metadata.receivedSmsId(message.key)
+        if (previous != null) {
+            journal.delete()
+            return
+        }
+        val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
+        val row = checkNotNull(provider.get(id))
+        notifications.incoming(row)
+        metadata.rememberIncoming(IncomingReceipt(message.key, id))
+        journal.delete()
+    }
+
+    private fun callback(id: Long, part: Int, delivery: Boolean): PendingIntent {
+        val action = if (delivery) DELIVERED else SENT
+        val uri = Uri.Builder().scheme("persiansms").authority(action.substringAfterLast('.'))
+            .appendPath(id.toString()).appendPath(part.toString()).build()
+        val intent = Intent(action, uri, context, SmsStatusReceiver::class.java)
+        val flags = when {
+            !delivery -> PendingIntent.FLAG_IMMUTABLE
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> PendingIntent.FLAG_MUTABLE
+            else -> 0
+        }
+        return PendingIntent.getBroadcast(context, 0, intent, flags)
+    }
+
+    private fun encode(value: IncomingSms): ByteArray =
+        JSONObject().put("address", value.address).put("body", value.body)
+            .put("sentAt", value.sentAt).put("receivedAt", value.receivedAt)
+            .put("subscriptionId", value.subscriptionId).toString().toByteArray()
+
+    private fun readPending(file: File): IncomingSms {
+        val value = JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8))
+        return IncomingSms(
+            file.nameWithoutExtension, value.getString("address"), value.getString("body"),
+            value.getLong("sentAt"), value.getLong("receivedAt"), value.getInt("subscriptionId"),
+        )
+    }
+
+    private fun deliveryResult(intent: Intent, result: Int): Boolean? {
+        if (result != Activity.RESULT_OK) return false
+        val pdu = intent.getByteArrayExtra("pdu") ?: return null
+        val format = intent.getStringExtra("format") ?: return null
+        val report = SmsMessage.createFromPdu(pdu, format) ?: return null
+        val status = report.status
+        return if (format == "3gpp2") {
+            when {
+                status == (2 shl 16) -> true
+                ((status ushr 24) and 3) == 3 -> false
+                else -> null
+            }
+        } else {
+            when {
+                status == 0 -> true
+                status >= 64 -> false
+                else -> null
+            }
+        }
+    }
+
+    private companion object {
+        const val SENT = "org.persiansms.app.SMS_SENT"
+        const val DELIVERED = "org.persiansms.app.SMS_DELIVERED"
+    }
+}
+
+internal class SmsSimUnavailable : IllegalStateException()
+
+internal fun Intent.incomingSubscription(): Int =
+    getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, getIntExtra("subscription", -1))
+
+internal fun fingerprint(parts: List<ByteArray>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (part in parts) {
+        digest.update(java.nio.ByteBuffer.allocate(Int.SIZE_BYTES).putInt(part.size).array())
+        digest.update(part)
+    }
+    return digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
+}
+
+internal fun writeAtomically(file: File, bytes: ByteArray) {
+    file.parentFile?.mkdirs()
+    val atomic = AtomicFile(file)
+    val stream = atomic.startWrite()
+    try {
+        stream.write(bytes)
+        atomic.finishWrite(stream)
+    } catch (error: IOException) {
+        atomic.failWrite(stream)
+        throw error
+    }
+}

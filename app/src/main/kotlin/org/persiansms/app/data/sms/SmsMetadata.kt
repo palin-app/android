@@ -1,0 +1,157 @@
+package org.persiansms.app.data.sms
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+import org.persiansms.app.sms.Classification
+
+@Entity(tableName = "archive")
+internal data class ArchivedMessage(@PrimaryKey val smsId: Long, val archivedAt: Long)
+
+@Entity(tableName = "sms_classification")
+internal data class SmsClassification(@PrimaryKey val smsId: Long, val classification: Classification)
+
+@Entity(tableName = "incoming_sms")
+internal data class IncomingReceipt(
+    @PrimaryKey val key: String,
+    val smsId: Long,
+)
+
+@Entity(tableName = "outgoing_sms")
+internal data class OutgoingRequest(
+    @PrimaryKey val key: String,
+    val smsId: Long? = null,
+)
+
+@Entity(tableName = "outgoing_parts", primaryKeys = ["smsId", "part"])
+internal data class OutgoingPart(
+    val smsId: Long,
+    val part: Int,
+    val sent: Boolean? = null,
+    val delivered: Boolean? = null,
+    val syncPending: Boolean = false,
+)
+
+@Entity(tableName = "incoming_mms")
+internal data class MmsRecord(
+    @PrimaryKey val key: String,
+    val receivedAt: Long,
+    val subscriptionId: Int,
+    val state: String = "pending",
+    val attempt: String? = null,
+    val startedAt: Long = 0,
+)
+
+@Dao
+internal abstract class SmsMetadataDao {
+    @Query("SELECT smsId FROM archive")
+    abstract fun observeArchivedIds(): Flow<List<Long>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun archive(row: ArchivedMessage)
+
+    @Query("DELETE FROM archive WHERE smsId = :id")
+    abstract suspend fun restore(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveClassification(row: SmsClassification)
+
+    @Query("SELECT classification FROM sms_classification WHERE smsId = :id")
+    abstract suspend fun classification(id: Long): Classification?
+
+    @Query("SELECT smsId FROM incoming_sms WHERE `key` = :key")
+    abstract suspend fun receivedSmsId(key: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun rememberIncoming(row: IncomingReceipt)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun reserveSend(request: OutgoingRequest): Long
+
+    @Query("SELECT smsId FROM outgoing_sms WHERE `key` = :key")
+    abstract suspend fun outgoingSmsId(key: String): Long?
+
+    @Query("UPDATE outgoing_sms SET smsId = :smsId WHERE `key` = :key")
+    protected abstract suspend fun attachSend(key: String, smsId: Long)
+
+    @Insert
+    protected abstract suspend fun addParts(parts: List<OutgoingPart>)
+
+    @Transaction
+    open suspend fun startSend(key: String, smsId: Long, count: Int) {
+        attachSend(key, smsId)
+        addParts(List(count) { index -> OutgoingPart(smsId, index) })
+    }
+
+    @Query("SELECT * FROM outgoing_parts WHERE smsId = :id")
+    abstract suspend fun parts(id: Long): List<OutgoingPart>
+
+    @Query("UPDATE outgoing_parts SET sent = :success, syncPending = 1 WHERE smsId = :id AND part = :part AND sent IS NULL")
+    abstract suspend fun recordSent(id: Long, part: Int, success: Boolean): Int
+
+    @Query("UPDATE outgoing_parts SET delivered = :success, syncPending = 1 WHERE smsId = :id AND part = :part AND delivered IS NULL")
+    abstract suspend fun recordDelivery(id: Long, part: Int, success: Boolean): Int
+
+    @Query("UPDATE outgoing_parts SET sent = 0, syncPending = 1 WHERE smsId = :id AND sent IS NULL")
+    abstract suspend fun failUnsubmittedParts(id: Long)
+
+    @Query("SELECT DISTINCT smsId FROM outgoing_parts WHERE syncPending = 1")
+    abstract suspend fun pendingOutgoingUpdates(): List<Long>
+
+    @Query("UPDATE outgoing_parts SET syncPending = 0 WHERE smsId = :id AND syncPending = 1")
+    abstract suspend fun finishOutgoingUpdate(id: Long)
+
+    @Query("SELECT * FROM incoming_mms ORDER BY receivedAt DESC")
+    abstract fun observeMms(): Flow<List<MmsRecord>>
+
+    @Query("SELECT `key` FROM incoming_mms")
+    abstract suspend fun mmsKeys(): List<String>
+
+    @Query("SELECT * FROM incoming_mms WHERE `key` = :key")
+    abstract suspend fun mms(key: String): MmsRecord?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun rememberMms(row: MmsRecord): Long
+
+    @Query(
+        "UPDATE incoming_mms SET state = 'downloading', attempt = :attempt, startedAt = :now " +
+            "WHERE `key` = :key AND state <> 'ready' AND (state <> 'downloading' OR startedAt < :expiredBefore)",
+    )
+    abstract suspend fun startMmsDownload(key: String, attempt: String, now: Long, expiredBefore: Long): Int
+
+    @Query("UPDATE incoming_mms SET state = :state WHERE `key` = :key AND attempt = :attempt")
+    abstract suspend fun finishMmsDownload(key: String, attempt: String, state: String)
+
+    @Query("UPDATE incoming_mms SET state = 'ready', attempt = :attempt WHERE `key` = :key AND state <> 'ready'")
+    abstract suspend fun rememberDownloadedMms(key: String, attempt: String): Int
+}
+
+@Database(
+    entities = [
+        ArchivedMessage::class,
+        SmsClassification::class,
+        IncomingReceipt::class,
+        OutgoingRequest::class,
+        OutgoingPart::class,
+        MmsRecord::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+internal abstract class SmsMetadataDatabase : RoomDatabase() {
+    abstract fun metadata(): SmsMetadataDao
+
+    companion object {
+        fun open(context: Context): SmsMetadataDatabase =
+            Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db").build()
+    }
+}

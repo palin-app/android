@@ -1,0 +1,196 @@
+package org.persiansms.app.sms
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.database.ContentObserver
+import android.database.Cursor
+import android.provider.BaseColumns
+import android.provider.Telephony.Sms
+import android.provider.Telephony.TextBasedSmsColumns as Columns
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+
+internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
+
+internal data class SmsMessageRow(
+    val id: Long,
+    val threadId: Long,
+    val address: String,
+    val body: String,
+    val date: Long,
+    val read: Boolean,
+    val delivery: SmsDelivery,
+)
+
+internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
+internal data class SmsPage<T>(val items: List<T>, val more: Boolean)
+internal data class IncomingSms(
+    val key: String,
+    val address: String,
+    val body: String,
+    val sentAt: Long,
+    val receivedAt: Long,
+    val subscriptionId: Int,
+)
+
+internal class SmsProvider(context: Context) {
+    private val resolver = context.contentResolver
+
+    fun changes(): Flow<Unit> = callbackFlow {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        resolver.registerContentObserver(Sms.CONTENT_URI, true, observer)
+        trySend(Unit)
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }
+
+    fun conversations(query: String, archived: Set<Long>, limit: Int): SmsPage<SmsConversation> {
+        val pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val selection = if (query.isBlank()) null else
+            "(${Columns.BODY} LIKE ? ESCAPE '\\' OR ${Columns.ADDRESS} LIKE ? ESCAPE '\\')"
+        val args = if (selection == null) null else arrayOf(pattern, pattern)
+        val latest = linkedMapOf<Long, SmsMessageRow>()
+        queryRows(selection, args).use { cursor ->
+            while (latest.size <= limit && cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val thread = cursor.getLong(1)
+                if (id !in archived && thread > 0 && thread !in latest) latest[thread] = cursor.toMessage()
+            }
+        }
+
+        val visible = latest.values.take(limit)
+        val unread = mutableMapOf<Long, Int>()
+        visible.map(SmsMessageRow::threadId).chunked(200).forEach { threads ->
+            val placeholders = threads.joinToString(",") { "?" }
+            val projection = arrayOf(BaseColumns._ID, Columns.THREAD_ID)
+            val where = "${Columns.READ}=0 AND ${Columns.TYPE}=? AND ${Columns.THREAD_ID} IN ($placeholders)"
+            val arguments = arrayOf(Columns.MESSAGE_TYPE_INBOX.toString(), *threads.map(Long::toString).toTypedArray())
+            checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, arguments, null)).use { cursor ->
+                while (cursor.moveToNext()) {
+                    if (cursor.getLong(0) !in archived) {
+                        val id = cursor.getLong(1)
+                        unread[id] = unread.getOrDefault(id, 0) + 1
+                    }
+                }
+            }
+        }
+        return SmsPage(visible.map { SmsConversation(it, unread.getOrDefault(it.threadId, 0)) }, latest.size > limit)
+    }
+
+    fun messages(threadId: Long?, archived: Set<Long>, limit: Int): SmsPage<SmsMessageRow> {
+        if (threadId == null && archived.isEmpty()) return SmsPage(emptyList(), false)
+        val selected = threadId?.let { "${Columns.THREAD_ID}=?" }
+        val args = threadId?.let { arrayOf(it.toString()) }
+        val messages = mutableListOf<SmsMessageRow>()
+        queryRows(selected, args).use { cursor ->
+            while (messages.size <= limit && cursor.moveToNext()) {
+                if ((cursor.getLong(0) in archived) == (threadId == null)) messages += cursor.toMessage()
+            }
+        }
+        return SmsPage(messages.take(limit), messages.size > limit)
+    }
+
+    fun markRead(messages: List<SmsMessageRow>) {
+        val ids = messages.filter { !it.read && it.delivery == SmsDelivery.Received }.map(SmsMessageRow::id)
+        for (chunk in ids.chunked(200)) {
+            val args = chunk.map(Long::toString).toTypedArray()
+            val where = "${BaseColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+            val values = ContentValues().apply {
+                put(Columns.READ, 1)
+                put(Columns.SEEN, 1)
+            }
+            resolver.update(Sms.CONTENT_URI, values, where, args)
+        }
+    }
+
+    fun get(id: Long): SmsMessageRow? =
+        resolver.query(ContentUris.withAppendedId(Sms.CONTENT_URI, id), projection, null, null, null)
+            ?.use { if (it.moveToFirst()) it.toMessage() else null }
+
+    fun recoverIncoming(message: IncomingSms): Long? {
+        val sameSubscription = if (message.subscriptionId >= 0) " AND ${Columns.SUBSCRIPTION_ID}=?" else ""
+        val where = "${Columns.TYPE}=? AND ${Columns.ADDRESS}=? AND ${Columns.DATE}=? AND " +
+            "${Columns.DATE_SENT}=? AND ${Columns.BODY}=?$sameSubscription"
+        val args = mutableListOf(
+            Columns.MESSAGE_TYPE_INBOX.toString(), message.address, message.receivedAt.toString(),
+            message.sentAt.toString(), message.body,
+        )
+        if (message.subscriptionId >= 0) args += message.subscriptionId.toString()
+        return resolver.query(Sms.CONTENT_URI, arrayOf(BaseColumns._ID), where, args.toTypedArray(), null)
+            ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+    }
+
+    fun insertIncoming(message: IncomingSms): Long {
+        val values = baseValues(message.address, message.body, message.receivedAt, message.subscriptionId).apply {
+            put(Columns.DATE_SENT, message.sentAt)
+            put(Columns.READ, 0)
+            put(Columns.SEEN, 0)
+        }
+        return ContentUris.parseId(checkNotNull(resolver.insert(Sms.Inbox.CONTENT_URI, values)))
+    }
+
+    fun insertOutgoing(address: String, body: String, subscriptionId: Int): Long {
+        val values = baseValues(address, body, System.currentTimeMillis(), subscriptionId).apply {
+            put(Columns.READ, 1)
+            put(Columns.SEEN, 1)
+            put(Columns.STATUS, Columns.STATUS_PENDING)
+        }
+        return ContentUris.parseId(checkNotNull(resolver.insert(Sms.Outbox.CONTENT_URI, values)))
+    }
+
+    fun updateOutgoing(id: Long, type: Int, status: Int, sentAt: Long = 0L) {
+        val values = ContentValues().apply {
+            put(Columns.TYPE, type)
+            put(Columns.STATUS, status)
+            if (sentAt > 0L) put(Columns.DATE_SENT, sentAt)
+        }
+        resolver.update(ContentUris.withAppendedId(Sms.CONTENT_URI, id), values, null, null)
+    }
+
+    private fun baseValues(address: String, body: String, date: Long, subscriptionId: Int) =
+        ContentValues().apply {
+            put(Columns.ADDRESS, address)
+            put(Columns.BODY, body)
+            put(Columns.DATE, date)
+            if (subscriptionId >= 0) put(Columns.SUBSCRIPTION_ID, subscriptionId)
+        }
+
+    private fun queryRows(selection: String?, args: Array<String>?): Cursor =
+        checkNotNull(resolver.query(Sms.CONTENT_URI, projection, selection, args, "${Columns.DATE} DESC, ${BaseColumns._ID} DESC"))
+
+    private fun Cursor.toMessage(): SmsMessageRow {
+        val status = if (isNull(7)) Columns.STATUS_NONE else getInt(7)
+        val delivery = when (getInt(6)) {
+            Columns.MESSAGE_TYPE_INBOX -> SmsDelivery.Received
+            Columns.MESSAGE_TYPE_DRAFT -> SmsDelivery.Draft
+            Columns.MESSAGE_TYPE_FAILED -> SmsDelivery.Failed
+            Columns.MESSAGE_TYPE_SENT -> when (status) {
+                Columns.STATUS_COMPLETE -> SmsDelivery.Delivered
+                Columns.STATUS_FAILED -> SmsDelivery.DeliveryFailed
+                else -> SmsDelivery.Sent
+            }
+            else -> SmsDelivery.Sending
+        }
+        return SmsMessageRow(
+            id = getLong(0),
+            threadId = getLong(1),
+            address = getString(2).orEmpty(),
+            body = getString(3).orEmpty(),
+            date = getLong(4),
+            read = getInt(5) != 0,
+            delivery = delivery,
+        )
+    }
+
+    private companion object {
+        val projection = arrayOf(
+            BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
+            Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,
+        )
+    }
+}

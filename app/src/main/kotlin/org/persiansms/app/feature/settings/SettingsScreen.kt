@@ -44,6 +44,7 @@ internal fun SettingsScreen(
     settings: AppSettings,
     language: AppLanguage,
     onAction: (AppAction) -> Unit,
+    smsSettings: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalAppLocale.current
@@ -115,6 +116,7 @@ internal fun SettingsScreen(
                 }
             }
         }
+        smsSettings()
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.about_title))
             Row(

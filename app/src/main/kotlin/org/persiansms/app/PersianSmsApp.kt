@@ -49,11 +49,16 @@ import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.Motion
 import org.persiansms.app.design.Space
-import org.persiansms.app.feature.archive.ArchiveScreen
-import org.persiansms.app.feature.inbox.InboxScreen
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.protection.ProtectionScreen
 import org.persiansms.app.feature.settings.SettingsScreen
+import org.persiansms.app.feature.sms.SmsAction
+import org.persiansms.app.feature.sms.SmsArchiveScreen
+import org.persiansms.app.feature.sms.SmsInboxScreen
+import org.persiansms.app.feature.sms.SmsSettings
+import org.persiansms.app.feature.sms.SmsSurface
+import org.persiansms.app.feature.sms.SmsUiState
+import org.persiansms.app.sms.SmsContacts
 
 private enum class Destination(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
@@ -63,14 +68,20 @@ private enum class Destination(@StringRes val title: Int, @DrawableRes val icon:
 }
 
 @Composable
-internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
+internal fun PersianSmsApp(
+    state: AppUiState,
+    onAction: (AppAction) -> Unit,
+    smsState: SmsUiState = SmsUiState(),
+    onSmsAction: (SmsAction) -> Unit = {},
+    contacts: SmsContacts? = null,
+) {
     val snackbars = remember { SnackbarHostState() }
-    val notice = state.notice?.let { stringResource(it) }
+    val notice = (state.notice ?: smsState.notice)?.let { stringResource(it) }
 
     LaunchedEffect(notice) {
         if (notice != null) {
             snackbars.showSnackbar(notice, withDismissAction = true)
-            onAction(AppAction.DismissNotice)
+            if (state.notice != null) onAction(AppAction.DismissNotice) else onSmsAction(SmsAction.DismissNotice)
         }
     }
 
@@ -81,7 +92,7 @@ internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
                 !state.settings.onboardingComplete -> OnboardingScreen {
                     onAction(AppAction.CompleteOnboarding)
                 }
-                else -> AppShell(state.settings, state.language, onAction)
+                else -> AppShell(state.settings, state.language, onAction, smsState, onSmsAction, contacts)
             }
             SnackbarHost(
                 hostState = snackbars,
@@ -92,11 +103,36 @@ internal fun PersianSmsApp(state: AppUiState, onAction: (AppAction) -> Unit) {
 }
 
 @Composable
-private fun AppShell(settings: AppSettings, language: AppLanguage, onAction: (AppAction) -> Unit) {
+private fun AppShell(
+    settings: AppSettings,
+    language: AppLanguage,
+    onAction: (AppAction) -> Unit,
+    smsState: SmsUiState,
+    onSmsAction: (SmsAction) -> Unit,
+    contacts: SmsContacts?,
+) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
+    var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
     val colors = MaterialTheme.colorScheme
     BackHandler(enabled = selected != Destination.Inbox) { selected = Destination.Inbox }
+    LaunchedEffect(smsState.openInbox) {
+        if (smsState.openInbox != 0L && opened != smsState.openInbox) {
+            opened = smsState.openInbox
+            selected = Destination.Inbox
+        }
+    }
+    LaunchedEffect(selected) {
+        onSmsAction(
+            SmsAction.SurfaceShown(
+                when (selected) {
+                    Destination.Inbox -> SmsSurface.Inbox
+                    Destination.Archive -> SmsSurface.Archive
+                    else -> SmsSurface.Other
+                },
+            ),
+        )
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
@@ -121,16 +157,19 @@ private fun AppShell(settings: AppSettings, language: AppLanguage, onAction: (Ap
                         label = "destination",
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
+                            val scrollable = destination == Destination.Settings || destination == Destination.Protection
                             Box(
                                 Modifier.fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                     .padding(horizontal = Space.gutter, vertical = Space.gutter),
                             ) {
                                 when (destination) {
-                                    Destination.Inbox -> InboxScreen()
-                                    Destination.Archive -> ArchiveScreen()
+                                    Destination.Inbox -> SmsInboxScreen(smsState, contacts, onSmsAction)
+                                    Destination.Archive -> SmsArchiveScreen(smsState, onSmsAction)
                                     Destination.Protection -> ProtectionScreen()
-                                    Destination.Settings -> SettingsScreen(settings, language, onAction)
+                                    Destination.Settings -> SettingsScreen(settings, language, onAction) {
+                                        SmsSettings(smsState, onSmsAction)
+                                    }
                                 }
                             }
                         }
