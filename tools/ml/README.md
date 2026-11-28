@@ -1,0 +1,53 @@
+# PersianSMS Phase 4.1 offline training
+
+The command-line pipeline works on a desktop. The Android app continues to use its existing classifier and notification policy. The historical scanner introduced in `c674e65` produces heuristic predictions. Only explicit message-level review or manual labels qualify as supervised data.
+
+## Run manually
+
+Use Python 3.11 or 3.12 on Windows, the project's PNPM installation, and an existing local wheelhouse containing scikit-learn and its dependencies for your Python version and architecture. Keep the private directory outside the repository and outside synchronized folders. Preparation uses the Python standard library.
+
+From the repository root, set the paths and select two UTC dates in `YYYY-MM-DD` format. The example variables are placeholders for your own paths and cutoffs.
+
+~~~powershell
+$private = 'D:\PersianSMS-ML'
+$wheelhouse = 'D:\offline-wheels'
+$validationStart = 'YYYY-MM-DD'
+$testStart = 'YYYY-MM-DD'
+python -m venv "$private\.venv"
+$env:Path = "$private\.venv\Scripts;$env:Path"
+python -m pip install --disable-pip-version-check --no-index --only-binary=:all: --find-links "$wheelhouse" -r tools/ml/requirements.txt
+pnpm ml:prepare --work-dir "$private\work" --xml "$private\backup.xml" --validation-start $validationStart --test-start $testStart
+~~~
+
+Inspect `work/sms-review.jsonl` locally. Create a manual labels file or supply a reviewed feedback file, then prepare again. Keep the same workspace and its `identity.key` so message IDs continue to match. The preparation command accepts multiple instances of `--xml`, `--feedback`, `--labels` and `--predictions`. It also accepts feedback as its sole source when the feedback contains complete incoming SMS fields.
+
+~~~powershell
+pnpm ml:prepare --work-dir "$private\work" --xml "$private\backup.xml" --labels "$private\labels.jsonl" --validation-start $validationStart --test-start $testStart
+pnpm ml:train --work-dir "$private\work"
+~~~
+
+Pass the reviewed feedback file with `--feedback`. Pass a UTF-8 text file with `--redact-terms` to mask known sensitive names, addresses or other terms, one term per line. The training command requires both binary classes in each split and writes `sms-report.json` and `sms-model.psml` in the workspace. The report records input and model SHA-256 digests for matching artifacts to a run.
+
+## Inputs and label provenance
+
+- Backup XML accepts the SMS Backup & Restore `smses` root and incoming `sms` rows with `type="1"`, `address`, `date` in Unix milliseconds and `body`. XML is read incrementally. Outgoing SMS and MMS are skipped.
+- UTF-8 feedback JSONL takes an existing review `id` or the exact `address`, `date_ms` and `body` of a reviewed incoming SMS. Supply a positive `reviewed_at_ms` and explicit `category`, `spam` or both. Fields accept a classification enum name, a JSON boolean, or null as applicable. Optional `prediction_at_review` and `version_at_review` record the review-time heuristic separately. The latest review timestamp wins. Feedback from Android requires an offline join of actual `sms_feedback` rows to the corresponding incoming SMS. The app's `SmsReview.category` can fall back to a rule prediction. Use the explicit stored `sms_feedback.category` and `spam`. This phase provides the import contract.
+- Manual JSONL uses `id` from the review file. Set `category` or `spam` to add or replace the full verified label. Manual changes take precedence over feedback, with files processed in command order and later lines winning. Use `exclude: true` to withhold a row with residual private data or questionable provenance. A later label, or `exclude: false`, can restore eligibility. Set the same `campaign` string on messages from a known campaign to join their split groups, even for messages with different wording or links.
+- Optional prediction JSONL uses `id`, `category`, `version` and optional `protection` bitmask. These records populate `heuristic_prediction` in the review file. The prepared training data contains `verified_label` and excludes prediction fields.
+- The category names come from Android's `Classification` enum. `PROMOTION` is the positive class. Verified financial, authentication, security, service, mixed service/promotion and personal labels are negatives. `UNKNOWN` and `POSSIBLE_AUTHENTICATION` require an explicit binary verdict to enter a split. The latter accepts only a non-promotional verdict. If the explicit category and binary verdict conflict, preparation stops so the label can be corrected. A binary-only non-promotional verdict supplies no OTP or banking category.
+
+## Privacy, grouping, and evaluation
+
+Normalization folds Persian and Arabic letter variants and Unicode decimal digits and lowercases English. Preparation masks numbers, common code and financial identifier formats, phone numbers, URLs, email addresses, handles, IP addresses and common name/address patterns. Placeholders retain cues about the masked value and line breaks. Message identities, sender identities and campaign keys use workspace-specific HMACs. The training data keeps dates at UTC day precision. Redacted text can still contain free-form identifiers, and dates and HMACs are sensitive. Review the redacted data locally before training. Add known terms to the mask list or exclude affected rows. Treat all workspace outputs, including the model and key, as private.
+
+The pipeline collapses repeated backup records that share a normalized sender, timestamp and original body. It groups exact normalized templates and near duplicates with character trigram Jaccard similarity of at least 0.80. Observed destination hosts and manual campaign IDs connect additional templates, and all links are transitive. Shared domains can over-group unrelated campaigns. Distinct wording and domains can conceal a relationship, so known campaigns need a common manual ID.
+
+Messages before validation go to training, messages from validation until the test cutoff go to validation, and later messages go to test. When a group has eligible rows in multiple periods, it stays in its latest eligible period and earlier rows are purged. Timestamps never move between periods. Choose cutoffs in advance and keep the final test period untouched when tuning. Sparse labels and large connected groups can leave too little data for an evaluation.
+
+The report compares logistic regression and multinomial Naive Bayes using TF-IDF on hashed character and word n-grams. IDF and classifier parameters are fitted on training rows only. Validation chooses thresholds and the test split measures them. The report includes binary precision, recall, F1, confusion matrix and error counts at 0.5 and under the threshold policy. OTP and banking false-positive rates use verified `AUTHENTICATION` and `FINANCIAL` negatives. Empty denominators are null. Sender slices use pseudonymized senders from training and validation as the reference. The unseen-template slice also uses both earlier splits and covers every test row by construction. Examples within one template group can still be correlated.
+
+The conservative policy starts at 0.99 and checks higher thresholds through 0.9999. A candidate must yield zero validation false positives, positive predictions in at least 20 distinct validation groups, and verified examples from at least five distinct groups for each of OTP and banking. If no candidate meets the criteria, promotional suggestions are disabled. Scores at or below 0.05 are provisional negatives. Higher scores below an enabled promotional threshold abstain. The report treats abstentions as non-promotion for confusion counts and separately reports coverage. These scores are uncalibrated, and the offline policy evaluation measures the model before Android protection checks.
+
+The existing Android classification and protection signals are authoritative. A future consumer may surface a suggestion only when the existing classifier independently returns high-confidence `PROMOTION` with no protection signals and the model reaches its enabled threshold. Authentication, possible authentication, banking, security, service, mixed and ambiguous messages stay on the normal notification path. Unsupported inputs, invalid models, missing thresholds and abstentions leave normal behavior in effect. User corrections and archive overrides retain precedence. This phase contains the export contract for future Kotlin inference.
+
+See [Model format v1](MODEL_FORMAT.md) for the Kotlin inference contract.

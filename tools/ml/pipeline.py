@@ -1,0 +1,46 @@
+import argparse
+import sys
+
+from dataset import PipelineError, prepare, private_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description="PersianSMS offline dataset and training tools.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    preparation = commands.add_parser("prepare", help="Import, redact, group, and split messages.")
+    preparation.add_argument("--work-dir", required=True, type=private_path)
+    preparation.add_argument("--xml", action="append", default=[], type=private_path)
+    preparation.add_argument("--feedback", action="append", default=[], type=private_path)
+    preparation.add_argument("--labels", action="append", default=[], type=private_path)
+    preparation.add_argument("--predictions", action="append", default=[], type=private_path)
+    preparation.add_argument("--redact-terms", type=private_path)
+    preparation.add_argument("--validation-start", required=True)
+    preparation.add_argument("--test-start", required=True)
+    training = commands.add_parser("train", help="Train and evaluate the baselines and write the versioned model.")
+    training.add_argument("--work-dir", required=True, type=private_path)
+    try:
+        args = parser.parse_args()
+        if args.command == "prepare":
+            if not (args.xml or args.feedback):
+                raise PipelineError("Provide at least one XML backup or reviewed feedback source.")
+            args.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            prepare(args, args.work_dir)
+        else:
+            from model import train
+
+            train(args.work_dir)
+    except PipelineError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except ImportError:
+        print("Training dependencies are missing or incompatible. Install from the local wheelhouse.", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RuntimeError):
+        print("Cannot process local inputs or artifacts. Check their schema, permissions, and available space.",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

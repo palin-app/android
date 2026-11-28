@@ -1,0 +1,180 @@
+import hashlib
+import struct
+
+import numpy as np
+from sklearn.feature_extraction.text import HashingVectorizer, TfidfTransformer
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import FeatureUnion, make_pipeline
+
+from dataset import encoded, PipelineError, read_dataset, write_private
+from text import NORMALIZATION_VERSION, words
+
+
+BUCKETS = 65536
+MODEL_VERSION = 1
+MAX_MODEL_BYTES = 2_000_000
+LOW_THRESHOLD = 0.05
+HIGH_THRESHOLDS = (0.99, 0.995, 0.999, 0.9995, 0.9999)
+PROTECTED_CATEGORIES = {"otp": "AUTHENTICATION", "banking": "FINANCIAL"}
+MIN_VALIDATION_POSITIVE_GROUPS = 20
+MIN_VALIDATION_PROTECTED_GROUPS = 5
+
+
+def character_ngrams(text):
+    for length in range(3, 6):
+        for index in range(len(text) - length + 1):
+            yield text[index:index + length]
+
+
+def word_ngrams(text):
+    tokens = words(text)
+    yield from tokens
+    for left, right in zip(tokens, tokens[1:]):
+        yield left + " " + right
+
+
+def channel(analyzer):
+    return make_pipeline(
+        HashingVectorizer(analyzer=analyzer, n_features=BUCKETS, alternate_sign=False, norm=None),
+        TfidfTransformer(norm="l2", use_idf=True, smooth_idf=True, sublinear_tf=False),
+    )
+
+
+def labels(rows):
+    return np.asarray([row["verified_label"]["target"] for row in rows], dtype=bool)
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def metrics(rows, actual, scores, threshold, low=None):
+    positive = (scores >= threshold) if threshold is not None else np.zeros(len(rows), dtype=bool)
+    abstained = (scores > low) & ~positive if low is not None else np.zeros(len(rows), dtype=bool)
+    tp = int((actual & positive).sum())
+    fp = int((~actual & positive).sum())
+    fn = int((actual & ~positive).sum())
+    tn = int((~actual & ~positive).sum())
+    protected = {}
+    for name, category in PROTECTED_CATEGORIES.items():
+        mask = np.asarray([row["verified_label"]["category"] == category for row in rows], dtype=bool) & ~actual
+        count = int(mask.sum())
+        errors = int((positive & mask).sum())
+        groups = {row["group"] for row, included in zip(rows, mask) if included}
+        protected[name] = {
+            "examples": count, "groups": len(groups), "false_positives": errors, "rate": ratio(errors, count),
+        }
+    return {
+        "examples": len(rows), "groups": len({row["group"] for row in rows}),
+        "precision": ratio(tp, tp + fp), "recall": ratio(tp, tp + fn), "f1": ratio(2 * tp, 2 * tp + fp + fn),
+        "confusion_matrix": [[tn, fp], [fn, tp]], "false_positives": fp, "false_negatives": fn,
+        "abstentions": int(abstained.sum()), "coverage": ratio(len(rows) - int(abstained.sum()), len(rows)),
+        "protected_false_positive_rates": protected,
+    }
+
+
+def choose_threshold(rows, actual, scores):
+    evaluated = []
+    for threshold in HIGH_THRESHOLDS:
+        result = metrics(rows, actual, scores, threshold, LOW_THRESHOLD)
+        positive_groups = {row["group"] for row, score in zip(rows, scores) if score >= threshold}
+        evaluated.append({"threshold": threshold, "positive_groups": len(positive_groups), **result})
+        if (result["false_positives"] == 0 and len(positive_groups) >= MIN_VALIDATION_POSITIVE_GROUPS
+                and all(item["groups"] >= MIN_VALIDATION_PROTECTED_GROUPS
+                        for item in result["protected_false_positive_rates"].values())):
+            return threshold, evaluated
+    return None, evaluated
+
+
+def evaluate(rows, scores, threshold, earlier):
+    actual = labels(rows)
+    senders = {row["sender"] for row in earlier if row["sender"]}
+    groups = {row["group"] for row in earlier}
+    slices = {
+        "all": [True] * len(rows),
+        "unseen_senders": [bool(row["sender"]) and row["sender"] not in senders for row in rows],
+        "seen_senders": [row["sender"] in senders for row in rows],
+        "missing_sender": [not row["sender"] for row in rows],
+        "unseen_templates": [row["group"] not in groups for row in rows],
+    }
+    report = {}
+    for name, included in slices.items():
+        mask = np.asarray(included, dtype=bool)
+        selected = [row for row, keep in zip(rows, included) if keep]
+        report[name] = {
+            "baseline_at_0_5": metrics(selected, actual[mask], scores[mask], 0.5),
+            "threshold_policy_without_android_guard": metrics(
+                selected, actual[mask], scores[mask], threshold, LOW_THRESHOLD
+            ),
+        }
+    return report
+
+
+def export_model(vectorizer, model, high):
+    header = encoded({
+        "normalization_version": NORMALIZATION_VERSION,
+        "buckets_per_channel": BUCKETS,
+        "intercept": float(model.intercept_[0]),
+        "low_threshold": LOW_THRESHOLD,
+        "promotion_threshold": high,
+        "requires_existing_unprotected_promotion": True,
+        "automatic_archive": False,
+    })
+    idfs = [pipe.named_steps["tfidftransformer"].idf_ for _, pipe in vectorizer.transformer_list]
+    weights = np.split(model.coef_[0], 2)
+    arrays = [part for pair in zip(idfs, weights) for part in pair]
+    contents = struct.pack("<8sII", b"PSMSML\0\0", MODEL_VERSION, len(header)) + header
+    contents += b"".join(np.asarray(array, dtype="<f4").tobytes() for array in arrays)
+    if len(contents) >= MAX_MODEL_BYTES:
+        raise PipelineError("Model exceeds the export size budget.")
+    return contents
+
+
+def train(work):
+    dataset, data_hash = read_dataset(work)
+    splits = dataset["splits"]
+    train_rows, validation_rows, test_rows = (splits[name] for name in ("train", "validation", "test"))
+    vectorizer = FeatureUnion([("characters", channel(character_ngrams)), ("words", channel(word_ngrams))])
+    train_text = [row["text"] for row in train_rows]
+    vectorizer.fit(train_text)
+    for _, pipe in vectorizer.transformer_list:
+        tfidf = pipe.named_steps["tfidftransformer"]
+        tfidf.idf_ = tfidf.idf_.astype(np.float32).astype(np.float64)
+    x_train = vectorizer.transform(train_text)
+    x_validation = vectorizer.transform([row["text"] for row in validation_rows])
+    x_test = vectorizer.transform([row["text"] for row in test_rows])
+    y_train, y_validation = labels(train_rows), labels(validation_rows)
+    classifiers = {
+        "logistic_regression": LogisticRegression(solver="liblinear", max_iter=1000, random_state=0),
+        "multinomial_naive_bayes": MultinomialNB(alpha=1.0),
+    }
+    results = {}
+    for name, model in classifiers.items():
+        model.fit(x_train, y_train)
+        if name == "logistic_regression":
+            model.coef_ = model.coef_.astype(np.float32).astype(np.float64)
+        high, evaluated = choose_threshold(validation_rows, y_validation, model.predict_proba(x_validation)[:, 1])
+        results[name] = {
+            "promotion_threshold": high,
+            "validation_thresholds": evaluated,
+            "test": evaluate(test_rows, model.predict_proba(x_test)[:, 1], high, train_rows + validation_rows),
+        }
+
+    model = export_model(
+        vectorizer, classifiers["logistic_regression"], results["logistic_regression"]["promotion_threshold"]
+    )
+    report = {
+        "dataset_sha256": data_hash,
+        "validation_start": dataset["validation_start"], "test_start": dataset["test_start"],
+        "split_examples": {name: len(rows) for name, rows in splits.items()},
+        "purged_examples": dataset["purged"],
+        "matrix_order": ["non_promotion", "promotion"], "low_threshold": LOW_THRESHOLD,
+        "min_validation_positive_groups": MIN_VALIDATION_POSITIVE_GROUPS,
+        "min_validation_groups_per_protected_category": MIN_VALIDATION_PROTECTED_GROUPS,
+        "export": {"version": MODEL_VERSION, "bytes": len(model), "sha256": hashlib.sha256(model).hexdigest()},
+        "classifiers": results,
+    }
+    write_private(work / "sms-model.psml", (model,))
+    write_private(work / "sms-report.json", (encoded(report), b"\n"))
+    print("Wrote the offline evaluation report and logistic regression model.")
