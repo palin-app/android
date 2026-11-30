@@ -21,7 +21,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,8 +29,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -58,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -169,12 +169,17 @@ private fun ConversationList(
         }
     }
     LoadMoreOnScroll(listState, state, state.conversations.size + 1, onAction)
+    val locale = LocalAppLocale.current
+    val calendar = remember(locale) { Calendar.getInstance(locale) }
+    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
+    val shortDate = rememberSmsDateFormatter("MMMd")
+    val fullDate = rememberSmsDateFormatter("yMMMd")
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(bottom = if (state.access.canSend) 88.dp else Space.medium),
     ) {
-        item {
+        item(key = "inbox-heading", contentType = "heading") {
             Column(
                 Modifier.fillMaxWidth().padding(bottom = Space.medium),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -199,9 +204,9 @@ private fun ConversationList(
             }
         }
         when {
-            state.loading -> item { LoadingRow() }
-            state.failed -> item { ErrorRow(onAction) }
-            state.access.read && state.conversations.isEmpty() -> item {
+            state.loading -> item(key = "inbox-loading", contentType = "loading") { LoadingRow() }
+            state.failed -> item(key = "inbox-error", contentType = "error") { ErrorRow(onAction) }
+            state.access.read && state.conversations.isEmpty() -> item(key = "inbox-empty", contentType = "empty") {
                 when {
                     state.query.isNotBlank() -> MessageEmptyState(
                         icon = R.drawable.ic_search,
@@ -221,16 +226,27 @@ private fun ConversationList(
                 }
             }
             state.access.read -> {
-                itemsIndexed(state.conversations, key = { _, it -> it.latest.threadId }) { index, conversation ->
+                itemsIndexed(
+                    state.conversations,
+                    key = { _, conversation -> conversation.latest.threadId },
+                    contentType = { _, _ -> "conversation" },
+                ) { index, conversation ->
+                    val timestamp = conversation.latest.date
+                    val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
+                        calendar.timeInMillis = timestamp
+                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
+                        formatter.format(Date(timestamp))
+                    }
                     ConversationRow(
                         conversation = conversation,
                         contact = contactFor(conversation.latest.address, contacts, state.access.contacts),
+                        date = date,
                         first = index == 0,
                         last = index == state.conversations.lastIndex,
                         onOpen = { onAction(SmsAction.OpenThread(conversation.latest)) },
                     )
                 }
-                if (state.loadingMore && state.more) item { LoadingRow() }
+                loadMoreFooter(state, onAction)
             }
         }
     }
@@ -288,6 +304,7 @@ private fun AnnotatedString.Builder.appendMessageText(text: String) {
 private fun ConversationRow(
     conversation: SmsConversation,
     contact: SmsContact?,
+    date: String,
     first: Boolean,
     last: Boolean,
     onOpen: () -> Unit,
@@ -317,7 +334,7 @@ private fun ConversationRow(
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
                         SmsIdentity(contact, row.address, Modifier.weight(1f).alignByBaseline())
                         Text(
-                            conversationDate(row.date),
+                            date,
                             modifier = Modifier.weight(0.55f).alignByBaseline(),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
@@ -445,14 +462,10 @@ private fun MessageList(
                 else -> {
                     val listState = rememberLazyListState()
                     val messages = state.messages
-                    val sectionStarts = remember(messages) {
-                        val calendar = Calendar.getInstance()
-                        val days = messages.map { message ->
-                            calendar.timeInMillis = message.date
-                            calendar.get(Calendar.YEAR) to calendar.get(Calendar.DAY_OF_YEAR)
-                        }
-                        days.indices.map { days[it] != days.getOrNull(it + 1) }
-                    }
+                    val calendar = remember { Calendar.getInstance() }
+                    val clipboard = rememberMessageClipboard()
+                    val dayFormatter = rememberSmsDateFormatter("yMMMMEEEEd")
+                    val clockFormatter = rememberMessageClock()
                     LoadMoreOnScroll(listState, state, messages.size, onAction)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().messageTextZoom(textScale, onTextScaleChange),
@@ -461,11 +474,20 @@ private fun MessageList(
                         verticalArrangement = Arrangement.spacedBy(Space.compact),
                         contentPadding = PaddingValues(vertical = Space.small),
                     ) {
-                        itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                        itemsIndexed(
+                            messages,
+                            key = { _, message -> message.id },
+                            contentType = { _, message -> message.delivery == SmsDelivery.Received },
+                        ) { index, message ->
+                            val older = messages.getOrNull(index + 1)?.date
+                            val startsDay = remember(message.date, older, calendar) {
+                                older == null || !sameDay(calendar, message.date, older)
+                            }
                             Column {
-                                if (sectionStarts[index]) {
+                                if (startsDay) {
+                                    val day = remember(dayFormatter, message.date) { dayFormatter.format(Date(message.date)) }
                                     Text(
-                                        smsDate(message.date, "yMMMMEEEEd"),
+                                        day,
                                         modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium)
                                             .semantics { heading() },
                                         style = MaterialTheme.typography.labelMedium,
@@ -473,10 +495,12 @@ private fun MessageList(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                MessageBubble(message, false, onAction, textScale = textScale.floatValue)
+                                MessageBubble(
+                                    message, archived = false, onAction, clipboard, clockFormatter, textScale.floatValue,
+                                )
                             }
                         }
-                        if (state.loadingMore && state.more) item { LoadingRow() }
+                        loadMoreFooter(state, onAction)
                     }
                 }
             }
@@ -626,17 +650,21 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
 @Composable
 internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val listState = rememberLazyListState()
+    val clipboard = rememberMessageClipboard()
+    val clockFormatter = rememberMessageClock(includeDate = true)
     LoadMoreOnScroll(listState, state, state.archive.size + 2, onAction)
     LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        item { PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle)) }
+        item(key = "archive-heading", contentType = "heading") {
+            PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle))
+        }
         if (state.access.read) {
-            item { MessageSearchField(state.archiveQuery, onAction) }
+            item(key = "archive-search", contentType = "search") { MessageSearchField(state.archiveQuery, onAction) }
         }
         when {
-            !state.access.read -> item { SmsAccessPanel(state, onAction) }
-            state.loading -> item { LoadingRow() }
-            state.failed -> item { ErrorRow(onAction) }
-            state.archive.isEmpty() -> item {
+            !state.access.read -> item(key = "archive-access", contentType = "access") { SmsAccessPanel(state, onAction) }
+            state.loading -> item(key = "archive-loading", contentType = "loading") { LoadingRow() }
+            state.failed -> item(key = "archive-error", contentType = "error") { ErrorRow(onAction) }
+            state.archive.isEmpty() -> item(key = "archive-empty", contentType = "empty") {
                 MessageEmptyState(
                     icon = R.drawable.ic_archive,
                     title = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_title else R.string.sms_no_matches),
@@ -644,8 +672,10 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
                 )
             }
             else -> {
-                items(state.archive, key = SmsMessageRow::id) { MessageBubble(it, true, onAction) }
-                if (state.loadingMore && state.more) item { LoadingRow() }
+                items(state.archive, key = SmsMessageRow::id, contentType = { "archive-message" }) {
+                    MessageBubble(it, archived = true, onAction, clipboard, clockFormatter)
+                }
+                loadMoreFooter(state, onAction)
             }
         }
     }
@@ -668,10 +698,10 @@ private fun MessageBubble(
     message: SmsMessageRow,
     archived: Boolean,
     onAction: (SmsAction) -> Unit,
+    clipboard: ClipboardManager?,
+    clockFormatter: LocalizedDateFormat,
     textScale: Float = 1f,
 ) {
-    val context = LocalContext.current
-    val clipboard = context.getSystemService(ClipboardManager::class.java)
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf(false) }
@@ -679,15 +709,9 @@ private fun MessageBubble(
     val leading = incoming || archived
     val colors = MaterialTheme.colorScheme
     val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
-    val body = remember(message.body, linkColor) {
-        val text = SpannableString(message.body)
-        Linkify.addLinks(text, Linkify.WEB_URLS)
+    val plainBody = remember(message.body) {
         buildAnnotatedString {
             appendMessageText(message.body)
-            text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
-                val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-                addLink(LinkAnnotation.Url(span.url, styles), text.getSpanStart(span), text.getSpanEnd(span))
-            }
             var start = 0
             message.body.splitToSequence('\n').forEach { line ->
                 val end = (start + line.length + 1).coerceAtMost(message.body.length)
@@ -698,79 +722,93 @@ private fun MessageBubble(
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val bubbleWidth = maxWidth * 0.74f
-        val stampWidth = maxWidth * 0.24f
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (!leading) MessageStamp(message, archived, Modifier.widthIn(max = stampWidth))
-            Surface(
-                modifier = Modifier.widthIn(max = bubbleWidth),
-                color = if (leading) colors.surfaceContainerHigh else colors.primaryContainer,
-                contentColor = if (leading) colors.onSurface else colors.onPrimaryContainer,
-                shape = RoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomStart = if (leading) 6.dp else 20.dp,
-                    bottomEnd = if (leading) 20.dp else 6.dp,
-                ),
-            ) {
-                Box {
-                    Column(
-                        Modifier.combinedClickable(
-                            onLongClickLabel = actions,
-                            onLongClick = { menu = true },
-                            onClick = { menu = true },
-                        ).padding(horizontal = Space.medium, vertical = Space.compact),
-                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                    ) {
-                        if (archived) SmsIdentity(null, message.address)
-                        val style = MaterialTheme.typography.bodyLarge
-                        Text(
-                            body,
-                            style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
-                            textAlign = TextAlign.Start,
-                        )
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sms_copy_message)) },
-                            onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
-                        )
-                        if (menu && incoming) {
-                            val authCode by produceState<String?>(null, message.body) {
-                                value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
-                            }
-                            authCode?.let { code ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.sms_copy_otp)) },
-                                    onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
-                                )
-                            }
+    val body = key(message.body, linkColor) {
+        val linkedBody by produceState(plainBody) {
+            value = withContext(Dispatchers.Default) {
+                val text = SpannableString(message.body)
+                if (!Linkify.addLinks(text, Linkify.WEB_URLS)) {
+                    plainBody
+                } else {
+                    val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                    buildAnnotatedString {
+                        append(plainBody)
+                        text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
+                            addLink(LinkAnnotation.Url(span.url, styles), text.getSpanStart(span), text.getSpanEnd(span))
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
-                            onClick = { menu = false; onAction(SmsAction.Archive(message.id, !archived)) },
-                        )
                     }
                 }
             }
-            if (leading) MessageStamp(message, archived, Modifier.widthIn(max = stampWidth))
         }
+        linkedBody
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (!leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        Surface(
+            modifier = Modifier.weight(0.74f, fill = false),
+            color = if (leading) colors.surfaceContainerHigh else colors.primaryContainer,
+            contentColor = if (leading) colors.onSurface else colors.onPrimaryContainer,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomStart = if (leading) 6.dp else 20.dp,
+                bottomEnd = if (leading) 20.dp else 6.dp,
+            ),
+        ) {
+            Box {
+                Column(
+                    Modifier.combinedClickable(
+                        onLongClickLabel = actions,
+                        onLongClick = { menu = true },
+                        onClick = { menu = true },
+                    ).padding(horizontal = Space.medium, vertical = Space.compact),
+                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                ) {
+                    if (archived) SmsIdentity(null, message.address)
+                    val style = MaterialTheme.typography.bodyLarge
+                    Text(
+                        body,
+                        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
+                        textAlign = TextAlign.Start,
+                    )
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sms_copy_message)) },
+                        onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
+                    )
+                    if (menu && incoming) {
+                        val authCode by produceState<String?>(null, message.body) {
+                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
+                        }
+                        authCode?.let { code ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sms_copy_otp)) },
+                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
+                            )
+                        }
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
+                        onClick = { menu = false; onAction(SmsAction.Archive(message.id, !archived)) },
+                    )
+                }
+            }
+        }
+        if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
     }
 }
 
 @Composable
-private fun MessageStamp(message: SmsMessageRow, archived: Boolean, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
+private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
+    val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
     Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         val style = MaterialTheme.typography.labelSmall
-        Text(smsDate(message.date, if (archived) "yMd$clock" else clock), style = style, color = color)
+        Text(time, style = style, color = color)
         deliveryLabel(message.delivery)?.let { label ->
             Text(stringResource(label), style = style, color = color)
         }
@@ -914,20 +952,30 @@ private fun localizedNumber(number: Int): String {
 }
 
 @Composable
-private fun conversationDate(timestamp: Long): String {
+private fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
     val locale = LocalAppLocale.current
-    val calendar = Calendar.getInstance(locale)
-    val currentYear = calendar.get(Calendar.YEAR)
-    calendar.timeInMillis = timestamp
-    return smsDate(timestamp, if (calendar.get(Calendar.YEAR) == currentYear) "MMMd" else "yMMMd")
+    return remember(skeleton, locale) { LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale) }
 }
 
 @Composable
-private fun smsDate(timestamp: Long, skeleton: String): String {
-    val locale = LocalAppLocale.current
-    return remember(timestamp, skeleton, locale) {
-        LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale).format(Date(timestamp))
-    }
+private fun rememberMessageClock(includeDate: Boolean = false): LocalizedDateFormat {
+    val context = LocalContext.current
+    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    return rememberSmsDateFormatter(if (includeDate) "yMd$clock" else clock)
+}
+
+@Composable
+private fun rememberMessageClipboard(): ClipboardManager? {
+    val context = LocalContext.current
+    return remember(context) { context.getSystemService(ClipboardManager::class.java) }
+}
+
+private fun sameDay(calendar: Calendar, first: Long, second: Long): Boolean {
+    calendar.timeInMillis = first
+    val year = calendar.get(Calendar.YEAR)
+    val day = calendar.get(Calendar.DAY_OF_YEAR)
+    calendar.timeInMillis = second
+    return year == calendar.get(Calendar.YEAR) && day == calendar.get(Calendar.DAY_OF_YEAR)
 }
 
 @Composable
@@ -945,6 +993,16 @@ private fun LoadingRow() {
     }
 }
 
+private fun LazyListScope.loadMoreFooter(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    if (state.loadingMore) {
+        item(key = "more-loading", contentType = "loading") { LoadingRow() }
+    } else if (state.loadMoreFailed) {
+        item(key = "more-retry", contentType = "retry") {
+            TextButton(onClick = { onAction(SmsAction.More) }) { Text(stringResource(R.string.sms_retry)) }
+        }
+    }
+}
+
 @Composable
 private fun LoadMoreOnScroll(
     listState: LazyListState,
@@ -952,13 +1010,13 @@ private fun LoadMoreOnScroll(
     itemCount: Int,
     onAction: (SmsAction) -> Unit,
 ) {
-    val canLoadMore = state.canLoadMore
+    val canLoadMore = state.canLoadMore && !state.loadMoreFailed
     val dispatch by rememberUpdatedState(onAction)
     LaunchedEffect(listState, itemCount, canLoadMore) {
         if (canLoadMore) {
             snapshotFlow {
                 val layout = listState.layoutInfo
-                layout.totalItemsCount == itemCount && layout.visibleItemsInfo.any { it.index >= itemCount - 3 }
+                layout.totalItemsCount == itemCount && layout.visibleItemsInfo.any { it.index >= itemCount - 6 }
             }.first { it }
             dispatch(SmsAction.More)
         }

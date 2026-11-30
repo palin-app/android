@@ -59,18 +59,20 @@ internal class SmsProvider(context: Context) {
         matchesContact: (String) -> Boolean,
         subscriptionId: Int? = null,
         unreadOnly: Boolean = false,
+        after: SmsMessageRow? = null,
+        loadedThreads: Set<Long> = emptySet(),
     ): SmsPage<SmsConversation> {
         val context = currentCoroutineContext()
         val selection = subscriptionId?.let { "${Columns.SUBSCRIPTION_ID}=?" }
         val arguments = subscriptionId?.let { listOf(it.toString()) }.orEmpty()
         val onlyUnread = if (unreadOnly) countUnread(selection, arguments, archived) else null
         val latest = linkedMapOf<Long, SmsMessageRow>()
-        queryRows(selection, arguments.toTypedArray()).use { cursor ->
+        queryRows(selection, arguments, after).use { cursor ->
             while (latest.size <= limit && cursor.moveToNext()) {
                 context.ensureActive()
                 val id = cursor.getLong(0)
                 val thread = cursor.getLong(1)
-                if (id !in archived && thread > 0 && thread !in latest &&
+                if (id !in archived && thread > 0 && thread !in loadedThreads && thread !in latest &&
                     (onlyUnread == null || thread in onlyUnread) &&
                     cursor.matches(search, matchesContact)
                 ) {
@@ -139,16 +141,19 @@ internal class SmsProvider(context: Context) {
         limit: Int,
         search: PersianSearch,
         matchesContact: (String) -> Boolean,
+        after: SmsMessageRow? = null,
+        loadedIds: Set<Long> = emptySet(),
     ): SmsPage<SmsMessageRow> {
         val context = currentCoroutineContext()
         if (threadId == null && archived.isEmpty()) return SmsPage(emptyList(), false)
         val selected = threadId?.let { "${Columns.THREAD_ID}=?" }
-        val args = threadId?.let { arrayOf(it.toString()) }
+        val args = threadId?.let { listOf(it.toString()) }.orEmpty()
         val messages = mutableListOf<SmsMessageRow>()
-        queryRows(selected, args).use { cursor ->
+        queryRows(selected, args, after).use { cursor ->
             while (messages.size <= limit && cursor.moveToNext()) {
                 context.ensureActive()
-                if ((cursor.getLong(0) in archived) == (threadId == null) &&
+                val id = cursor.getLong(0)
+                if (id !in loadedIds && (id in archived) == (threadId == null) &&
                     cursor.matches(search, matchesContact)
                 ) {
                     messages += cursor.toMessage()
@@ -287,8 +292,16 @@ internal class SmsProvider(context: Context) {
             if (subscriptionId >= 0) put(Columns.SUBSCRIPTION_ID, subscriptionId)
         }
 
-    private fun queryRows(selection: String?, args: Array<String>?): Cursor =
-        checkNotNull(resolver.query(Sms.CONTENT_URI, projection, selection, args, "${Columns.DATE} DESC, ${BaseColumns._ID} DESC"))
+    private fun queryRows(selection: String?, args: List<String>, after: SmsMessageRow?): Cursor {
+        val older = after?.let { "(${Columns.DATE}<? OR (${Columns.DATE}=? AND ${BaseColumns._ID}<?))" }
+        val where = listOfNotNull(selection, older).joinToString(" AND ").ifEmpty { null }
+        val cursorArgs = after?.let { args + listOf(it.date.toString(), it.date.toString(), it.id.toString()) } ?: args
+        return checkNotNull(
+            resolver.query(
+                Sms.CONTENT_URI, projection, where, cursorArgs.toTypedArray(), "${Columns.DATE} DESC, ${BaseColumns._ID} DESC",
+            ),
+        )
+    }
 
     private fun Cursor.toMessage(): SmsMessageRow {
         val status = if (isNull(7)) Columns.STATUS_NONE else getInt(7)
