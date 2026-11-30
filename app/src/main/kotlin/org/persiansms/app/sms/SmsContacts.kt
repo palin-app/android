@@ -4,14 +4,48 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
 internal data class SmsContact(val name: String, val photo: Bitmap?)
+internal data class SmsRecipient(val name: String, val number: String)
 
 internal class SmsContacts(private val context: Context) {
+    suspend fun recipients(): List<SmsRecipient>? = withContext(Dispatchers.IO) {
+        val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
+        try {
+            context.contentResolver.query(
+                Phone.CONTENT_URI, columns, null, null, "${Phone.DISPLAY_NAME} COLLATE LOCALIZED",
+            )?.use { cursor ->
+                buildSet {
+                    while (cursor.moveToNext()) {
+                        val number = cursor.getString(1).orEmpty()
+                        if (number.isNotBlank()) add(SmsRecipient(cursor.getString(0).orEmpty(), number))
+                    }
+                }.toList()
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    suspend fun pickedNumber(uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.query(uri, arrayOf(Phone.NUMBER), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf(String::isNotBlank) else null
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
     fun nameForSearch(address: String): String? = try {
         lookup(address)?.first
     } catch (_: SecurityException) {

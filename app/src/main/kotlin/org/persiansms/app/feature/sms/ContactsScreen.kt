@@ -1,0 +1,125 @@
+package org.persiansms.app.feature.sms
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.persiansms.app.R
+import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.design.InputKind
+import org.persiansms.app.design.Space
+import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.sms.SmsRecipient
+
+@Composable
+internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAction: (SmsAction) -> Unit) {
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val searching = searchOpen || state.recipientQuery.isNotEmpty()
+    val closeSearch = {
+        searchOpen = false
+        onAction(SmsAction.SearchContacts(""))
+    }
+    BackHandler(searching, onBack = closeSearch)
+    val contacts by produceState<List<SmsRecipient>?>(null, state.recipients, state.recipientQuery) {
+        val recipients = state.recipients
+        value = if (recipients == null || state.recipientQuery.isBlank()) {
+            recipients
+        } else {
+            withContext(Dispatchers.Default) {
+                val search = PersianSearch(state.recipientQuery)
+                recipients.filter { search.matches(it.name) || search.matches(it.number) }
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+        SmsMasthead(R.string.tab_contacts) {
+            if (state.access.contacts) {
+                SmsIconButton(
+                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                    if (searching) R.string.sms_close_search else R.string.sms_contacts_search,
+                    { if (searching) closeSearch() else searchOpen = true },
+                )
+            }
+            SmsMenu(menu)
+        }
+        if (state.access.contacts && searching) {
+            UnicodeTextField(
+                value = state.recipientQuery,
+                onValueChange = { onAction(SmsAction.SearchContacts(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = stringResource(R.string.sms_contacts_search),
+                kind = InputKind.Search,
+                filled = true,
+            )
+        }
+        when {
+            !state.access.contacts -> TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }) {
+                Text(stringResource(R.string.sms_contacts_permission))
+            }
+            state.recipientsFailed -> Column {
+                Text(stringResource(R.string.sms_contacts_read_error))
+                TextButton(onClick = { onAction(SmsAction.Retry) }) { Text(stringResource(R.string.sms_retry)) }
+            }
+            state.recipients == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            else -> {
+                val visible = contacts.orEmpty()
+                if (contacts != null && visible.isEmpty()) {
+                    val label = if (state.recipientQuery.isBlank()) R.string.sms_no_contacts else R.string.sms_no_matching_contacts
+                    Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    items(visible) { contact ->
+                        Surface(
+                            onClick = { onAction(SmsAction.WriteTo(contact.number)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = state.access.canSend,
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Row(
+                                Modifier.padding(Space.compact),
+                                horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SmsAvatar(contact = null, name = contact.name)
+                                Column {
+                                    if (contact.name.isNotBlank()) Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        contact.number,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

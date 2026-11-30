@@ -1,19 +1,30 @@
 package org.persiansms.app.feature.sms
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.util.Calendar
 import android.os.Build
 import android.os.PersistableBundle
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.text.SpannableString
+import android.text.style.URLSpan
+import android.text.util.Linkify
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,12 +33,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,12 +64,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,19 +96,38 @@ import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.AuthenticationDetector
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
+import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.smsDestination
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 
 @Composable
-internal fun SmsInboxScreen(state: SmsUiState, contacts: SmsContacts?, onAction: (SmsAction) -> Unit) {
-    BackHandler(state.route != SmsRoute.Inbox) {
-        onAction(SmsAction.Back)
-    }
+internal fun SmsInboxScreen(
+    state: SmsUiState,
+    contacts: SmsContacts?,
+    menu: List<SmsMenuItem>,
+    onAction: (SmsAction) -> Unit,
+) {
+    val inboxScroll = rememberLazyListState()
+    BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
-        SmsRoute.Inbox -> ConversationList(state, contacts, onAction)
+        SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
+            ConversationList(state, contacts, menu, inboxScroll, onAction)
+            if (state.access.canSend) {
+                ExtendedFloatingActionButton(
+                    text = { Text(stringResource(R.string.sms_new)) },
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    onClick = { onAction(SmsAction.Write) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
         SmsRoute.Media -> MediaList(state, onAction)
         is SmsRoute.Thread -> MessageList(state, route, contacts, onAction)
         is SmsRoute.Composer -> Composer(state, onAction)
@@ -87,29 +135,53 @@ internal fun SmsInboxScreen(state: SmsUiState, contacts: SmsContacts?, onAction:
 }
 
 @Composable
-private fun ConversationList(state: SmsUiState, contacts: SmsContacts?, onAction: (SmsAction) -> Unit) {
-    val listState = rememberLazyListState()
-    LoadMoreOnScroll(listState, state, state.conversations.size + 2, onAction)
-    LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        item { PageHeading(stringResource(R.string.inbox_title), stringResource(R.string.inbox_subtitle)) }
+private fun ConversationList(
+    state: SmsUiState,
+    contacts: SmsContacts?,
+    menu: List<SmsMenuItem>,
+    listState: LazyListState,
+    onAction: (SmsAction) -> Unit,
+) {
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val searching = searchOpen || state.query.isNotEmpty()
+    val closeSearch = {
+        searchOpen = false
+        onAction(SmsAction.Search(""))
+    }
+    BackHandler(searching, onBack = closeSearch)
+
+    LaunchedEffect(state.query, state.unreadOnly, state.inboxSim) {
+        if (state.query.isNotBlank() || state.unreadOnly || state.inboxSim != null || searching) {
+            listState.scrollToItem(0)
+        }
+    }
+    LoadMoreOnScroll(listState, state, state.conversations.size + 1, onAction)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(bottom = if (state.access.canSend) 88.dp else Space.medium),
+    ) {
         item {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = Space.medium),
+                verticalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                SmsMasthead(R.string.inbox_title) {
+                    if (state.access.read) {
+                        SmsIconButton(
+                            if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                            if (searching) R.string.sms_close_search else R.string.sms_search,
+                            { if (searching) closeSearch() else searchOpen = true },
+                        )
+                    }
+                    SmsMenu(menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) })
+                }
                 if (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty()) {
                     SmsAccessPanel(state, onAction)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                    if (state.access.canSend) {
-                        Button(onClick = { onAction(SmsAction.Write) }) { Text(stringResource(R.string.sms_new)) }
-                    }
-                    TextButton(onClick = { onAction(SmsAction.Media) }) { Text(stringResource(R.string.mms_title)) }
-                }
                 if (state.access.read) {
-                    MessageSearchField(state.query, onAction)
-                    if (!state.access.contacts) {
-                        TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }) {
-                            Text(stringResource(R.string.sms_contacts_permission))
-                        }
-                    }
+                    if (searching) MessageSearchField(state.query, onAction, filled = true)
+                    InboxFilters(state, onAction)
                 }
             }
         }
@@ -117,57 +189,146 @@ private fun ConversationList(state: SmsUiState, contacts: SmsContacts?, onAction
             state.loading -> item { LoadingRow() }
             state.failed -> item { ErrorRow(onAction) }
             state.access.read && state.conversations.isEmpty() -> item {
-                MessageEmptyState(
-                    icon = R.drawable.ic_inbox,
-                    title = stringResource(if (state.query.isBlank()) R.string.inbox_empty_title else R.string.sms_no_matches),
-                    description = stringResource(if (state.query.isBlank()) R.string.inbox_empty_body else R.string.sms_search_hint),
-                )
+                when {
+                    state.query.isNotBlank() -> MessageEmptyState(
+                        icon = R.drawable.ic_search,
+                        title = stringResource(R.string.sms_no_matches),
+                        description = stringResource(R.string.sms_search_hint),
+                    )
+                    state.unreadOnly -> Text(
+                        stringResource(R.string.sms_unread_empty),
+                        Modifier.padding(Space.medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> MessageEmptyState(
+                        icon = R.drawable.ic_inbox,
+                        title = stringResource(R.string.inbox_empty_title),
+                        description = stringResource(R.string.inbox_empty_body),
+                    )
+                }
             }
             state.access.read -> {
-                items(state.conversations, key = { it.latest.threadId }) { conversation ->
-                    val row = conversation.latest
-                    val contact = contactFor(row.address, contacts, state.access.contacts)
-                    Surface(
-                        onClick = { onAction(SmsAction.OpenThread(row)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.large,
+                itemsIndexed(state.conversations, key = { _, it -> it.latest.threadId }) { index, conversation ->
+                    ConversationRow(
+                        conversation = conversation,
+                        contact = contactFor(conversation.latest.address, contacts, state.access.contacts),
+                        first = index == 0,
+                        last = index == state.conversations.lastIndex,
+                        onOpen = { onAction(SmsAction.OpenThread(conversation.latest)) },
+                    )
+                }
+                if (state.loadingMore && state.more) item { LoadingRow() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InboxFilters(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(Space.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = !state.unreadOnly,
+            onClick = { onAction(SmsAction.InboxFilter(false, state.inboxSim)) },
+            label = { Text(stringResource(R.string.sms_filter_all)) },
+        )
+        FilterChip(
+            selected = state.unreadOnly,
+            onClick = { onAction(SmsAction.InboxFilter(true, state.inboxSim)) },
+            label = { Text(stringResource(R.string.sms_filter_unread)) },
+        )
+        if (!state.access.sims) {
+            SmsIconButton(R.drawable.ic_filter, R.string.sms_choose_sim, {
+                onAction(SmsAction.RequestPermission(SmsPermission.Sim))
+            })
+        } else if (state.sims.size > 1) {
+            state.sims.forEach { sim ->
+                FilterChip(
+                    selected = state.inboxSim == sim.id,
+                    onClick = {
+                        val selected = if (state.inboxSim == sim.id) null else sim.id
+                        onAction(SmsAction.InboxFilter(state.unreadOnly, selected))
+                    },
+                    label = { Text(stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationRow(
+    conversation: SmsConversation,
+    contact: SmsContact?,
+    first: Boolean,
+    last: Boolean,
+    onOpen: () -> Unit,
+) {
+    val row = conversation.latest
+    val colors = MaterialTheme.colorScheme
+    val top = if (first) 24.dp else 0.dp
+    val bottom = if (last) 24.dp else 0.dp
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+    ) {
+        Column {
+            Row(
+                Modifier.padding(horizontal = Space.compact, vertical = Space.medium),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.compact),
+            ) {
+                SmsAvatar(contact)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                        SmsIdentity(contact, row.address, Modifier.weight(1f))
+                        Text(
+                            conversationDate(row.date),
+                            modifier = Modifier.weight(0.55f, fill = false),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Space.small),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            Modifier.padding(Space.medium),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Space.compact),
-                        ) {
-                            Avatar(contact, row.address)
-                            Column(Modifier.weight(1f)) {
-                                Identity(contact, row.address)
+                        Text(
+                            row.body,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (conversation.unread > 0) {
+                            val number = localizedNumber(conversation.unread)
+                            val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
+                            Surface(
+                                modifier = Modifier.weight(0.38f, fill = false),
+                                color = colors.tertiaryContainer,
+                                contentColor = colors.onTertiaryContainer,
+                                shape = CircleShape,
+                            ) {
                                 Text(
-                                    row.body,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    number,
+                                    modifier = Modifier.clearAndSetSemantics { contentDescription = label }
+                                        .padding(horizontal = Space.small, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    textAlign = TextAlign.Center,
                                 )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(smsTime(row.date), style = MaterialTheme.typography.labelSmall)
-                                if (conversation.unread > 0) {
-                                    val locale = LocalAppLocale.current
-                                    val number = remember(conversation.unread, locale) {
-                                        NumberFormat.getIntegerInstance(locale).format(conversation.unread)
-                                    }
-                                    Text(
-                                        pluralStringResource(R.plurals.sms_unread, conversation.unread, number),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
                             }
                         }
                     }
                 }
-                if (state.loadingMore && state.more) item { LoadingRow() }
             }
+            if (!last) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
     }
 }
@@ -213,24 +374,31 @@ private fun MessageList(
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts)
     var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
+    val searching = showSearch || state.threadQuery.isNotEmpty()
+    val closeSearch = {
+        showSearch = false
+        onAction(SmsAction.Search(""))
+    }
+    BackHandler(searching, onBack = closeSearch)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { onAction(SmsAction.Back) }) { Text(stringResource(R.string.sms_back)) }
-            if (state.access.read && !showSearch) {
-                TextButton(onClick = { showSearch = true }) { Text(stringResource(R.string.sms_search)) }
-            }
-        }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.medium),
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
         ) {
-            Avatar(contact, thread.address)
-            Identity(contact, thread.address)
+            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
+            SmsAvatar(contact)
+            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
+            if (state.access.read) {
+                SmsIconButton(
+                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                    if (searching) R.string.sms_close_search else R.string.sms_search,
+                    { if (searching) closeSearch() else showSearch = true },
+                )
+            }
         }
-        if (state.access.read && (showSearch || state.threadQuery.isNotEmpty())) {
-            MessageSearchField(state.threadQuery, onAction)
-        }
+        HorizontalDivider()
+        if (state.access.read && searching) MessageSearchField(state.threadQuery, onAction, filled = true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
@@ -238,24 +406,50 @@ private fun MessageList(
                 state.failed -> ErrorRow(onAction)
                 state.messages.isEmpty() -> Text(
                     stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
+                    modifier = Modifier.padding(Space.medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
                     val listState = rememberLazyListState()
-                    LoadMoreOnScroll(listState, state, state.messages.size, onAction)
+                    val messages = state.messages
+                    val sectionStarts = remember(messages) {
+                        val calendar = Calendar.getInstance()
+                        val days = messages.map { message ->
+                            calendar.timeInMillis = message.date
+                            calendar.get(Calendar.YEAR) to calendar.get(Calendar.DAY_OF_YEAR)
+                        }
+                        days.indices.map { days[it] != days.getOrNull(it + 1) }
+                    }
+                    LoadMoreOnScroll(listState, state, messages.size, onAction)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
                         reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(Space.small),
+                        verticalArrangement = Arrangement.spacedBy(Space.compact),
                         contentPadding = PaddingValues(vertical = Space.small),
                     ) {
-                        items(state.messages, key = SmsMessageRow::id) { MessageBubble(it, false, onAction) }
+                        itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                            Column {
+                                if (sectionStarts[index]) {
+                                    Text(
+                                        smsDate(message.date, "yMMMMEEEEd"),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium)
+                                            .semantics { heading() },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                MessageBubble(message, false, onAction)
+                            }
+                        }
                         if (state.loadingMore && state.more) item { LoadingRow() }
                     }
                 }
             }
         }
-        if (state.access.canSend && thread.address.isNotBlank()) {
+        val canReply = remember(thread.address) { smsDestination(thread.address) != null }
+        if (state.access.canSend && canReply) {
             ComposeControls(state, onAction, editRecipient = false)
         }
     }
@@ -263,11 +457,23 @@ private fun MessageList(
 
 @Composable
 private fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        item { TextButton(onClick = { onAction(SmsAction.Back) }) { Text(stringResource(R.string.sms_back)) } }
-        item { PageHeading(stringResource(R.string.sms_new)) }
-        item {
-            if (state.access.canSend) ComposeControls(state, onAction, editRecipient = true) else SmsAccessPanel(state, onAction)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
+            Text(
+                stringResource(R.string.sms_new_conversation),
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        }
+        HorizontalDivider()
+        Spacer(Modifier.weight(1f))
+        if (state.access.canSend) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ComposeControls(state, onAction, editRecipient = true)
+            }
+        } else {
+            SmsAccessPanel(state, onAction)
         }
     }
 }
@@ -275,8 +481,15 @@ private fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 @Composable
 private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, editRecipient: Boolean) {
     val draft = state.draft
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
+            val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val picked = result.data?.data
+                    if (picked != null) onAction(SmsAction.PickRecipient(picked)) else onAction(SmsAction.RecipientPickFailed)
+                }
+            }
             UnicodeTextField(
                 value = draft.address,
                 onValueChange = { onAction(SmsAction.EditAddress(it)) },
@@ -284,34 +497,57 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 label = stringResource(R.string.sms_recipient),
                 kind = InputKind.Phone,
                 enabled = !state.sending,
+                filled = true,
+                trailingIcon = {
+                    SmsIconButton(R.drawable.ic_add, R.string.sms_pick_contact, {
+                        try {
+                            pickContact.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
+                        } catch (_: ActivityNotFoundException) {
+                            onAction(SmsAction.RecipientPickFailed)
+                        }
+                    }, enabled = !state.sending)
+                },
             )
         }
-        UnicodeTextField(
-            value = draft.body,
-            onValueChange = { onAction(SmsAction.EditBody(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = stringResource(R.string.sms_body_label),
-            minLines = if (editRecipient) 3 else 1,
-            maxLines = if (editRecipient) 8 else 4,
-            enabled = !state.sending,
-        )
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalAlignment = Alignment.Bottom,
         ) {
+            UnicodeTextField(
+                value = draft.body,
+                onValueChange = { onAction(SmsAction.EditBody(it)) },
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.sms_body_label),
+                maxLines = 4,
+                enabled = !state.sending,
+                filled = true,
+            )
+            FilledIconButton(
+                onClick = { onAction(SmsAction.Send) },
+                enabled = !state.sending && draft.body.isNotBlank() && draft.address.isNotBlank(),
+                modifier = Modifier.size(56.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
+            ) {
+                if (state.sending) {
+                    val label = stringResource(R.string.sms_sending)
+                    CircularProgressIndicator(
+                        Modifier.size(22.dp).clearAndSetSemantics { contentDescription = label },
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (state.sims.isNotEmpty()) {
                 SimPicker(state, onAction)
             } else if (!state.access.sims) {
                 TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
                     Text(stringResource(R.string.sms_choose_sim))
                 }
-            }
-            Button(
-                onClick = { onAction(SmsAction.Send) },
-                enabled = !state.sending && draft.body.isNotBlank() && draft.address.isNotBlank(),
-            ) {
-                Text(stringResource(if (state.sending) R.string.sms_sending else R.string.sms_send))
             }
         }
     }
@@ -378,13 +614,14 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
 }
 
 @Composable
-private fun MessageSearchField(query: String, onAction: (SmsAction) -> Unit) {
+private fun MessageSearchField(query: String, onAction: (SmsAction) -> Unit, filled: Boolean = false) {
     UnicodeTextField(
         value = query,
         onValueChange = { onAction(SmsAction.Search(it)) },
         label = stringResource(R.string.sms_search),
         modifier = Modifier.fillMaxWidth(),
         kind = InputKind.Search,
+        filled = filled,
     )
 }
 
@@ -396,56 +633,98 @@ private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val color = if (incoming || archived) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.primaryContainer
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = if (incoming || archived) Arrangement.Start else Arrangement.End,
-    ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 440.dp),
-            color = color,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Box {
-                Column(
-                    Modifier.combinedClickable(
-                        onLongClickLabel = actions,
-                        onLongClick = { menu = true },
-                        onClick = { menu = true },
-                    ).padding(Space.compact),
-                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                ) {
-                    if (archived) Identity(null, message.address)
-                    Text(message.body, style = MaterialTheme.typography.bodyLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                        Text(smsTime(message.date), style = MaterialTheme.typography.labelSmall)
-                        deliveryLabel(message.delivery)?.let {
-                            Text(stringResource(it), style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+    val leading = incoming || archived
+    val colors = MaterialTheme.colorScheme
+    val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
+    val body = remember(message.body, linkColor) {
+        val text = SpannableString(message.body)
+        Linkify.addLinks(text, Linkify.WEB_URL)
+        buildAnnotatedString {
+            append(message.body)
+            text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
+                val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                addLink(LinkAnnotation.Url(span.url, styles), text.getSpanStart(span), text.getSpanEnd(span))
+            }
+            var start = 0
+            message.body.splitToSequence('\n').forEach { line ->
+                val end = (start + line.length + 1).coerceAtMost(message.body.length)
+                if (line.any(Char::isDigit) && line.none(Char::isLetter)) {
+                    addStyle(ParagraphStyle(textDirection = TextDirection.Ltr), start, end)
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sms_copy_message)) },
-                        onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
-                    )
-                    if (menu && incoming) {
-                        val authCode by produceState<String?>(null, message.body) {
-                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
-                        }
-                        authCode?.let { code ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sms_copy_otp)) },
-                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
-                            )
-                        }
+                start = end
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val bubbleWidth = maxWidth * 0.74f
+        val stampWidth = maxWidth * 0.24f
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (!leading) MessageStamp(message, archived, Modifier.widthIn(max = stampWidth))
+            Surface(
+                modifier = Modifier.widthIn(max = bubbleWidth),
+                color = if (leading) colors.surfaceContainerHigh else colors.primaryContainer,
+                contentColor = if (leading) colors.onSurface else colors.onPrimaryContainer,
+                shape = RoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomStart = if (leading) 6.dp else 20.dp,
+                    bottomEnd = if (leading) 20.dp else 6.dp,
+                ),
+            ) {
+                Box {
+                    Column(
+                        Modifier.combinedClickable(
+                            onLongClickLabel = actions,
+                            onLongClick = { menu = true },
+                            onClick = { menu = true },
+                        ).padding(horizontal = Space.medium, vertical = Space.compact),
+                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                    ) {
+                        if (archived) SmsIdentity(null, message.address)
+                        Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
-                        onClick = { menu = false; onAction(SmsAction.Archive(message.id, !archived)) },
-                    )
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sms_copy_message)) },
+                            onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
+                        )
+                        if (menu && incoming) {
+                            val authCode by produceState<String?>(null, message.body) {
+                                value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
+                            }
+                            authCode?.let { code ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sms_copy_otp)) },
+                                    onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
+                                )
+                            }
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
+                            onClick = { menu = false; onAction(SmsAction.Archive(message.id, !archived)) },
+                        )
+                    }
                 }
             }
+            if (leading) MessageStamp(message, archived, Modifier.widthIn(max = stampWidth))
+        }
+    }
+}
+
+@Composable
+private fun MessageStamp(message: SmsMessageRow, archived: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        val style = MaterialTheme.typography.labelSmall
+        Text(smsDate(message.date, if (archived) "yMd$clock" else clock), style = style, color = color)
+        deliveryLabel(message.delivery)?.let { label ->
+            Text(stringResource(label), style = style, color = color)
         }
     }
 }
@@ -525,32 +804,26 @@ private fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean
 }
 
 @Composable
-private fun Avatar(contact: SmsContact?, address: String) {
-    val photo = contact?.photo
-    if (photo != null) {
-        Image(photo.asImageBitmap(), null, Modifier.size(Space.extraLarge).clip(CircleShape), contentScale = ContentScale.Crop)
-    } else {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
-            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
-                Text(
-                    contact?.name.orEmpty().ifBlank { address }.firstOrNull()?.uppercase().orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-    }
+private fun localizedNumber(number: Int): String {
+    val locale = LocalAppLocale.current
+    return remember(number, locale) { NumberFormat.getIntegerInstance(locale).format(number) }
 }
 
 @Composable
-private fun Identity(contact: SmsContact?, address: String) {
-    val name = contact?.name.orEmpty()
-    val style = MaterialTheme.typography.titleMedium
-    Text(
-        name.ifBlank { address.ifBlank { stringResource(R.string.sms_unknown_sender) } },
-        style = if (name.isBlank() && address.isNotBlank()) style.copy(textDirection = TextDirection.Ltr) else style,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+private fun conversationDate(timestamp: Long): String {
+    val locale = LocalAppLocale.current
+    val calendar = Calendar.getInstance(locale)
+    val currentYear = calendar.get(Calendar.YEAR)
+    calendar.timeInMillis = timestamp
+    return smsDate(timestamp, if (calendar.get(Calendar.YEAR) == currentYear) "MMMd" else "yMMMd")
+}
+
+@Composable
+private fun smsDate(timestamp: Long, skeleton: String): String {
+    val locale = LocalAppLocale.current
+    return remember(timestamp, skeleton, locale) {
+        LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale).format(Date(timestamp))
+    }
 }
 
 @Composable

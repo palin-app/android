@@ -5,7 +5,7 @@ import android.text.TextUtils
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -128,39 +128,36 @@ private val light = lightColorScheme(
 )
 
 private val dark = darkColorScheme(
-    primary = Color(0xFF9ED6BA),
-    onPrimary = Color(0xFF123A2B),
-    primaryContainer = Color(0xFF244937),
-    onPrimaryContainer = Color(0xFFDEF5E8),
-    secondary = Color(0xFFB9D1C0),
-    secondaryContainer = Color(0xFF30473A),
-    onSecondaryContainer = Color(0xFFD5EBDD),
-    tertiary = Color(0xFFE9C28B),
-    tertiaryContainer = Color(0xFF493719),
-    onTertiaryContainer = Color(0xFFFFE1B8),
-    background = Color(0xFF131814),
-    onBackground = Color(0xFFE4EBE4),
-    surface = Color(0xFF131814),
-    onSurface = Color(0xFFE4EBE4),
-    surfaceVariant = Color(0xFF313B33),
-    onSurfaceVariant = Color(0xFFBBCBBE),
-    surfaceContainerLowest = Color(0xFF0E130F),
-    surfaceContainerLow = Color(0xFF19211B),
-    surfaceContainer = Color(0xFF1F2821),
-    surfaceContainerHigh = Color(0xFF29322A),
-    surfaceContainerHighest = Color(0xFF303A32),
-    outline = Color(0xFF8A9C8D),
-    outlineVariant = Color(0xFF3B493F),
+    primary = Color(0xFFD9C0FF),
+    onPrimary = Color(0xFF2C1548),
+    primaryContainer = Color(0xFF563A79),
+    onPrimaryContainer = Color(0xFFF6ECFF),
+    secondary = Color(0xFFCABBD9),
+    secondaryContainer = Color(0xFF332941),
+    onSecondaryContainer = Color(0xFFEFE2FA),
+    tertiary = Color(0xFFF6C6A3),
+    tertiaryContainer = Color(0xFF563923),
+    onTertiaryContainer = Color(0xFFFFE4D0),
+    background = Color(0xFF110F15),
+    onBackground = Color(0xFFF4EFF7),
+    surface = Color(0xFF110F15),
+    onSurface = Color(0xFFF4EFF7),
+    surfaceVariant = Color(0xFF342F3B),
+    onSurfaceVariant = Color(0xFFC9C0CE),
+    surfaceContainerLowest = Color(0xFF0D0B10),
+    surfaceContainerLow = Color(0xFF1A171F),
+    surfaceContainer = Color(0xFF231F29),
+    surfaceContainerHigh = Color(0xFF2C2733),
+    surfaceContainerHighest = Color(0xFF383240),
+    outline = Color(0xFF968B9F),
+    outlineVariant = Color(0xFF413948),
 )
 
 private val amoled = dark.copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0C110E),
-    surfaceContainer = Color(0xFF131A15),
-    surfaceContainerHigh = Color(0xFF19231C),
-    surfaceContainerHighest = Color(0xFF232D25),
+    surfaceContainerLow = Color(0xFF141217),
 )
 
 @Composable
@@ -197,7 +194,7 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
         LocalAppLocale provides locale,
         LocalLayoutDirection provides layoutDirection,
     ) {
-        MaterialExpressiveTheme(colorScheme = scheme, typography = type, shapes = shape) {
+        MaterialTheme(colorScheme = scheme, typography = type, shapes = shape) {
             content(isDark)
         }
     }

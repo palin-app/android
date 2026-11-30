@@ -26,12 +26,13 @@ import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimUnavailable
 import java.util.UUID
 
-internal enum class SmsSurface { Inbox, Archive, Other }
+internal enum class SmsSurface { Inbox, Archive, Contacts, Other }
 internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
@@ -52,12 +53,17 @@ internal data class SmsUiState(
     val access: SmsAccess = SmsAccess(),
     val sims: List<SmsSim> = emptyList(),
     val conversations: List<SmsConversation> = emptyList(),
+    val recipients: List<SmsRecipient>? = null,
+    val recipientsFailed: Boolean = false,
+    val recipientQuery: String = "",
     val messages: List<SmsMessageRow> = emptyList(),
     val archive: List<SmsMessageRow> = emptyList(),
     val media: List<MmsRecord> = emptyList(),
     val route: SmsRoute = SmsRoute.Inbox,
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
+    val unreadOnly: Boolean = false,
+    val inboxSim: Int? = null,
     val threadQuery: String = "",
     val archiveQuery: String = "",
     val more: Boolean = false,
@@ -75,6 +81,9 @@ internal data class SmsUiState(
 internal sealed interface SmsAction {
     data object RequestRole : SmsAction
     data object Write : SmsAction
+    data class WriteTo(val number: String) : SmsAction
+    data class PickRecipient(val uri: Uri) : SmsAction
+    data object RecipientPickFailed : SmsAction
     data object Media : SmsAction
     data object Back : SmsAction
     data object More : SmsAction
@@ -85,9 +94,11 @@ internal sealed interface SmsAction {
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
     data class OpenThread(val row: SmsMessageRow) : SmsAction
     data class Search(val query: String) : SmsAction
+    data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
     data class ChooseSim(val id: Int?) : SmsAction
+    data class InboxFilter(val unreadOnly: Boolean, val sim: Int?) : SmsAction
     data class Archive(val id: Long, val archived: Boolean) : SmsAction
     data class DownloadMms(val key: String) : SmsAction
     data class ExportMms(val key: String, val target: Uri) : SmsAction
@@ -103,6 +114,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var load: Job? = null
     private var observer: Job? = null
     private var pendingRecovery: Job? = null
+    private var contactLoad: Job? = null
 
     init {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
@@ -137,6 +149,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             refreshAccess()
         } else {
             load?.cancel()
+            contactLoad?.cancel()
             observer?.cancel()
             observer = null
         }
@@ -148,6 +161,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { current ->
             current.copy(
                 access = access,
+                recipients = if (access.contacts) current.recipients else null,
                 conversations = if (access.read) current.conversations else emptyList(),
                 messages = if (access.read) current.messages else emptyList(),
                 archive = if (access.read) current.archive else emptyList(),
@@ -164,9 +178,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     emptyList()
                 }
             }
+            val oldInboxSim = mutableState.value.inboxSim
             mutableState.update { current ->
-                if (current.access.sims) current.copy(sims = sims) else current.copy(sims = emptyList())
+                val available = if (current.access.sims) sims else emptyList()
+                current.copy(sims = available, inboxSim = current.inboxSim?.takeIf { id -> available.any { it.id == id } })
             }
+            if (surface == SmsSurface.Inbox && mutableState.value.inboxSim != oldInboxSim) refresh()
         }
         if (foreground && access.read && observer?.isActive != true) {
             observer = viewModelScope.launch {
@@ -189,6 +206,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
         }
+        if (surface == SmsSurface.Contacts) refreshRecipients()
         refresh()
     }
 
@@ -222,6 +240,19 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     fun onAction(action: SmsAction) {
         when (action) {
             SmsAction.Write -> if (mutableState.value.access.canSend) show(SmsRoute.Composer(), SmsDraft())
+            is SmsAction.WriteTo -> if (mutableState.value.access.canSend) {
+                show(SmsRoute.Composer(), SmsDraft(address = action.number), external = true)
+            }
+            is SmsAction.PickRecipient -> {
+                val draftKey = state.value.draft.key
+                viewModelScope.launch {
+                    val number = contacts.pickedNumber(action.uri)
+                    if (state.value.draft.key == draftKey) {
+                        if (number != null) edit { it.copy(address = number) } else alert(R.string.sms_contact_pick_failed)
+                    }
+                }
+            }
+            SmsAction.RecipientPickFailed -> alert(R.string.sms_contact_pick_failed)
             SmsAction.Media -> show(SmsRoute.Media, SmsDraft())
             SmsAction.Back -> {
                 val current = mutableState.value
@@ -245,6 +276,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     surface = action.surface
                     limit = PAGE_SIZE
                     mutableState.update { it.copy(more = false) }
+                    if (surface == SmsSurface.Contacts) refreshRecipients()
                     refresh()
                 }
             }
@@ -263,9 +295,19 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
                 refresh(debounce = true)
             }
+            is SmsAction.SearchContacts -> mutableState.update { it.copy(recipientQuery = action.query) }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit { it.copy(body = action.body) }
             is SmsAction.ChooseSim -> edit { it.copy(sim = action.id) }
+            is SmsAction.InboxFilter -> {
+                val current = state.value
+                if (current.unreadOnly == action.unreadOnly && current.inboxSim == action.sim) return
+                limit = PAGE_SIZE
+                mutableState.update {
+                    it.copy(unreadOnly = action.unreadOnly, inboxSim = action.sim, conversations = emptyList(), more = false)
+                }
+                refresh()
+            }
             is SmsAction.Archive -> changeArchive(action)
             is SmsAction.DownloadMms -> viewModelScope.launch {
                 try {
@@ -289,6 +331,18 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun alert(message: Int) {
         mutableState.update { it.copy(notice = message) }
+    }
+
+    private fun refreshRecipients() {
+        contactLoad?.cancel()
+        if (!state.value.access.contacts) return
+        mutableState.update { it.copy(recipientsFailed = false) }
+        contactLoad = viewModelScope.launch {
+            val recipients = contacts.recipients()
+            mutableState.update {
+                if (it.access.contacts) it.copy(recipients = recipients, recipientsFailed = recipients == null) else it
+            }
+        }
     }
 
     private fun show(route: SmsRoute, draft: SmsDraft, external: Boolean = false) {
@@ -352,7 +406,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val snapshot = mutableState.value
         val currentSurface = surface
         val pageSize = limit
-        if (!foreground || !snapshot.access.read || currentSurface == SmsSurface.Other ||
+        if (!foreground || !snapshot.access.read || currentSurface == SmsSurface.Other || currentSurface == SmsSurface.Contacts ||
             (currentSurface == SmsSurface.Inbox && (snapshot.route == SmsRoute.Media || snapshot.route is SmsRoute.Composer))
         ) {
             mutableState.update { it.copy(loading = false, loadingMore = false, failed = false) }
@@ -397,7 +451,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             SmsContent(messages = page.items, more = page.more, address = address)
                         }
                         snapshot.route == SmsRoute.Inbox -> {
-                            val page = services.provider.conversations(search, archived, pageSize, matchesContact)
+                            val page = services.provider.conversations(
+                                search, archived, pageSize, matchesContact, snapshot.inboxSim, snapshot.unreadOnly,
+                            )
                             SmsContent(conversations = page.items, more = page.more)
                         }
                         else -> SmsContent()

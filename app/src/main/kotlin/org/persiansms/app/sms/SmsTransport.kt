@@ -98,11 +98,8 @@ internal class SmsTransport(
     suspend fun send(address: String, body: String, selectedSim: Int?, requestKey: String): SmsMessageRow =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                val destination = address.trim()
-                require(destination.all { it.isDigit() || it in "+ -().\u00a0" })
-                require(destination.count { it == '+' } == if (destination.startsWith("+")) 1 else 0)
-                val normalized = PhoneNumberUtils.normalizeNumber(destination)
-                require(normalized.any(Char::isDigit) && body.isNotBlank())
+                val normalized = requireNotNull(smsDestination(address))
+                require(body.isNotBlank())
                 check(access.snapshot().canSend)
                 val subscriptionId = access.resolveSim(selectedSim) ?: throw SmsSimUnavailable()
                 val manager = access.manager(subscriptionId)
@@ -242,6 +239,13 @@ internal class SmsTransport(
 }
 
 internal class SmsSimUnavailable : IllegalStateException()
+
+internal fun smsDestination(address: String): String? {
+    val destination = address.trim()
+    if (!destination.all { it.isDigit() || it in "+ -().\u00a0" }) return null
+    if (destination.count { it == '+' } != if (destination.startsWith("+")) 1 else 0) return null
+    return PhoneNumberUtils.normalizeNumber(destination).takeIf { it.any(Char::isDigit) }
+}
 
 internal fun Intent.incomingSubscription(): Int =
     getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX, getIntExtra("subscription", -1))

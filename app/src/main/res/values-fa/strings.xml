@@ -1,11 +1,22 @@
 <resources>
     <string name="app_locale">fa</string>
-    <string name="tab_inbox">صندوق</string>
+    <string name="tab_inbox">گفت‌وگوها</string>
+    <string name="tab_contacts">مخاطبان</string>
     <string name="tab_archive">بایگانی</string>
     <string name="tab_protection">محافظت</string>
     <string name="tab_settings">تنظیمات</string>
-    <string name="inbox_title">صندوق پیامک</string>
-    <string name="inbox_subtitle">پیامک‌ها و گفت‌وگوهای شما</string>
+    <string name="inbox_title">گفت‌وگوها</string>
+    <string name="sms_more_options">گزینه‌های بیشتر</string>
+    <string name="sms_close_search">بستن جست‌وجو</string>
+    <string name="sms_filter_all">همه</string>
+    <string name="sms_filter_unread">خوانده‌نشده</string>
+    <string name="sms_unread_empty">گفت‌وگوی خوانده‌نشده‌ای وجود ندارد</string>
+    <string name="sms_no_contacts">مخاطبی با شمارهٔ تلفن وجود ندارد</string>
+    <string name="sms_no_matching_contacts">مخاطبی پیدا نشد</string>
+    <string name="sms_contacts_search">جست‌وجوی مخاطبان</string>
+    <string name="sms_pick_contact">انتخاب مخاطب</string>
+    <string name="sms_contact_pick_failed">خواندن شمارهٔ انتخاب‌شده انجام نشد.</string>
+    <string name="sms_contacts_read_error">خواندن مخاطبان انجام نشد.</string>
     <string name="inbox_empty_title">صندوق پیامک خالی است</string>
     <string name="inbox_empty_body">پیامک‌ها پس از دریافت اینجا نمایش داده می‌شوند.</string>
     <string name="archive_title">بایگانی پیامک</string>
@@ -58,9 +69,10 @@
     <string name="sms_permissions_description">برای ارسال، دریافت و نمایش پیام‌ها، دسترسی پیامک و پیام چندرسانه‌ای را بدهید.</string>
     <string name="sms_permissions_request">اعطای دسترسی پیام‌ها</string>
     <string name="sms_permission_denied">دسترسی داده نشد و بعضی قابلیت‌ها در دسترس نیستند.</string>
-    <string name="sms_contacts_permission">نمایش نام مخاطبان</string>
+    <string name="sms_contacts_permission">اجازهٔ دسترسی به مخاطبان</string>
     <string name="sms_notifications_permission">فعال‌کردن اعلان پیام‌ها</string>
     <string name="sms_new">پیام جدید</string>
+    <string name="sms_new_conversation">گفت‌وگوی جدید</string>
     <string name="sms_search">جست‌وجوی پیام‌ها</string>
     <string name="sms_no_matches">پیامی پیدا نشد</string>
     <string name="sms_search_hint">واژه یا شمارهٔ دیگری را امتحان کنید.</string>

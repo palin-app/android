@@ -1,11 +1,22 @@
 <resources>
     <string name="app_locale">en</string>
-    <string name="tab_inbox">Inbox</string>
+    <string name="tab_inbox">Chats</string>
+    <string name="tab_contacts">Contacts</string>
     <string name="tab_archive">Archive</string>
     <string name="tab_protection">Protection</string>
     <string name="tab_settings">Settings</string>
-    <string name="inbox_title">SMS inbox</string>
-    <string name="inbox_subtitle">Your texts and conversations</string>
+    <string name="inbox_title">Conversations</string>
+    <string name="sms_more_options">More options</string>
+    <string name="sms_close_search">Close search</string>
+    <string name="sms_filter_all">All chats</string>
+    <string name="sms_filter_unread">Unread</string>
+    <string name="sms_unread_empty">No unread conversations</string>
+    <string name="sms_no_contacts">No contacts with phone numbers</string>
+    <string name="sms_no_matching_contacts">No matching contacts</string>
+    <string name="sms_contacts_search">Search contacts</string>
+    <string name="sms_pick_contact">Pick a contact</string>
+    <string name="sms_contact_pick_failed">Could not read the selected phone number.</string>
+    <string name="sms_contacts_read_error">Could not load contacts.</string>
     <string name="inbox_empty_title">Your inbox is empty</string>
     <string name="inbox_empty_body">Messages will appear here as they arrive.</string>
     <string name="archive_title">SMS archive</string>
@@ -58,9 +69,10 @@
     <string name="sms_permissions_description">Allow SMS and MMS access to send, receive, and display messages.</string>
     <string name="sms_permissions_request">Allow message access</string>
     <string name="sms_permission_denied">Permission was denied. Some features are unavailable.</string>
-    <string name="sms_contacts_permission">Show contact names</string>
+    <string name="sms_contacts_permission">Allow contact access</string>
     <string name="sms_notifications_permission">Enable message notifications</string>
     <string name="sms_new">New message</string>
+    <string name="sms_new_conversation">New conversation</string>
     <string name="sms_search">Search messages</string>
     <string name="sms_no_matches">No matching messages</string>
     <string name="sms_search_hint">Try a different word or phone number.</string>
@@ -68,7 +80,7 @@
     <string name="sms_back">Back</string>
     <string name="sms_thread_empty">There are no visible messages in this conversation.</string>
     <string name="sms_recipient">Phone number</string>
-    <string name="sms_body_label">Message</string>
+    <string name="sms_body_label">Write a message</string>
     <string name="sms_send">Send</string>
     <string name="sms_draft">Draft</string>
     <string name="sms_sending">Sending</string>

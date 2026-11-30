@@ -57,15 +57,21 @@ internal class SmsProvider(context: Context) {
         archived: Set<Long>,
         limit: Int,
         matchesContact: (String) -> Boolean,
+        subscriptionId: Int? = null,
+        unreadOnly: Boolean = false,
     ): SmsPage<SmsConversation> {
         val context = currentCoroutineContext()
+        val selection = subscriptionId?.let { "${Columns.SUBSCRIPTION_ID}=?" }
+        val arguments = subscriptionId?.let { listOf(it.toString()) }.orEmpty()
+        val onlyUnread = if (unreadOnly) countUnread(selection, arguments, archived) else null
         val latest = linkedMapOf<Long, SmsMessageRow>()
-        queryRows(null, null).use { cursor ->
+        queryRows(selection, arguments.toTypedArray()).use { cursor ->
             while (latest.size <= limit && cursor.moveToNext()) {
                 context.ensureActive()
                 val id = cursor.getLong(0)
                 val thread = cursor.getLong(1)
                 if (id !in archived && thread > 0 && thread !in latest &&
+                    (onlyUnread == null || thread in onlyUnread) &&
                     cursor.matches(search, matchesContact)
                 ) {
                     latest[thread] = cursor.toMessage()
@@ -74,22 +80,36 @@ internal class SmsProvider(context: Context) {
         }
 
         val visible = latest.values.take(limit)
-        val unread = mutableMapOf<Long, Int>()
-        visible.map(SmsMessageRow::threadId).chunked(200).forEach { threads ->
-            val placeholders = threads.joinToString(",") { "?" }
-            val projection = arrayOf(BaseColumns._ID, Columns.THREAD_ID)
-            val where = "${Columns.READ}=0 AND ${Columns.TYPE}=? AND ${Columns.THREAD_ID} IN ($placeholders)"
-            val arguments = arrayOf(Columns.MESSAGE_TYPE_INBOX.toString(), *threads.map(Long::toString).toTypedArray())
-            checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, arguments, null)).use { cursor ->
-                while (cursor.moveToNext()) {
-                    if (cursor.getLong(0) !in archived) {
-                        val id = cursor.getLong(1)
-                        unread[id] = unread.getOrDefault(id, 0) + 1
-                    }
-                }
+        val unread = onlyUnread ?: buildMap {
+            visible.map(SmsMessageRow::threadId).chunked(200).forEach { threads ->
+                val placeholders = threads.joinToString(",") { "?" }
+                val where = listOfNotNull(selection, "${Columns.THREAD_ID} IN ($placeholders)").joinToString(" AND ")
+                putAll(countUnread(where, arguments + threads.map(Long::toString), archived))
             }
         }
         return SmsPage(visible.map { SmsConversation(it, unread.getOrDefault(it.threadId, 0)) }, latest.size > limit)
+    }
+
+    private suspend fun countUnread(
+        selection: String?,
+        arguments: List<String>,
+        archived: Set<Long>,
+    ): Map<Long, Int> {
+        val context = currentCoroutineContext()
+        val projection = arrayOf(BaseColumns._ID, Columns.THREAD_ID)
+        val where = listOfNotNull("${Columns.READ}=0", "${Columns.TYPE}=?", selection).joinToString(" AND ")
+        val args = (listOf(Columns.MESSAGE_TYPE_INBOX.toString()) + arguments).toTypedArray()
+        return checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, args, null)).use { cursor ->
+            val unread = mutableMapOf<Long, Int>()
+            while (cursor.moveToNext()) {
+                context.ensureActive()
+                if (cursor.getLong(0) !in archived) {
+                    val thread = cursor.getLong(1)
+                    unread[thread] = unread.getOrDefault(thread, 0) + 1
+                }
+            }
+            unread
+        }
     }
 
     suspend fun messages(
