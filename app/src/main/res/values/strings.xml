@@ -109,6 +109,8 @@
     <string name="sms_send_error">Could not complete sending. Check the conversation before trying again.</string>
     <string name="sms_attachment_unsupported">Attachments cannot be sent in this version. The text is available in the composer.</string>
     <string name="sms_message_actions">Message actions</string>
+    <string name="sms_increase_text_size">Increase message text size</string>
+    <string name="sms_decrease_text_size">Decrease message text size</string>
     <string name="sms_clip_label">Message text</string>
     <string name="sms_copy_message">Copy text</string>
     <string name="sms_copy_otp">Copy verification code</string>

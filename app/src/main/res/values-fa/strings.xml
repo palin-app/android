@@ -109,6 +109,8 @@
     <string name="sms_send_error">ارسال کامل نشد. پیش از تلاش دوباره، وضعیت گفت‌وگو را بررسی کنید.</string>
     <string name="sms_attachment_unsupported">ارسال پیوست در این نسخه در دسترس نیست. متن در صفحهٔ نوشتن پیام باقی مانده است.</string>
     <string name="sms_message_actions">گزینه‌های پیام</string>
+    <string name="sms_increase_text_size">بزرگ‌تر کردن متن پیام‌ها</string>
+    <string name="sms_decrease_text_size">کوچک‌تر کردن متن پیام‌ها</string>
     <string name="sms_clip_label">متن پیام</string>
     <string name="sms_copy_message">کپی متن</string>
     <string name="sms_copy_otp">کپی کد تأیید</string>

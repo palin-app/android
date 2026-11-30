@@ -194,7 +194,14 @@ private fun AppShell(
                                     SmsIconButton(R.drawable.ic_back, R.string.sms_back, { selected = returnTo })
                                 }
                                 when (destination) {
-                                    Destination.Inbox -> SmsInboxScreen(smsState, contacts, menu, onSmsAction)
+                                    Destination.Inbox -> SmsInboxScreen(
+                                        state = smsState,
+                                        contacts = contacts,
+                                        menu = menu,
+                                        initialTextScale = settings.messageTextScale,
+                                        onTextScaleChange = { onAction(AppAction.SetMessageTextScale(it)) },
+                                        onAction = onSmsAction,
+                                    )
                                     Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
                                     Destination.Archive -> SmsArchiveScreen(smsState, onSmsAction)
                                     Destination.Protection -> ProtectionScreen(

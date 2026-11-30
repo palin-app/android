@@ -55,7 +55,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -112,9 +114,12 @@ internal fun SmsInboxScreen(
     state: SmsUiState,
     contacts: SmsContacts?,
     menu: List<SmsMenuItem>,
+    initialTextScale: Float,
+    onTextScaleChange: (Float) -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     val inboxScroll = rememberLazyListState()
+    val textScale = rememberSaveable { mutableFloatStateOf(initialTextScale) }
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
@@ -132,7 +137,7 @@ internal fun SmsInboxScreen(
             }
         }
         SmsRoute.Media -> MediaList(state, onAction)
-        is SmsRoute.Thread -> MessageList(state, route, contacts, onAction)
+        is SmsRoute.Thread -> MessageList(state, route, contacts, textScale, onTextScaleChange, onAction)
         is SmsRoute.Composer -> Composer(state, onAction)
     }
 }
@@ -379,6 +384,8 @@ private fun MessageList(
     state: SmsUiState,
     thread: SmsRoute.Thread,
     contacts: SmsContacts?,
+    textScale: MutableFloatState,
+    onTextScaleChange: (Float) -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts)
@@ -431,7 +438,7 @@ private fun MessageList(
                     }
                     LoadMoreOnScroll(listState, state, messages.size, onAction)
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().messageTextZoom(textScale, onTextScaleChange),
                         state = listState,
                         reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(Space.compact),
@@ -449,7 +456,7 @@ private fun MessageList(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                MessageBubble(message, false, onAction)
+                                MessageBubble(message, false, onAction, textScale = textScale.floatValue)
                             }
                         }
                         if (state.loadingMore && state.more) item { LoadingRow() }
@@ -635,7 +642,12 @@ private fun MessageSearchField(query: String, onAction: (SmsAction) -> Unit, fil
 }
 
 @Composable
-private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (SmsAction) -> Unit) {
+private fun MessageBubble(
+    message: SmsMessageRow,
+    archived: Boolean,
+    onAction: (SmsAction) -> Unit,
+    textScale: Float = 1f,
+) {
     val context = LocalContext.current
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val actions = stringResource(R.string.sms_message_actions)
@@ -694,7 +706,12 @@ private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (
                         verticalArrangement = Arrangement.spacedBy(Space.tiny),
                     ) {
                         if (archived) SmsIdentity(null, message.address)
-                        Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
+                        val style = MaterialTheme.typography.bodyLarge
+                        Text(
+                            body,
+                            style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
+                            textAlign = TextAlign.Start,
+                        )
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(

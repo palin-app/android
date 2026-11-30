@@ -26,6 +26,7 @@ internal sealed interface AppAction {
     data class ChooseTheme(val theme: ThemeMode) : AppAction
     data class ChooseLanguage(val language: AppLanguage) : AppAction
     data class UseDynamicColor(val enabled: Boolean) : AppAction
+    data class SetMessageTextScale(val scale: Float) : AppAction
     data object DismissNotice : AppAction
 }
 
@@ -62,6 +63,7 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
                 }
             }
             is AppAction.UseDynamicColor -> save { repository.setDynamicColor(action.enabled) }
+            is AppAction.SetMessageTextScale -> save { repository.setMessageTextScale(action.scale) }
             AppAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
         }
     }
