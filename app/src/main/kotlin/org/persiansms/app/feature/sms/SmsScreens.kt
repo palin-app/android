@@ -121,7 +121,6 @@ import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.key as smsKey
-import org.persiansms.app.sms.smsDestination
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -585,8 +584,7 @@ private fun MessageList(
                 }
             }
         }
-        val canReply = remember(thread.address) { smsDestination(thread.address) != null }
-        if (state.access.canSend && canReply) {
+        if (state.access.canSend && state.threadReplyAllowed == true) {
             ComposeControls(state, onAction, editRecipient = false)
         }
     }

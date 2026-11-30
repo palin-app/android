@@ -34,6 +34,7 @@ internal data class SmsMessageRow(
 )
 
 internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
+internal data class SmsReplyContext(val address: String, val incomingBody: String?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
 internal data class UnreadSms(val id: Long, val threadId: Long)
@@ -226,6 +227,23 @@ internal class SmsProvider(context: Context) {
         arrayOf(Columns.ADDRESS), "${Columns.THREAD_ID}=?", listOf(threadId.toString()),
         "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
     ) { it.getString(0) }.firstOrNull()
+
+    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = queryWindow(
+        arrayOf(Columns.ADDRESS, Columns.TYPE, Columns.BODY),
+        "${Columns.THREAD_ID}=? AND (${Columns.TYPE}=? OR (${Columns.TYPE}=? AND ${Columns.STATUS}=?))",
+        listOf(
+            threadId.toString(),
+            Columns.MESSAGE_TYPE_INBOX.toString(),
+            Columns.MESSAGE_TYPE_SENT.toString(),
+            Columns.STATUS_COMPLETE.toString(),
+        ),
+        "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
+    ) { cursor ->
+        SmsReplyContext(
+            address = cursor.getString(0).orEmpty(),
+            incomingBody = if (cursor.getInt(1) == Columns.MESSAGE_TYPE_INBOX) cursor.getString(2) else null,
+        )
+    }.firstOrNull()
 
     fun markRead(threadId: Long, ids: Set<Long>) {
         for (chunk in ids.chunked(100)) {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -36,6 +37,8 @@ import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimUnavailable
+import org.persiansms.app.sms.declaresNoSmsReplies
+import org.persiansms.app.sms.smsDestination
 import java.util.UUID
 
 internal enum class SmsSurface { Inbox, Archive, Contacts, Other }
@@ -67,6 +70,7 @@ internal data class SmsUiState(
     val unreadOnly: Boolean = false,
     val inboxSim: Int? = null,
     val threadQuery: String = "",
+    val threadReplyAllowed: Boolean? = null,
     val sentMessageId: Long? = null,
     val archiveQuery: String = "",
     val sending: Boolean = false,
@@ -115,7 +119,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var pendingRecovery: Job? = null
     private var contactLoad: Job? = null
     private var simLoad: Job? = null
-    private var addressLoad: Job? = null
 
     val conversations: Flow<PagingData<SmsConversation>> = pages(
         options = { InboxOptions(it.query, it.access.contacts, it.inboxSim, it.unreadOnly) },
@@ -159,6 +162,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     init {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
+        watchThreadReplies()
         viewModelScope.launch {
             services.metadata.observeMms()
                 .catch { if (it is CancellationException) throw it else alert(R.string.sms_read_error) }
@@ -211,6 +215,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { current ->
             current.copy(
                 access = access,
+                threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
                 sendSimOptions = if (access.canSend && access.sims) current.sendSimOptions else emptyList(),
                 recipients = if (access.contacts) current.recipients else null,
             )
@@ -245,7 +250,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         }
         if (surface == SmsSurface.Contacts) refreshRecipients()
-        resolveThreadAddress()
     }
 
     fun openIntent(intent: Intent) {
@@ -373,18 +377,19 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun show(route: SmsRoute, draft: SmsDraft, external: Boolean = false, sentMessageId: Long? = null) {
-        addressLoad?.cancel()
         mutableState.update {
             val previousThread = (it.route as? SmsRoute.Thread) ?: (it.route as? SmsRoute.Composer)?.parent
             val nextThread = (route as? SmsRoute.Thread) ?: (route as? SmsRoute.Composer)?.parent
             it.copy(
                 route = route, draft = draft, sendSimOptions = emptyList(),
                 threadQuery = if (sentMessageId == null && nextThread?.id == previousThread?.id) it.threadQuery else "",
+                threadReplyAllowed = it.threadReplyAllowed.takeIf { _ ->
+                    nextThread != null && nextThread.id == previousThread?.id && nextThread.address.isNotBlank()
+                },
                 sentMessageId = sentMessageId ?: it.sentMessageId.takeIf { _ -> nextThread?.id == previousThread?.id },
                 openInbox = if (external) System.nanoTime() else it.openInbox,
             )
         }
-        resolveThreadAddress()
     }
 
     private fun edit(update: (SmsDraft) -> SmsDraft) {
@@ -394,6 +399,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun send(selectedSim: Int? = null) {
         val snapshot = mutableState.value
         if (!snapshot.access.canSend || !snapshot.access.sims || snapshot.sending || snapshot.draft.body.isBlank()) return
+        if (snapshot.route is SmsRoute.Thread && snapshot.threadReplyAllowed != true) return
         if (selectedSim != null && snapshot.sendSimOptions.none { it.id == selectedSim }) return
         if (selectedSim == null && snapshot.sendSimOptions.isNotEmpty()) return
         val draft = snapshot.draft
@@ -415,7 +421,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         sims.firstOrNull { it.id == preferred }
                     }
                 }
-                if (mutableState.value.draft.key != draft.key) return@launch
+                val current = state.value
+                if (current.draft.key != draft.key || current.route is SmsRoute.Thread && current.threadReplyAllowed != true) return@launch
                 if (sim == null) {
                     mutableState.update { it.copy(sendSimOptions = sims) }
                     return@launch
@@ -452,21 +459,52 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun resolveThreadAddress() {
-        val thread = state.value.route as? SmsRoute.Thread ?: return
-        if (thread.address.isNotBlank() || !state.value.access.read || addressLoad?.isActive == true) return
-        addressLoad = viewModelScope.launch {
-            try {
-                val address = withContext(Dispatchers.IO) {
-                    services.provider.threadAddress(thread.id)
-                } ?: return@launch
-                mutableState.update {
-                    if (it.route == thread) it.copy(route = thread.copy(address = address), draft = it.draft.copy(address = address))
-                    else it
+    private fun watchThreadReplies() = viewModelScope.launch {
+        state.map { snapshot ->
+            val thread = snapshot.route as? SmsRoute.Thread
+            thread?.id?.takeIf { snapshot.access.read }?.let { it to snapshot.draft.key }
+        }.distinctUntilChanged().collectLatest { openThread ->
+            if (openThread != null) {
+                services.providerChanges.conflate().collect {
+                    updateThreadReply(openThread.first, openThread.second)
                 }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                alert(R.string.sms_read_error)
+            }
+        }
+    }
+
+    private suspend fun updateThreadReply(threadId: Long, draftKey: String) {
+        val thread = state.value.route as? SmsRoute.Thread ?: return
+        if (thread.id != threadId) return
+        try {
+            val context = withContext(Dispatchers.IO) { services.provider.threadReplyContext(threadId) }
+            val address = thread.address.ifBlank {
+                context?.address.orEmpty().ifBlank {
+                    withContext(Dispatchers.IO) { services.provider.threadAddress(threadId) }.orEmpty()
+                }
+            }
+            val allowed = smsDestination(address) != null && withContext(Dispatchers.Default) {
+                context?.incomingBody?.let(::declaresNoSmsReplies) != true
+            }
+            mutableState.update { current ->
+                val route = current.route as? SmsRoute.Thread
+                if (route?.id != threadId || current.draft.key != draftKey || !current.access.read) {
+                    current
+                } else {
+                    current.copy(
+                        route = route.copy(address = address),
+                        draft = current.draft.copy(address = address),
+                        threadReplyAllowed = allowed,
+                        sendSimOptions = if (allowed) current.sendSimOptions else emptyList(),
+                    )
+                }
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (thread.address.isBlank()) alert(R.string.sms_read_error)
+            mutableState.update { current ->
+                if (current.draft.key == draftKey && current.access.read && current.threadReplyAllowed == null) {
+                    current.copy(threadReplyAllowed = smsDestination(thread.address) != null)
+                } else current
             }
         }
     }

@@ -24,7 +24,7 @@ internal class SmsServices private constructor(context: Context) {
     val mms = MmsInbox(context, access, metadata, notifications)
     val contacts = SmsContacts(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
+    val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false).map { Unit }
     val paging = SmsPagingRepository(provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background)
     val classification = ClassificationRepository(database, access, provider, classificationLock, background, providerChanges)
