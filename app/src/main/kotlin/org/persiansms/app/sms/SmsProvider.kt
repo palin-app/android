@@ -31,11 +31,10 @@ internal data class SmsMessageRow(
     val date: Long,
     val read: Boolean,
     val delivery: SmsDelivery,
-    val subscriptionId: Int?,
 )
 
 internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
-internal data class SmsReplyContext(val address: String, val incomingBody: String?)
+internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
 internal data class UnreadSms(val id: Long, val threadId: Long)
@@ -229,22 +228,34 @@ internal class SmsProvider(context: Context) {
         "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
     ) { it.getString(0) }.firstOrNull()
 
-    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = queryWindow(
-        arrayOf(Columns.ADDRESS, Columns.TYPE, Columns.BODY),
-        "${Columns.THREAD_ID}=? AND (${Columns.TYPE}=? OR (${Columns.TYPE}=? AND ${Columns.STATUS}=?))",
-        listOf(
-            threadId.toString(),
-            Columns.MESSAGE_TYPE_INBOX.toString(),
-            Columns.MESSAGE_TYPE_SENT.toString(),
-            Columns.STATUS_COMPLETE.toString(),
-        ),
-        "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
-    ) { cursor ->
-        SmsReplyContext(
-            address = cursor.getString(0).orEmpty(),
-            incomingBody = if (cursor.getInt(1) == Columns.MESSAGE_TYPE_INBOX) cursor.getString(2) else null,
-        )
-    }.firstOrNull()
+    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? {
+        val context = queryWindow(
+            arrayOf(Columns.ADDRESS, Columns.TYPE, Columns.BODY, Columns.SUBSCRIPTION_ID),
+            "${Columns.THREAD_ID}=? AND (${Columns.TYPE}=? OR (${Columns.TYPE}=? AND ${Columns.STATUS}=?))",
+            listOf(
+                threadId.toString(),
+                Columns.MESSAGE_TYPE_INBOX.toString(),
+                Columns.MESSAGE_TYPE_SENT.toString(),
+                Columns.STATUS_COMPLETE.toString(),
+            ),
+            "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
+        ) { cursor ->
+            val incoming = cursor.getInt(1) == Columns.MESSAGE_TYPE_INBOX
+            SmsReplyContext(
+                address = cursor.getString(0).orEmpty(),
+                incomingBody = if (incoming) cursor.getString(2).orEmpty() else null,
+                incomingSubscriptionId = if (incoming) cursor.subscriptionId(3) else null,
+            )
+        }.firstOrNull() ?: return null
+        if (context.incomingBody != null) return context
+        val incomingSubscriptionId = queryWindow(
+            arrayOf(Columns.SUBSCRIPTION_ID), "${Columns.THREAD_ID}=?", listOf(threadId.toString()),
+            "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1, uri = Sms.Inbox.CONTENT_URI,
+        ) { it.subscriptionId(0) }.firstOrNull()
+        return context.copy(incomingSubscriptionId = incomingSubscriptionId)
+    }
+
+    private fun Cursor.subscriptionId(index: Int): Int? = if (isNull(index)) null else getInt(index).takeIf { it >= 0 }
 
     fun markRead(threadId: Long, ids: Set<Long>) {
         for (chunk in ids.chunked(100)) {
@@ -395,14 +406,13 @@ internal class SmsProvider(context: Context) {
             date = getLong(4),
             read = getInt(5) != 0,
             delivery = delivery,
-            subscriptionId = if (isNull(8)) null else getInt(8).takeIf { it >= 0 },
         )
     }
 
     private companion object {
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
-            Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS, Columns.SUBSCRIPTION_ID,
+            Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,
         )
     }
 }

@@ -116,6 +116,7 @@
     <string name="sms_choose_send_sim">با کدام سیم‌کارت ارسال شود؟</string>
     <string name="sms_cancel_send">انصراف</string>
     <string name="sms_sim_slot">سیم‌کارت %1$s</string>
+    <string name="sms_thread_receiving_sim">آخرین پیام دریافتی روی سیم‌کارت %1$s</string>
     <string name="sms_sim_required">سیم‌کارت برای ارسال این پیام در دسترس نیست. سیم‌کارت‌های فعال را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="sms_invalid_message">یک شمارهٔ معتبر و متنی با طول مناسب برای پیامک وارد کنید.</string>
     <string name="sms_send_error">ارسال کامل نشد. پیش از تلاش دوباره، وضعیت گفت‌وگو را بررسی کنید.</string>

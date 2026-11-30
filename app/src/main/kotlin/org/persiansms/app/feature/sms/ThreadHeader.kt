@@ -3,6 +3,7 @@ package org.persiansms.app.feature.sms
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,11 +35,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
@@ -53,6 +58,7 @@ internal fun ThreadHeader(
     onAction: (SmsAction) -> Unit,
 ) {
     val number = remember(thread.address) { smsDestination(thread.address) }
+    val incomingSimSlot = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }?.slot
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
     BackHandler(expanded && number != null) { expanded = false }
@@ -74,7 +80,16 @@ internal fun ThreadHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SmsAvatar(contact)
-            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SmsIdentity(
+                    contact, thread.address, Modifier.weight(1f, fill = false).semantics { heading() }, large = true,
+                )
+                if (incomingSimSlot != null) ThreadSimIcon(incomingSimSlot + 1)
+            }
             if (number != null) {
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_down),
@@ -152,6 +167,28 @@ internal fun ThreadHeader(
             dismissButton = {
                 TextButton(onClick = { confirmBlock = false }) { Text(stringResource(R.string.sms_cancel_send)) }
             },
+        )
+    }
+}
+
+@Composable
+private fun ThreadSimIcon(slot: Int) {
+    val slotLabel = localizedNumber(slot)
+    val size = with(LocalDensity.current) { (11.sp.toDp() + 14.dp).coerceAtLeast(24.dp) }
+    val color = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(R.drawable.ic_sim_card),
+            contentDescription = stringResource(R.string.sms_thread_receiving_sim, slotLabel),
+            modifier = Modifier.matchParentSize(),
+            tint = color,
+        )
+        Text(
+            slotLabel,
+            modifier = Modifier.clearAndSetSemantics {},
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
         )
     }
 }

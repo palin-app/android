@@ -116,6 +116,7 @@
     <string name="sms_choose_send_sim">Send with which SIM?</string>
     <string name="sms_cancel_send">Cancel</string>
     <string name="sms_sim_slot">SIM %1$s</string>
+    <string name="sms_thread_receiving_sim">Latest incoming message received on SIM %1$s</string>
     <string name="sms_sim_required">A SIM is unavailable for this message. Check your active SIMs and try again.</string>
     <string name="sms_invalid_message">Enter one valid phone number and a message that fits in an SMS.</string>
     <string name="sms_send_error">Could not complete sending. Check the conversation before trying again.</string>

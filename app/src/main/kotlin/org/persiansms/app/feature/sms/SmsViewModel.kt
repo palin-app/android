@@ -71,6 +71,7 @@ internal data class SmsUiState(
     val inboxSim: Int? = null,
     val threadQuery: String = "",
     val threadReplyAllowed: Boolean? = null,
+    val threadIncomingSubscriptionId: Int? = null,
     val threadBlocked: Boolean? = null,
     val threadBlockUpdating: Boolean = false,
     val threadContactRevision: Long = 0,
@@ -227,6 +228,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             current.copy(
                 access = access,
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
+                threadIncomingSubscriptionId = current.threadIncomingSubscriptionId.takeIf { access.read },
                 threadBlocked = current.threadBlocked.takeIf { access.held },
                 sendSimOptions = if (access.canSend && access.sims) current.sendSimOptions else emptyList(),
                 recipients = if (access.contacts) current.recipients else null,
@@ -401,6 +403,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 route = route, draft = draft, sendSimOptions = emptyList(),
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
                 threadBlockUpdating = sameThread && it.threadBlockUpdating,
+                threadIncomingSubscriptionId = it.threadIncomingSubscriptionId.takeIf {
+                    nextThread != null && nextThread.id == previousThread?.id
+                },
                 threadQuery = if (sentMessageId == null && nextThread?.id == previousThread?.id) it.threadQuery else "",
                 threadReplyAllowed = it.threadReplyAllowed.takeIf { _ ->
                     nextThread != null && nextThread.id == previousThread?.id && nextThread.address.isNotBlank()
@@ -561,6 +566,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         route = route.copy(address = address),
                         draft = current.draft.copy(address = address),
                         threadReplyAllowed = allowed,
+                        threadIncomingSubscriptionId = context?.incomingSubscriptionId,
                         sendSimOptions = if (allowed) current.sendSimOptions else emptyList(),
                     )
                 }
