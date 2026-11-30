@@ -155,8 +155,8 @@
     <string name="notification_sound">Sound</string>
     <string name="notification_vibration">Vibration</string>
     <string name="notification_previews">Show message previews</string>
-    <string name="notification_lock_screen_previews">Show previews on the lock screen</string>
-    <string name="notification_channel_description">Android channel settings control sound, vibration, and pop-up alerts.</string>
+    <string name="notification_lock_screen_settings">Android lock screen settings</string>
+    <string name="notification_channel_description">Android controls whether message previews appear on the lock screen. Choose to hide sensitive notification content in Android settings.</string>
     <string name="notification_channel_settings">Current message channel</string>
     <string name="sms_mute_thread">Mute conversation</string>
     <string name="sms_unmute_thread">Unmute conversation</string>

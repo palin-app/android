@@ -155,8 +155,8 @@
     <string name="notification_sound">صدا</string>
     <string name="notification_vibration">لرزش</string>
     <string name="notification_previews">نمایش پیش‌نمایش پیام</string>
-    <string name="notification_lock_screen_previews">نمایش پیش‌نمایش در صفحهٔ قفل</string>
-    <string name="notification_channel_description">تنظیمات کانال در اندروید صدا، لرزش و نمایش اعلان شناور را کنترل می‌کند.</string>
+    <string name="notification_lock_screen_settings">تنظیمات صفحهٔ قفل اندروید</string>
+    <string name="notification_channel_description">اندروید نمایش پیش‌نمایش پیام‌ها روی صفحهٔ قفل را کنترل می‌کند. برای پنهان کردن متن پیام، نمایش محتوای حساس اعلان‌ها را در تنظیمات اندروید خاموش کنید.</string>
     <string name="notification_channel_settings">کانال فعلی اعلان پیام‌ها</string>
     <string name="sms_mute_thread">بی‌صدا کردن گفت‌وگو</string>
     <string name="sms_unmute_thread">لغو بی‌صدا کردن گفت‌وگو</string>

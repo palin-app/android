@@ -53,7 +53,7 @@ internal class SmsNotifications(
     }
 
     fun channelSettings(options: NotificationSettings): Intent {
-        if (Build.VERSION.SDK_INT < 26) return systemSettings()
+        if (Build.VERSION.SDK_INT < 26) return Intent(Settings.ACTION_SECURITY_SETTINGS)
         val channel = channel(options, localizedContext())
         return Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -181,10 +181,7 @@ internal class SmsNotifications(
             .setShowWhen(true)
             .setNumber(unread.size)
             .setContentIntent(open)
-            .setVisibility(
-                if (options.previews && options.lockScreenPreviews) NotificationCompat.VISIBILITY_PUBLIC
-                else NotificationCompat.VISIBILITY_PRIVATE,
-            )
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setGroup(GROUP)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)

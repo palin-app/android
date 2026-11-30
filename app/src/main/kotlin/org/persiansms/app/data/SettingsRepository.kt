@@ -31,14 +31,12 @@ internal data class NotificationSettings(
     val sound: Boolean = true,
     val vibration: Boolean = true,
     val previews: Boolean = true,
-    val lockScreenPreviews: Boolean = false,
 )
 
 internal enum class NotificationOption(val key: Preferences.Key<Boolean>) {
     Sound(booleanPreferencesKey("notification_sound")),
     Vibration(booleanPreferencesKey("notification_vibration")),
     Previews(booleanPreferencesKey("notification_previews")),
-    LockScreenPreviews(booleanPreferencesKey("notification_lock_screen_previews")),
 }
 
 internal val messageTextScaleRange = 0.875f..2f
@@ -99,7 +97,6 @@ internal class SettingsRepository(context: Context) {
             sound = this[NotificationOption.Sound.key] ?: true,
             vibration = this[NotificationOption.Vibration.key] ?: true,
             previews = this[NotificationOption.Previews.key] ?: true,
-            lockScreenPreviews = this[NotificationOption.LockScreenPreviews.key] ?: false,
         ),
         notificationPermissionRequested = this[notificationPermissionRequestedKey] ?: false,
     )

@@ -71,24 +71,23 @@ internal fun NotificationSettingsScreen(
                 NotificationToggle(R.string.notification_previews, options.previews) {
                     onAction(AppAction.SetNotificationOption(NotificationOption.Previews, it))
                 }
-                HorizontalDivider()
-                NotificationToggle(R.string.notification_lock_screen_previews, options.previews && options.lockScreenPreviews, options.previews) {
-                    onAction(AppAction.SetNotificationOption(NotificationOption.LockScreenPreviews, it))
-                }
             }
         }
-        if (Build.VERSION.SDK_INT >= 26) {
+        Text(
+            stringResource(R.string.notification_channel_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = { onSmsAction(SmsAction.OpenNotificationChannel) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+        ) {
             Text(
-                stringResource(R.string.notification_channel_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(
+                    if (Build.VERSION.SDK_INT >= 26) R.string.notification_channel_settings
+                    else R.string.notification_lock_screen_settings,
+                ),
             )
-            OutlinedButton(
-                onClick = { onSmsAction(SmsAction.OpenNotificationChannel) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-            ) {
-                Text(stringResource(R.string.notification_channel_settings))
-            }
         }
     }
 }
