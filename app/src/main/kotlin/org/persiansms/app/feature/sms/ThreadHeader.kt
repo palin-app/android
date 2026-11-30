@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -33,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
@@ -40,7 +43,6 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.smsDestination
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThreadHeader(
     thread: SmsRoute.Thread,
@@ -100,22 +102,38 @@ internal fun ThreadHeader(
             if (!contact?.name.isNullOrBlank()) {
                 Text(number, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                OutlinedButton(onClick = { onAction(SmsAction.DialThreadNumber(number)) }) {
-                    Text(stringResource(R.string.sms_thread_call))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                val button = Modifier.weight(1f).fillMaxHeight()
+                val padding = PaddingValues(horizontal = Space.tiny, vertical = Space.small)
+                OutlinedButton(
+                    modifier = button,
+                    contentPadding = padding,
+                    onClick = { onAction(SmsAction.OpenThreadContact(number, contact?.lookupUri)) },
+                ) {
+                    val label = if (contact?.lookupUri == null) R.string.sms_thread_add_contact else R.string.sms_thread_view_contact
+                    Text(stringResource(label), textAlign = TextAlign.Center)
                 }
-                OutlinedButton(onClick = { onAction(SmsAction.OpenThreadContact(number, contact?.lookupUri)) }) {
-                    Text(stringResource(if (contact?.lookupUri == null) R.string.sms_thread_add_contact else R.string.sms_thread_view_contact))
+                val blocked = state.threadBlocked
+                OutlinedButton(
+                    modifier = button,
+                    contentPadding = padding,
+                    enabled = blocked != null && !state.threadBlockUpdating,
+                    onClick = {
+                        if (blocked == true) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
+                    },
+                ) {
+                    val label = if (blocked == true) R.string.sms_thread_unblock else R.string.sms_thread_block
+                    Text(stringResource(label), textAlign = TextAlign.Center)
                 }
-                state.threadBlocked?.let { blocked ->
-                    OutlinedButton(
-                        enabled = !state.threadBlockUpdating,
-                        onClick = {
-                            if (blocked) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
-                        },
-                    ) {
-                        Text(stringResource(if (blocked) R.string.sms_thread_unblock else R.string.sms_thread_block))
-                    }
+                OutlinedButton(
+                    modifier = button,
+                    contentPadding = padding,
+                    onClick = { onAction(SmsAction.DialThreadNumber(number)) },
+                ) {
+                    Text(stringResource(R.string.sms_thread_call), textAlign = TextAlign.Center)
                 }
             }
         }
