@@ -102,18 +102,24 @@ internal class SmsContacts(private val context: Context) {
         if (address.isBlank()) return ContactDetails()
         val version = generation
         details[address]?.let { return it }
-        val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
-        val projection = arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.PHOTO_THUMBNAIL_URI, PhoneLookup._ID, PhoneLookup.LOOKUP_KEY)
-        val contact = context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val lookupUri = cursor.getString(3)?.let { Contacts.getLookupUri(cursor.getLong(2), it) }
-                ContactDetails(cursor.getString(0), cursor.getString(1), lookupUri)
-            } else ContactDetails()
-        } ?: ContactDetails()
+        val normalized = smsSearchNumber(address)
+        val contact = queryContact(address)
+            ?: normalized?.takeIf { it != address }?.let(::queryContact)
+            ?: ContactDetails()
         synchronized(this) {
             if (version == generation) details.put(address, contact)
         }
         return if (version == generation) contact else ContactDetails()
+    }
+
+    private fun queryContact(number: String): ContactDetails? {
+        val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        val projection = arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.PHOTO_THUMBNAIL_URI, PhoneLookup._ID, PhoneLookup.LOOKUP_KEY)
+        return context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val lookupUri = cursor.getString(3)?.let { Contacts.getLookupUri(cursor.getLong(2), it) }
+            ContactDetails(cursor.getString(0), cursor.getString(1), lookupUri)
+        }
     }
 
     private data class ContactDetails(val name: String? = null, val photoUri: String? = null, val lookupUri: Uri? = null)

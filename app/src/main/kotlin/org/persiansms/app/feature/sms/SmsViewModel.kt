@@ -32,12 +32,14 @@ import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
+import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimUnavailable
 import org.persiansms.app.sms.declaresNoSmsReplies
+import org.persiansms.app.sms.key
 import org.persiansms.app.sms.smsDestination
 import java.util.UUID
 
@@ -47,7 +49,7 @@ internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 internal sealed interface SmsRoute {
     data object Inbox : SmsRoute
     data object Media : SmsRoute
-    data class Thread(val id: Long, val address: String) : SmsRoute
+    data class Thread(val id: Long, val address: String, val searchMatch: SmsKey? = null) : SmsRoute
     data class Composer(val parent: Thread? = null) : SmsRoute
 }
 
@@ -100,7 +102,7 @@ internal sealed interface SmsAction {
     data object DismissNotice : SmsAction
     data class RequestPermission(val permission: SmsPermission) : SmsAction
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
-    data class OpenThread(val row: SmsMessageRow) : SmsAction
+    data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false) : SmsAction
     data object ShowThreadDetails : SmsAction
     data class DialThreadNumber(val number: String) : SmsAction
     data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction
@@ -146,10 +148,15 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 is SmsRoute.Composer -> route.parent
                 else -> null
             }
-            thread?.let { ThreadOptions(it.id, state.threadQuery, state.access.contacts, state.sentMessageId) }
+            thread?.let {
+                ThreadOptions(
+                    it.id, state.threadQuery, state.access.contacts, state.sentMessageId,
+                    it.searchMatch.takeIf { _ -> state.threadQuery.isBlank() },
+                )
+            }
         },
         query = ThreadOptions::query,
-    ) { services.paging.thread(it.id, it.query, it.contacts) }
+    ) { services.paging.thread(it.id, it.query, it.contacts, it.initialKey) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <O : Any, T : Any> pages(
@@ -330,7 +337,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             is SmsAction.OpenThread -> show(
-                SmsRoute.Thread(action.row.threadId, action.row.address),
+                SmsRoute.Thread(action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }),
                 SmsDraft(address = action.row.address),
             )
             SmsAction.ShowThreadDetails -> refreshThreadBlock()
@@ -600,7 +607,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private data class InboxOptions(val query: String, val contacts: Boolean, val sim: Int?, val unreadOnly: Boolean)
-    private data class ThreadOptions(val id: Long, val query: String, val contacts: Boolean, val sentMessageId: Long?)
+    private data class ThreadOptions(
+        val id: Long,
+        val query: String,
+        val contacts: Boolean,
+        val sentMessageId: Long?,
+        val initialKey: SmsKey?,
+    )
 
 
     private companion object {

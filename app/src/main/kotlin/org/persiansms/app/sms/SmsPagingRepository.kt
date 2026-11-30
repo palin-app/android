@@ -35,8 +35,8 @@ internal class SmsPagingRepository(
     private val changes = changes.debounce(220)
     private var archiveIndex: Job? = null
 
-    fun thread(id: Long, query: String, showContacts: Boolean) =
-        seekPages(changes) {
+    fun thread(id: Long, query: String, showContacts: Boolean, initialKey: SmsKey?) =
+        seekPages(changes, initialKey) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
@@ -272,6 +272,9 @@ internal class SmsPagingRepository(
 
     private inner class MessageSearch(query: String, private val showContacts: Boolean) {
         private val search = PersianSearch(query)
+        private val phoneQuery = smsSearchNumber(query)
+        private val nameParts = PersianSearch.normalize(query).split(' ').filter(String::isNotEmpty)
+        private val joinedNameQuery = nameParts.joinToString("")
         private val contactMatches = LruCache<String, Boolean>(192)
         val isEmpty: Boolean get() = search.isEmpty
 
@@ -280,14 +283,21 @@ internal class SmsPagingRepository(
             val matched = withContext(Dispatchers.Default) {
                 rows.map { row ->
                     ensureActive()
-                    search.matches(row.body) || search.matches(row.address)
+                    search.matches(row.body) || search.matches(row.address) ||
+                        phoneQuery?.let { smsSearchNumber(row.address)?.contains(it) } == true
                 }
             }
             return rows.filterIndexed { index, row ->
                 matched[index] || showContacts && (contactMatches[row.address] ?: (
-                    contacts.nameForSearch(row.address)?.let(search::matches) == true
+                    contacts.nameForSearch(row.address)?.let(::matchesContact) == true
                 ).also { contactMatches.put(row.address, it) })
             }
+        }
+
+        private fun matchesContact(name: String): Boolean {
+            if (search.matches(name)) return true
+            val normalized = PersianSearch.normalize(name)
+            return nameParts.all(normalized::contains) || normalized.replace(" ", "").contains(joinedNameQuery)
         }
     }
 

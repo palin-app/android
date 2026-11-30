@@ -108,6 +108,8 @@ import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
@@ -278,7 +280,7 @@ private fun ConversationList(
                         date = date,
                         first = index == 0 && conversations.loadState.prepend.endOfPaginationReached,
                         last = index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached,
-                        onOpen = { onAction(SmsAction.OpenThread(conversation.latest)) },
+                        onOpen = { onAction(SmsAction.OpenThread(conversation.latest, fromSearch = state.query.isNotBlank())) },
                     )
                 }
                 pagingBoundary(conversations, newer = false)
@@ -551,6 +553,23 @@ private fun MessageList(
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
+    val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
+    var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
+    LaunchedEffect(target, messages, listState) {
+        if (target != null && !positioned) {
+            val index = snapshotFlow {
+                val page = messages.itemSnapshotList.items
+                if (messages.loadState.refresh !is LoadState.NotLoading || page.firstOrNull()?.threadId != thread.id) {
+                    null
+                } else {
+                    val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+                    match + if (messages.loadState.prepend is LoadState.NotLoading) 0 else 1
+                }
+            }.filterNotNull().first()
+            listState.scrollToItem(index)
+            positioned = true
+        }
+    }
     var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
     val searching = showSearch || state.threadQuery.isNotEmpty()
     val closeSearch = {
@@ -583,7 +602,9 @@ private fun MessageList(
                         else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale)
                     }
                     val clockFormatter = rememberMessageClock()
-                    ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
+                    if (target == null || positioned) {
+                        ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().messageTextZoom(textScale, onTextScaleChange),
                         state = listState,
