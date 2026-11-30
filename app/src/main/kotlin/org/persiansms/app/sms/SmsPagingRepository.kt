@@ -1,6 +1,7 @@
 package org.persiansms.app.sms
 
 import android.util.LruCache
+import androidx.paging.PagingData
 import androidx.paging.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,13 +45,13 @@ internal class SmsPagingRepository(
             }
         }
 
-    fun archive(query: String, showContacts: Boolean) =
-        seekPages(changes) {
+    fun archive(query: String, showContacts: Boolean): Flow<PagingData<SmsMessageRow>> =
+        seekPages<SmsKey, ArchiveRow>(changes) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = ArchiveRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) { archiveWindow(search, boundary, newer, inclusive, limit) }
             }
-        }.map { page -> page.map(ArchiveRow::message) }
+        }.map { page -> page.map { row -> row.message } }
 
     fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean) =
         seekPages(changes) {

@@ -10,6 +10,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.flowOf
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
@@ -44,14 +46,22 @@ private fun InboxPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun ArchiveDarkPreview() {
-    PreviewPage(ThemeMode.Dark, scroll = false) { SmsArchiveScreen(SmsUiState(), onAction = {}) }
+    PreviewPage(ThemeMode.Dark, scroll = false) {
+        SmsArchiveScreen(SmsUiState(), pages = flowOf(PagingData.empty()), onAction = {})
+    }
 }
 
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun ProtectionPreview() {
     PreviewPage(ThemeMode.Light, scroll = false) {
-        ProtectionScreen(filteringActive = true, canRead = true, state = ProtectionUiState(), onAction = {})
+        ProtectionScreen(
+            filteringActive = true,
+            canRead = true,
+            state = ProtectionUiState(),
+            review = flowOf(PagingData.empty()),
+            onAction = {},
+        )
     }
 }
 

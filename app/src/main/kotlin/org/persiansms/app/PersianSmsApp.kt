@@ -119,8 +119,18 @@ internal fun PersianSmsApp(
                     onSkip = { onAction(AppAction.CompleteOnboarding) },
                 )
                 else -> AppShell(
-                    state.settings, state.language, onAction, smsState, onSmsAction, contacts,
-                    protectionState, onProtectionAction,
+                    settings = state.settings,
+                    language = state.language,
+                    onAction = onAction,
+                    smsState = smsState,
+                    inboxPages = inboxPages,
+                    threadPages = threadPages,
+                    archivePages = archivePages,
+                    onSmsAction = onSmsAction,
+                    contacts = contacts,
+                    protectionState = protectionState,
+                    reviewPages = reviewPages,
+                    onProtectionAction = onProtectionAction,
                 )
             }
             SnackbarHost(
@@ -137,9 +147,13 @@ private fun AppShell(
     language: AppLanguage,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState,
+    inboxPages: Flow<PagingData<SmsConversation>>,
+    threadPages: Flow<PagingData<SmsMessageRow>>,
+    archivePages: Flow<PagingData<SmsMessageRow>>,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
     protectionState: ProtectionUiState,
+    reviewPages: Flow<PagingData<ReviewMessage>>,
     onProtectionAction: (ProtectionAction) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
