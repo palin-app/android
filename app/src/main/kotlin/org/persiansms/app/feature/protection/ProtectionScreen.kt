@@ -27,12 +27,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.design.DetailRow
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
+import org.persiansms.app.sms.ReviewMessage
 import java.text.NumberFormat
 
 @Composable
@@ -40,6 +43,7 @@ internal fun ProtectionScreen(
     filteringActive: Boolean,
     canRead: Boolean,
     state: ProtectionUiState,
+    review: Flow<PagingData<ReviewMessage>>,
     onAction: (ProtectionAction) -> Unit,
 ) {
     val snackbars = remember { SnackbarHostState() }
@@ -60,7 +64,7 @@ internal fun ProtectionScreen(
     BackHandler(enabled = state.reviewOpen) { onAction(ProtectionAction.CloseReview) }
     Box(Modifier.fillMaxSize()) {
         if (canRead && state.reviewOpen) {
-            ClassificationReviewScreen(state, onAction)
+            ClassificationReviewScreen(state, review, onAction)
         } else {
             ProtectionDashboard(filteringActive, canRead, state, onAction)
         }

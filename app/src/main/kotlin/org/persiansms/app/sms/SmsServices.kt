@@ -5,6 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 
@@ -19,7 +24,10 @@ internal class SmsServices private constructor(context: Context) {
     val mms = MmsInbox(context, access, metadata, notifications)
     val contacts = SmsContacts(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val classification = ClassificationRepository(database, access, provider, classificationLock, background)
+    private val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
+    private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false).map { Unit }
+    val paging = SmsPagingRepository(provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background)
+    val classification = ClassificationRepository(database, access, provider, classificationLock, background, providerChanges)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     companion object {

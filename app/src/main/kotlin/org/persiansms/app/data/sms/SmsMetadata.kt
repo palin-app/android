@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -15,8 +16,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "archive")
-internal data class ArchivedMessage(@PrimaryKey val smsId: Long, val archivedAt: Long)
+@Entity(tableName = "archive", indices = [Index(value = ["smsDate", "smsId"])])
+internal data class ArchivedMessage(@PrimaryKey val smsId: Long, val archivedAt: Long, val smsDate: Long? = null)
+
+internal data class ArchivedPosition(val smsId: Long, val smsDate: Long)
 
 @Entity(tableName = "incoming_sms")
 internal data class IncomingReceipt(
@@ -51,8 +54,28 @@ internal data class MmsRecord(
 
 @Dao
 internal abstract class SmsMetadataDao {
-    @Query("SELECT smsId FROM archive")
-    abstract fun observeArchivedIds(): Flow<List<Long>>
+    @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
+    abstract suspend fun archivedIds(ids: List<Long>): List<Long>
+
+    @Query("SELECT smsId, archivedAt, smsDate FROM archive WHERE smsDate IS NULL ORDER BY smsId LIMIT :limit")
+    abstract suspend fun undatedArchive(limit: Int): List<ArchivedMessage>
+
+    @androidx.room.Update(entity = ArchivedMessage::class)
+    abstract suspend fun updateArchiveDates(rows: List<ArchivedPosition>)
+
+    @Query(
+        """SELECT smsId, smsDate FROM archive
+            WHERE smsDate <= :date AND (smsDate < :date OR smsId < :id OR (:inclusive AND smsId = :id))
+            ORDER BY smsDate DESC, smsId DESC LIMIT :limit""",
+    )
+    abstract suspend fun olderArchive(date: Long, id: Long, inclusive: Boolean, limit: Int): List<ArchivedPosition>
+
+    @Query(
+        """SELECT smsId, smsDate FROM archive
+            WHERE smsDate >= :date AND (smsDate > :date OR smsId > :id)
+            ORDER BY smsDate, smsId LIMIT :limit""",
+    )
+    abstract suspend fun newerArchive(date: Long, id: Long, limit: Int): List<ArchivedPosition>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun archive(row: ArchivedMessage)
@@ -95,7 +118,7 @@ internal abstract class SmsMetadataDao {
     ) {
         saveClassification(prediction)
         if (archivedAt != null && canAutoArchive(receipt.smsId)) {
-            archive(ArchivedMessage(receipt.smsId, archivedAt))
+            archive(ArchivedMessage(receipt.smsId, archivedAt, archivedAt))
         }
         rememberIncoming(receipt)
     }
@@ -174,7 +197,7 @@ internal abstract class SmsMetadataDao {
         SmsScan::class,
     ],
     views = [SmsReview::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -184,7 +207,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -208,6 +231,14 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                     )""",
                 )
                 db.execSQL("CREATE VIEW `sms_review` AS $CLASSIFICATION_REVIEW_QUERY")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE archive ADD COLUMN smsDate INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_archive_smsDate_smsId ON archive(smsDate, smsId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sms_classification_version_smsId ON sms_classification(version, smsId)")
             }
         }
     }

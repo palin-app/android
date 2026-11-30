@@ -13,6 +13,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -90,8 +91,17 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.paging.LoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
@@ -109,6 +119,8 @@ import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.SmsKey
+import org.persiansms.app.sms.key as smsKey
 import org.persiansms.app.sms.smsDestination
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -118,17 +130,28 @@ import java.util.Date
 internal fun SmsInboxScreen(
     state: SmsUiState,
     contacts: SmsContacts?,
+    inboxPages: Flow<PagingData<SmsConversation>>,
+    threadPages: Flow<PagingData<SmsMessageRow>>,
     menu: List<SmsMenuItem>,
     initialTextScale: Float,
     onTextScaleChange: (Float) -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     val inboxScroll = rememberLazyListState()
+    val textCache = remember(state.access.read) { SmsTextCache() }
+    val threadId = when (val route = state.route) {
+        is SmsRoute.Thread -> route.id
+        is SmsRoute.Composer -> route.parent?.id
+        else -> null
+    }
+    val threadScroll = key(threadId) { rememberLazyListState() }
+    ResetListOnChange(inboxScroll, "${state.unreadOnly}:${state.inboxSim}:${state.query}")
+    ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
     val textScale = rememberSaveable { mutableFloatStateOf(initialTextScale) }
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
-            ConversationList(state, contacts, menu, inboxScroll, onAction)
+            ConversationList(state, inboxPages.collectAsLazyPagingItems(), contacts, menu, inboxScroll, textCache, onAction)
             if (state.access.canSend) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.sms_new)) },
@@ -142,7 +165,12 @@ internal fun SmsInboxScreen(
             }
         }
         SmsRoute.Media -> MediaList(state, onAction)
-        is SmsRoute.Thread -> MessageList(state, route, contacts, textScale, onTextScaleChange, onAction)
+        is SmsRoute.Thread -> key(route.id) {
+            MessageList(
+                state, route, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
+                textCache, textScale, onTextScaleChange, onAction,
+            )
+        }
         is SmsRoute.Composer -> Composer(state, onAction)
     }
 }
@@ -150,9 +178,11 @@ internal fun SmsInboxScreen(
 @Composable
 private fun ConversationList(
     state: SmsUiState,
+    conversations: LazyPagingItems<SmsConversation>,
     contacts: SmsContacts?,
     menu: List<SmsMenuItem>,
     listState: LazyListState,
+    textCache: SmsTextCache,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -163,12 +193,6 @@ private fun ConversationList(
     }
     BackHandler(searching, onBack = closeSearch)
 
-    LaunchedEffect(state.query, state.unreadOnly, state.inboxSim) {
-        if (state.query.isNotBlank() || state.unreadOnly || state.inboxSim != null || searching) {
-            listState.scrollToItem(0)
-        }
-    }
-    LoadMoreOnScroll(listState, state, state.conversations.size + 1, onAction)
     val locale = LocalAppLocale.current
     val calendar = remember(locale) { Calendar.getInstance(locale) }
     val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
@@ -204,9 +228,9 @@ private fun ConversationList(
             }
         }
         when {
-            state.loading -> item(key = "inbox-loading", contentType = "loading") { LoadingRow() }
-            state.failed -> item(key = "inbox-error", contentType = "error") { ErrorRow(onAction) }
-            state.access.read && state.conversations.isEmpty() -> item(key = "inbox-empty", contentType = "empty") {
+            state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> item("inbox-loading", "loading") { LoadingRow() }
+            state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
+            state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
                 when {
                     state.query.isNotBlank() -> MessageEmptyState(
                         icon = R.drawable.ic_search,
@@ -226,11 +250,13 @@ private fun ConversationList(
                 }
             }
             state.access.read -> {
-                itemsIndexed(
-                    state.conversations,
-                    key = { _, conversation -> conversation.latest.threadId },
-                    contentType = { _, _ -> "conversation" },
-                ) { index, conversation ->
+                pagingBoundary(conversations, newer = true)
+                items(
+                    conversations.itemCount,
+                    key = conversations.itemKey { it.latest.threadId },
+                    contentType = conversations.itemContentType { "conversation" },
+                ) { index ->
+                    val conversation = conversations[index] ?: return@items
                     val timestamp = conversation.latest.date
                     val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
                         calendar.timeInMillis = timestamp
@@ -240,13 +266,14 @@ private fun ConversationList(
                     ConversationRow(
                         conversation = conversation,
                         contact = contactFor(conversation.latest.address, contacts, state.access.contacts),
+                        textCache = textCache,
                         date = date,
-                        first = index == 0,
-                        last = index == state.conversations.lastIndex,
+                        first = index == 0 && conversations.loadState.prepend.endOfPaginationReached,
+                        last = index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached,
                         onOpen = { onAction(SmsAction.OpenThread(conversation.latest)) },
                     )
                 }
-                loadMoreFooter(state, onAction)
+                pagingBoundary(conversations, newer = false)
             }
         }
     }
@@ -300,10 +327,59 @@ private fun AnnotatedString.Builder.appendMessageText(text: String) {
     }
 }
 
+private data class SmsTextKey(val body: String, val preview: Boolean, val linkColor: Color)
+
+private class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
+    override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
+}
+
+@Composable
+private fun smsText(
+    body: String,
+    cache: SmsTextCache,
+    preview: Boolean = false,
+    linkColor: Color = Color.Unspecified,
+): AnnotatedString {
+    val textKey = remember(body, preview, linkColor) { SmsTextKey(body, preview, linkColor) }
+    return key(textKey) {
+        val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(body) }
+        val text by produceState(initial, cache) {
+            value = cache[textKey] ?: withContext(Dispatchers.Default) {
+                buildAnnotatedString {
+                    if (preview) {
+                        appendMessageText(previewWhitespace.replace(body, " ").trim())
+                    } else {
+                        appendMessageText(body)
+                        var start = 0
+                        body.splitToSequence('\n').forEach { line ->
+                            val end = (start + line.length + 1).coerceAtMost(body.length)
+                            if (line.any(Char::isDigit) && line.none(Char::isLetter)) {
+                                addStyle(ParagraphStyle(textDirection = TextDirection.Ltr), start, end)
+                            }
+                            start = end
+                        }
+                        val linked = SpannableString(body)
+                        if (Linkify.addLinks(linked, Linkify.WEB_URLS)) {
+                            val styles = TextLinkStyles(
+                                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                            )
+                            linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
+                                addLink(LinkAnnotation.Url(span.url, styles), linked.getSpanStart(span), linked.getSpanEnd(span))
+                            }
+                        }
+                    }
+                }
+            }.also { cache.put(textKey, it) }
+        }
+        text
+    }
+}
+
 @Composable
 private fun ConversationRow(
     conversation: SmsConversation,
     contact: SmsContact?,
+    textCache: SmsTextCache,
     date: String,
     first: Boolean,
     last: Boolean,
@@ -312,9 +388,7 @@ private fun ConversationRow(
     val row = conversation.latest
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val preview = remember(row.body) {
-        buildAnnotatedString { appendMessageText(previewWhitespace.replace(row.body, " ").trim()) }
-    }
+    val preview = smsText(row.body, textCache, preview = true)
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
     Surface(
@@ -417,7 +491,10 @@ private fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 private fun MessageList(
     state: SmsUiState,
     thread: SmsRoute.Thread,
+    messages: LazyPagingItems<SmsMessageRow>,
+    listState: LazyListState,
     contacts: SmsContacts?,
+    textCache: SmsTextCache,
     textScale: MutableFloatState,
     onTextScaleChange: (Float) -> Unit,
     onAction: (SmsAction) -> Unit,
@@ -452,21 +529,21 @@ private fun MessageList(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
-                state.loading -> LoadingRow()
-                state.failed -> ErrorRow(onAction)
-                state.messages.isEmpty() -> Text(
+                messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id -> LoadingRow()
+                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> LoadingRow()
+                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
+                messages.itemCount == 0 -> Text(
                     stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
                     modifier = Modifier.padding(Space.medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
-                    val listState = rememberLazyListState()
-                    val messages = state.messages
-                    val calendar = remember { Calendar.getInstance() }
+                    val locale = LocalAppLocale.current
+                    val calendar = remember(locale) { Calendar.getInstance(locale) }
                     val clipboard = rememberMessageClipboard()
                     val dayFormatter = rememberSmsDateFormatter("yMMMMEEEEd")
                     val clockFormatter = rememberMessageClock()
-                    LoadMoreOnScroll(listState, state, messages.size, onAction)
+                    ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().messageTextZoom(textScale, onTextScaleChange),
                         state = listState,
@@ -474,14 +551,17 @@ private fun MessageList(
                         verticalArrangement = Arrangement.spacedBy(Space.compact),
                         contentPadding = PaddingValues(vertical = Space.small),
                     ) {
-                        itemsIndexed(
-                            messages,
-                            key = { _, message -> message.id },
-                            contentType = { _, message -> message.delivery == SmsDelivery.Received },
-                        ) { index, message ->
-                            val older = messages.getOrNull(index + 1)?.date
-                            val startsDay = remember(message.date, older, calendar) {
-                                older == null || !sameDay(calendar, message.date, older)
+                        pagingBoundary(messages, newer = true)
+                        items(
+                            messages.itemCount,
+                            key = messages.itemKey(SmsMessageRow::id),
+                            contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
+                        ) { index ->
+                            val message = messages[index] ?: return@items
+                            val older = if (index + 1 < messages.itemCount) messages.peek(index + 1)?.date else null
+                            val atEnd = messages.loadState.append.endOfPaginationReached
+                            val startsDay = remember(message.date, older, atEnd, calendar) {
+                                if (older == null) atEnd else !sameDay(calendar, message.date, older)
                             }
                             Column {
                                 if (startsDay) {
@@ -496,11 +576,11 @@ private fun MessageList(
                                     )
                                 }
                                 MessageBubble(
-                                    message, archived = false, onAction, clipboard, clockFormatter, textScale.floatValue,
+                                    message, archived = false, onAction, clipboard, clockFormatter, textCache, textScale.floatValue,
                                 )
                             }
                         }
-                        loadMoreFooter(state, onAction)
+                        pagingBoundary(messages, newer = false)
                     }
                 }
             }
@@ -648,11 +728,17 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
 }
 
 @Composable
-internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SmsArchiveScreen(
+    state: SmsUiState,
+    pages: Flow<PagingData<SmsMessageRow>>,
+    onAction: (SmsAction) -> Unit,
+) {
+    val archive = pages.collectAsLazyPagingItems()
     val listState = rememberLazyListState()
+    val textCache = remember(state.access.read) { SmsTextCache() }
     val clipboard = rememberMessageClipboard()
     val clockFormatter = rememberMessageClock(includeDate = true)
-    LoadMoreOnScroll(listState, state, state.archive.size + 2, onAction)
+    ResetListOnChange(listState, state.archiveQuery)
     LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
         item(key = "archive-heading", contentType = "heading") {
             PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle))
@@ -662,9 +748,9 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
         }
         when {
             !state.access.read -> item(key = "archive-access", contentType = "access") { SmsAccessPanel(state, onAction) }
-            state.loading -> item(key = "archive-loading", contentType = "loading") { LoadingRow() }
-            state.failed -> item(key = "archive-error", contentType = "error") { ErrorRow(onAction) }
-            state.archive.isEmpty() -> item(key = "archive-empty", contentType = "empty") {
+            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Loading -> item("archive-loading", "loading") { LoadingRow() }
+            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Error -> item("archive-error", "error") { ErrorRow(archive::retry) }
+            archive.itemCount == 0 -> item(key = "archive-empty", contentType = "empty") {
                 MessageEmptyState(
                     icon = R.drawable.ic_archive,
                     title = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_title else R.string.sms_no_matches),
@@ -672,10 +758,16 @@ internal fun SmsArchiveScreen(state: SmsUiState, onAction: (SmsAction) -> Unit) 
                 )
             }
             else -> {
-                items(state.archive, key = SmsMessageRow::id, contentType = { "archive-message" }) {
-                    MessageBubble(it, archived = true, onAction, clipboard, clockFormatter)
+                pagingBoundary(archive, newer = true)
+                items(
+                    archive.itemCount,
+                    key = archive.itemKey(SmsMessageRow::id),
+                    contentType = archive.itemContentType { "archive-message" },
+                ) { index ->
+                    val message = archive[index] ?: return@items
+                    MessageBubble(message, archived = true, onAction, clipboard, clockFormatter, textCache)
                 }
-                loadMoreFooter(state, onAction)
+                pagingBoundary(archive, newer = false)
             }
         }
     }
@@ -700,6 +792,7 @@ private fun MessageBubble(
     onAction: (SmsAction) -> Unit,
     clipboard: ClipboardManager?,
     clockFormatter: LocalizedDateFormat,
+    textCache: SmsTextCache,
     textScale: Float = 1f,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
@@ -709,38 +802,7 @@ private fun MessageBubble(
     val leading = incoming || archived
     val colors = MaterialTheme.colorScheme
     val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
-    val plainBody = remember(message.body) {
-        buildAnnotatedString {
-            appendMessageText(message.body)
-            var start = 0
-            message.body.splitToSequence('\n').forEach { line ->
-                val end = (start + line.length + 1).coerceAtMost(message.body.length)
-                if (line.any(Char::isDigit) && line.none(Char::isLetter)) {
-                    addStyle(ParagraphStyle(textDirection = TextDirection.Ltr), start, end)
-                }
-                start = end
-            }
-        }
-    }
-    val body = key(message.body, linkColor) {
-        val linkedBody by produceState(plainBody) {
-            value = withContext(Dispatchers.Default) {
-                val text = SpannableString(message.body)
-                if (!Linkify.addLinks(text, Linkify.WEB_URLS)) {
-                    plainBody
-                } else {
-                    val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-                    buildAnnotatedString {
-                        append(plainBody)
-                        text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
-                            addLink(LinkAnnotation.Url(span.url, styles), text.getSpanStart(span), text.getSpanEnd(span))
-                        }
-                    }
-                }
-            }
-        }
-        linkedBody
-    }
+    val body = smsText(message.body, textCache, linkColor = linkColor)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
@@ -793,7 +855,7 @@ private fun MessageBubble(
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
-                        onClick = { menu = false; onAction(SmsAction.Archive(message.id, !archived)) },
+                        onClick = { menu = false; onAction(SmsAction.Archive(message.id, message.date, !archived)) },
                     )
                 }
             }
@@ -993,41 +1055,96 @@ private fun LoadingRow() {
     }
 }
 
-private fun LazyListScope.loadMoreFooter(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    if (state.loadingMore) {
-        item(key = "more-loading", contentType = "loading") { LoadingRow() }
-    } else if (state.loadMoreFailed) {
-        item(key = "more-retry", contentType = "retry") {
-            TextButton(onClick = { onAction(SmsAction.More) }) { Text(stringResource(R.string.sms_retry)) }
+internal fun LazyListScope.pagingBoundary(items: LazyPagingItems<*>, newer: Boolean) {
+    val direction = if (newer) "newer" else "older"
+    if (newer && items.itemCount > 0 && items.loadState.refresh is LoadState.Error) {
+        item("refresh-retry", "retry") { ErrorRow(items::retry) }
+    }
+    when (if (newer) items.loadState.prepend else items.loadState.append) {
+        is LoadState.Loading -> item("$direction-loading", "loading") { LoadingRow() }
+        is LoadState.Error -> item("$direction-retry", "retry") {
+            TextButton(onClick = items::retry) { Text(stringResource(R.string.sms_retry)) }
         }
+        is LoadState.NotLoading -> Unit
     }
 }
 
 @Composable
-private fun LoadMoreOnScroll(
-    listState: LazyListState,
-    state: SmsUiState,
-    itemCount: Int,
+internal fun ResetListOnChange(list: LazyListState, value: String) {
+    var previous by rememberSaveable { mutableStateOf(value) }
+    LaunchedEffect(list, value) {
+        if (previous != value) {
+            previous = value
+            list.scrollToItem(0)
+        }
+    }
+}
+
+private data class VisibleMessages(
+    val newest: SmsKey?,
+    val refreshing: Boolean,
+    val atStart: Boolean,
+    val rows: List<VisibleSms>,
+)
+
+@Composable
+private fun ObserveVisibleMessages(
+    threadId: Long,
+    query: String,
+    messages: LazyPagingItems<SmsMessageRow>,
+    list: LazyListState,
     onAction: (SmsAction) -> Unit,
 ) {
-    val canLoadMore = state.canLoadMore && !state.loadMoreFailed
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val dispatch by rememberUpdatedState(onAction)
-    LaunchedEffect(listState, itemCount, canLoadMore) {
-        if (canLoadMore) {
+    LaunchedEffect(lifecycle, threadId, query, messages, list) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastVisible = emptySet<Long>()
+            var previousNewest: SmsKey? = null
+            var followedNewest = false
             snapshotFlow {
-                val layout = listState.layoutInfo
-                layout.totalItemsCount == itemCount && layout.visibleItemsInfo.any { it.index >= itemCount - 6 }
-            }.first { it }
-            dispatch(SmsAction.More)
+                val page = messages.itemSnapshotList.items
+                val atNewest = messages.loadState.prepend.endOfPaginationReached
+                val prependRow = if (messages.loadState.prepend is LoadState.NotLoading) 0 else 1
+                val retryRow = if (messages.loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
+                val layout = list.layoutInfo
+                val rows = layout.visibleItemsInfo.mapNotNull { item ->
+                    val index = item.index - prependRow - retryRow
+                    page.getOrNull(index)?.takeIf { it.id == item.key && it.delivery == SmsDelivery.Received }
+                        ?.let { VisibleSms(it.id, !it.read) }
+                }
+                VisibleMessages(
+                    newest = page.firstOrNull()?.smsKey?.takeIf { atNewest },
+                    refreshing = messages.loadState.refresh is LoadState.Loading,
+                    atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
+                    rows = rows,
+                )
+            }.collect { (newest, refreshing, atStart, rows) ->
+                val fresh = rows.filter { it.id !in lastVisible }
+                lastVisible = rows.mapTo(HashSet(), VisibleSms::id)
+                if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
+                if (!refreshing) {
+                    val before = previousNewest
+                    if (query.isBlank() && followedNewest && newest != null && before != null &&
+                        (newest.date > before.date || newest.date == before.date && newest.id > before.id)
+                    ) {
+                        list.scrollToItem(0)
+                        followedNewest = true
+                    } else {
+                        followedNewest = newest != null && atStart
+                    }
+                    previousNewest = newest
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ErrorRow(onAction: (SmsAction) -> Unit) {
+private fun ErrorRow(onRetry: () -> Unit) {
     Column {
         Text(stringResource(R.string.sms_read_error))
-        TextButton(onClick = { onAction(SmsAction.Retry) }) { Text(stringResource(R.string.sms_retry)) }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.sms_retry)) }
     }
 }
 

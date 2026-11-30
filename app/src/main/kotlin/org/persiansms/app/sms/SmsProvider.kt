@@ -1,10 +1,16 @@
 package org.persiansms.app.sms
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
+import android.database.sqlite.SQLiteException
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.provider.BaseColumns
 import android.provider.Telephony.Sms
 import android.provider.Telephony.TextBasedSmsColumns as Columns
@@ -13,7 +19,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import org.persiansms.app.data.PersianSearch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
 
@@ -28,7 +34,9 @@ internal data class SmsMessageRow(
 )
 
 internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
-internal data class SmsPage<T>(val items: List<T>, val more: Boolean)
+internal data class SmsKey(val date: Long, val id: Long)
+internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
+internal data class UnreadSms(val id: Long, val threadId: Long)
 internal data class IncomingSms(
     val key: String,
     val address: String,
@@ -40,6 +48,7 @@ internal data class IncomingSms(
 
 internal class SmsProvider(context: Context) {
     private val resolver = context.contentResolver
+    @Volatile private var supportsSortLimit = true
 
     fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(null) {
@@ -52,66 +61,144 @@ internal class SmsProvider(context: Context) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }
 
-    suspend fun conversations(
-        search: PersianSearch,
-        archived: Set<Long>,
+    suspend fun messageWindow(
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
         limit: Int,
-        matchesContact: (String) -> Boolean,
+        threadIds: Collection<Long> = emptyList(),
+        excludedThreads: Collection<Long> = emptyList(),
         subscriptionId: Int? = null,
-        unreadOnly: Boolean = false,
-        after: SmsMessageRow? = null,
-        loadedThreads: Set<Long> = emptySet(),
-    ): SmsPage<SmsConversation> {
-        val context = currentCoroutineContext()
-        val selection = subscriptionId?.let { "${Columns.SUBSCRIPTION_ID}=?" }
-        val arguments = subscriptionId?.let { listOf(it.toString()) }.orEmpty()
-        val onlyUnread = if (unreadOnly) countUnread(selection, arguments, archived) else null
-        val latest = linkedMapOf<Long, SmsMessageRow>()
-        queryRows(selection, arguments, after).use { cursor ->
-            while (latest.size <= limit && cursor.moveToNext()) {
-                context.ensureActive()
-                val id = cursor.getLong(0)
-                val thread = cursor.getLong(1)
-                if (id !in archived && thread > 0 && thread !in loadedThreads && thread !in latest &&
-                    (onlyUnread == null || thread in onlyUnread) &&
-                    cursor.matches(search, matchesContact)
-                ) {
-                    latest[thread] = cursor.toMessage()
+    ): List<SmsMessageRow> {
+        val filters = ArrayList<String>()
+        val args = ArrayList<String>()
+        if (threadIds.isNotEmpty()) {
+            filters += "${Columns.THREAD_ID} IN (${threadIds.joinToString(",") { "?" }})"
+            args += threadIds.map(Long::toString)
+        }
+        if (excludedThreads.isNotEmpty()) {
+            filters += "${Columns.THREAD_ID} NOT IN (${excludedThreads.joinToString(",") { "?" }})"
+            args += excludedThreads.map(Long::toString)
+        }
+        if (subscriptionId != null) {
+            filters += "${Columns.SUBSCRIPTION_ID}=?"
+            args += subscriptionId.toString()
+        }
+        if (boundary != null) {
+            val direction = if (newer) ">" else "<"
+            val comparison = if (inclusive) "$direction=" else direction
+            filters += "(${Columns.DATE}$direction=? AND (${Columns.DATE}$direction? OR ${BaseColumns._ID}$comparison?))"
+            args += listOf(boundary.date.toString(), boundary.date.toString(), boundary.id.toString())
+        }
+        val order = if (newer) "ASC" else "DESC"
+        return queryWindow(
+            projection, filters.joinToString(" AND ").ifEmpty { null }, args,
+            "${Columns.DATE} $order, ${BaseColumns._ID} $order", limit,
+            ordered = { rows ->
+                var previous = boundary
+                rows.withIndex().all { (index, row) ->
+                    val before = previous
+                    previous = row.key
+                    if (before == null) {
+                        true
+                    } else {
+                        val comparison = if (row.date == before.date) row.id.compareTo(before.id) else row.date.compareTo(before.date)
+                        when {
+                            comparison == 0 -> index == 0 && inclusive
+                            newer -> comparison > 0
+                            else -> comparison < 0
+                        }
+                    }
                 }
-            }
-        }
-
-        val visible = latest.values.take(limit)
-        val unread = onlyUnread ?: buildMap {
-            visible.map(SmsMessageRow::threadId).chunked(200).forEach { threads ->
-                val placeholders = threads.joinToString(",") { "?" }
-                val where = listOfNotNull(selection, "${Columns.THREAD_ID} IN ($placeholders)").joinToString(" AND ")
-                putAll(countUnread(where, arguments + threads.map(Long::toString), archived))
-            }
-        }
-        return SmsPage(visible.map { SmsConversation(it, unread.getOrDefault(it.threadId, 0)) }, latest.size > limit)
+            },
+        ) { it.toMessage() }
     }
 
-    private suspend fun countUnread(
+    suspend fun unreadWindow(threads: List<Long>, subscriptionId: Int?, afterId: Long, limit: Int): List<UnreadSms> {
+        if (threads.isEmpty()) return emptyList()
+        val sim = if (subscriptionId == null) "" else " AND ${Columns.SUBSCRIPTION_ID}=?"
+        val where = "${Columns.READ}=0 AND ${Columns.TYPE}=? AND ${BaseColumns._ID}>? AND " +
+            "${Columns.THREAD_ID} IN (${threads.joinToString(",") { "?" }})$sim"
+        val args = listOf(Columns.MESSAGE_TYPE_INBOX.toString(), afterId.toString()) +
+            threads.map(Long::toString) + listOfNotNull(subscriptionId?.toString())
+        return queryWindow(
+            arrayOf(BaseColumns._ID, Columns.THREAD_ID), where, args, "${BaseColumns._ID} ASC", limit,
+            ordered = { rows ->
+                var previous = afterId
+                rows.all { row -> (row.id > previous).also { previous = row.id } }
+            },
+        ) { UnreadSms(it.getLong(0), it.getLong(1)) }
+    }
+
+    private suspend fun <T> queryWindow(
+        columns: Array<String>,
         selection: String?,
         arguments: List<String>,
-        archived: Set<Long>,
-    ): Map<Long, Int> {
-        val context = currentCoroutineContext()
-        val projection = arrayOf(BaseColumns._ID, Columns.THREAD_ID)
-        val where = listOfNotNull("${Columns.READ}=0", "${Columns.TYPE}=?", selection).joinToString(" AND ")
-        val args = (listOf(Columns.MESSAGE_TYPE_INBOX.toString()) + arguments).toTypedArray()
-        return checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, args, null)).use { cursor ->
-            val unread = mutableMapOf<Long, Int>()
-            while (cursor.moveToNext()) {
-                context.ensureActive()
-                if (cursor.getLong(0) !in archived) {
-                    val thread = cursor.getLong(1)
-                    unread[thread] = unread.getOrDefault(thread, 0) + 1
+        order: String,
+        limit: Int,
+        uri: Uri = Sms.CONTENT_URI,
+        ordered: (List<T>) -> Boolean = { true },
+        read: (Cursor) -> T,
+    ): List<T> = suspendCancellableCoroutine { continuation ->
+        val cancellation = CancellationSignal()
+        continuation.invokeOnCancellation { cancellation.cancel() }
+        continuation.resumeWith(runCatching {
+            continuation.context.ensureActive()
+            val args = arguments.toTypedArray()
+            fun takeRows(cursor: Cursor): List<T> = cursor.use {
+                buildList {
+                    while (size < limit && it.moveToNext()) {
+                        continuation.context.ensureActive()
+                        add(read(it))
+                    }
                 }
             }
-            unread
-        }
+            val bounded = if (supportsSortLimit) {
+                try {
+                    resolver.query(uri, columns, selection, args, "$order LIMIT $limit", cancellation).also {
+                        if (it == null) supportsSortLimit = false
+                    }
+                } catch (_: IllegalArgumentException) {
+                    supportsSortLimit = false
+                    null
+                } catch (_: UnsupportedOperationException) {
+                    supportsSortLimit = false
+                    null
+                } catch (_: SQLiteException) {
+                    supportsSortLimit = false
+                    null
+                }
+            } else null
+            if (bounded != null) {
+                val rows = takeRows(bounded)
+                if (ordered(rows)) return@runCatching rows
+                supportsSortLimit = false
+            }
+            val cursor = if (Build.VERSION.SDK_INT >= 26) {
+                val options = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, order)
+                    putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+                }
+                try {
+                    resolver.query(uri, columns, options, cancellation)
+                } catch (_: IllegalArgumentException) {
+                    null
+                } catch (_: UnsupportedOperationException) {
+                    null
+                }
+            } else {
+                null
+            }
+            if (cursor != null) {
+                val rows = takeRows(cursor)
+                if (ordered(rows)) return@runCatching rows
+            }
+            val rows = takeRows(checkNotNull(resolver.query(uri, columns, selection, args, order, cancellation)))
+            check(ordered(rows))
+            rows
+        })
     }
 
     suspend fun singleThreadSim(threadId: Long): Int? {
@@ -135,48 +222,21 @@ internal class SmsProvider(context: Context) {
         }
     }
 
-    suspend fun messages(
-        threadId: Long?,
-        archived: Set<Long>,
-        limit: Int,
-        search: PersianSearch,
-        matchesContact: (String) -> Boolean,
-        after: SmsMessageRow? = null,
-        loadedIds: Set<Long> = emptySet(),
-    ): SmsPage<SmsMessageRow> {
-        val context = currentCoroutineContext()
-        if (threadId == null && archived.isEmpty()) return SmsPage(emptyList(), false)
-        val selected = threadId?.let { "${Columns.THREAD_ID}=?" }
-        val args = threadId?.let { listOf(it.toString()) }.orEmpty()
-        val messages = mutableListOf<SmsMessageRow>()
-        queryRows(selected, args, after).use { cursor ->
-            while (messages.size <= limit && cursor.moveToNext()) {
-                context.ensureActive()
-                val id = cursor.getLong(0)
-                if (id !in loadedIds && (id in archived) == (threadId == null) &&
-                    cursor.matches(search, matchesContact)
-                ) {
-                    messages += cursor.toMessage()
-                }
-            }
-        }
-        return SmsPage(messages.take(limit), messages.size > limit)
-    }
+    suspend fun threadAddress(threadId: Long): String? = queryWindow(
+        arrayOf(Columns.ADDRESS), "${Columns.THREAD_ID}=?", listOf(threadId.toString()),
+        "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
+    ) { it.getString(0) }.firstOrNull()
 
-    private fun Cursor.matches(search: PersianSearch, matchesContact: (String) -> Boolean): Boolean =
-        search.isEmpty || search.matches(getString(3).orEmpty()) ||
-            search.matches(getString(2).orEmpty()) || matchesContact(getString(2).orEmpty())
-
-    fun markRead(messages: List<SmsMessageRow>) {
-        val ids = messages.filter { !it.read && it.delivery == SmsDelivery.Received }.map(SmsMessageRow::id)
-        for (chunk in ids.chunked(200)) {
-            val args = chunk.map(Long::toString).toTypedArray()
-            val where = "${BaseColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+    fun markRead(threadId: Long, ids: Set<Long>) {
+        for (chunk in ids.chunked(100)) {
+            val args = listOf(threadId.toString(), Columns.MESSAGE_TYPE_INBOX.toString()) + chunk.map(Long::toString)
+            val where = "${Columns.THREAD_ID}=? AND ${Columns.TYPE}=? AND ${Columns.READ}=0 AND " +
+                "${BaseColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
             val values = ContentValues().apply {
                 put(Columns.READ, 1)
                 put(Columns.SEEN, 1)
             }
-            resolver.update(Sms.CONTENT_URI, values, where, args)
+            resolver.update(Sms.CONTENT_URI, values, where, args.toTypedArray())
         }
     }
 
@@ -206,22 +266,24 @@ internal class SmsProvider(context: Context) {
         }
     }
 
-    fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> {
-        if (ids.isEmpty()) return emptyMap()
-        val placeholders = ids.joinToString(",") { "?" }
-        return checkNotNull(
-            resolver.query(
-                Sms.Inbox.CONTENT_URI, projection, "${BaseColumns._ID} IN ($placeholders)",
-                ids.map(Long::toString).toTypedArray(), "${BaseColumns._ID} ASC",
-            ),
-        ).use { cursor ->
-            buildMap {
-                while (cursor.moveToNext()) {
-                    val message = cursor.toMessage()
-                    put(message.id, message)
-                }
-            }
-        }
+    suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
+
+    suspend fun messagesByIds(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.CONTENT_URI)
+
+    private suspend fun messagesByIds(ids: List<Long>, uri: Uri): Map<Long, SmsMessageRow> =
+        rowsByIds(ids, projection, uri) { it.toMessage() }.associateBy(SmsMessageRow::id)
+
+    suspend fun datesByIds(ids: List<Long>, incomingOnly: Boolean = false): Map<Long, Long> =
+        rowsByIds(ids, arrayOf(BaseColumns._ID, Columns.DATE), if (incomingOnly) Sms.Inbox.CONTENT_URI else Sms.CONTENT_URI) {
+            it.getLong(0) to it.getLong(1)
+        }.toMap()
+
+    private suspend fun <T> rowsByIds(ids: List<Long>, columns: Array<String>, uri: Uri, read: (Cursor) -> T): List<T> {
+        if (ids.isEmpty()) return emptyList()
+        return queryWindow(
+            columns, "${BaseColumns._ID} IN (${ids.joinToString(",") { "?" }})",
+            ids.map(Long::toString), "${BaseColumns._ID} ASC", ids.size, uri, read = read,
+        )
     }
 
     fun presentIncomingIds(ids: List<Long>): List<Long> {
@@ -292,16 +354,6 @@ internal class SmsProvider(context: Context) {
             if (subscriptionId >= 0) put(Columns.SUBSCRIPTION_ID, subscriptionId)
         }
 
-    private fun queryRows(selection: String?, args: List<String>, after: SmsMessageRow?): Cursor {
-        val older = after?.let { "(${Columns.DATE}<? OR (${Columns.DATE}=? AND ${BaseColumns._ID}<?))" }
-        val where = listOfNotNull(selection, older).joinToString(" AND ").ifEmpty { null }
-        val cursorArgs = after?.let { args + listOf(it.date.toString(), it.date.toString(), it.id.toString()) } ?: args
-        return checkNotNull(
-            resolver.query(
-                Sms.CONTENT_URI, projection, where, cursorArgs.toTypedArray(), "${Columns.DATE} DESC, ${BaseColumns._ID} DESC",
-            ),
-        )
-    }
 
     private fun Cursor.toMessage(): SmsMessageRow {
         val status = if (isNull(7)) Columns.STATUS_NONE else getInt(7)

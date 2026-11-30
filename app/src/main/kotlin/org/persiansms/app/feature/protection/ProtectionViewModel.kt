@@ -2,13 +2,21 @@ package org.persiansms.app.feature.protection
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.CategoryTotal
@@ -18,9 +26,8 @@ import org.persiansms.app.sms.Classification
 import org.persiansms.app.sms.ClassificationConfidence
 import org.persiansms.app.sms.ClassificationRepository
 import org.persiansms.app.sms.FeedbackCorrection
-import org.persiansms.app.sms.ReviewCursor
 import org.persiansms.app.sms.ReviewFilter
-import org.persiansms.app.sms.ReviewPage
+import org.persiansms.app.sms.ReviewMessage
 
 internal val reviewCategories = listOf(
     Classification.PROMOTION,
@@ -37,11 +44,9 @@ internal data class ProtectionUiState(
     val scan: SmsScan? = null,
     val incoming: Int? = null,
     val totals: List<CategoryTotal>? = null,
+    val canRead: Boolean = false,
     val reviewOpen: Boolean = false,
     val filter: ReviewFilter = ReviewFilter(),
-    val page: ReviewPage = ReviewPage(emptyList()),
-    val pageIndex: Int = 0,
-    val loading: Boolean = false,
     val saving: Boolean = false,
     val selected: Set<Long> = emptySet(),
     val notice: ReviewNotice? = null,
@@ -61,13 +66,11 @@ internal sealed interface ProtectionAction {
     data object OpenReview : ProtectionAction
     data object CloseReview : ProtectionAction
     data object Refresh : ProtectionAction
-    data object Previous : ProtectionAction
-    data object Next : ProtectionAction
     data class Search(val value: String) : ProtectionAction
     data class Category(val value: Classification?) : ProtectionAction
     data class Confidence(val value: ClassificationConfidence?) : ProtectionAction
     data class Select(val id: Long) : ProtectionAction
-    data object SelectPage : ProtectionAction
+    data class SelectPage(val ids: Set<Long>) : ProtectionAction
     data object ClearSelection : ProtectionAction
     data class Correct(val ids: Set<Long>, val correction: FeedbackCorrection) : ProtectionAction
     data class ArchiveConfirmed(val ids: Set<Long>) : ProtectionAction
@@ -78,9 +81,21 @@ internal class ProtectionViewModel(private val repository: ClassificationReposit
     private val mutableState = MutableStateFlow(ProtectionUiState())
     val state = mutableState.asStateFlow()
     private var watch: Job? = null
-    private var load: Job? = null
-    private var canRead = false
-    private val pageCursors = mutableListOf<ReviewCursor?>(null)
+    private var reconciledCount: Int? = null
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val review = state.map { if (it.canRead && it.reviewOpen) it.filter else null }
+        .distinctUntilChanged()
+        .flatMapLatest { filter ->
+            flow {
+                if (filter == null) {
+                    emit(PagingData.empty<ReviewMessage>())
+                } else {
+                    if (filter.query.isNotBlank()) delay(250)
+                    emitAll(repository.review(filter))
+                }
+            }
+        }.cachedIn(viewModelScope)
 
     fun resumeInterruptedScan() {
         launchSafely { repository.start(recoverOnly = true) }
@@ -95,36 +110,21 @@ internal class ProtectionViewModel(private val repository: ClassificationReposit
             ProtectionAction.Cancel -> launchSafely { repository.stop(ScanStatus.CANCELLED) }
             ProtectionAction.OpenReview -> {
                 mutableState.update { it.copy(reviewOpen = true, notice = null) }
-                resetPages()
             }
             ProtectionAction.CloseReview -> {
-                load?.cancel()
                 mutableState.update {
-                    it.copy(reviewOpen = false, page = ReviewPage(emptyList()), selected = emptySet(), notice = null)
+                    it.copy(reviewOpen = false, selected = emptySet(), notice = null)
                 }
             }
-            ProtectionAction.Refresh -> {
-                if (canRead && watch?.isActive != true) visibility(true)
-                else resetPages()
-            }
-            ProtectionAction.Previous -> if (current.pageIndex > 0 && !current.loading) {
-                loadPage(current.pageIndex - 1)
-            }
-            ProtectionAction.Next -> if (!current.loading) {
-                current.page.next?.let {
-                    while (pageCursors.size > current.pageIndex + 1) pageCursors.removeAt(pageCursors.lastIndex)
-                    pageCursors.add(it)
-                    loadPage(current.pageIndex + 1)
-                }
-            }
-            is ProtectionAction.Search -> changeFilter(current.filter.copy(query = action.value), debounce = true)
+            ProtectionAction.Refresh -> if (current.canRead && watch?.isActive != true) visibility(true)
+            is ProtectionAction.Search -> changeFilter(current.filter.copy(query = action.value))
             is ProtectionAction.Category -> changeFilter(current.filter.copy(category = action.value))
             is ProtectionAction.Confidence -> changeFilter(current.filter.copy(confidence = action.value))
             is ProtectionAction.Select -> mutableState.update {
                 it.copy(selected = if (action.id in it.selected) it.selected - action.id else it.selected + action.id)
             }
-            ProtectionAction.SelectPage -> mutableState.update {
-                it.copy(selected = it.selected + it.page.rows.map { row -> row.review.smsId })
+            is ProtectionAction.SelectPage -> mutableState.update {
+                it.copy(selected = it.selected + action.ids)
             }
             ProtectionAction.ClearSelection -> mutableState.update { it.copy(selected = emptySet()) }
             is ProtectionAction.Correct -> save {
@@ -138,13 +138,12 @@ internal class ProtectionViewModel(private val repository: ClassificationReposit
     }
 
     private fun visibility(allowed: Boolean) {
-        if (canRead == allowed && (!allowed || watch?.isActive == true)) return
-        canRead = allowed
+        if (state.value.canRead == allowed && (!allowed || watch?.isActive == true)) return
+        mutableState.update { it.copy(canRead = allowed) }
         if (!allowed) {
             watch?.cancel()
-            load?.cancel()
             mutableState.update {
-                it.copy(incoming = null, totals = null, page = ReviewPage(emptyList()), selected = emptySet(), loading = false)
+                it.copy(incoming = null, totals = null, selected = emptySet())
             }
             return
         }
@@ -152,11 +151,7 @@ internal class ProtectionViewModel(private val repository: ClassificationReposit
             coroutineScope {
                 launch {
                     repository.observeScan().collect { scan ->
-                        val previous = state.value.scan?.status
                         mutableState.update { it.copy(scan = scan) }
-                        if (previous == ScanStatus.RUNNING && scan?.status != ScanStatus.RUNNING && state.value.reviewOpen) {
-                            resetPages()
-                        }
                     }
                 }
                 launch {
@@ -167,60 +162,31 @@ internal class ProtectionViewModel(private val repository: ClassificationReposit
                     }
                 }
                 launch {
-                    var previousCount: Int? = null
                     repository.inboxChanges().conflate().collect {
                         val count = repository.incomingCount()
-                        val previous = previousCount
-                        if (previous == null || count < previous) repository.reconcileMissingMessages()
-                        previousCount = count
                         mutableState.update { it.copy(incoming = count) }
+                        val previous = reconciledCount
+                        if (previous == null || count < previous) repository.reconcileMissingMessages()
+                        reconciledCount = count
                         delay(350)
                     }
                 }
             }
         }
-        if (state.value.reviewOpen) resetPages()
     }
 
-    private fun changeFilter(filter: ReviewFilter, debounce: Boolean = false) {
+    private fun changeFilter(filter: ReviewFilter) {
         if (state.value.filter == filter) return
         mutableState.update { it.copy(filter = filter, selected = emptySet()) }
-        resetPages(debounce)
-    }
-
-    private fun resetPages(debounce: Boolean = false) {
-        pageCursors.clear()
-        pageCursors.add(null)
-        loadPage(0, debounce)
-    }
-
-    private fun loadPage(index: Int, debounce: Boolean = false) {
-        if (!state.value.reviewOpen || !canRead) return
-        load?.cancel()
-        val cursor = pageCursors[index]
-        val filter = state.value.filter
-        mutableState.update { it.copy(loading = true, page = ReviewPage(emptyList()), pageIndex = index) }
-        load = launchSafely {
-            try {
-                if (debounce) delay(300)
-                val page = repository.review(filter, cursor)
-                mutableState.update { it.copy(page = page, loading = false) }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                mutableState.update { it.copy(loading = false) }
-                throw error
-            }
-        }
     }
 
     private fun save(operation: suspend () -> ReviewNotice) {
-        if (!canRead || state.value.saving) return
+        if (!state.value.canRead || state.value.saving) return
         mutableState.update { it.copy(saving = true) }
         launchSafely {
             try {
                 val result = operation()
                 mutableState.update { it.copy(notice = result, selected = emptySet()) }
-                resetPages()
             } finally {
                 mutableState.update { it.copy(saving = false) }
             }

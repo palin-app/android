@@ -85,9 +85,13 @@ class MainActivity : AppCompatActivity() {
                     state = state,
                     onAction = model::onAction,
                     smsState = smsState,
+                    inboxPages = sms.conversations,
+                    threadPages = sms.messages,
+                    archivePages = sms.archive,
                     onSmsAction = ::onSmsAction,
                     contacts = sms.contacts,
                     protectionState = protectionState,
+                    reviewPages = protection.review,
                     onProtectionAction = protection::onAction,
                 )
             }

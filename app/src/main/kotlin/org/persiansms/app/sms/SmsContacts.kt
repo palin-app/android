@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
+import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -15,6 +16,20 @@ internal data class SmsContact(val name: String, val photo: Bitmap?)
 internal data class SmsRecipient(val name: String, val number: String)
 
 internal class SmsContacts(private val context: Context) {
+    private val details = LruCache<String, ContactDetails>(192)
+    private val avatars = object : LruCache<String, SmsContact>(1024) {
+        override fun sizeOf(key: String, value: SmsContact): Int =
+            maxOf(16, (value.photo?.allocationByteCount ?: 0) / 1024)
+    }
+    @Volatile private var generation = 0L
+
+    @Synchronized
+    fun invalidate() {
+        generation++
+        details.evictAll()
+        avatars.evictAll()
+    }
+
     suspend fun recipients(): List<SmsRecipient>? = withContext(Dispatchers.IO) {
         val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
         try {
@@ -49,7 +64,7 @@ internal class SmsContacts(private val context: Context) {
     }
 
     fun nameForSearch(address: String): String? = try {
-        lookup(address)?.first
+        lookup(address).name
     } catch (_: SecurityException) {
         null
     } catch (_: IllegalArgumentException) {
@@ -58,16 +73,23 @@ internal class SmsContacts(private val context: Context) {
 
     suspend fun find(address: String): SmsContact? = withContext(Dispatchers.IO) {
         try {
+            val version = generation
+            avatars[address]?.let { return@withContext it }
             val resolver = context.contentResolver
-            val entry = lookup(address) ?: return@withContext null
-            val photo = entry.second?.let { value ->
+            val entry = lookup(address)
+            if (entry.name == null && entry.photoUri == null) return@withContext null
+            val photo = entry.photoUri?.let { value ->
                 try {
                     resolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it) }
                 } catch (_: IOException) {
                     null
                 }
             }
-            SmsContact(entry.first.orEmpty(), photo)
+            val contact = SmsContact(entry.name.orEmpty(), photo)
+            synchronized(this@SmsContacts) {
+                if (version == generation) avatars.put(address, contact)
+            }
+            contact.takeIf { version == generation }
         } catch (_: SecurityException) {
             null
         } catch (_: IllegalArgumentException) {
@@ -75,12 +97,20 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    private fun lookup(address: String): Pair<String?, String?>? {
-        if (address.isBlank()) return null
+    private fun lookup(address: String): ContactDetails {
+        if (address.isBlank()) return ContactDetails()
+        val version = generation
+        details[address]?.let { return it }
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
         val projection = arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.PHOTO_THUMBNAIL_URI)
-        return context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) to cursor.getString(1) else null
+        val contact = context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) ContactDetails(cursor.getString(0), cursor.getString(1)) else ContactDetails()
+        } ?: ContactDetails()
+        synchronized(this) {
+            if (version == generation) details.put(address, contact)
         }
+        return if (version == generation) contact else ContactDetails()
     }
+
+    private data class ContactDetails(val name: String? = null, val photoUri: String? = null)
 }

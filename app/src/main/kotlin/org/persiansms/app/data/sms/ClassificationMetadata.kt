@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.DatabaseView
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.Index
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -18,7 +19,7 @@ import org.persiansms.app.sms.ClassificationReason
 import org.persiansms.app.sms.OfflineMessageClassifier
 import org.persiansms.app.sms.ProtectionSignal
 
-@Entity(tableName = "sms_classification")
+@Entity(tableName = "sms_classification", indices = [Index(value = ["version", "smsId"])])
 internal data class SmsClassification(
     @PrimaryKey val smsId: Long,
     val classification: Classification,
@@ -165,7 +166,7 @@ internal abstract class ClassificationDao {
         """SELECT * FROM sms_review WHERE version = :version
             AND (:category IS NULL OR category = :category)
             AND (:confidence IS NULL OR confidence = :confidence)
-            AND priority = :priority AND smsId < :beforeId
+            AND priority = :priority AND smsId <= :beforeId AND (smsId < :beforeId OR :inclusive)
             ORDER BY smsId DESC LIMIT :limit""",
     )
     abstract suspend fun reviewPage(
@@ -174,6 +175,23 @@ internal abstract class ClassificationDao {
         confidence: ClassificationConfidence?,
         priority: Int,
         beforeId: Long,
+        inclusive: Boolean,
+        limit: Int,
+    ): List<SmsReview>
+
+    @Query(
+        """SELECT * FROM sms_review WHERE version = :version
+            AND (:category IS NULL OR category = :category)
+            AND (:confidence IS NULL OR confidence = :confidence)
+            AND priority = :priority AND smsId > :afterId
+            ORDER BY smsId LIMIT :limit""",
+    )
+    abstract suspend fun newerReviewPage(
+        version: Int,
+        category: Classification?,
+        confidence: ClassificationConfidence?,
+        priority: Int,
+        afterId: Long,
         limit: Int,
     ): List<SmsReview>
 

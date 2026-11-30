@@ -140,6 +140,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
     implementation(libs.room.runtime)
+    implementation(libs.paging.common)
+    implementation(libs.paging.compose)
     ksp(libs.room.compiler)
     debugImplementation(libs.compose.preview)
     debugImplementation(libs.compose.tooling)

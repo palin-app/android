@@ -1,0 +1,299 @@
+package org.persiansms.app.sms
+
+import android.util.LruCache
+import androidx.paging.map
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.data.sms.ArchivedPosition
+import org.persiansms.app.data.sms.SeekPagingSource
+import org.persiansms.app.data.sms.SmsMetadataDao
+import org.persiansms.app.data.sms.seekPages
+
+@OptIn(FlowPreview::class)
+internal class SmsPagingRepository(
+    private val provider: SmsProvider,
+    private val metadata: SmsMetadataDao,
+    private val contacts: SmsContacts,
+    changes: Flow<Unit>,
+    private val background: CoroutineScope,
+) {
+    private val changes = changes.debounce(220)
+    private var archiveIndex: Job? = null
+
+    fun thread(id: Long, query: String, showContacts: Boolean) =
+        seekPages(changes) {
+            val search = MessageSearch(query, showContacts)
+            SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
+                withContext(Dispatchers.IO) {
+                    messageWindow(search, boundary, newer, inclusive, limit, threadIds = listOf(id))
+                }
+            }
+        }
+
+    fun archive(query: String, showContacts: Boolean) =
+        seekPages(changes) {
+            val search = MessageSearch(query, showContacts)
+            SeekPagingSource(keyOf = ArchiveRow::key) { boundary, newer, inclusive, limit ->
+                withContext(Dispatchers.IO) { archiveWindow(search, boundary, newer, inclusive, limit) }
+            }
+        }.map { page -> page.map(ArchiveRow::message) }
+
+    fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean) =
+        seekPages(changes) {
+            val search = MessageSearch(query, showContacts)
+            val heads = LruCache<Long, SmsKey>(256)
+            val unread = LruCache<Long, Int>(256)
+            val windows = Mutex()
+            SeekPagingSource(keyOf = { conversation: SmsConversation -> conversation.latest.key }) { boundary, newer, inclusive, limit ->
+                withContext(Dispatchers.IO) {
+                    windows.withLock {
+                        conversationWindow(search, heads, unread, sim, unreadOnly, boundary, newer, inclusive, limit)
+                    }
+                }
+            }
+        }
+
+    private suspend fun messageWindow(
+        search: MessageSearch,
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+        threadIds: Collection<Long>,
+    ): List<SmsMessageRow> {
+        var cursor = boundary
+        var include = inclusive
+        val result = ArrayList<SmsMessageRow>(limit)
+        val windowSize = if (search.isEmpty) limit else PROVIDER_BATCH
+        while (result.size < limit) {
+            val rows = provider.messageWindow(cursor, newer, include, windowSize, threadIds = threadIds)
+            val visible = search.filter(withoutArchive(rows))
+            result += visible.take(limit - result.size)
+            if (rows.size < windowSize) break
+            cursor = rows.last().key
+            include = false
+        }
+        return result
+    }
+
+    private suspend fun archiveWindow(
+        search: MessageSearch,
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+    ): List<ArchiveRow> {
+        if (metadata.undatedArchive(1).isNotEmpty()) {
+            indexLegacyArchive()
+            return legacyArchiveWindow(search, boundary, newer, inclusive, limit)
+        }
+        var cursor = boundary ?: SmsKey(Long.MAX_VALUE, Long.MAX_VALUE)
+        var include = inclusive
+        val result = ArrayList<ArchiveRow>(limit)
+        while (result.size < limit) {
+            currentCoroutineContext().ensureActive()
+            val positions = if (newer) {
+                metadata.newerArchive(cursor.date, cursor.id, PROVIDER_BATCH)
+            } else {
+                metadata.olderArchive(cursor.date, cursor.id, include, PROVIDER_BATCH)
+            }
+            val messages = provider.messagesByIds(positions.map(ArchivedPosition::smsId))
+            val matching = search.filter(messages.values.toList()).mapTo(HashSet()) { it.id }
+            for (position in positions) {
+                if (position.smsId in matching) {
+                    result += ArchiveRow(position.key, messages.getValue(position.smsId))
+                    if (result.size == limit) return result
+                }
+            }
+            if (positions.size < PROVIDER_BATCH) break
+            cursor = positions.last().key
+            include = false
+        }
+        return result
+    }
+
+    private suspend fun legacyArchiveWindow(
+        search: MessageSearch,
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+    ): List<ArchiveRow> {
+        var cursor = boundary
+        var include = inclusive
+        val result = ArrayList<ArchiveRow>(limit)
+        while (result.size < limit) {
+            val rows = provider.messageWindow(cursor, newer, include, PROVIDER_BATCH)
+            val archived = metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet()
+            val matching = search.filter(rows.filter { it.id in archived })
+            for (row in matching) {
+                result += ArchiveRow(row.key, row)
+                if (result.size == limit) return result
+            }
+            if (rows.size < PROVIDER_BATCH) break
+            cursor = rows.last().key
+            include = false
+        }
+        return result
+    }
+
+    @Synchronized
+    private fun indexLegacyArchive() {
+        if (archiveIndex?.isActive == true) return
+        archiveIndex = background.launch {
+            try {
+                while (true) {
+                    val rows = metadata.undatedArchive(PROVIDER_BATCH)
+                    if (rows.isEmpty()) break
+                    val dates = provider.datesByIds(rows.map { it.smsId })
+                    metadata.updateArchiveDates(rows.map { ArchivedPosition(it.smsId, dates[it.smsId] ?: it.archivedAt) })
+                    yield()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
+        }
+    }
+
+    private suspend fun conversationWindow(
+        search: MessageSearch,
+        heads: LruCache<Long, SmsKey>,
+        unread: LruCache<Long, Int>,
+        sim: Int?,
+        unreadOnly: Boolean,
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+    ): List<SmsConversation> {
+        var cursor = boundary
+        var include = inclusive
+        val result = ArrayList<SmsConversation>(limit)
+        val excluded = LinkedHashSet<Long>()
+        if (!newer && boundary != null) {
+            heads.snapshot().forEach { (thread, head) ->
+                if (head.date > boundary.date || head.date == boundary.date &&
+                    (head.id > boundary.id || !inclusive && head.id == boundary.id)
+                ) {
+                    excluded += thread
+                }
+            }
+        }
+        while (result.size < limit) {
+            val rows = provider.messageWindow(
+                cursor, newer, include, PROVIDER_BATCH,
+                excludedThreads = excluded, subscriptionId = sim,
+            )
+            val candidates = search.filter(withoutArchive(rows)).filter { it.threadId > 0 }
+            val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
+            if (cursor == null) {
+                for (row in candidates) {
+                    if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
+                }
+            } else {
+                resolveHeads(search, threads.filter { heads[it] == null }, heads, sim)
+            }
+            val representatives = candidates.filter { heads[it.threadId] == it.key }
+            if (!newer) {
+                excluded += threads
+                while (excluded.size > 256) excluded.remove(excluded.first())
+            }
+            val room = limit - result.size
+            val requested = if (unreadOnly) representatives else representatives.take(room)
+            countUnread(requested.map(SmsMessageRow::threadId), unread, sim)
+            for (row in requested) {
+                val unreadCount = unread[row.threadId] ?: 0
+                if (unreadOnly && unreadCount == 0) continue
+                result += SmsConversation(row, unreadCount)
+                if (result.size == limit) return result
+            }
+            if (rows.size < PROVIDER_BATCH) break
+            cursor = rows.last().key
+            include = false
+        }
+        return result
+    }
+
+    private suspend fun resolveHeads(
+        search: MessageSearch,
+        threads: List<Long>,
+        heads: LruCache<Long, SmsKey>,
+        sim: Int?,
+    ) {
+        val pending = threads.toMutableSet()
+        var after: SmsKey? = null
+        while (pending.isNotEmpty()) {
+            val rows = provider.messageWindow(after, false, false, PROVIDER_BATCH, threadIds = pending, subscriptionId = sim)
+            for (row in search.filter(withoutArchive(rows))) {
+                if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
+            }
+            if (rows.size < PROVIDER_BATCH) return
+            after = rows.last().key
+        }
+    }
+
+    private suspend fun countUnread(threads: List<Long>, cache: LruCache<Long, Int>, sim: Int?) {
+        val pending = threads.distinct().filter { cache[it] == null }
+        if (pending.isEmpty()) return
+        var after = 0L
+        val counts = HashMap<Long, Int>()
+        while (true) {
+            val rows = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH)
+            val archived = if (rows.isEmpty()) emptySet() else metadata.archivedIds(rows.map(UnreadSms::id)).toHashSet()
+            for (row in rows) {
+                if (row.id !in archived) counts[row.threadId] = counts.getOrDefault(row.threadId, 0) + 1
+            }
+            if (rows.size < PROVIDER_BATCH) break
+            after = rows.last().id
+        }
+        pending.forEach { cache.put(it, counts.getOrDefault(it, 0)) }
+    }
+
+    private suspend fun withoutArchive(rows: List<SmsMessageRow>): List<SmsMessageRow> {
+        if (rows.isEmpty()) return rows
+        val archived = metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet()
+        return if (archived.isEmpty()) rows else rows.filterNot { it.id in archived }
+    }
+
+    private inner class MessageSearch(query: String, private val showContacts: Boolean) {
+        private val search = PersianSearch(query)
+        private val contactMatches = LruCache<String, Boolean>(192)
+        val isEmpty: Boolean get() = search.isEmpty
+
+        suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
+            if (search.isEmpty || rows.isEmpty()) return rows
+            val matched = withContext(Dispatchers.Default) {
+                rows.map { row ->
+                    ensureActive()
+                    search.matches(row.body) || search.matches(row.address)
+                }
+            }
+            return rows.filterIndexed { index, row ->
+                matched[index] || showContacts && (contactMatches[row.address] ?: (
+                    contacts.nameForSearch(row.address)?.let(search::matches) == true
+                ).also { contactMatches.put(row.address, it) })
+            }
+        }
+    }
+
+    private data class ArchiveRow(val key: SmsKey, val message: SmsMessageRow)
+    private val ArchivedPosition.key get() = SmsKey(smsDate, smsId)
+
+    private companion object {
+        const val PROVIDER_BATCH = 96
+    }
+}

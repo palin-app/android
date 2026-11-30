@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
@@ -25,7 +24,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,13 +34,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.paging.LoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
+import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
+import org.persiansms.app.data.sms.smsPagingConfig
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.feature.sms.ResetListOnChange
+import org.persiansms.app.feature.sms.pagingBoundary
 import org.persiansms.app.sms.Classification
 import org.persiansms.app.sms.ClassificationConfidence
 import org.persiansms.app.sms.FeedbackCorrection
@@ -52,16 +59,23 @@ import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ClassificationReviewScreen(state: ProtectionUiState, onAction: (ProtectionAction) -> Unit) {
+internal fun ClassificationReviewScreen(
+    state: ProtectionUiState,
+    review: Flow<PagingData<ReviewMessage>>,
+    onAction: (ProtectionAction) -> Unit,
+) {
+    val messages = review.collectAsLazyPagingItems()
     val list = rememberLazyListState()
     var pendingArchive by remember { mutableStateOf<Set<Long>?>(null) }
-    LaunchedEffect(state.pageIndex) { list.scrollToItem(0) }
+    ResetListOnChange(list, state.filter.toString())
+    val locale = LocalAppLocale.current
+    val dateFormatter = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = list,
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
-        item {
+        item("review-heading", "heading") {
             Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
                 TextButton(onClick = { onAction(ProtectionAction.CloseReview) }) {
                     Text(stringResource(R.string.protection_back))
@@ -87,19 +101,41 @@ internal fun ClassificationReviewScreen(state: ProtectionUiState, onAction: (Pro
                             MenuChoice(confidence.label) { choose { onAction(ProtectionAction.Confidence(confidence)) } }
                         }
                     }
-                    TextButton(onClick = { onAction(ProtectionAction.Refresh) }) {
+                    TextButton(onClick = {
+                        onAction(ProtectionAction.Refresh)
+                        messages.refresh()
+                    }) {
                         Text(stringResource(R.string.protection_refresh))
                     }
                 }
-                if (state.page.rows.isNotEmpty() || state.selected.isNotEmpty()) {
-                    SelectionControls(state, onAction) { pendingArchive = it }
+                if (messages.itemCount > 0 || state.selected.isNotEmpty()) {
+                    SelectionControls(
+                        state = state,
+                        canSelect = messages.itemCount > 0,
+                        onSelectPage = {
+                            val rows = messages.itemSnapshotList.items
+                            val firstId = list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { it.key as? Long }
+                            val start = rows.indexOfFirst { it.review.smsId == firstId }.coerceAtLeast(0)
+                            val end = (start + smsPagingConfig.pageSize).coerceAtMost(rows.size)
+                            val ids = rows.subList(start, end).mapTo(HashSet()) { it.review.smsId }
+                            onAction(ProtectionAction.SelectPage(ids))
+                        },
+                        onAction = onAction,
+                        onArchive = { pendingArchive = it },
+                    )
                 }
             }
         }
-        if (state.loading) {
-            item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-        } else if (state.page.rows.isEmpty()) {
-            item {
+        if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading) {
+            item("review-loading", "loading") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+        } else if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error) {
+            item("review-retry", "retry") {
+                TextButton(onClick = messages::retry) { Text(stringResource(R.string.sms_retry)) }
+            }
+        } else if (messages.itemCount == 0) {
+            item("review-empty", "empty") {
                 MessageEmptyState(
                     icon = R.drawable.ic_filter,
                     title = stringResource(R.string.protection_empty),
@@ -107,10 +143,17 @@ internal fun ClassificationReviewScreen(state: ProtectionUiState, onAction: (Pro
                 )
             }
         }
-        items(state.page.rows, key = { it.review.smsId }) { row ->
+        pagingBoundary(messages, newer = true)
+        items(
+            messages.itemCount,
+            key = messages.itemKey { it.review.smsId },
+            contentType = messages.itemContentType { "review-message" },
+        ) { index ->
+            val row = messages[index] ?: return@items
             val id = row.review.smsId
             ReviewCard(
                 row = row,
+                dateFormatter = dateFormatter,
                 selected = id in state.selected,
                 saving = state.saving,
                 onSelect = { onAction(ProtectionAction.Select(id)) },
@@ -118,20 +161,7 @@ internal fun ClassificationReviewScreen(state: ProtectionUiState, onAction: (Pro
                 onArchive = { pendingArchive = setOf(id) },
             )
         }
-        if (state.pageIndex > 0 || state.page.next != null) {
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                    TextButton(
-                        onClick = { onAction(ProtectionAction.Previous) },
-                        enabled = state.pageIndex > 0 && !state.loading,
-                    ) { Text(stringResource(R.string.protection_previous)) }
-                    TextButton(
-                        onClick = { onAction(ProtectionAction.Next) },
-                        enabled = state.page.next != null && !state.loading,
-                    ) { Text(stringResource(R.string.protection_next)) }
-                }
-            }
-        }
+        pagingBoundary(messages, newer = false)
     }
 
     pendingArchive?.let { ids ->
@@ -159,6 +189,8 @@ internal fun ClassificationReviewScreen(state: ProtectionUiState, onAction: (Pro
 @Composable
 private fun SelectionControls(
     state: ProtectionUiState,
+    canSelect: Boolean,
+    onSelectPage: () -> Unit,
     onAction: (ProtectionAction) -> Unit,
     onArchive: (Set<Long>) -> Unit,
 ) {
@@ -167,8 +199,8 @@ private fun SelectionControls(
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
         TextButton(
-            enabled = !state.saving && state.page.rows.any { it.review.smsId !in state.selected },
-            onClick = { onAction(ProtectionAction.SelectPage) },
+            enabled = !state.saving && canSelect,
+            onClick = onSelectPage,
         ) { Text(stringResource(R.string.protection_select_page)) }
         if (state.selected.isNotEmpty()) {
             TextButton(enabled = !state.saving, onClick = { onAction(ProtectionAction.ClearSelection) }) {
@@ -187,6 +219,7 @@ private fun SelectionControls(
 @Composable
 private fun ReviewCard(
     row: ReviewMessage,
+    dateFormatter: DateFormat,
     selected: Boolean,
     saving: Boolean,
     onSelect: () -> Unit,
@@ -196,10 +229,7 @@ private fun ReviewCard(
     val sms = row.message
     val review = row.review
     val colors = MaterialTheme.colorScheme
-    val locale = LocalAppLocale.current
-    val date = remember(locale, sms.date) {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(sms.date))
-    }
+    val date = remember(dateFormatter, sms.date) { dateFormatter.format(Date(sms.date)) }
     val reasons = remember(review.reasons) { review.reasonCodes() }
     val protection = remember(review.protection) { review.protectionSignals() }
     var expanded by remember { mutableStateOf(false) }

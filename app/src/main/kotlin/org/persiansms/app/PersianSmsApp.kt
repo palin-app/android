@@ -67,6 +67,12 @@ import org.persiansms.app.feature.sms.SmsSettings
 import org.persiansms.app.feature.sms.SmsSurface
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.sms.SmsContacts
+import org.persiansms.app.sms.SmsConversation
+import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.ReviewMessage
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 private enum class Destination(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
@@ -83,9 +89,13 @@ internal fun PersianSmsApp(
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),
+    inboxPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
+    threadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
+    archivePages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,
     protectionState: ProtectionUiState = ProtectionUiState(),
+    reviewPages: Flow<PagingData<ReviewMessage>> = flowOf(PagingData.empty()),
     onProtectionAction: (ProtectionAction) -> Unit = {},
 ) {
     val snackbars = remember { SnackbarHostState() }
@@ -197,17 +207,20 @@ private fun AppShell(
                                     Destination.Inbox -> SmsInboxScreen(
                                         state = smsState,
                                         contacts = contacts,
+                                        inboxPages = inboxPages,
+                                        threadPages = threadPages,
                                         menu = menu,
                                         initialTextScale = settings.messageTextScale,
                                         onTextScaleChange = { onAction(AppAction.SetMessageTextScale(it)) },
                                         onAction = onSmsAction,
                                     )
                                     Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
-                                    Destination.Archive -> SmsArchiveScreen(smsState, onSmsAction)
+                                    Destination.Archive -> SmsArchiveScreen(smsState, archivePages, onSmsAction)
                                     Destination.Protection -> ProtectionScreen(
                                         filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
                                         canRead = smsState.access.read,
                                         state = protectionState,
+                                        review = reviewPages,
                                         onAction = onProtectionAction,
                                     )
                                     Destination.Settings -> SettingsScreen(settings, language, onAction) {
