@@ -60,7 +60,7 @@ private val shape = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-private val persianFont = FontFamily(
+internal val vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
     Font(R.font.vazirmatn_bold, FontWeight.Bold),
@@ -69,13 +69,14 @@ private val persianFont = FontFamily(
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 
 private fun typography(locale: Locale, isRtl: Boolean): Typography {
-    val font = if (locale.language == "fa") persianFont else FontFamily.Default
+    val persian = locale.language == "fa"
+    val font = if (persian) vazirmatn else FontFamily.Default
     val locales = LocaleList(TextLocale(locale.toLanguageTag()))
     val direction = if (isRtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr
 
     fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
         fontFamily = font,
-        fontWeight = weight,
+        fontWeight = if (persian && weight == FontWeight.Normal) FontWeight.Medium else weight,
         fontSize = size.sp,
         lineHeight = height.sp,
         localeList = locales,

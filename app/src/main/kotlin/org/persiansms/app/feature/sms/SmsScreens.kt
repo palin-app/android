@@ -76,11 +76,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
@@ -98,6 +100,7 @@ import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.vazirmatn
 import org.persiansms.app.sms.AuthenticationDetector
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
@@ -268,6 +271,16 @@ private fun InboxFilters(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 }
 
 private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
+private val persianMessageRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
+private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn, fontWeight = FontWeight.Medium)
+
+private fun AnnotatedString.Builder.appendMessageText(text: String) {
+    val start = length
+    append(text)
+    persianMessageRun.findAll(text).forEach { match ->
+        addStyle(persianMessageStyle, start + match.range.first, start + match.range.last + 1)
+    }
+}
 
 @Composable
 private fun ConversationRow(
@@ -280,7 +293,9 @@ private fun ConversationRow(
     val row = conversation.latest
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val preview = remember(row.body) { previewWhitespace.replace(row.body, " ").trim() }
+    val preview = remember(row.body) {
+        buildAnnotatedString { appendMessageText(previewWhitespace.replace(row.body, " ").trim()) }
+    }
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
     Surface(
@@ -661,7 +676,7 @@ private fun MessageBubble(
         val text = SpannableString(message.body)
         Linkify.addLinks(text, Linkify.WEB_URLS)
         buildAnnotatedString {
-            append(message.body)
+            appendMessageText(message.body)
             text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
                 val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
                 addLink(LinkAnnotation.Url(span.url, styles), text.getSpanStart(span), text.getSpanEnd(span))
