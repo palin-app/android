@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -260,6 +262,8 @@ private fun InboxFilters(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     }
 }
 
+private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
+
 @Composable
 private fun ConversationRow(
     conversation: SmsConversation,
@@ -270,6 +274,8 @@ private fun ConversationRow(
 ) {
     val row = conversation.latest
     val colors = MaterialTheme.colorScheme
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val preview = remember(row.body) { previewWhitespace.replace(row.body, " ").trim() }
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
     Surface(
@@ -287,25 +293,25 @@ private fun ConversationRow(
                 SmsAvatar(contact)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                        SmsIdentity(contact, row.address, Modifier.weight(1f))
-                        Box(Modifier.weight(0.55f), contentAlignment = Alignment.TopEnd) {
-                            Text(
-                                conversationDate(row.date),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                textAlign = TextAlign.End,
-                            )
-                        }
+                        SmsIdentity(contact, row.address, Modifier.weight(1f).alignByBaseline())
+                        Text(
+                            conversationDate(row.date),
+                            modifier = Modifier.weight(0.55f).alignByBaseline(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = if (rtl) TextAlign.Left else TextAlign.Right,
+                        )
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(Space.small),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            row.body,
+                            preview,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
+                            textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
