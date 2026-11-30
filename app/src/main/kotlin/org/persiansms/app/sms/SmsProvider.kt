@@ -31,6 +31,7 @@ internal data class SmsMessageRow(
     val date: Long,
     val read: Boolean,
     val delivery: SmsDelivery,
+    val subscriptionId: Int?,
 )
 
 internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
@@ -394,13 +395,14 @@ internal class SmsProvider(context: Context) {
             date = getLong(4),
             read = getInt(5) != 0,
             delivery = delivery,
+            subscriptionId = if (isNull(8)) null else getInt(8).takeIf { it >= 0 },
         )
     }
 
     private companion object {
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
-            Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,
+            Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS, Columns.SUBSCRIPTION_ID,
         )
     }
 }

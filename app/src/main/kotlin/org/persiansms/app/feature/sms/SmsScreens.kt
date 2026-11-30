@@ -567,7 +567,8 @@ private fun MessageList(
                                     )
                                 }
                                 MessageBubble(
-                                    message, archived = false, onAction, clipboard, clockFormatter, textCache, textScale.floatValue,
+                                    message, archived = false, onAction, clipboard, clockFormatter, textCache,
+                                    sims = state.sims, textScale = textScale.floatValue,
                                 )
                             }
                         }
@@ -755,7 +756,7 @@ internal fun SmsArchiveScreen(
                     contentType = archive.itemContentType { "archive-message" },
                 ) { index ->
                     val message = archive[index] ?: return@items
-                    MessageBubble(message, archived = true, onAction, clipboard, clockFormatter, textCache)
+                    MessageBubble(message, archived = true, onAction, clipboard, clockFormatter, textCache, sims = state.sims)
                 }
                 pagingBoundary(archive, newer = false)
             }
@@ -783,12 +784,16 @@ private fun MessageBubble(
     clipboard: ClipboardManager?,
     clockFormatter: LocalizedDateFormat,
     textCache: SmsTextCache,
+    sims: List<SmsSim>,
     textScale: Float = 1f,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
+    val incomingSimSlot = if (incoming) {
+        sims.firstOrNull { it.id == message.subscriptionId && it.slot >= 0 }?.slot
+    } else null
     val leading = incoming || archived
     val colors = MaterialTheme.colorScheme
     val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
@@ -850,17 +855,31 @@ private fun MessageBubble(
                 }
             }
         }
-        if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        if (leading) {
+            MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false), incomingSimSlot)
+        }
     }
 }
 
 @Composable
-private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
+private fun MessageStamp(
+    message: SmsMessageRow,
+    formatter: LocalizedDateFormat,
+    modifier: Modifier = Modifier,
+    incomingSimSlot: Int? = null,
+) {
     val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
     Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         val style = MaterialTheme.typography.labelSmall
         Text(time, style = style, color = color)
+        if (incomingSimSlot != null) {
+            Text(
+                stringResource(R.string.sms_sim_slot, localizedNumber(incomingSimSlot + 1)),
+                style = style,
+                color = color,
+            )
+        }
         deliveryLabel(message.delivery)?.let { label ->
             Text(stringResource(label), style = style, color = color)
         }
