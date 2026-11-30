@@ -76,8 +76,17 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
             )
         }
         when {
-            !state.access.contacts -> TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }) {
-                Text(stringResource(R.string.sms_contacts_permission))
+            !state.access.contacts -> Column {
+                Text(
+                    stringResource(R.string.sms_contacts_access_description),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }) {
+                    Text(stringResource(R.string.sms_contacts_permission))
+                }
+                TextButton(onClick = { onAction(SmsAction.OpenPermissionSettings) }) {
+                    Text(stringResource(R.string.sms_permission_settings))
+                }
             }
             state.recipientsFailed -> Column {
                 Text(stringResource(R.string.sms_contacts_read_error))

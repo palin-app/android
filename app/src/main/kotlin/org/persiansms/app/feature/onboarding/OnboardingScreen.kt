@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,8 +37,9 @@ import org.persiansms.app.design.Space
 @Composable
 internal fun OnboardingScreen(
     smsRoleHeld: Boolean,
-    smsSetup: @Composable () -> Unit,
-    onContinue: () -> Unit,
+    smsRoleAvailable: Boolean,
+    onRequestAccess: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -77,25 +79,36 @@ internal fun OnboardingScreen(
                     if (!smsRoleHeld) {
                         DetailRow(
                             icon = R.drawable.ic_lock,
-                            title = stringResource(R.string.onboarding_privacy_title),
-                            description = stringResource(R.string.onboarding_privacy_description),
+                            title = stringResource(
+                                if (smsRoleAvailable) R.string.onboarding_sms_title else R.string.onboarding_privacy_title,
+                            ),
+                            description = stringResource(
+                                if (smsRoleAvailable) R.string.onboarding_sms_description else R.string.onboarding_privacy_description,
+                            ),
                         )
                     }
+                    DetailRow(
+                        icon = R.drawable.ic_settings,
+                        title = stringResource(R.string.sms_access_title),
+                        description = stringResource(R.string.onboarding_access_description),
+                    )
                 }
-                smsSetup()
             }
             Spacer(Modifier.height(Space.small))
             Button(
-                onClick = onContinue,
+                onClick = onRequestAccess,
                 modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
                 shapes = ButtonDefaults.shapes(
                     shape = MaterialTheme.shapes.medium,
                     pressedShape = MaterialTheme.shapes.small,
                 ),
             ) {
-                Text(stringResource(R.string.onboarding_continue))
+                Text(stringResource(R.string.onboarding_request_access))
                 Spacer(Modifier.width(Space.small))
                 AppIcon(R.drawable.ic_arrow_forward)
+            }
+            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.onboarding_skip_access))
             }
             Spacer(Modifier.height(Space.gutter))
         }

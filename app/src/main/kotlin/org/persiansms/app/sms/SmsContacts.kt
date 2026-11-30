@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -18,10 +19,11 @@ internal class SmsContacts(private val context: Context) {
         val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER)
         try {
             context.contentResolver.query(
-                Phone.CONTENT_URI, columns, null, null, "${Phone.DISPLAY_NAME} COLLATE LOCALIZED",
+                Phone.CONTENT_URI, columns, null, null, Phone.SORT_KEY_PRIMARY,
             )?.use { cursor ->
                 buildSet {
                     while (cursor.moveToNext()) {
+                        ensureActive()
                         val number = cursor.getString(1).orEmpty()
                         if (number.isNotBlank()) add(SmsRecipient(cursor.getString(0).orEmpty(), number))
                     }

@@ -80,6 +80,8 @@ internal data class SmsUiState(
 
 internal sealed interface SmsAction {
     data object RequestRole : SmsAction
+    data object RequestInitialAccess : SmsAction
+    data object OpenPermissionSettings : SmsAction
     data object Write : SmsAction
     data class WriteTo(val number: String) : SmsAction
     data class PickRecipient(val uri: Uri) : SmsAction
@@ -127,20 +129,30 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun roleRequest(): Intent? = services.access.roleRequest()
 
-    fun permissions(group: SmsPermission): Array<String> {
+    fun permissions(vararg groups: SmsPermission): Array<String> {
         val access = services.access.snapshot()
-        return when (group) {
-            SmsPermission.Messages -> if (access.roleReady && access.held) access.missingSmsPermissions() else emptyArray()
-            SmsPermission.Contacts -> if (access.contacts) emptyArray() else arrayOf(Manifest.permission.READ_CONTACTS)
-            SmsPermission.Sim -> if (access.sims) emptyArray() else arrayOf(Manifest.permission.READ_PHONE_STATE)
-            SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 &&
-                access.roleReady && access.held && !access.notifications
-            ) {
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                emptyArray()
+        return groups.flatMap { group ->
+            when (group) {
+                SmsPermission.Messages -> if (access.roleReady && access.held) {
+                    access.missingSmsPermissions().asList()
+                } else {
+                    emptyList()
+                }
+                SmsPermission.Contacts -> if (!access.contacts) listOf(Manifest.permission.READ_CONTACTS) else emptyList()
+                SmsPermission.Sim -> if (access.available && !access.sims) {
+                    listOf(Manifest.permission.READ_PHONE_STATE)
+                } else {
+                    emptyList()
+                }
+                SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 &&
+                    access.roleReady && access.held && !access.notifications
+                ) {
+                    listOf(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    emptyList()
+                }
             }
-        }
+        }.toTypedArray()
     }
 
     fun setForeground(active: Boolean) {
@@ -325,7 +337,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     alert(R.string.mms_export_error)
                 }
             }
-            SmsAction.RequestRole, is SmsAction.RequestPermission -> Unit
+            SmsAction.RequestRole, SmsAction.RequestInitialAccess,
+            SmsAction.OpenPermissionSettings, is SmsAction.RequestPermission -> Unit
         }
     }
 

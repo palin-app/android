@@ -2,7 +2,9 @@ package org.persiansms.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,10 +20,12 @@ import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.feature.protection.ProtectionViewModel
 import org.persiansms.app.feature.sms.SmsAction
+import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsViewModel
 import org.persiansms.app.sms.SmsServices
 
 class MainActivity : AppCompatActivity() {
+    private var initialAccessInProgress = false
     private val model by viewModels<AppViewModel> {
         viewModelFactory {
             initializer { AppViewModel(SettingsRepository(applicationContext)) }
@@ -39,17 +43,24 @@ class MainActivity : AppCompatActivity() {
     }
     private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         sms.refreshAccess()
-        if (!sms.state.value.access.held) {
+        if (initialAccessInProgress) {
+            requestInitialPermissions()
+        } else if (!sms.state.value.access.held) {
             sms.alert(R.string.sms_role_denied)
         }
     }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         sms.refreshAccess()
-        if (result.values.any { !it }) sms.alert(R.string.sms_permission_denied)
+        if (initialAccessInProgress) {
+            finishInitialAccess()
+        } else if (result.values.any { !it }) {
+            sms.alert(R.string.sms_permission_denied)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
         enableEdgeToEdge()
         if (savedInstanceState == null) sms.openIntent(intent)
 
@@ -95,6 +106,11 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(INITIAL_ACCESS_IN_PROGRESS, initialAccessInProgress)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -103,23 +119,54 @@ class MainActivity : AppCompatActivity() {
 
     private fun onSmsAction(action: SmsAction) {
         when (action) {
-            SmsAction.RequestRole -> {
-                val request = sms.roleRequest()
-                if (request == null) {
-                    sms.refreshAccess()
-                    return
-                }
-                try {
-                    role.launch(request)
-                } catch (_: ActivityNotFoundException) {
-                    sms.alert(R.string.sms_role_unavailable)
-                }
+            SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
+            SmsAction.RequestInitialAccess -> {
+                if (initialAccessInProgress) return
+                initialAccessInProgress = true
+                if (!requestSmsRole()) requestInitialPermissions()
             }
+            SmsAction.OpenPermissionSettings -> openPermissionSettings()
             is SmsAction.RequestPermission -> {
                 val needs = sms.permissions(action.permission)
                 if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
         }
+    }
+
+    private fun requestSmsRole(): Boolean {
+        val request = sms.roleRequest() ?: return false
+        return try {
+            role.launch(request)
+            true
+        } catch (_: ActivityNotFoundException) {
+            sms.alert(R.string.sms_role_unavailable)
+            false
+        }
+    }
+
+    private fun requestInitialPermissions() {
+        val needs = sms.permissions(
+            SmsPermission.Messages, SmsPermission.Contacts, SmsPermission.Sim, SmsPermission.Notifications,
+        )
+        if (needs.isEmpty()) finishInitialAccess() else permissions.launch(needs)
+    }
+
+    private fun finishInitialAccess() {
+        initialAccessInProgress = false
+        model.onAction(AppAction.CompleteOnboarding)
+    }
+
+    private fun openPermissionSettings() {
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        try {
+            startActivity(details)
+        } catch (_: ActivityNotFoundException) {
+            sms.alert(R.string.sms_permission_settings_error)
+        }
+    }
+
+    private companion object {
+        const val INITIAL_ACCESS_IN_PROGRESS = "initial_access_in_progress"
     }
 }

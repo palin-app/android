@@ -58,6 +58,7 @@ internal fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(Space.gutter),
     ) {
         PageHeading(stringResource(R.string.settings_title))
+        smsSettings()
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.language_title))
             Surface(
@@ -116,7 +117,6 @@ internal fun SettingsScreen(
                 }
             }
         }
-        smsSettings()
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.about_title))
             Row(

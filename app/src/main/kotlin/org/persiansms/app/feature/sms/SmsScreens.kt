@@ -16,6 +16,7 @@ import android.text.util.Linkify
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -779,17 +780,73 @@ private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 
 @Composable
 internal fun SmsSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    val access = state.access
     Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
         Text(
             stringResource(R.string.sms_access_title),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
         )
         SmsAccessPanel(state, onAction)
-        if (state.access.roleReady && state.access.held && !state.access.notifications && Build.VERSION.SDK_INT >= 33) {
-            TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }) {
-                Text(stringResource(R.string.sms_notifications_permission))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                PermissionSetting(
+                    R.string.tab_contacts, R.string.sms_contacts_access_description,
+                    R.string.sms_contacts_permission, access.contacts,
+                ) { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }
+                if (access.available) {
+                    HorizontalDivider()
+                    PermissionSetting(
+                        R.string.sms_sim_access_title, R.string.sms_sim_access_description,
+                        R.string.sms_sim_access_request, access.sims,
+                    ) { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }
+                }
+                if (Build.VERSION.SDK_INT >= 33 && access.roleReady && access.held) {
+                    HorizontalDivider()
+                    PermissionSetting(
+                        R.string.sms_notifications_access_title, R.string.sms_notifications_access_description,
+                        R.string.sms_notifications_permission, access.notifications,
+                    ) { onAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }
+                }
             }
+        }
+        TextButton(onClick = { onAction(SmsAction.OpenPermissionSettings) }) {
+            Text(stringResource(R.string.sms_permission_settings))
+        }
+    }
+}
+
+@Composable
+private fun PermissionSetting(
+    @StringRes title: Int,
+    @StringRes description: Int,
+    @StringRes requestLabel: Int,
+    granted: Boolean,
+    onRequest: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(Space.medium),
+        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+    ) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (granted) {
+            Text(
+                stringResource(R.string.sms_permission_granted),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            TextButton(onClick = onRequest) { Text(stringResource(requestLabel)) }
         }
     }
 }
