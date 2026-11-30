@@ -8,7 +8,7 @@
     <string name="inbox_title">Conversations</string>
     <string name="sms_more_options">More options</string>
     <string name="sms_close_search">Close search</string>
-    <string name="sms_filter_all">All chats</string>
+    <string name="sms_filter_all">All</string>
     <string name="sms_filter_unread">Unread</string>
     <string name="sms_unread_empty">No unread conversations</string>
     <string name="sms_no_contacts">No contacts with phone numbers</string>

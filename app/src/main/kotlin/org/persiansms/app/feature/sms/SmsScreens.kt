@@ -19,6 +19,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -175,6 +180,7 @@ internal fun SmsInboxScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationList(
     state: SmsUiState,
@@ -187,6 +193,7 @@ private fun ConversationList(
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     val searching = searchOpen || state.query.isNotEmpty()
+    val inboxMenu = menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
     val closeSearch = {
         searchOpen = false
         onAction(SmsAction.Search(""))
@@ -209,22 +216,23 @@ private fun ConversationList(
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 SmsMasthead(R.string.inbox_title) {
-                    if (state.access.read) {
-                        SmsIconButton(
-                            if (searching) R.drawable.ic_close else R.drawable.ic_search,
-                            if (searching) R.string.sms_close_search else R.string.sms_search,
-                            { if (searching) closeSearch() else searchOpen = true },
-                        )
-                    }
-                    SmsMenu(menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) })
+                    if (!state.access.read) SmsMenu(inboxMenu)
                 }
                 if (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty()) {
                     SmsAccessPanel(state, onAction)
                 }
-                if (state.access.read) {
-                    if (searching) MessageSearchField(state.query, onAction, filled = true)
-                    InboxFilters(state, onAction)
-                }
+            }
+        }
+        if (state.access.read) {
+            stickyHeader(key = "inbox-controls", contentType = "controls") {
+                InboxToolbar(
+                    state = state,
+                    menu = inboxMenu,
+                    searching = searching,
+                    focusSearch = searchOpen,
+                    onSearch = { if (searching) closeSearch() else searchOpen = true },
+                    onAction = onAction,
+                )
             }
         }
         when {
@@ -280,21 +288,67 @@ private fun ConversationList(
 }
 
 @Composable
-private fun InboxFilters(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+private fun InboxToolbar(
+    state: SmsUiState,
+    menu: List<SmsMenuItem>,
+    searching: Boolean,
+    focusSearch: Boolean,
+    onSearch: () -> Unit,
+    onAction: (SmsAction) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = Space.small),
+        verticalArrangement = Arrangement.spacedBy(Space.small),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                Modifier.padding(start = Space.small, end = Space.tiny),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InboxSimFilters(state, onAction, Modifier.weight(1f))
+                IconToggleButton(
+                    checked = state.unreadOnly,
+                    onCheckedChange = { onAction(SmsAction.InboxFilter(it, state.inboxSim)) },
+                    colors = IconButtonDefaults.iconToggleButtonColors(
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) {
+                    Icon(painterResource(R.drawable.ic_filter), contentDescription = stringResource(R.string.sms_filter_unread))
+                }
+                SmsIconButton(
+                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                    if (searching) R.string.sms_close_search else R.string.sms_search,
+                    onSearch,
+                )
+                SmsMenu(menu)
+            }
+        }
+        if (searching) {
+            val focus = remember { FocusRequester() }
+            MessageSearchField(state.query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+            LaunchedEffect(focusSearch) {
+                if (focusSearch) focus.requestFocus()
+            }
+        }
+    }
+}
+
+@Composable
+private fun InboxSimFilters(state: SmsUiState, onAction: (SmsAction) -> Unit, modifier: Modifier) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(Space.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterChip(
-            selected = !state.unreadOnly,
-            onClick = { onAction(SmsAction.InboxFilter(false, state.inboxSim)) },
+            selected = state.inboxSim == null,
+            onClick = { onAction(SmsAction.InboxFilter(state.unreadOnly, null)) },
             label = { Text(stringResource(R.string.sms_filter_all)) },
-        )
-        FilterChip(
-            selected = state.unreadOnly,
-            onClick = { onAction(SmsAction.InboxFilter(true, state.inboxSim)) },
-            label = { Text(stringResource(R.string.sms_filter_unread)) },
         )
         if (!state.access.sims) {
             SmsIconButton(R.drawable.ic_filter, R.string.sms_choose_sim, {
@@ -304,10 +358,7 @@ private fun InboxFilters(state: SmsUiState, onAction: (SmsAction) -> Unit) {
             state.sims.forEach { sim ->
                 FilterChip(
                     selected = state.inboxSim == sim.id,
-                    onClick = {
-                        val selected = if (state.inboxSim == sim.id) null else sim.id
-                        onAction(SmsAction.InboxFilter(state.unreadOnly, selected))
-                    },
+                    onClick = { onAction(SmsAction.InboxFilter(state.unreadOnly, sim.id)) },
                     label = { Text(stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))) },
                 )
             }
@@ -765,12 +816,17 @@ internal fun SmsArchiveScreen(
 }
 
 @Composable
-private fun MessageSearchField(query: String, onAction: (SmsAction) -> Unit, filled: Boolean = false) {
+private fun MessageSearchField(
+    query: String,
+    onAction: (SmsAction) -> Unit,
+    filled: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     UnicodeTextField(
         value = query,
         onValueChange = { onAction(SmsAction.Search(it)) },
         label = stringResource(R.string.sms_search),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         kind = InputKind.Search,
         filled = filled,
     )
