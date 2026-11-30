@@ -638,7 +638,7 @@ private fun MessageBubble(message: SmsMessageRow, archived: Boolean, onAction: (
     val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
     val body = remember(message.body, linkColor) {
         val text = SpannableString(message.body)
-        Linkify.addLinks(text, Linkify.WEB_URL)
+        Linkify.addLinks(text, Linkify.WEB_URLS)
         buildAnnotatedString {
             append(message.body)
             text.getSpans(0, text.length, URLSpan::class.java).forEach { span ->
