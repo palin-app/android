@@ -288,13 +288,14 @@ private fun ConversationRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
                         SmsIdentity(contact, row.address, Modifier.weight(1f))
-                        Text(
-                            conversationDate(row.date),
-                            modifier = Modifier.weight(0.55f, fill = false),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                        )
+                        Box(Modifier.weight(0.55f), contentAlignment = Alignment.TopEnd) {
+                            Text(
+                                conversationDate(row.date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(Space.small),
