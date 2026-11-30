@@ -78,6 +78,8 @@ internal data class SmsUiState(
     val threadIncomingSubscriptionId: Int? = null,
     val threadBlocked: Boolean? = null,
     val threadBlockUpdating: Boolean = false,
+    val threadMuted: Boolean? = null,
+    val notificationsEnabled: Boolean = false,
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
     val archiveQuery: String = "",
@@ -91,6 +93,8 @@ internal sealed interface SmsAction {
     data object RequestRole : SmsAction
     data object RequestInitialAccess : SmsAction
     data object OpenPermissionSettings : SmsAction
+    data object OpenNotificationSettings : SmsAction
+    data object OpenNotificationChannel : SmsAction
     data object Write : SmsAction
     data class WriteTo(val number: String) : SmsAction
     data class PickRecipient(val uri: Uri) : SmsAction
@@ -109,6 +113,7 @@ internal sealed interface SmsAction {
     data class DialThreadNumber(val number: String) : SmsAction
     data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction
     data class SetThreadBlocked(val blocked: Boolean) : SmsAction
+    data class SetThreadMuted(val muted: Boolean) : SmsAction
     data class Search(val query: String) : SmsAction
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
@@ -211,9 +216,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 } else {
                     emptyList()
                 }
-                SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 &&
-                    access.roleReady && access.held && !access.notifications
-                ) {
+                SmsPermission.Notifications -> if (Build.VERSION.SDK_INT >= 33 && !access.notifications) {
                     listOf(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     emptyList()
@@ -238,10 +241,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     fun refreshAccess() {
         val old = mutableState.value.access
         val access = services.access.snapshot()
+        services.updateNotificationAccess(access)
         if (old.contacts && !access.contacts) contacts.invalidate()
         mutableState.update { current ->
             current.copy(
                 access = access,
+                notificationsEnabled = services.notifications.enabled(),
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
                 threadIncomingSubscriptionId = current.threadIncomingSubscriptionId.takeIf { access.read },
                 threadBlocked = current.threadBlocked.takeIf { access.held },
@@ -271,6 +276,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 try {
                     val mmsStored = services.mms.replayNotices()
                     val smsStored = !access.held || services.transport.replayPending()
+                    withContext(Dispatchers.IO) { services.notifications.reconcile() }
                     if (!smsStored || !mmsStored) alert(R.string.sms_storage_error)
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -350,6 +356,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             )
             SmsAction.ShowThreadDetails -> refreshThreadBlock()
             is SmsAction.SetThreadBlocked -> setThreadBlocked(action.blocked)
+            is SmsAction.SetThreadMuted -> setThreadMuted(action.muted)
             is SmsAction.Search -> {
                 mutableState.update {
                     when {
@@ -388,7 +395,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.RequestRole, SmsAction.RequestInitialAccess,
-            SmsAction.OpenPermissionSettings, is SmsAction.RequestPermission,
+            SmsAction.OpenPermissionSettings, SmsAction.OpenNotificationSettings, SmsAction.OpenNotificationChannel, is SmsAction.RequestPermission,
             is SmsAction.DialThreadNumber, is SmsAction.OpenThreadContact -> Unit
         }
     }
@@ -418,6 +425,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 route = route, draft = draft, sendSimOptions = emptyList(),
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
                 threadBlockUpdating = sameThread && it.threadBlockUpdating,
+                threadMuted = it.threadMuted.takeIf { nextThread != null && nextThread.id == previousThread?.id },
                 threadIncomingSubscriptionId = it.threadIncomingSubscriptionId.takeIf {
                     nextThread != null && nextThread.id == previousThread?.id
                 },
@@ -433,6 +441,22 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun edit(update: (SmsDraft) -> SmsDraft) {
         mutableState.update { if (it.sending) it else it.copy(draft = update(it.draft)) }
+    }
+
+    private fun setThreadMuted(muted: Boolean) {
+        val thread = state.value.route as? SmsRoute.Thread ?: return
+        viewModelScope.launch {
+            try {
+                services.settings.setThreadMuted(thread.id, muted)
+                mutableState.update {
+                    if ((it.route as? SmsRoute.Thread)?.id == thread.id) it.copy(threadMuted = muted) else it
+                }
+                withContext(Dispatchers.IO) { services.notifications.reconcile() }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.settings_write_error)
+            }
+        }
     }
 
     private fun refreshThreadBlock() {
@@ -552,6 +576,15 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             thread?.id?.takeIf { snapshot.access.read }?.let { it to snapshot.draft.key }
         }.distinctUntilChanged().collectLatest { openThread ->
             if (openThread != null) {
+                try {
+                    val muted = services.settings.isThreadMuted(openThread.first)
+                    mutableState.update {
+                        if ((it.route as? SmsRoute.Thread)?.id == openThread.first) it.copy(threadMuted = muted) else it
+                    }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    alert(R.string.settings_read_error)
+                }
                 services.providerChanges.conflate().collect {
                     updateThreadReply(openThread.first, openThread.second)
                 }
@@ -605,8 +638,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 if (snapshot.access.held) {
                     val unread = action.rows.filter(VisibleSms::unread).mapTo(HashSet(), VisibleSms::id)
                     services.provider.markRead(action.threadId, unread)
+                    services.notifications.reconcile()
                 }
-                action.rows.forEach { services.notifications.dismissSms(it.id) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.sms_read_error)

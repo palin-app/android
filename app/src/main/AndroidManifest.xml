@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <queries>
         <intent>
             <action android:name="android.provider.Telephony.SMS_DELIVER" />
@@ -68,6 +69,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".sms.SmsStatusReceiver" android:exported="false" />
+        <receiver android:name=".sms.SmsNotificationActionReceiver" android:exported="false" />
         <receiver android:name=".sms.MmsResultReceiver" android:exported="false" />
         <service
             android:name=".sms.SmsRecoveryService"

@@ -2,14 +2,11 @@ package org.persiansms.app.feature.sms
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
-import android.os.Build
-import android.os.PersistableBundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.text.SpannableString
 import android.text.style.URLSpan
@@ -122,6 +119,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.vazirmatn
 import org.persiansms.app.sms.AuthenticationDetector
+import org.persiansms.app.sms.copySensitive
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
@@ -953,12 +951,6 @@ private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat,
     }
 }
 
-private fun ClipboardManager.copySensitive(label: String, value: String) {
-    val clip = ClipData.newPlainText(label, value)
-    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-    setPrimaryClip(clip)
-}
-
 @Composable
 private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     var exportKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1028,13 +1020,6 @@ internal fun SmsSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
                         R.string.sms_sim_access_title, R.string.sms_sim_access_description,
                         R.string.sms_sim_access_request, access.sims,
                     ) { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }
-                }
-                if (Build.VERSION.SDK_INT >= 33 && access.roleReady && access.held) {
-                    HorizontalDivider()
-                    PermissionSetting(
-                        R.string.sms_notifications_access_title, R.string.sms_notifications_access_description,
-                        R.string.sms_notifications_permission, access.notifications,
-                    ) { onAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }
                 }
             }
         }

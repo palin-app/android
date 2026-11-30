@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
+import org.persiansms.app.data.NotificationOption
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.ThemeMode
 
@@ -27,6 +28,8 @@ internal sealed interface AppAction {
     data class ChooseLanguage(val language: AppLanguage) : AppAction
     data class UseDynamicColor(val enabled: Boolean) : AppAction
     data class SetMessageTextScale(val scale: Float) : AppAction
+    data class SetNotificationOption(val option: NotificationOption, val enabled: Boolean) : AppAction
+    data object NotificationPermissionRequested : AppAction
     data object DismissNotice : AppAction
 }
 
@@ -64,6 +67,8 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
             }
             is AppAction.UseDynamicColor -> save { repository.setDynamicColor(action.enabled) }
             is AppAction.SetMessageTextScale -> save { repository.setMessageTextScale(action.scale) }
+            is AppAction.SetNotificationOption -> save { repository.setNotificationOption(action.option, action.enabled) }
+            AppAction.NotificationPermissionRequested -> save(repository::markNotificationPermissionRequested)
             AppAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
         }
     }

@@ -55,15 +55,16 @@ internal class SmsTransport(
             System.currentTimeMillis(), subscriptionId,
         )
         mutex.withLock {
-            if (metadata.receivedSmsId(key) != null) return@withLock true
             val pending = File(pendingDirectory, "$key.json")
             val journal = AtomicFile(pending)
             val saved = if (pending.exists() || File(pending.path + ".bak").exists()) {
                 readPending(pending)
             } else {
+                if (metadata.receivedSmsId(key) != null) return@withLock
                 writeAtomically(pending, encode(message))
                 message
             }
+            SmsRecoveryService.schedule(context)
             persist(saved, journal)
         }
         true
@@ -150,7 +151,11 @@ internal class SmsTransport(
         val parts = metadata.parts(id)
         if (parts.none { it.syncPending }) return
         if (parts.any { it.sent == false }) {
+            val previous = provider.get(id)
             provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
+            if (previous != null && previous.delivery != SmsDelivery.Failed &&
+                metadata.outgoingRequestKey(id)?.startsWith(SmsNotificationActionReceiver.REPLY_KEY) == true
+            ) notifications.replyFailed(previous.threadId)
         } else if (parts.all { it.sent == true || it.delivered != null }) {
             val status = when {
                 parts.any { it.delivered == false } -> Columns.STATUS_FAILED
@@ -165,22 +170,19 @@ internal class SmsTransport(
     }
 
     private suspend fun persist(message: IncomingSms, journal: AtomicFile) {
-        val previous = metadata.receivedSmsId(message.key)
-        if (previous != null) {
-            journal.delete()
-            return
-        }
-        classificationLock.withLock {
+        val id = metadata.receivedSmsId(message.key) ?: classificationLock.withLock {
             val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
-            val cached = metadata.currentPrediction(id, OfflineMessageClassifier.VERSION)
-            val decision = if (cached == null) classifier.classify(message.body) else null
-            val archiveAt = message.receivedAt.takeIf { decision?.archive == true && metadata.canAutoArchive(id) }
-            if (archiveAt == null) notifications.incoming(checkNotNull(provider.get(id)))
+            val decision = classifier.classify(message.body)
+            val archiveAt = message.receivedAt.takeIf { decision.archive }
             metadata.completeIncoming(
                 IncomingReceipt(message.key, id),
-                cached ?: SmsClassification(id, checkNotNull(decision)),
+                SmsClassification(id, decision),
                 archiveAt,
             )
+            id
+        }
+        if (metadata.archivedIds(listOf(id)).isEmpty()) {
+            provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
         }
         journal.delete()
     }

@@ -1,5 +1,6 @@
 package org.persiansms.app
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -16,8 +17,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.feature.protection.ProtectionViewModel
@@ -28,6 +33,7 @@ import org.persiansms.app.sms.SmsServices
 
 class MainActivity : AppCompatActivity() {
     private var initialAccessInProgress = false
+    private val services by lazy { SmsServices.get(applicationContext) }
     private val model by viewModels<AppViewModel> {
         viewModelFactory {
             initializer { AppViewModel(SettingsRepository(applicationContext)) }
@@ -53,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         sms.refreshAccess()
+        if (Manifest.permission.POST_NOTIFICATIONS in result) model.onAction(AppAction.NotificationPermissionRequested)
         if (initialAccessInProgress) {
             finishInitialAccess()
         } else if (result.values.any { !it }) {
@@ -70,6 +77,9 @@ class MainActivity : AppCompatActivity() {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
             val protectionState by protection.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.settings.notifications, state.language, state.loading) {
+                if (!state.loading) refreshNotifications()
+            }
             PersianTheme(state.settings) { dark ->
                 LaunchedEffect(dark) {
                     val bars = if (dark) {
@@ -132,6 +142,9 @@ class MainActivity : AppCompatActivity() {
                 if (!requestSmsRole()) requestInitialPermissions()
             }
             SmsAction.OpenPermissionSettings -> openPermissionSettings()
+            SmsAction.OpenNotificationSettings -> openNotificationSettings(services.notifications.systemSettings())
+            SmsAction.OpenNotificationChannel ->
+                openNotificationSettings(services.notifications.channelSettings(model.state.value.settings.notifications))
             is SmsAction.DialThreadNumber -> openThreadAction(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
             is SmsAction.OpenThreadContact -> {
                 val intent = action.lookupUri?.let { Intent(Intent.ACTION_VIEW, it) }
@@ -141,9 +154,33 @@ class MainActivity : AppCompatActivity() {
             }
             is SmsAction.RequestPermission -> {
                 val needs = sms.permissions(action.permission)
-                if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
+                if (action.permission == SmsPermission.Notifications &&
+                    (needs.isEmpty() || model.state.value.settings.notificationPermissionRequested &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+                ) {
+                    openNotificationSettings(services.notifications.systemSettings())
+                } else if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
+        }
+    }
+
+    private fun refreshNotifications() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                services.notifications.reconcile(refresh = true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                sms.alert(R.string.settings_read_error)
+            }
+        }
+    }
+
+    private fun openNotificationSettings(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            openPermissionSettings()
         }
     }
 

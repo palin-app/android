@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
@@ -56,6 +57,7 @@ import org.persiansms.app.feature.protection.ProtectionAction
 import org.persiansms.app.feature.protection.ProtectionScreen
 import org.persiansms.app.feature.protection.ProtectionUiState
 import org.persiansms.app.feature.settings.SettingsScreen
+import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsArchiveScreen
 import org.persiansms.app.feature.sms.SmsContactsScreen
@@ -80,6 +82,7 @@ private enum class Destination(@StringRes val title: Int, @DrawableRes val icon:
     Archive(R.string.tab_archive, R.drawable.ic_archive),
     Protection(R.string.tab_protection, R.drawable.ic_shield),
     Settings(R.string.tab_settings, R.drawable.ic_settings),
+    Notifications(R.string.notification_settings_title, R.drawable.ic_settings),
 }
 
 private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
@@ -160,8 +163,15 @@ private fun AppShell(
     var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
+    fun goBack() {
+        selected = when {
+            selected == Destination.Notifications -> Destination.Settings
+            selected in mainDestinations -> Destination.Inbox
+            else -> returnTo
+        }
+    }
     BackHandler(enabled = selected != Destination.Inbox) {
-        selected = if (selected in mainDestinations) Destination.Inbox else returnTo
+        goBack()
     }
     LaunchedEffect(smsState.openInbox) {
         if (smsState.openInbox != 0L && opened != smsState.openInbox) {
@@ -188,7 +198,7 @@ private fun AppShell(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
         val primary = selected in mainDestinations && (selected != Destination.Inbox || smsState.route == SmsRoute.Inbox)
-        val menu = Destination.entries.filter { it !in mainDestinations }.map { destination ->
+        val menu = Destination.entries.filter { it !in mainDestinations && it != Destination.Notifications }.map { destination ->
             SmsMenuItem(destination.title) {
                 returnTo = selected
                 selected = destination
@@ -208,14 +218,14 @@ private fun AppShell(
                         label = "destination",
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings
+                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
                             Column(
                                 Modifier.fillMaxSize()
                                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                     .padding(horizontal = Space.medium, vertical = Space.small),
                             ) {
                                 if (destination !in mainDestinations) {
-                                    SmsIconButton(R.drawable.ic_back, R.string.sms_back, { selected = returnTo })
+                                    SmsIconButton(R.drawable.ic_back, R.string.sms_back, ::goBack)
                                 }
                                 when (destination) {
                                     Destination.Inbox -> SmsInboxScreen(
@@ -238,8 +248,17 @@ private fun AppShell(
                                         onAction = onProtectionAction,
                                     )
                                     Destination.Settings -> SettingsScreen(settings, language, onAction) {
+                                        OutlinedButton(
+                                            onClick = { selected = Destination.Notifications },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                                        ) {
+                                            Text(stringResource(R.string.notification_settings_title))
+                                        }
                                         SmsSettings(smsState, onSmsAction)
                                     }
+                                    Destination.Notifications -> NotificationSettingsScreen(
+                                        settings.notifications, smsState, onAction, onSmsAction,
+                                    )
                                 }
                             }
                         }

@@ -83,6 +83,7 @@ class SmsRoleChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) {
             val services = SmsServices.get(context)
+            services.updateNotificationAccess()
             services.roleChanges.tryEmit(Unit)
             if (services.access.isDefault()) SmsRecoveryService.schedule(context)
         }

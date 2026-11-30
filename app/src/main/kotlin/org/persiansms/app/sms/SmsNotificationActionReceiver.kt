@@ -1,0 +1,86 @@
+package org.persiansms.app.sms
+
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.PersistableBundle
+import androidx.core.app.RemoteInput
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.persiansms.app.R
+
+class SmsNotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
+        val data = intent.data?.takeIf { it.scheme == "persiansms" && it.authority == "notification" } ?: return
+        val path = data.pathSegments
+        val threadId = path.firstOrNull()?.toLongOrNull()?.takeIf { it > 0 } ?: return
+        val services = SmsServices.get(context)
+        if (!services.access.isDefault()) return
+        val pending = goAsync()
+        services.background.launch {
+            try {
+                when (intent.action) {
+                    COPY -> if (path.size == 2) {
+                        val message = path[1].toLongOrNull()?.let(services.provider::get)
+                        if (message?.threadId != threadId || message.delivery != SmsDelivery.Received) return@launch
+                        val code = AuthenticationDetector.codeForCopy(message.body) ?: return@launch
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.copySensitive(services.notifications.localizedContext().getString(R.string.sms_copy_otp), code)
+                    }
+                    READ, REPLY -> {
+                        val firstId = path.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 } ?: return@launch
+                        val lastId = path.getOrNull(2)?.toLongOrNull()?.takeIf { it >= firstId } ?: return@launch
+                        if (intent.action == REPLY) {
+                            val requestKey = path.getOrNull(3) ?: return@launch
+                            val body = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_TEXT)?.toString()
+                                ?.takeIf(String::isNotBlank) ?: return@launch
+                            val recipient = services.provider.threadReplyContext(threadId) ?: return@launch
+                            if (recipient.incomingBody?.let(::declaresNoSmsReplies) == true) {
+                                services.notifications.replyFailed(threadId)
+                                services.notifications.reconcile(refresh = true)
+                                return@launch
+                            }
+                            val preferredSim = recipient.incomingSubscriptionId
+                                ?.takeIf { services.access.resolveSim(it) != null }
+                            val sent = services.transport.send(recipient.address, body, preferredSim, REPLY_KEY + requestKey)
+                            if (sent.delivery == SmsDelivery.Failed || sent.delivery == SmsDelivery.DeliveryFailed) {
+                                services.notifications.replyFailed(threadId)
+                                services.notifications.reconcile(refresh = true)
+                                return@launch
+                            }
+                        }
+                        services.notifications.markRead(threadId, firstId, lastId, replied = intent.action == REPLY)
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (intent.action == REPLY) {
+                    services.notifications.replyFailed(threadId)
+                    services.notifications.reconcile(refresh = true)
+                } else {
+                    services.notifications.problem()
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    internal companion object {
+        const val COPY = "org.persiansms.app.notification.COPY_OTP"
+        const val READ = "org.persiansms.app.notification.MARK_READ"
+        const val REPLY = "org.persiansms.app.notification.REPLY"
+        const val REPLY_TEXT = "reply_text"
+        const val REPLY_KEY = "notification-reply-"
+    }
+}
+
+internal fun ClipboardManager.copySensitive(label: String, value: String) {
+    val clip = ClipData.newPlainText(label, value)
+    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    setPrimaryClip(clip)
+}

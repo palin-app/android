@@ -61,7 +61,7 @@ internal fun ThreadHeader(
     val incomingSimSlot = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }?.slot
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
-    BackHandler(expanded && number != null) { expanded = false }
+    BackHandler(expanded) { expanded = false }
     LaunchedEffect(expanded, number, state.access.held) {
         if (expanded && number != null && state.access.held) onAction(SmsAction.ShowThreadDetails)
     }
@@ -69,7 +69,7 @@ internal fun ThreadHeader(
         SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
         val identity = Modifier.weight(1f).heightIn(min = 48.dp)
         Row(
-            modifier = if (number == null) identity else identity.clip(MaterialTheme.shapes.medium).clickable(
+            modifier = identity.clip(MaterialTheme.shapes.medium).clickable(
                 role = Role.Button,
                 onClickLabel = stringResource(
                     if (expanded) R.string.sms_hide_thread_details else R.string.sms_show_thread_details,
@@ -90,13 +90,11 @@ internal fun ThreadHeader(
                 )
                 if (incomingSimSlot != null) ThreadSimIcon(incomingSimSlot + 1)
             }
-            if (number != null) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_down),
-                    contentDescription = null,
-                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
-                )
-            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = null,
+                modifier = Modifier.rotate(if (expanded) 180f else 0f),
+            )
         }
         if (state.access.read) {
             SmsIconButton(
@@ -106,7 +104,7 @@ internal fun ThreadHeader(
             )
         }
     }
-    if (!expanded || number == null) return
+    if (!expanded) return
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -114,6 +112,15 @@ internal fun ThreadHeader(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+            state.threadMuted?.let { muted ->
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onAction(SmsAction.SetThreadMuted(!muted)) },
+                ) {
+                    Text(stringResource(if (muted) R.string.sms_unmute_thread else R.string.sms_mute_thread))
+                }
+            }
+            if (number == null) return@Column
             if (!contact?.name.isNullOrBlank()) {
                 Text(number, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
             }
@@ -153,7 +160,7 @@ internal fun ThreadHeader(
             }
         }
     }
-    if (confirmBlock && state.threadBlocked == false) {
+    if (confirmBlock && number != null && state.threadBlocked == false) {
         AlertDialog(
             onDismissRequest = { confirmBlock = false },
             title = { Text(stringResource(R.string.sms_thread_block)) },

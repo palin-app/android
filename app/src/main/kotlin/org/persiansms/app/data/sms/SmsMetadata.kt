@@ -129,6 +129,9 @@ internal abstract class SmsMetadataDao {
     @Query("SELECT smsId FROM outgoing_sms WHERE `key` = :key")
     abstract suspend fun outgoingSmsId(key: String): Long?
 
+    @Query("SELECT `key` FROM outgoing_sms WHERE smsId = :id LIMIT 1")
+    abstract suspend fun outgoingRequestKey(id: Long): String?
+
     @Query("UPDATE outgoing_sms SET smsId = :smsId WHERE `key` = :key")
     protected abstract suspend fun attachSend(key: String, smsId: Long)
 
