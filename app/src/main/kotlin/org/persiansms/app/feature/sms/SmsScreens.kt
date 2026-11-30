@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import android.os.Build
 import android.os.PersistableBundle
@@ -540,7 +541,11 @@ private fun MessageList(
                     val locale = LocalAppDateLocale.current
                     val calendar = remember(locale) { Calendar.getInstance(locale) }
                     val clipboard = rememberMessageClipboard()
-                    val dayFormatter = rememberSmsDateFormatter("yMMMMEEEEd")
+                    val persianDate = locale.language == "fa"
+                    val dayFormatter = remember(locale, persianDate) {
+                        if (persianDate) SimpleDateFormat("EEEE، d MMMM y", locale)
+                        else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale)
+                    }
                     val clockFormatter = rememberMessageClock()
                     ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     LazyColumn(
@@ -569,7 +574,9 @@ private fun MessageList(
                                         day,
                                         modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium)
                                             .semantics { heading() },
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            textDirection = if (persianDate) TextDirection.Rtl else TextDirection.Ltr,
+                                        ),
                                         textAlign = TextAlign.Center,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
