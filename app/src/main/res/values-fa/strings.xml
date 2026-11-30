@@ -94,6 +94,8 @@
     <string name="sms_thread_empty">هیچ پیام قابل‌نمایشی در این گفت‌وگو نیست.</string>
     <string name="sms_recipient">شمارهٔ گیرنده</string>
     <string name="sms_body_label">متن پیام</string>
+    <string name="sms_choose_emoji">انتخاب ایموجی</string>
+    <string name="sms_close_emoji">تمام</string>
     <string name="sms_send">ارسال</string>
     <string name="sms_draft">پیش‌نویس</string>
     <string name="sms_sending">در حال ارسال</string>
@@ -102,9 +104,10 @@
     <string name="sms_failed">ارسال نشد</string>
     <string name="sms_delivery_failed">تحویل نشد</string>
     <string name="sms_choose_sim">انتخاب سیم‌کارت</string>
-    <string name="sms_default_sim">سیم‌کارت پیش‌فرض</string>
+    <string name="sms_choose_send_sim">با کدام سیم‌کارت ارسال شود؟</string>
+    <string name="sms_cancel_send">انصراف</string>
     <string name="sms_sim_slot">سیم‌کارت %1$s</string>
-    <string name="sms_sim_required">سیم‌کارت فعال را انتخاب کنید یا در تنظیمات اندروید، سیم‌کارت پیش‌فرض پیامک را تعیین کنید.</string>
+    <string name="sms_sim_required">سیم‌کارت برای ارسال این پیام در دسترس نیست. سیم‌کارت‌های فعال را بررسی کنید و دوباره تلاش کنید.</string>
     <string name="sms_invalid_message">یک شمارهٔ معتبر و متنی با طول مناسب برای پیامک وارد کنید.</string>
     <string name="sms_send_error">ارسال کامل نشد. پیش از تلاش دوباره، وضعیت گفت‌وگو را بررسی کنید.</string>
     <string name="sms_attachment_unsupported">ارسال پیوست در این نسخه در دسترس نیست. متن در صفحهٔ نوشتن پیام باقی مانده است.</string>

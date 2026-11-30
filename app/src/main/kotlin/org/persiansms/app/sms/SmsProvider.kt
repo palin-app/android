@@ -112,6 +112,27 @@ internal class SmsProvider(context: Context) {
         }
     }
 
+    suspend fun singleThreadSim(threadId: Long): Int? {
+        val context = currentCoroutineContext()
+        val projection = arrayOf(Columns.SUBSCRIPTION_ID)
+        val where = "${Columns.THREAD_ID}=? AND ${Columns.SUBSCRIPTION_ID}>=0 AND ${Columns.TYPE} IN (?,?,?)"
+        val args = arrayOf(
+            threadId.toString(),
+            Columns.MESSAGE_TYPE_INBOX.toString(),
+            Columns.MESSAGE_TYPE_SENT.toString(),
+            Columns.MESSAGE_TYPE_OUTBOX.toString(),
+        )
+        return checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, args, null)).use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val subscription = cursor.getInt(0)
+            while (cursor.moveToNext()) {
+                context.ensureActive()
+                if (cursor.getInt(0) != subscription) return@use null
+            }
+            subscription
+        }
+    }
+
     suspend fun messages(
         threadId: Long?,
         archived: Set<Long>,

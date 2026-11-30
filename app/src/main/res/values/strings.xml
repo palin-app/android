@@ -94,6 +94,8 @@
     <string name="sms_thread_empty">There are no visible messages in this conversation.</string>
     <string name="sms_recipient">Phone number</string>
     <string name="sms_body_label">Write a message</string>
+    <string name="sms_choose_emoji">Choose an emoji</string>
+    <string name="sms_close_emoji">Done</string>
     <string name="sms_send">Send</string>
     <string name="sms_draft">Draft</string>
     <string name="sms_sending">Sending</string>
@@ -102,9 +104,10 @@
     <string name="sms_failed">Could not send</string>
     <string name="sms_delivery_failed">Could not deliver</string>
     <string name="sms_choose_sim">Choose SIM</string>
-    <string name="sms_default_sim">Default SIM</string>
+    <string name="sms_choose_send_sim">Send with which SIM?</string>
+    <string name="sms_cancel_send">Cancel</string>
     <string name="sms_sim_slot">SIM %1$s</string>
-    <string name="sms_sim_required">Choose an active SIM or set a default SMS SIM in Android settings.</string>
+    <string name="sms_sim_required">A SIM is unavailable for this message. Check your active SIMs and try again.</string>
     <string name="sms_invalid_message">Enter one valid phone number and a message that fits in an SMS.</string>
     <string name="sms_send_error">Could not complete sending. Check the conversation before trying again.</string>
     <string name="sms_attachment_unsupported">Attachments cannot be sent in this version. The text is available in the composer.</string>

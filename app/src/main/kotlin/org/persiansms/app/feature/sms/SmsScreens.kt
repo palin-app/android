@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -107,6 +108,7 @@ import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.smsDestination
 import java.text.DateFormat
 import java.text.NumberFormat
@@ -553,9 +555,12 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 maxLines = 4,
                 enabled = !state.sending,
                 filled = true,
+                trailingIcon = { insertText -> MessageEmojiPicker(!state.sending, insertText) },
             )
             FilledIconButton(
-                onClick = { onAction(SmsAction.Send) },
+                onClick = {
+                    if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
+                },
                 enabled = !state.sending && draft.body.isNotBlank() && draft.address.isNotBlank(),
                 modifier = Modifier.size(56.dp),
                 shape = MaterialTheme.shapes.medium,
@@ -572,48 +577,50 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            if (state.sims.isNotEmpty()) {
-                SimPicker(state, onAction)
-            } else if (!state.access.sims) {
+        if (!state.access.sims) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
-                    Text(stringResource(R.string.sms_choose_sim))
+                    Text(stringResource(R.string.sms_sim_access_request))
                 }
             }
         }
     }
+    if (state.sendSimOptions.isNotEmpty()) SendSimDialog(state.sendSimOptions, onAction)
 }
 
 @Composable
-private fun SimPicker(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val locale = LocalAppLocale.current
-    Box {
-        val current = state.sims.firstOrNull { it.id == state.draft.sim }
-        TextButton(onClick = { expanded = true }, enabled = !state.sending) {
-            val label = if (current == null) {
-                stringResource(R.string.sms_default_sim)
-            } else {
-                current.name.ifBlank { stringResource(R.string.sms_sim_slot, NumberFormat.getIntegerInstance(locale).format(current.slot + 1)) }
-            }
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.sms_default_sim)) },
-                onClick = { expanded = false; onAction(SmsAction.ChooseSim(null)) },
-            )
-            state.sims.forEach { sim ->
-                val label = sim.name.ifBlank {
-                    stringResource(R.string.sms_sim_slot, NumberFormat.getIntegerInstance(locale).format(sim.slot + 1))
+private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
+    val dismiss = { onAction(SmsAction.CancelSendSim) }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.sms_choose_send_sim)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                sims.forEach { sim ->
+                    val slot = stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))
+                    Surface(
+                        onClick = { onAction(SmsAction.SendUsingSim(sim.id)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Column(Modifier.padding(Space.compact)) {
+                            Text(slot, style = MaterialTheme.typography.titleMedium)
+                            if (sim.name.isNotBlank() && sim.name != slot) {
+                                Text(sim.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
                 }
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = { expanded = false; onAction(SmsAction.ChooseSim(sim.id)) },
-                )
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.sms_cancel_send)) }
+        },
+    )
 }
 
 @Composable

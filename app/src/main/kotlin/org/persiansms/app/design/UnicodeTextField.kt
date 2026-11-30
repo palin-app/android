@@ -38,7 +38,7 @@ internal fun UnicodeTextField(
     maxLines: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
     filled: Boolean = false,
-    trailingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
 ) {
     var editing by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(value, TextRange(value.length)))
@@ -65,12 +65,24 @@ internal fun UnicodeTextField(
     }
     if (filled) {
         val colors = MaterialTheme.colorScheme
+        val icon: (@Composable () -> Unit)? = trailingIcon?.let { content ->
+            {
+                content { inserted ->
+                    if (enabled) {
+                        val field = editing
+                        val start = field.selection.min
+                        val text = field.text.replaceRange(start, field.selection.max, inserted)
+                        edit(TextFieldValue(text, TextRange(start + inserted.length)))
+                    }
+                }
+            }
+        }
         TextField(
             value = current,
             onValueChange = edit,
             modifier = modifier.semantics { contentDescription = label },
             placeholder = { Text(label, maxLines = 1) },
-            trailingIcon = trailingIcon,
+            trailingIcon = icon,
             enabled = enabled,
             textStyle = style,
             keyboardOptions = options,

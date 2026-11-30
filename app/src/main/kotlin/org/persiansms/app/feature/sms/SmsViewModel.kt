@@ -45,7 +45,6 @@ internal sealed interface SmsRoute {
 internal data class SmsDraft(
     val address: String = "",
     val body: String = "",
-    val sim: Int? = null,
     val key: String = UUID.randomUUID().toString(),
 )
 
@@ -71,6 +70,7 @@ internal data class SmsUiState(
     val loadingMore: Boolean = false,
     val failed: Boolean = false,
     val sending: Boolean = false,
+    val sendSimOptions: List<SmsSim> = emptyList(),
     val notice: Int? = null,
     val openInbox: Long = 0,
 ) {
@@ -90,6 +90,8 @@ internal sealed interface SmsAction {
     data object Back : SmsAction
     data object More : SmsAction
     data object Send : SmsAction
+    data class SendUsingSim(val id: Int) : SmsAction
+    data object CancelSendSim : SmsAction
     data object Retry : SmsAction
     data object DismissNotice : SmsAction
     data class RequestPermission(val permission: SmsPermission) : SmsAction
@@ -99,7 +101,6 @@ internal sealed interface SmsAction {
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
-    data class ChooseSim(val id: Int?) : SmsAction
     data class InboxFilter(val unreadOnly: Boolean, val sim: Int?) : SmsAction
     data class Archive(val id: Long, val archived: Boolean) : SmsAction
     data class DownloadMms(val key: String) : SmsAction
@@ -173,6 +174,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { current ->
             current.copy(
                 access = access,
+                sendSimOptions = if (access.canSend && access.sims) current.sendSimOptions else emptyList(),
                 recipients = if (access.contacts) current.recipients else null,
                 conversations = if (access.read) current.conversations else emptyList(),
                 messages = if (access.read) current.messages else emptyList(),
@@ -281,6 +283,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.Send -> send()
+            is SmsAction.SendUsingSim -> send(action.id)
+            SmsAction.CancelSendSim -> mutableState.update { it.copy(sendSimOptions = emptyList()) }
             SmsAction.Retry -> refreshAccess()
             SmsAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
             is SmsAction.SurfaceShown -> {
@@ -310,7 +314,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SearchContacts -> mutableState.update { it.copy(recipientQuery = action.query) }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit { it.copy(body = action.body) }
-            is SmsAction.ChooseSim -> edit { it.copy(sim = action.id) }
             is SmsAction.InboxFilter -> {
                 val current = state.value
                 if (current.unreadOnly == action.unreadOnly && current.inboxSim == action.sim) return
@@ -362,7 +365,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         limit = PAGE_SIZE
         mutableState.update {
             it.copy(
-                route = route, draft = draft, messages = emptyList(), more = false,
+                route = route, draft = draft, messages = emptyList(), more = false, sendSimOptions = emptyList(),
                 threadQuery = if (route == it.route) it.threadQuery else "",
                 openInbox = if (external) System.nanoTime() else it.openInbox,
             )
@@ -374,16 +377,38 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { if (it.sending) it else it.copy(draft = update(it.draft)) }
     }
 
-    private fun send() {
+    private fun send(selectedSim: Int? = null) {
         val snapshot = mutableState.value
-        if (!snapshot.access.canSend || snapshot.sending || snapshot.draft.body.isBlank()) return
+        if (!snapshot.access.canSend || !snapshot.access.sims || snapshot.sending || snapshot.draft.body.isBlank()) return
+        if (selectedSim != null && snapshot.sendSimOptions.none { it.id == selectedSim }) return
+        if (selectedSim == null && snapshot.sendSimOptions.isNotEmpty()) return
         val draft = snapshot.draft
-        mutableState.update { it.copy(sending = true) }
+        mutableState.update { it.copy(sending = true, sendSimOptions = emptyList()) }
         viewModelScope.launch {
             try {
-                val message = services.transport.send(draft.address, draft.body, draft.sim, draft.key)
+                val sims = withContext(Dispatchers.IO) { services.access.activeSims() }
+                if (sims.isEmpty()) throw SmsSimUnavailable()
+                val sim = when {
+                    selectedSim != null -> sims.firstOrNull { it.id == selectedSim } ?: throw SmsSimUnavailable()
+                    sims.size == 1 -> sims.single()
+                    else -> withContext(Dispatchers.IO) {
+                        val thread = when (val route = snapshot.route) {
+                            is SmsRoute.Thread -> route
+                            is SmsRoute.Composer -> route.parent
+                            else -> null
+                        }
+                        val preferred = thread?.let { services.provider.singleThreadSim(it.id) }
+                        sims.firstOrNull { it.id == preferred }
+                    }
+                }
+                if (mutableState.value.draft.key != draft.key) return@launch
+                if (sim == null) {
+                    mutableState.update { it.copy(sendSimOptions = sims) }
+                    return@launch
+                }
+                val message = services.transport.send(draft.address, draft.body, sim.id, draft.key)
                 if (mutableState.value.draft.key == draft.key) {
-                    show(SmsRoute.Thread(message.threadId, message.address), SmsDraft(address = message.address, sim = draft.sim))
+                    show(SmsRoute.Thread(message.threadId, message.address), SmsDraft(address = message.address))
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
