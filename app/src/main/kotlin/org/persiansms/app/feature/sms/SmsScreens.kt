@@ -312,19 +312,20 @@ private fun ConversationRow(
                         if (conversation.unread > 0) {
                             val number = localizedNumber(conversation.unread)
                             val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
-                            Surface(
-                                modifier = Modifier.weight(0.38f, fill = false),
-                                color = colors.tertiaryContainer,
-                                contentColor = colors.onTertiaryContainer,
-                                shape = CircleShape,
-                            ) {
-                                Text(
-                                    number,
-                                    modifier = Modifier.clearAndSetSemantics { contentDescription = label }
-                                        .padding(horizontal = Space.small, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    textAlign = TextAlign.Center,
-                                )
+                            Box(Modifier.weight(0.38f), contentAlignment = Alignment.CenterEnd) {
+                                Surface(
+                                    color = colors.tertiaryContainer,
+                                    contentColor = colors.onTertiaryContainer,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(
+                                        number,
+                                        modifier = Modifier.clearAndSetSemantics { contentDescription = label }
+                                            .padding(horizontal = Space.small, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
                             }
                         }
                     }
