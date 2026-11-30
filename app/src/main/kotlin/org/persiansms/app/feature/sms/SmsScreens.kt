@@ -68,8 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -621,7 +619,6 @@ private fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, editRecipient: Boolean) {
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
-    val messageFocus = remember { FocusRequester() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
             val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -657,12 +654,12 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
             UnicodeTextField(
                 value = draft.body,
                 onValueChange = { onAction(SmsAction.EditBody(it)) },
-                modifier = Modifier.weight(1f).focusRequester(messageFocus),
+                modifier = Modifier.weight(1f),
                 label = stringResource(R.string.sms_body_label),
                 maxLines = 4,
                 enabled = !state.sending,
                 filled = true,
-                trailingIcon = { insertText -> MessageEmojiPicker(!state.sending, messageFocus, insertText) },
+                trailingIcon = { insertText -> MessageEmojiPicker(!state.sending, insertText) },
             )
             FilledIconButton(
                 onClick = {

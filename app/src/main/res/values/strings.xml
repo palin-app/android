@@ -95,7 +95,6 @@
     <string name="sms_recipient">Phone number</string>
     <string name="sms_body_label">Write a message</string>
     <string name="sms_choose_emoji">Choose an emoji</string>
-    <string name="sms_open_app_emoji">Open the app’s emoji picker</string>
     <string name="sms_close_emoji">Done</string>
     <string name="sms_send">Send</string>
     <string name="sms_draft">Draft</string>

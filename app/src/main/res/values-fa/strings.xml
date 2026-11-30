@@ -95,7 +95,6 @@
     <string name="sms_recipient">شمارهٔ گیرنده</string>
     <string name="sms_body_label">متن پیام</string>
     <string name="sms_choose_emoji">انتخاب ایموجی</string>
-    <string name="sms_open_app_emoji">بازکردن ایموجی‌های برنامه</string>
     <string name="sms_close_emoji">تمام</string>
     <string name="sms_send">ارسال</string>
     <string name="sms_draft">پیش‌نویس</string>
