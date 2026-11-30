@@ -5,10 +5,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal enum class ThemeMode(val key: String) {
     System("system"),
@@ -39,6 +42,12 @@ internal enum class NotificationOption(val key: Preferences.Key<Boolean>) {
     Previews(booleanPreferencesKey("notification_previews")),
 }
 
+internal data class InboxPreferences(
+    val sim: Int? = null,
+    val pinned: Set<Long> = emptySet(),
+    val muted: Set<Long> = emptySet(),
+)
+
 internal val messageTextScaleRange = 0.875f..2f
 
 private val Context.settingsStore by preferencesDataStore(name = "settings")
@@ -47,11 +56,36 @@ private val themeKey = stringPreferencesKey("theme_mode")
 private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
+private val inboxSimKey = intPreferencesKey("inbox_sim")
+private val pinnedThreadsKey = stringSetPreferencesKey("inbox_pinned_threads")
 private val mutedThreadsKey = stringSetPreferencesKey("notification_muted_threads")
 private val notificationPermissionRequestedKey = booleanPreferencesKey("notification_permission_requested")
 
 internal class SettingsRepository(context: Context) {
     private val store = context.applicationContext.settingsStore
+
+    val inboxPreferences = store.data.map {
+        InboxPreferences(
+            sim = it[inboxSimKey],
+            pinned = it[pinnedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+            muted = it[mutedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setInboxSim(sim: Int?) {
+        store.edit { if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim }
+    }
+
+    suspend fun setThreadsPinned(ids: Set<Long>, pinned: Boolean) {
+        store.edit { it.updateThreads(pinnedThreadsKey, ids, pinned) }
+    }
+
+    suspend fun forgetThreads(ids: Set<Long>) {
+        store.edit {
+            it.updateThreads(pinnedThreadsKey, ids, false)
+            it.updateThreads(mutedThreadsKey, ids, false)
+        }
+    }
 
     suspend fun load(): AppSettings = store.data.first().toSettings()
 
@@ -79,12 +113,20 @@ internal class SettingsRepository(context: Context) {
     suspend fun isThreadMuted(threadId: Long): Boolean =
         threadId.toString() in store.data.first()[mutedThreadsKey].orEmpty()
 
-    suspend fun setThreadMuted(threadId: Long, muted: Boolean) {
-        val id = threadId.toString()
-        store.edit {
-            val threads = it[mutedThreadsKey].orEmpty()
-            it[mutedThreadsKey] = if (muted) threads + id else threads - id
-        }
+    suspend fun setThreadMuted(threadId: Long, muted: Boolean) = setThreadsMuted(setOf(threadId), muted)
+
+    suspend fun setThreadsMuted(ids: Set<Long>, muted: Boolean) {
+        store.edit { it.updateThreads(mutedThreadsKey, ids, muted) }
+    }
+
+    private fun androidx.datastore.preferences.core.MutablePreferences.updateThreads(
+        key: Preferences.Key<Set<String>>,
+        ids: Set<Long>,
+        enabled: Boolean,
+    ) {
+        val keys = ids.map(Long::toString)
+        val threads = this[key].orEmpty()
+        this[key] = if (enabled) threads + keys else threads - keys.toSet()
     }
 
     private fun Preferences.toSettings(): AppSettings = AppSettings(

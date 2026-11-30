@@ -9,6 +9,10 @@ import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
 import org.persiansms.app.R
 
 internal data class SmsAccess(
@@ -76,9 +80,33 @@ internal class SmsAccessManager(private val context: Context) {
     fun activeSims(): List<SmsSim> {
         if (!has(Manifest.permission.READ_PHONE_STATE)) return emptyList()
         return context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
-            .map { SmsSim(it.subscriptionId, it.simSlotIndex, it.displayName?.toString().orEmpty()) }
-            .sortedBy(SmsSim::slot)
+            .filter { it.subscriptionId >= 0 && it.simSlotIndex >= 0 }
+            .map {
+                SmsSim(it.subscriptionId, it.simSlotIndex, it.carrierName?.toString().orEmpty().ifBlank {
+                    it.displayName?.toString().orEmpty()
+                })
+            }
+            .sortedWith(compareBy(SmsSim::slot, SmsSim::id))
     }
+
+    fun subscriptionChanges() = callbackFlow {
+        val manager = context.getSystemService(SubscriptionManager::class.java)
+        if (manager == null) {
+            close()
+            return@callbackFlow
+        }
+        val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() {
+                trySend(Unit)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            manager.addOnSubscriptionsChangedListener(context.mainExecutor, listener)
+        } else {
+            manager.addOnSubscriptionsChangedListener(listener)
+        }
+        awaitClose { manager.removeOnSubscriptionsChangedListener(listener) }
+    }.flowOn(Dispatchers.Main.immediate)
 
     fun resolveSim(selected: Int?): Int? {
         val active = activeSims()

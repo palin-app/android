@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.persiansms.app.data.sms.ArchivedPosition
 
 internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
 
@@ -33,7 +34,13 @@ internal data class SmsMessageRow(
     val delivery: SmsDelivery,
 )
 
-internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int, val searchQuery: String)
+internal data class SmsConversation(
+    val latest: SmsMessageRow,
+    val unread: Int,
+    val searchQuery: String,
+    val pinned: Boolean = false,
+    val subscriptionId: Int? = null,
+)
 internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
@@ -121,12 +128,14 @@ internal class SmsProvider(context: Context) {
         afterId: Long,
         limit: Int,
         throughId: Long = Long.MAX_VALUE,
+        includeOutgoing: Boolean = false,
     ): List<UnreadSms> {
         if (threads.isEmpty()) return emptyList()
         val sim = if (subscriptionId == null) "" else " AND ${Columns.SUBSCRIPTION_ID}=?"
-        val where = "${Columns.READ}=0 AND ${Columns.TYPE}=? AND ${BaseColumns._ID}>? AND ${BaseColumns._ID}<=? AND " +
-            "${Columns.THREAD_ID} IN (${threads.joinToString(",") { "?" }})$sim"
-        val args = listOf(Columns.MESSAGE_TYPE_INBOX.toString(), afterId.toString(), throughId.toString()) +
+        val inbox = if (includeOutgoing) "" else " AND ${Columns.TYPE}=${Columns.MESSAGE_TYPE_INBOX}"
+        val where = "${Columns.READ}=0 AND ${BaseColumns._ID}>? AND ${BaseColumns._ID}<=? AND " +
+            "${Columns.THREAD_ID} IN (${threads.joinToString(",") { "?" }})$inbox$sim"
+        val args = listOf(afterId.toString(), throughId.toString()) +
             threads.map(Long::toString) + listOfNotNull(subscriptionId?.toString())
         return queryWindow(
             arrayOf(BaseColumns._ID, Columns.THREAD_ID), where, args, "${BaseColumns._ID} ASC", limit,
@@ -265,16 +274,49 @@ internal class SmsProvider(context: Context) {
 
     fun markRead(threadId: Long, ids: Set<Long>) {
         for (chunk in ids.chunked(100)) {
-            val args = listOf(threadId.toString(), Columns.MESSAGE_TYPE_INBOX.toString()) + chunk.map(Long::toString)
-            val where = "${Columns.THREAD_ID}=? AND ${Columns.TYPE}=? AND ${Columns.READ}=0 AND " +
-                "${BaseColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
-            val values = ContentValues().apply {
-                put(Columns.READ, 1)
-                put(Columns.SEEN, 1)
-            }
-            resolver.update(Sms.CONTENT_URI, values, where, args.toTypedArray())
+            val args = listOf(threadId.toString()) + chunk.map(Long::toString)
+            val where = "${Columns.THREAD_ID}=? AND ${Columns.READ}=0 AND ${inClause(BaseColumns._ID, chunk.size)}"
+            resolver.update(Sms.CONTENT_URI, readValues(true), where, args.toTypedArray())
         }
     }
+
+    fun markThreadsRead(ids: Set<Long>) {
+        for (chunk in ids.chunked(100)) {
+            val where = "${Columns.READ}=0 AND ${inClause(Columns.THREAD_ID, chunk.size)}"
+            resolver.update(Sms.CONTENT_URI, readValues(true), where, chunk.map(Long::toString).toTypedArray())
+        }
+    }
+
+    fun markUnread(threadId: Long, messageId: Long) {
+        val where = "${Columns.THREAD_ID}=? AND ${BaseColumns._ID}=? AND ${Columns.READ}=1"
+        resolver.update(Sms.CONTENT_URI, readValues(false), where, arrayOf(threadId.toString(), messageId.toString()))
+    }
+
+    fun deleteThreads(ids: Set<Long>) {
+        for (chunk in ids.chunked(100)) {
+            resolver.delete(Sms.CONTENT_URI, inClause(Columns.THREAD_ID, chunk.size), chunk.map(Long::toString).toTypedArray())
+        }
+    }
+
+    suspend fun latestSmsId(): Long = queryWindow(
+        arrayOf(BaseColumns._ID), null, emptyList(), "${BaseColumns._ID} DESC", 1,
+    ) { it.getLong(0) }.firstOrNull() ?: 0
+
+    suspend fun threadPositions(threads: List<Long>, after: Long, through: Long, limit: Int): List<ArchivedPosition> =
+        queryWindow(
+            arrayOf(BaseColumns._ID, Columns.DATE),
+            "${BaseColumns._ID}>? AND ${BaseColumns._ID}<=? AND ${inClause(Columns.THREAD_ID, threads.size)}",
+            listOf(after.toString(), through.toString()) + threads.map(Long::toString),
+            "${BaseColumns._ID} ASC",
+            limit,
+        ) { ArchivedPosition(it.getLong(0), it.getLong(1)) }
+
+    private fun readValues(read: Boolean) = ContentValues().apply {
+        put(Columns.READ, if (read) 1 else 0)
+        put(Columns.SEEN, 1)
+    }
+
+    private fun inClause(column: String, size: Int) = "$column IN (${List(size) { "?" }.joinToString(",")})"
 
     fun get(id: Long): SmsMessageRow? =
         resolver.query(ContentUris.withAppendedId(Sms.CONTENT_URI, id), projection, null, null, null)

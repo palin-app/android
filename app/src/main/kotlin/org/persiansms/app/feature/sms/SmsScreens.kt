@@ -19,7 +19,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,11 +44,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -80,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -157,13 +155,17 @@ internal fun SmsInboxScreen(
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val conversations = inboxPages.collectAsLazyPagingItems()
-            val outdated = conversations.itemCount > 0 && conversations.peek(0)?.searchQuery != state.query
+            val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
+                it.searchQuery != state.query || it.subscriptionId != state.inboxSim
+            } == true
             val waitingForSearch = state.access.read && (
-                outdated || state.query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
+                state.inboxPreferences == null || !state.simsLoaded ||
+                    outdated || state.query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
             )
             ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, onAction)
             if (waitingForSearch) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            if (state.access.canSend) {
+            if (state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
+            if (state.access.canSend && state.inboxSelection.isEmpty()) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.sms_new)) },
                     icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -205,7 +207,9 @@ private fun ConversationList(
         searchOpen = false
         onAction(SmsAction.Search(""))
     }
-    BackHandler(searching, onBack = closeSearch)
+    val selecting = state.inboxSelection.isNotEmpty()
+    BackHandler(searching && !selecting, onBack = closeSearch)
+    BackHandler(selecting) { onAction(SmsAction.ClearInboxSelection) }
 
     val locale = LocalAppDateLocale.current
     val calendar = remember(locale) { Calendar.getInstance(locale) }
@@ -215,7 +219,7 @@ private fun ConversationList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(bottom = if (state.access.canSend) 88.dp else Space.medium),
+        contentPadding = PaddingValues(bottom = if (state.access.canSend && !selecting) 88.dp else Space.medium),
     ) {
         item(key = "inbox-heading", contentType = "heading") {
             Column(
@@ -232,14 +236,18 @@ private fun ConversationList(
         }
         if (state.access.read) {
             stickyHeader(key = "inbox-controls", contentType = "controls") {
-                InboxToolbar(
-                    state = state,
-                    menu = inboxMenu,
-                    searching = searching,
-                    focusSearch = searchOpen,
-                    onSearch = { if (searching) closeSearch() else searchOpen = true },
-                    onAction = onAction,
-                )
+                if (selecting) {
+                    InboxSelectionToolbar(state, onAction)
+                } else {
+                    InboxToolbar(
+                        state = state,
+                        menu = inboxMenu,
+                        searching = searching,
+                        focusSearch = searchOpen,
+                        onSearch = { if (searching) closeSearch() else searchOpen = true },
+                        onAction = onAction,
+                    )
+                }
             }
         }
         when {
@@ -286,7 +294,8 @@ private fun ConversationList(
                         date = date,
                         first = index == 0 && conversations.loadState.prepend.endOfPaginationReached,
                         last = index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached,
-                        onOpen = { onAction(SmsAction.OpenThread(conversation.latest, fromSearch = state.query.isNotBlank())) },
+                        state = state,
+                        onAction = onAction,
                     )
                 }
                 pagingBoundary(conversations, newer = false)
@@ -317,17 +326,16 @@ private fun InboxToolbar(
                 Modifier.padding(start = Space.small, end = Space.tiny),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                InboxSimFilters(state, onAction, Modifier.weight(1f))
-                IconToggleButton(
-                    checked = state.unreadOnly,
-                    onCheckedChange = { onAction(SmsAction.InboxFilter(it, state.inboxSim)) },
-                    colors = IconButtonDefaults.iconToggleButtonColors(
-                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                ) {
-                    Icon(painterResource(R.drawable.ic_filter), contentDescription = stringResource(R.string.sms_filter_unread))
+                Box(Modifier.weight(1f).padding(start = Space.tiny)) {
+                    state.sims.firstOrNull { it.id == state.inboxSim }?.let {
+                        Text(
+                            stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                InboxFilterMenu(state, onAction)
                 SmsIconButton(
                     if (searching) R.drawable.ic_close else R.drawable.ic_search,
                     if (searching) R.string.sms_close_search else R.string.sms_search,
@@ -341,34 +349,6 @@ private fun InboxToolbar(
             MessageSearchField(state.query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
             LaunchedEffect(focusSearch) {
                 if (focusSearch) focus.requestFocus()
-            }
-        }
-    }
-}
-
-@Composable
-private fun InboxSimFilters(state: SmsUiState, onAction: (SmsAction) -> Unit, modifier: Modifier) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(Space.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilterChip(
-            selected = state.inboxSim == null,
-            onClick = { onAction(SmsAction.InboxFilter(state.unreadOnly, null)) },
-            label = { Text(stringResource(R.string.sms_filter_all)) },
-        )
-        if (!state.access.sims) {
-            SmsIconButton(R.drawable.ic_filter, R.string.sms_choose_sim, {
-                onAction(SmsAction.RequestPermission(SmsPermission.Sim))
-            })
-        } else if (state.sims.size > 1) {
-            state.sims.forEach { sim ->
-                FilterChip(
-                    selected = state.inboxSim == sim.id,
-                    onClick = { onAction(SmsAction.InboxFilter(state.unreadOnly, sim.id)) },
-                    label = { Text(stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))) },
-                )
             }
         }
     }
@@ -442,19 +422,40 @@ private fun ConversationRow(
     date: String,
     first: Boolean,
     last: Boolean,
-    onOpen: () -> Unit,
+    state: SmsUiState,
+    onAction: (SmsAction) -> Unit,
 ) {
     val row = conversation.latest
+    val target = conversation.inboxTarget()
+    val selecting = state.inboxSelection.isNotEmpty()
+    val checked = row.threadId in state.inboxSelection
+    val muted = row.threadId in state.inboxPreferences?.muted.orEmpty()
+    var menuOpen by remember { mutableStateOf(false) }
+    val toggle = { onAction(SmsAction.SelectInboxThread(target)) }
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val preview = smsText(row.body, textCache, preview = true)
     val top = if (first) 24.dp else 0.dp
     val bottom = if (last) 24.dp else 0.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Surface(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        color = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        modifier = Modifier.fillMaxWidth().clip(shape)
+            .then(if (selecting) Modifier.semantics { selected = checked } else Modifier)
+            .combinedClickable(
+                onLongClickLabel = stringResource(if (selecting) R.string.sms_inbox_select else R.string.sms_inbox_row_actions),
+                onLongClick = {
+                    if (selecting) toggle() else {
+                        onAction(SmsAction.LoadInboxBlockStatus(target))
+                        menuOpen = true
+                    }
+                },
+                onClick = {
+                    if (selecting) toggle()
+                    else onAction(SmsAction.OpenThread(row, fromSearch = state.query.isNotBlank()))
+                },
+            ),
+        color = if (checked) colors.secondaryContainer else colors.surfaceContainerLow,
+        shape = shape,
     ) {
         Column {
             Row(
@@ -462,9 +463,25 @@ private fun ConversationRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
             ) {
-                SmsAvatar(contact)
+                if (checked) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onSecondaryContainer)
+                    }
+                } else SmsAvatar(contact)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                        if (conversation.pinned) {
+                            Icon(
+                                painterResource(R.drawable.ic_pin), stringResource(R.string.sms_inbox_pinned),
+                                Modifier.align(Alignment.CenterVertically).size(16.dp), tint = colors.onSurfaceVariant,
+                            )
+                        }
+                        if (muted) {
+                            Icon(
+                                painterResource(R.drawable.ic_mute), stringResource(R.string.sms_inbox_muted),
+                                Modifier.align(Alignment.CenterVertically).size(16.dp), tint = colors.onSurfaceVariant,
+                            )
+                        }
                         SmsIdentity(contact, row.address, Modifier.weight(1f).alignByBaseline())
                         Text(
                             date,
@@ -511,6 +528,7 @@ private fun ConversationRow(
             }
             if (!last) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
+        InboxConversationMenu(conversation, state, menuOpen && !selecting, { menuOpen = false }, onAction)
     }
 }
 

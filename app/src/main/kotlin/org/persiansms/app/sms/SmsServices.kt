@@ -1,6 +1,7 @@
 package org.persiansms.app.sms
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +19,10 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.SettingsRepository
+import org.persiansms.app.data.sms.ArchivedMessage
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SmsServices private constructor(context: Context) {
@@ -57,6 +60,22 @@ internal class SmsServices private constructor(context: Context) {
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         observeSms.value = state.held && state.read
+    }
+
+    suspend fun archiveThreads(threads: Set<Long>) = classificationLock.withLock {
+        val through = provider.latestSmsId()
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            for (chunk in threads.chunked(100)) {
+                var after = 0L
+                do {
+                    val positions = provider.threadPositions(chunk, after, through, 100)
+                    if (positions.isEmpty()) break
+                    metadata.archiveAll(positions.map { ArchivedMessage(it.smsId, now, it.smsDate) })
+                    after = positions.last().smsId
+                } while (positions.size == 100 && after < through)
+            }
+        }
     }
 
     companion object {

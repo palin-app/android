@@ -8,7 +8,6 @@
     <string name="inbox_title">Conversations</string>
     <string name="sms_more_options">More options</string>
     <string name="sms_close_search">Close search</string>
-    <string name="sms_filter_all">All</string>
     <string name="sms_filter_unread">Unread</string>
     <string name="sms_unread_empty">No unread conversations</string>
     <string name="sms_no_contacts">No contacts with phone numbers</string>
@@ -176,5 +175,29 @@
     <plurals name="sms_unread">
         <item quantity="one">%1$s unread</item>
         <item quantity="other">%1$s unread</item>
+    </plurals>
+    <string name="sms_filter_all_sims">All SIM cards</string>
+    <string name="sms_sim_slot_carrier">SIM %1$s — %2$s</string>
+    <string name="sms_inbox_filters">Filter conversations</string>
+    <string name="sms_sim_filter_active">Filter conversations, %1$s selected</string>
+    <string name="sms_unread_filter_active">Filter conversations, unread only</string>
+    <string name="sms_inbox_row_actions">Conversation actions</string>
+    <string name="sms_inbox_select">Select conversations</string>
+    <string name="sms_inbox_clear_selection">Clear selection</string>
+    <string name="sms_inbox_mark_unread">Mark as unread</string>
+    <string name="sms_inbox_pin">Pin conversation</string>
+    <string name="sms_inbox_unpin">Unpin conversation</string>
+    <string name="sms_inbox_pinned">Pinned</string>
+    <string name="sms_inbox_muted">Muted</string>
+    <string name="sms_inbox_archive">Archive conversation</string>
+    <string name="sms_inbox_delete">Delete conversation</string>
+    <string name="sms_inbox_delete_confirm_button">Delete</string>
+    <plurals name="sms_inbox_selected">
+        <item quantity="one">%1$s conversation selected</item>
+        <item quantity="other">%1$s conversations selected</item>
+    </plurals>
+    <plurals name="sms_inbox_delete_confirm">
+        <item quantity="one">Permanently delete all SMS messages in the selected conversation?</item>
+        <item quantity="other">Permanently delete all SMS messages in the %1$s selected conversations?</item>
     </plurals>
 </resources>

@@ -53,16 +53,43 @@ internal class SmsPagingRepository(
             }
         }.map { page -> page.map { row -> row.message } }
 
-    fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean) =
+    fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean, pinned: Set<Long>) =
         seekPages(changes) {
             val search = MessageSearch(query, showContacts, checkContactNames = true)
             val heads = LruCache<Long, SmsKey>(256)
             val unread = LruCache<Long, Int>(256)
             val windows = Mutex()
-            SeekPagingSource(keyOf = { conversation: SmsConversation -> conversation.latest.key }) { boundary, newer, inclusive, limit ->
+            var pinnedRows: List<SmsConversation>? = null
+            SeekPagingSource<InboxKey, SmsConversation>(
+                keyOf = { InboxKey(it.pinned, it.latest.key) },
+            ) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     windows.withLock {
-                        conversationWindow(search, heads, unread, sim, unreadOnly, boundary, newer, inclusive, limit)
+                        val regularBoundary = boundary?.takeUnless(InboxKey::pinned)?.message
+                        if (newer && boundary == null) return@withLock emptyList()
+                        val regular = if (newer && regularBoundary != null) {
+                            conversationWindow(search, heads, unread, sim, unreadOnly, pinned, regularBoundary, true, false, limit)
+                        } else {
+                            emptyList()
+                        }
+                        if (regular.size == limit) return@withLock regular
+                        val pins = if (newer || regularBoundary == null) {
+                            val rows = pinnedRows ?: pinnedConversations(search, sim, unreadOnly, pinned).also { pinnedRows = it }
+                            val pinBoundary = boundary?.takeIf(InboxKey::pinned)?.message
+                            val ordered = if (newer) rows.asReversed() else rows
+                            ordered.asSequence().filter {
+                                if (pinBoundary == null) return@filter true
+                                val position = compareValuesBy(it.latest.key, pinBoundary, SmsKey::date, SmsKey::id)
+                                if (newer) position > 0 else position < 0 || inclusive && position == 0
+                            }.take(limit - regular.size).toList()
+                        } else {
+                            emptyList()
+                        }
+                        if (newer) return@withLock regular + pins
+                        if (pins.size == limit) return@withLock pins
+                        pins + conversationWindow(
+                            search, heads, unread, sim, unreadOnly, pinned, regularBoundary, false, inclusive, limit - pins.size,
+                        )
                     }
                 }
             }
@@ -170,12 +197,32 @@ internal class SmsPagingRepository(
         }
     }
 
+    private suspend fun pinnedConversations(
+        search: MessageSearch,
+        sim: Int?,
+        unreadOnly: Boolean,
+        pinned: Set<Long>,
+    ): List<SmsConversation> = buildList {
+        for (batch in pinned.chunked(PROVIDER_BATCH)) {
+            val heads = LruCache<Long, SmsKey>(PROVIDER_BATCH)
+            resolveHeads(search, batch, heads, sim)
+            val unread = LruCache<Long, Int>(PROVIDER_BATCH)
+            val messages = provider.messagesByIds(heads.snapshot().values.map(SmsKey::id)).values
+            countUnread(messages.map(SmsMessageRow::threadId), unread, sim)
+            for (row in messages) {
+                val count = unread[row.threadId] ?: 0
+                if (!unreadOnly || count > 0) add(SmsConversation(row, count, search.query, pinned = true, subscriptionId = sim))
+            }
+        }
+    }.sortedWith(compareByDescending<SmsConversation> { it.latest.date }.thenByDescending { it.latest.id })
+
     private suspend fun conversationWindow(
         search: MessageSearch,
         heads: LruCache<Long, SmsKey>,
         unread: LruCache<Long, Int>,
         sim: Int?,
         unreadOnly: Boolean,
+        pinned: Set<Long>,
         boundary: SmsKey?,
         newer: Boolean,
         inclusive: Boolean,
@@ -186,6 +233,7 @@ internal class SmsPagingRepository(
         val result = ArrayList<SmsConversation>(limit)
         val excluded = LinkedHashSet<Long>()
         val scanSize = if (search.isEmpty) PROVIDER_BATCH else INBOX_SEARCH_BATCH
+        val excludedPins = pinned.takeIf { it.size <= 200 }.orEmpty()
         if (!newer && boundary != null) {
             heads.snapshot().forEach { (thread, head) ->
                 if (head.date > boundary.date || head.date == boundary.date &&
@@ -198,9 +246,9 @@ internal class SmsPagingRepository(
         while (result.size < limit) {
             val rows = provider.messageWindow(
                 cursor, newer, include, scanSize,
-                excludedThreads = excluded, subscriptionId = sim,
+                excludedThreads = excluded + excludedPins, subscriptionId = sim,
             )
-            val candidates = withoutArchive(search.filter(rows)).filter { it.threadId > 0 }
+            val candidates = withoutArchive(search.filter(rows.filter { it.threadId > 0 && it.threadId !in pinned }))
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
             if (cursor == null) {
                 for (row in candidates) {
@@ -220,7 +268,7 @@ internal class SmsPagingRepository(
             for (row in requested) {
                 val unreadCount = unread[row.threadId] ?: 0
                 if (unreadOnly && unreadCount == 0) continue
-                result += SmsConversation(row, unreadCount, search.query)
+                result += SmsConversation(row, unreadCount, search.query, subscriptionId = sim)
                 if (result.size == limit) return result
             }
             if (rows.size < scanSize) break
@@ -254,7 +302,7 @@ internal class SmsPagingRepository(
         var after = 0L
         val counts = HashMap<Long, Int>()
         while (true) {
-            val rows = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH)
+            val rows = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH, includeOutgoing = true)
             val archived = if (rows.isEmpty()) emptySet() else metadata.archivedIds(rows.map(UnreadSms::id)).toHashSet()
             for (row in rows) {
                 if (row.id !in archived) counts[row.threadId] = counts.getOrDefault(row.threadId, 0) + 1
@@ -316,6 +364,8 @@ internal class SmsPagingRepository(
             return nameParts.all(normalized::contains) || normalized.replace(" ", "").contains(joinedNameQuery)
         }
     }
+
+    private data class InboxKey(val pinned: Boolean, val message: SmsKey)
 
     private data class ArchiveRow(val key: SmsKey, val message: SmsMessageRow)
     private val ArchivedPosition.key get() = SmsKey(smsDate, smsId)

@@ -26,10 +26,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.sms.SmsAccess
@@ -72,7 +74,12 @@ internal data class SmsUiState(
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
     val unreadOnly: Boolean = false,
-    val inboxSim: Int? = null,
+    val simsLoaded: Boolean = false,
+    val inboxPreferences: InboxPreferences? = null,
+    val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
+    val inboxDelete: List<InboxTarget> = emptyList(),
+    val inboxActionRunning: Boolean = false,
+    val inboxBlocked: Pair<Long, Boolean>? = null,
     val threadQuery: String = "",
     val threadReplyAllowed: Boolean? = null,
     val threadIncomingSubscriptionId: Int? = null,
@@ -87,7 +94,18 @@ internal data class SmsUiState(
     val sendSimOptions: List<SmsSim> = emptyList(),
     val notice: Int? = null,
     val openInbox: Long = 0,
-)
+) {
+    val inboxSim: Int? get() = inboxPreferences?.sim?.takeIf { id -> sims.any { it.id == id } }
+}
+
+internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long)
+
+internal fun SmsConversation.inboxTarget() = InboxTarget(latest.threadId, latest.address, latest.id)
+
+internal enum class InboxOperation(val requiresRole: Boolean) {
+    Read(true), Unread(true), Pin(false), Unpin(false), Mute(false), Unmute(false),
+    Archive(false), Block(true), Unblock(true), Delete(true),
+}
 
 internal sealed interface SmsAction {
     data object RequestRole : SmsAction
@@ -118,7 +136,14 @@ internal sealed interface SmsAction {
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
-    data class InboxFilter(val unreadOnly: Boolean, val sim: Int?) : SmsAction
+    data class SetInboxSim(val id: Int?) : SmsAction
+    data class SetInboxUnreadOnly(val unreadOnly: Boolean) : SmsAction
+    data class SelectInboxThread(val target: InboxTarget) : SmsAction
+    data object ClearInboxSelection : SmsAction
+    data class LoadInboxBlockStatus(val target: InboxTarget) : SmsAction
+    data class ApplyInboxOperation(val operation: InboxOperation, val target: InboxTarget? = null) : SmsAction
+    data object ConfirmInboxDelete : SmsAction
+    data object DismissInboxDelete : SmsAction
     data class MessagesVisible(val threadId: Long, val rows: List<VisibleSms>) : SmsAction
     data class Archive(val id: Long, val date: Long, val archived: Boolean) : SmsAction
     data class DownloadMms(val key: String) : SmsAction
@@ -137,12 +162,17 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var contactLoad: Job? = null
     private var simLoad: Job? = null
     private var blockStatusLoad: Job? = null
+    private var inboxBlockLoad: Job? = null
 
     val conversations: Flow<PagingData<SmsConversation>> = pages(
-        options = { InboxOptions(it.query, it.access.contacts, it.inboxSim, it.unreadOnly) },
+        options = { state ->
+            state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
+                InboxOptions(state.query, state.access.contacts, state.inboxSim, state.unreadOnly, it.pinned)
+            }
+        },
         query = InboxOptions::query,
         clearPendingResults = true,
-    ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly) }
+    ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly, it.pinned) }
 
     val archive: Flow<PagingData<SmsMessageRow>> = pages(
         options = { Pair(it.archiveQuery, it.access.contacts) },
@@ -193,6 +223,15 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
         viewModelScope.launch {
+            services.settings.inboxPreferences
+                .catch {
+                    if (it is CancellationException) throw it
+                    alert(R.string.settings_read_error)
+                    emit(InboxPreferences())
+                }
+                .collect { preferences -> mutableState.update { it.copy(inboxPreferences = preferences) } }
+        }
+        viewModelScope.launch {
             services.metadata.observeMms()
                 .catch { if (it is CancellationException) throw it else alert(R.string.sms_read_error) }
                 .collectLatest { media -> mutableState.update { it.copy(media = media) } }
@@ -235,6 +274,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             refreshAccess()
         } else {
             contactLoad?.cancel()
+            simLoad?.cancel()
+            simLoad = null
         }
     }
 
@@ -246,6 +287,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { current ->
             current.copy(
                 access = access,
+                simsLoaded = !access.sims || old.sims && current.simsLoaded,
+                sims = current.sims.takeIf { access.sims }.orEmpty(),
+                inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
+                inboxDelete = current.inboxDelete.takeIf { access.read && access.held }.orEmpty(),
                 notificationsEnabled = services.notifications.enabled(),
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
                 threadIncomingSubscriptionId = current.threadIncomingSubscriptionId.takeIf { access.read },
@@ -255,22 +300,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             )
         }
         if (old.held && !access.held) alert(R.string.sms_role_lost)
-        simLoad?.cancel()
-        simLoad = viewModelScope.launch {
-            val sims = withContext(Dispatchers.IO) {
-                try {
-                    services.access.activeSims()
-                } catch (_: SecurityException) {
-                    emptyList()
-                } catch (_: UnsupportedOperationException) {
-                    emptyList()
-                }
-            }
-            mutableState.update { current ->
-                val available = if (current.access.sims) sims else emptyList()
-                current.copy(sims = available, inboxSim = current.inboxSim?.takeIf { id -> available.any { it.id == id } })
-            }
-        }
+        observeSims(access.sims)
         if (pendingRecovery?.isActive != true) {
             pendingRecovery = viewModelScope.launch {
                 try {
@@ -347,6 +377,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SurfaceShown -> {
                 if (surface != action.surface) {
                     surface = action.surface
+                    if (surface != SmsSurface.Inbox) clearInboxSelection()
                     if (surface == SmsSurface.Contacts) refreshRecipients()
                 }
             }
@@ -369,13 +400,25 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SearchContacts -> mutableState.update { it.copy(recipientQuery = action.query) }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit { it.copy(body = action.body) }
-            is SmsAction.InboxFilter -> {
-                val current = state.value
-                if (current.unreadOnly == action.unreadOnly && current.inboxSim == action.sim) return
-                mutableState.update {
-                    it.copy(unreadOnly = action.unreadOnly, inboxSim = action.sim)
-                }
+            is SmsAction.SetInboxSim -> setInboxSim(action.id)
+            is SmsAction.SetInboxUnreadOnly -> mutableState.update { it.copy(unreadOnly = action.unreadOnly) }
+            is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
+            SmsAction.ClearInboxSelection -> clearInboxSelection()
+            is SmsAction.LoadInboxBlockStatus -> loadInboxBlockStatus(action.target)
+            is SmsAction.ApplyInboxOperation -> {
+                val targets = action.target?.let(::listOf) ?: state.value.inboxSelection.values.toList()
+                if (action.operation == InboxOperation.Delete) {
+                    if (state.value.access.held && !state.value.inboxActionRunning) {
+                        mutableState.update { it.copy(inboxDelete = targets) }
+                    }
+                } else applyInboxOperation(action.operation, targets)
             }
+            SmsAction.ConfirmInboxDelete -> {
+                val targets = state.value.inboxDelete
+                mutableState.update { it.copy(inboxDelete = emptyList()) }
+                applyInboxOperation(InboxOperation.Delete, targets)
+            }
+            SmsAction.DismissInboxDelete -> mutableState.update { it.copy(inboxDelete = emptyList()) }
             is SmsAction.MessagesVisible -> markVisible(action)
             is SmsAction.Archive -> changeArchive(action)
             is SmsAction.DownloadMms -> viewModelScope.launch {
@@ -423,6 +466,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             val sameThread = nextThread != null && nextThread == previousThread
             it.copy(
                 route = route, draft = draft, sendSimOptions = emptyList(),
+                inboxSelection = emptyMap(), inboxDelete = emptyList(),
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
                 threadBlockUpdating = sameThread && it.threadBlockUpdating,
                 threadMuted = it.threadMuted.takeIf { nextThread != null && nextThread.id == previousThread?.id },
@@ -436,6 +480,127 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 sentMessageId = sentMessageId ?: it.sentMessageId.takeIf { _ -> nextThread?.id == previousThread?.id },
                 openInbox = if (external) System.nanoTime() else it.openInbox,
             )
+        }
+    }
+
+    private fun observeSims(enabled: Boolean) {
+        if (!enabled || !foreground) {
+            simLoad?.cancel()
+            simLoad = null
+            return
+        }
+        if (simLoad?.isActive == true) return
+        simLoad = viewModelScope.launch {
+            services.access.subscriptionChanges()
+                .onStart { emit(Unit) }
+                .conflate()
+                .catch {
+                    if (it is CancellationException) throw it
+                    mutableState.update { it.copy(sims = emptyList(), simsLoaded = true) }
+                }
+                .collect {
+                    val sims = withContext(Dispatchers.IO) {
+                        try {
+                            services.access.activeSims()
+                        } catch (_: SecurityException) {
+                            emptyList()
+                        } catch (_: UnsupportedOperationException) {
+                            emptyList()
+                        }
+                    }
+                    mutableState.update { it.copy(sims = sims.takeIf { _ -> it.access.sims }.orEmpty(), simsLoaded = true) }
+                }
+        }
+    }
+
+    private fun setInboxSim(id: Int?) {
+        if (id != null && state.value.sims.none { it.id == id }) return
+        viewModelScope.launch {
+            try {
+                services.settings.setInboxSim(id)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.settings_write_error)
+            }
+        }
+    }
+
+    private fun clearInboxSelection() {
+        mutableState.update { it.copy(inboxSelection = emptyMap(), inboxDelete = emptyList()) }
+    }
+
+    private fun toggleInboxSelection(target: InboxTarget) {
+        if (state.value.inboxActionRunning) return
+        mutableState.update {
+            val selection = it.inboxSelection
+            val id = target.threadId
+            it.copy(inboxSelection = if (id in selection) selection - id else selection + (id to target))
+        }
+    }
+
+    private fun loadInboxBlockStatus(target: InboxTarget) {
+        inboxBlockLoad?.cancel()
+        mutableState.update { it.copy(inboxBlocked = null) }
+        if (!state.value.access.held) return
+        val number = smsDestination(target.address) ?: return
+        inboxBlockLoad = viewModelScope.launch {
+            val blocked = try {
+                services.blockedNumbers.status(number)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            if (blocked != null) mutableState.update { it.copy(inboxBlocked = target.threadId to blocked) }
+        }
+    }
+
+    private fun applyInboxOperation(operation: InboxOperation, targets: List<InboxTarget>) {
+        val current = state.value
+        if (targets.isEmpty() || current.inboxActionRunning || !current.access.read ||
+            operation.requiresRole && !current.access.held
+        ) return
+        val ids = targets.mapTo(HashSet(), InboxTarget::threadId)
+        mutableState.update { it.copy(inboxActionRunning = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    when (operation) {
+                        InboxOperation.Read -> services.provider.markThreadsRead(ids)
+                        InboxOperation.Unread -> {
+                            val archived = targets.chunked(100).flatMap { chunk ->
+                                services.metadata.archivedIds(chunk.map(InboxTarget::messageId))
+                            }.toSet()
+                            targets.filterNot { it.messageId in archived }.forEach {
+                                services.provider.markUnread(it.threadId, it.messageId)
+                            }
+                        }
+                        InboxOperation.Pin, InboxOperation.Unpin ->
+                            services.settings.setThreadsPinned(ids, operation == InboxOperation.Pin)
+                        InboxOperation.Mute, InboxOperation.Unmute ->
+                            services.settings.setThreadsMuted(ids, operation == InboxOperation.Mute)
+                        InboxOperation.Archive -> services.archiveThreads(ids)
+                        InboxOperation.Block, InboxOperation.Unblock -> {
+                            val blocked = operation == InboxOperation.Block
+                            for (number in targets.map { requireNotNull(smsDestination(it.address)) }.distinct()) {
+                                check(services.blockedNumbers.setBlocked(number, blocked) == blocked)
+                            }
+                        }
+                        InboxOperation.Delete -> {
+                            services.provider.deleteThreads(ids)
+                            services.settings.forgetThreads(ids)
+                        }
+                    }
+                    if (operation in setOf(InboxOperation.Read, InboxOperation.Mute, InboxOperation.Archive, InboxOperation.Delete)) {
+                        services.notifications.reconcile()
+                    }
+                }
+                mutableState.update { it.copy(inboxSelection = it.inboxSelection - ids) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_thread_action_error)
+            } finally {
+                mutableState.update { it.copy(inboxActionRunning = false) }
+            }
         }
     }
 
@@ -647,7 +812,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private data class InboxOptions(val query: String, val contacts: Boolean, val sim: Int?, val unreadOnly: Boolean)
+    private data class InboxOptions(
+        val query: String,
+        val contacts: Boolean,
+        val sim: Int?,
+        val unreadOnly: Boolean,
+        val pinned: Set<Long>,
+    )
     private data class ThreadOptions(
         val id: Long,
         val query: String,

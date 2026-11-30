@@ -80,6 +80,9 @@ internal abstract class SmsMetadataDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun archive(row: ArchivedMessage)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun archiveAll(rows: List<ArchivedMessage>)
+
     @Query("DELETE FROM archive WHERE smsId = :id")
     protected abstract suspend fun unarchive(id: Long)
 

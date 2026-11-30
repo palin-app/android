@@ -8,7 +8,6 @@
     <string name="inbox_title">گفت‌وگوها</string>
     <string name="sms_more_options">گزینه‌های بیشتر</string>
     <string name="sms_close_search">بستن جست‌وجو</string>
-    <string name="sms_filter_all">همه</string>
     <string name="sms_filter_unread">خوانده‌نشده</string>
     <string name="sms_unread_empty">گفت‌وگوی خوانده‌نشده‌ای وجود ندارد</string>
     <string name="sms_no_contacts">مخاطبی با شمارهٔ تلفن وجود ندارد</string>
@@ -176,5 +175,29 @@
     <plurals name="sms_unread">
         <item quantity="one">%1$s خوانده‌نشده</item>
         <item quantity="other">%1$s خوانده‌نشده</item>
+    </plurals>
+    <string name="sms_filter_all_sims">همهٔ سیم‌کارت‌ها</string>
+    <string name="sms_sim_slot_carrier">سیم‌کارت %1$s — %2$s</string>
+    <string name="sms_inbox_filters">فیلتر گفت‌وگوها</string>
+    <string name="sms_sim_filter_active">فیلتر گفت‌وگوها، %1$s انتخاب شده</string>
+    <string name="sms_unread_filter_active">فیلتر گفت‌وگوها، فقط خوانده‌نشده‌ها</string>
+    <string name="sms_inbox_row_actions">عملیات گفت‌وگو</string>
+    <string name="sms_inbox_select">انتخاب گفت‌وگوها</string>
+    <string name="sms_inbox_clear_selection">لغو انتخاب</string>
+    <string name="sms_inbox_mark_unread">علامت‌گذاری به‌عنوان خوانده‌نشده</string>
+    <string name="sms_inbox_pin">سنجاق کردن گفت‌وگو</string>
+    <string name="sms_inbox_unpin">برداشتن سنجاق گفت‌وگو</string>
+    <string name="sms_inbox_pinned">سنجاق‌شده</string>
+    <string name="sms_inbox_muted">بی‌صدا</string>
+    <string name="sms_inbox_archive">بایگانی گفت‌وگو</string>
+    <string name="sms_inbox_delete">حذف گفت‌وگو</string>
+    <string name="sms_inbox_delete_confirm_button">حذف</string>
+    <plurals name="sms_inbox_selected">
+        <item quantity="one">%1$s گفت‌وگو انتخاب شده</item>
+        <item quantity="other">%1$s گفت‌وگو انتخاب شده</item>
+    </plurals>
+    <plurals name="sms_inbox_delete_confirm">
+        <item quantity="one">همهٔ پیامک‌های گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
+        <item quantity="other">همهٔ پیامک‌های %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
 </resources>
