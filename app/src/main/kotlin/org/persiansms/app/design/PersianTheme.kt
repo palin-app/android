@@ -67,6 +67,8 @@ internal val vazirmatn = FontFamily(
 )
 
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
+internal val LocalAppDateLocale = staticCompositionLocalOf { Locale.ENGLISH }
+private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
 private fun typography(locale: Locale, isRtl: Boolean): Typography {
     val persian = locale.language == "fa"
@@ -193,6 +195,7 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
 
     CompositionLocalProvider(
         LocalAppLocale provides locale,
+        LocalAppDateLocale provides if (locale.language == "fa") persianDateLocale else locale,
         LocalLayoutDirection provides layoutDirection,
     ) {
         MaterialTheme(colorScheme = scheme, typography = type, shapes = shape) {

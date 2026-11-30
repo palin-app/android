@@ -105,6 +105,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.MmsRecord
+import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.MessageEmptyState
@@ -121,7 +122,6 @@ import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.key as smsKey
-import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 
@@ -192,7 +192,7 @@ private fun ConversationList(
     }
     BackHandler(searching, onBack = closeSearch)
 
-    val locale = LocalAppLocale.current
+    val locale = LocalAppDateLocale.current
     val calendar = remember(locale) { Calendar.getInstance(locale) }
     val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
     val shortDate = rememberSmsDateFormatter("MMMd")
@@ -537,7 +537,7 @@ private fun MessageList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
-                    val locale = LocalAppLocale.current
+                    val locale = LocalAppDateLocale.current
                     val calendar = remember(locale) { Calendar.getInstance(locale) }
                     val clipboard = rememberMessageClipboard()
                     val dayFormatter = rememberSmsDateFormatter("yMMMMEEEEd")
@@ -1013,7 +1013,7 @@ private fun localizedNumber(number: Int): String {
 
 @Composable
 private fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
-    val locale = LocalAppLocale.current
+    val locale = LocalAppDateLocale.current
     return remember(skeleton, locale) { LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale) }
 }
 
@@ -1040,9 +1040,10 @@ private fun sameDay(calendar: Calendar, first: Long, second: Long): Boolean {
 
 @Composable
 private fun smsTime(timestamp: Long): String {
-    val locale = LocalAppLocale.current
+    val locale = LocalAppDateLocale.current
     return remember(timestamp, locale) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale).format(Date(timestamp))
+        LocalizedDateFormat.getDateTimeInstance(LocalizedDateFormat.SHORT, LocalizedDateFormat.SHORT, locale)
+            .format(Date(timestamp))
     }
 }
 

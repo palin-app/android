@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.protection
 
+import android.icu.text.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.smsPagingConfig
 import org.persiansms.app.design.InputKind
-import org.persiansms.app.design.LocalAppLocale
+import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
@@ -54,7 +55,6 @@ import org.persiansms.app.sms.Classification
 import org.persiansms.app.sms.ClassificationConfidence
 import org.persiansms.app.sms.FeedbackCorrection
 import org.persiansms.app.sms.ReviewMessage
-import java.text.DateFormat
 import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,7 +68,7 @@ internal fun ClassificationReviewScreen(
     val list = rememberLazyListState()
     var pendingArchive by remember { mutableStateOf<Set<Long>?>(null) }
     ResetListOnChange(list, state.filter.toString())
-    val locale = LocalAppLocale.current
+    val locale = LocalAppDateLocale.current
     val dateFormatter = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
