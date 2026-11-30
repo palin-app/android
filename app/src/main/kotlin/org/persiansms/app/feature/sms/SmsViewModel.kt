@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import kotlinx.coroutines.CancellationException
@@ -134,6 +136,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val conversations: Flow<PagingData<SmsConversation>> = pages(
         options = { InboxOptions(it.query, it.access.contacts, it.inboxSim, it.unreadOnly) },
         query = InboxOptions::query,
+        clearPendingResults = true,
     ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly) }
 
     val archive: Flow<PagingData<SmsMessageRow>> = pages(
@@ -162,6 +165,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun <O : Any, T : Any> pages(
         options: (SmsUiState) -> O?,
         query: (O) -> String,
+        clearPendingResults: Boolean = false,
         load: (O) -> Flow<PagingData<T>>,
     ): Flow<PagingData<T>> = state.map { if (it.access.read) options(it) else null }
         .distinctUntilChanged()
@@ -170,7 +174,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 if (settings == null) {
                     emit(PagingData.empty<T>())
                 } else {
-                    if (query(settings).isNotBlank()) delay(250)
+                    if (clearPendingResults) {
+                        val idle = LoadState.NotLoading(endOfPaginationReached = false)
+                        emit(PagingData.empty<T>(LoadStates(LoadState.Loading, idle, idle)))
+                    }
+                    if (query(settings).isNotBlank()) delay(if (clearPendingResults) 160 else 250)
                     emitAll(load(settings))
                 }
             }

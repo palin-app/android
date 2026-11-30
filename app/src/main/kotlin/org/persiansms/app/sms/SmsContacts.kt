@@ -9,6 +9,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -70,6 +71,31 @@ internal class SmsContacts(private val context: Context) {
         null
     } catch (_: IllegalArgumentException) {
         null
+    }
+
+    suspend fun hasNameMatch(matches: (String) -> Boolean): Boolean? {
+        val caller = currentCoroutineContext()
+        return try {
+            context.contentResolver.query(
+                Contacts.CONTENT_URI,
+                arrayOf(Contacts.DISPLAY_NAME_PRIMARY),
+                "${Contacts.HAS_PHONE_NUMBER} != 0",
+                null,
+                null,
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    caller.ensureActive()
+                    if (cursor.getString(0)?.let(matches) == true) return@use true
+                }
+                false
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        }
     }
 
     suspend fun find(address: String): SmsContact? = withContext(Dispatchers.IO) {

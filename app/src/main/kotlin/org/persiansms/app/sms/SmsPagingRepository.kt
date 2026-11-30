@@ -55,7 +55,7 @@ internal class SmsPagingRepository(
 
     fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean) =
         seekPages(changes) {
-            val search = MessageSearch(query, showContacts)
+            val search = MessageSearch(query, showContacts, checkContactNames = true)
             val heads = LruCache<Long, SmsKey>(256)
             val unread = LruCache<Long, Int>(256)
             val windows = Mutex()
@@ -185,6 +185,7 @@ internal class SmsPagingRepository(
         var include = inclusive
         val result = ArrayList<SmsConversation>(limit)
         val excluded = LinkedHashSet<Long>()
+        val scanSize = if (search.isEmpty) PROVIDER_BATCH else INBOX_SEARCH_BATCH
         if (!newer && boundary != null) {
             heads.snapshot().forEach { (thread, head) ->
                 if (head.date > boundary.date || head.date == boundary.date &&
@@ -196,10 +197,10 @@ internal class SmsPagingRepository(
         }
         while (result.size < limit) {
             val rows = provider.messageWindow(
-                cursor, newer, include, PROVIDER_BATCH,
+                cursor, newer, include, scanSize,
                 excludedThreads = excluded, subscriptionId = sim,
             )
-            val candidates = search.filter(withoutArchive(rows)).filter { it.threadId > 0 }
+            val candidates = withoutArchive(search.filter(rows)).filter { it.threadId > 0 }
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
             if (cursor == null) {
                 for (row in candidates) {
@@ -219,10 +220,10 @@ internal class SmsPagingRepository(
             for (row in requested) {
                 val unreadCount = unread[row.threadId] ?: 0
                 if (unreadOnly && unreadCount == 0) continue
-                result += SmsConversation(row, unreadCount)
+                result += SmsConversation(row, unreadCount, search.query)
                 if (result.size == limit) return result
             }
-            if (rows.size < PROVIDER_BATCH) break
+            if (rows.size < scanSize) break
             cursor = rows.last().key
             include = false
         }
@@ -239,7 +240,7 @@ internal class SmsPagingRepository(
         var after: SmsKey? = null
         while (pending.isNotEmpty()) {
             val rows = provider.messageWindow(after, false, false, PROVIDER_BATCH, threadIds = pending, subscriptionId = sim)
-            for (row in search.filter(withoutArchive(rows))) {
+            for (row in withoutArchive(search.filter(rows))) {
                 if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
             }
             if (rows.size < PROVIDER_BATCH) return
@@ -270,12 +271,18 @@ internal class SmsPagingRepository(
         return if (archived.isEmpty()) rows else rows.filterNot { it.id in archived }
     }
 
-    private inner class MessageSearch(query: String, private val showContacts: Boolean) {
+    private inner class MessageSearch(
+        val query: String,
+        private val showContacts: Boolean,
+        private val checkContactNames: Boolean = false,
+    ) {
         private val search = PersianSearch(query)
         private val phoneQuery = smsSearchNumber(query)
         private val nameParts = PersianSearch.normalize(query).split(' ').filter(String::isNotEmpty)
         private val joinedNameQuery = nameParts.joinToString("")
         private val contactMatches = LruCache<String, Boolean>(192)
+        private val senderMatches = LruCache<String, Boolean>(256)
+        private var contactNamesMatch: Boolean? = null
         val isEmpty: Boolean get() = search.isEmpty
 
         suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
@@ -283,16 +290,25 @@ internal class SmsPagingRepository(
             val matched = withContext(Dispatchers.Default) {
                 rows.map { row ->
                     ensureActive()
-                    search.matches(row.body) || search.matches(row.address) ||
-                        phoneQuery?.let { smsSearchNumber(row.address)?.contains(it) } == true
+                    matchesSender(row.address) || search.matches(row.body)
                 }
             }
+            if (matched.all { it }) return rows
+            if (!showContacts) return rows.filterIndexed { index, _ -> matched[index] }
+            if (checkContactNames && contactNamesMatch == null) {
+                contactNamesMatch = contacts.hasNameMatch(::matchesContact) != false
+            }
             return rows.filterIndexed { index, row ->
-                matched[index] || showContacts && (contactMatches[row.address] ?: (
+                matched[index] || contactNamesMatch != false && (contactMatches[row.address] ?: (
                     contacts.nameForSearch(row.address)?.let(::matchesContact) == true
                 ).also { contactMatches.put(row.address, it) })
             }
         }
+
+        private fun matchesSender(address: String): Boolean =
+            senderMatches[address] ?: (
+                search.matches(address) || phoneQuery?.let { smsSearchNumber(address)?.contains(it) } == true
+            ).also { senderMatches.put(address, it) }
 
         private fun matchesContact(name: String): Boolean {
             if (search.matches(name)) return true
@@ -306,5 +322,6 @@ internal class SmsPagingRepository(
 
     private companion object {
         const val PROVIDER_BATCH = 96
+        const val INBOX_SEARCH_BATCH = 192
     }
 }

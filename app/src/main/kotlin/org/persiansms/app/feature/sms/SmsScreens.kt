@@ -158,7 +158,13 @@ internal fun SmsInboxScreen(
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
-            ConversationList(state, inboxPages.collectAsLazyPagingItems(), contacts, menu, inboxScroll, textCache, onAction)
+            val conversations = inboxPages.collectAsLazyPagingItems()
+            val outdated = conversations.itemCount > 0 && conversations.peek(0)?.searchQuery != state.query
+            val waitingForSearch = state.access.read && (
+                outdated || state.query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
+            )
+            ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, onAction)
+            if (waitingForSearch) CircularProgressIndicator(Modifier.align(Alignment.Center))
             if (state.access.canSend) {
                 ExtendedFloatingActionButton(
                     text = { Text(stringResource(R.string.sms_new)) },
@@ -191,6 +197,7 @@ private fun ConversationList(
     menu: List<SmsMenuItem>,
     listState: LazyListState,
     textCache: SmsTextCache,
+    waitingForSearch: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -238,6 +245,7 @@ private fun ConversationList(
             }
         }
         when {
+            waitingForSearch -> Unit
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> item("inbox-loading", "loading") { LoadingRow() }
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
             state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {

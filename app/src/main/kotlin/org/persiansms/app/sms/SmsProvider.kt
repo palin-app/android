@@ -33,7 +33,7 @@ internal data class SmsMessageRow(
     val delivery: SmsDelivery,
 )
 
-internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int)
+internal data class SmsConversation(val latest: SmsMessageRow, val unread: Int, val searchQuery: String)
 internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
