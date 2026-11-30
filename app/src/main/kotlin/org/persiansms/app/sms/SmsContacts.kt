@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import android.util.LruCache
@@ -12,7 +13,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-internal data class SmsContact(val name: String, val photo: Bitmap?)
+internal data class SmsContact(val name: String, val photo: Bitmap?, val lookupUri: Uri?)
 internal data class SmsRecipient(val name: String, val number: String)
 
 internal class SmsContacts(private val context: Context) {
@@ -77,7 +78,7 @@ internal class SmsContacts(private val context: Context) {
             avatars[address]?.let { return@withContext it }
             val resolver = context.contentResolver
             val entry = lookup(address)
-            if (entry.name == null && entry.photoUri == null) return@withContext null
+            if (entry.name == null && entry.photoUri == null && entry.lookupUri == null) return@withContext null
             val photo = entry.photoUri?.let { value ->
                 try {
                     resolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it) }
@@ -85,7 +86,7 @@ internal class SmsContacts(private val context: Context) {
                     null
                 }
             }
-            val contact = SmsContact(entry.name.orEmpty(), photo)
+            val contact = SmsContact(entry.name.orEmpty(), photo, entry.lookupUri)
             synchronized(this@SmsContacts) {
                 if (version == generation) avatars.put(address, contact)
             }
@@ -102,9 +103,12 @@ internal class SmsContacts(private val context: Context) {
         val version = generation
         details[address]?.let { return it }
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
-        val projection = arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.PHOTO_THUMBNAIL_URI)
+        val projection = arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.PHOTO_THUMBNAIL_URI, PhoneLookup._ID, PhoneLookup.LOOKUP_KEY)
         val contact = context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) ContactDetails(cursor.getString(0), cursor.getString(1)) else ContactDetails()
+            if (cursor.moveToFirst()) {
+                val lookupUri = cursor.getString(3)?.let { Contacts.getLookupUri(cursor.getLong(2), it) }
+                ContactDetails(cursor.getString(0), cursor.getString(1), lookupUri)
+            } else ContactDetails()
         } ?: ContactDetails()
         synchronized(this) {
             if (version == generation) details.put(address, contact)
@@ -112,5 +116,5 @@ internal class SmsContacts(private val context: Context) {
         return if (version == generation) contact else ContactDetails()
     }
 
-    private data class ContactDetails(val name: String? = null, val photoUri: String? = null)
+    private data class ContactDetails(val name: String? = null, val photoUri: String? = null, val lookupUri: Uri? = null)
 }

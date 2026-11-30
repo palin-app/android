@@ -90,6 +90,15 @@
     <string name="sms_no_matches">No matching messages</string>
     <string name="sms_search_hint">Try a different word or phone number.</string>
     <string name="sms_unknown_sender">Unknown sender</string>
+    <string name="sms_show_thread_details">Show sender details</string>
+    <string name="sms_hide_thread_details">Hide sender details</string>
+    <string name="sms_thread_call">Call</string>
+    <string name="sms_thread_add_contact">Add to contacts</string>
+    <string name="sms_thread_view_contact">View contact</string>
+    <string name="sms_thread_block">Block number</string>
+    <string name="sms_thread_unblock">Unblock number</string>
+    <string name="sms_thread_block_description">Android will block incoming calls and text messages from this number.</string>
+    <string name="sms_thread_action_error">Could not complete the action.</string>
     <string name="sms_back">Back</string>
     <string name="sms_thread_empty">There are no visible messages in this conversation.</string>
     <string name="sms_recipient">Phone number</string>

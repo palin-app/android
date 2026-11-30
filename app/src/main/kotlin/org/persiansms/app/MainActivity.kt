@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract.Contacts
+import android.provider.ContactsContract.Intents.Insert
 import android.provider.Settings
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -130,11 +132,28 @@ class MainActivity : AppCompatActivity() {
                 if (!requestSmsRole()) requestInitialPermissions()
             }
             SmsAction.OpenPermissionSettings -> openPermissionSettings()
+            is SmsAction.DialThreadNumber -> openThreadAction(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
+            is SmsAction.OpenThreadContact -> {
+                val intent = action.lookupUri?.let { Intent(Intent.ACTION_VIEW, it) }
+                    ?: Intent(Intent.ACTION_INSERT_OR_EDIT).setType(Contacts.CONTENT_ITEM_TYPE)
+                        .putExtra(Insert.PHONE, action.number)
+                openThreadAction(intent)
+            }
             is SmsAction.RequestPermission -> {
                 val needs = sms.permissions(action.permission)
                 if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
+        }
+    }
+
+    private fun openThreadAction(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            sms.alert(R.string.sms_thread_action_error)
+        } catch (_: SecurityException) {
+            sms.alert(R.string.sms_thread_action_error)
         }
     }
 

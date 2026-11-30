@@ -499,7 +499,7 @@ private fun MessageList(
     onTextScaleChange: (Float) -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
-    val contact = contactFor(thread.address, contacts, state.access.contacts)
+    val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
     var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
     val searching = showSearch || state.threadQuery.isNotEmpty()
     val closeSearch = {
@@ -508,22 +508,7 @@ private fun MessageList(
     }
     BackHandler(searching, onBack = closeSearch)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-        ) {
-            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
-            SmsAvatar(contact)
-            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
-            if (state.access.read) {
-                SmsIconButton(
-                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
-                    if (searching) R.string.sms_close_search else R.string.sms_search,
-                    { if (searching) closeSearch() else showSearch = true },
-                )
-            }
-        }
+        ThreadHeader(thread, contact, state, searching, { if (searching) closeSearch() else showSearch = true }, onAction)
         HorizontalDivider()
         if (state.access.read && searching) MessageSearchField(state.threadQuery, onAction, filled = true)
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1004,8 +989,8 @@ private fun PermissionSetting(
 }
 
 @Composable
-private fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean): SmsContact? {
-    val contact by produceState<SmsContact?>(null, address, contacts, allowed) {
+private fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean, revision: Long = 0): SmsContact? {
+    val contact by produceState<SmsContact?>(null, address, contacts, allowed, revision) {
         value = null
         if (allowed) value = contacts?.find(address)
     }

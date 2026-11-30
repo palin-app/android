@@ -23,6 +23,7 @@ internal class SmsServices private constructor(context: Context) {
     val transport = SmsTransport(context, access, provider, metadata, notifications, classificationLock)
     val mms = MmsInbox(context, access, metadata, notifications)
     val contacts = SmsContacts(context)
+    val blockedNumbers = SmsBlockedNumbers(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false).map { Unit }

@@ -71,6 +71,9 @@ internal data class SmsUiState(
     val inboxSim: Int? = null,
     val threadQuery: String = "",
     val threadReplyAllowed: Boolean? = null,
+    val threadBlocked: Boolean? = null,
+    val threadBlockUpdating: Boolean = false,
+    val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
     val archiveQuery: String = "",
     val sending: Boolean = false,
@@ -97,6 +100,10 @@ internal sealed interface SmsAction {
     data class RequestPermission(val permission: SmsPermission) : SmsAction
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
     data class OpenThread(val row: SmsMessageRow) : SmsAction
+    data object ShowThreadDetails : SmsAction
+    data class DialThreadNumber(val number: String) : SmsAction
+    data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction
+    data class SetThreadBlocked(val blocked: Boolean) : SmsAction
     data class Search(val query: String) : SmsAction
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
@@ -119,6 +126,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var pendingRecovery: Job? = null
     private var contactLoad: Job? = null
     private var simLoad: Job? = null
+    private var blockStatusLoad: Job? = null
 
     val conversations: Flow<PagingData<SmsConversation>> = pages(
         options = { InboxOptions(it.query, it.access.contacts, it.inboxSim, it.unreadOnly) },
@@ -202,6 +210,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         foreground = active
         if (active) {
             contacts.invalidate()
+            mutableState.update {
+                if (it.route is SmsRoute.Thread) it.copy(threadContactRevision = it.threadContactRevision + 1) else it
+            }
             refreshAccess()
         } else {
             contactLoad?.cancel()
@@ -216,6 +227,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             current.copy(
                 access = access,
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
+                threadBlocked = current.threadBlocked.takeIf { access.held },
                 sendSimOptions = if (access.canSend && access.sims) current.sendSimOptions else emptyList(),
                 recipients = if (access.contacts) current.recipients else null,
             )
@@ -250,6 +262,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         }
         if (surface == SmsSurface.Contacts) refreshRecipients()
+        if (state.value.threadBlocked != null) refreshThreadBlock()
     }
 
     fun openIntent(intent: Intent) {
@@ -318,6 +331,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 SmsRoute.Thread(action.row.threadId, action.row.address),
                 SmsDraft(address = action.row.address),
             )
+            SmsAction.ShowThreadDetails -> refreshThreadBlock()
+            is SmsAction.SetThreadBlocked -> setThreadBlocked(action.blocked)
             is SmsAction.Search -> {
                 mutableState.update {
                     when {
@@ -356,7 +371,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.RequestRole, SmsAction.RequestInitialAccess,
-            SmsAction.OpenPermissionSettings, is SmsAction.RequestPermission -> Unit
+            SmsAction.OpenPermissionSettings, is SmsAction.RequestPermission,
+            is SmsAction.DialThreadNumber, is SmsAction.OpenThreadContact -> Unit
         }
     }
 
@@ -380,8 +396,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update {
             val previousThread = (it.route as? SmsRoute.Thread) ?: (it.route as? SmsRoute.Composer)?.parent
             val nextThread = (route as? SmsRoute.Thread) ?: (route as? SmsRoute.Composer)?.parent
+            val sameThread = nextThread != null && nextThread == previousThread
             it.copy(
                 route = route, draft = draft, sendSimOptions = emptyList(),
+                threadBlocked = it.threadBlocked.takeIf { sameThread },
+                threadBlockUpdating = sameThread && it.threadBlockUpdating,
                 threadQuery = if (sentMessageId == null && nextThread?.id == previousThread?.id) it.threadQuery else "",
                 threadReplyAllowed = it.threadReplyAllowed.takeIf { _ ->
                     nextThread != null && nextThread.id == previousThread?.id && nextThread.address.isNotBlank()
@@ -394,6 +413,54 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun edit(update: (SmsDraft) -> SmsDraft) {
         mutableState.update { if (it.sending) it else it.copy(draft = update(it.draft)) }
+    }
+
+    private fun refreshThreadBlock() {
+        val current = state.value
+        if (!current.access.held || current.threadBlockUpdating) return
+        val thread = current.route as? SmsRoute.Thread ?: return
+        val number = smsDestination(thread.address) ?: return
+        blockStatusLoad?.cancel()
+        blockStatusLoad = viewModelScope.launch {
+            val blocked = try {
+                services.blockedNumbers.status(number)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            mutableState.update {
+                if (it.route == thread && it.access.held) it.copy(threadBlocked = blocked) else it
+            }
+        }
+    }
+
+    private fun setThreadBlocked(blocked: Boolean) {
+        val current = state.value
+        if (!current.access.held || current.threadBlockUpdating || current.threadBlocked != !blocked) return
+        val thread = current.route as? SmsRoute.Thread ?: return
+        val number = smsDestination(thread.address) ?: return
+        blockStatusLoad?.cancel()
+        mutableState.update { it.copy(threadBlockUpdating = true) }
+        viewModelScope.launch {
+            try {
+                val result = services.blockedNumbers.setBlocked(number, blocked)
+                check(result == blocked)
+                mutableState.update {
+                    if (it.route == thread && it.access.held) it.copy(threadBlocked = result) else it
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if (state.value.route == thread) {
+                    alert(R.string.sms_thread_action_error)
+                    mutableState.update { it.copy(threadBlockUpdating = false) }
+                    refreshThreadBlock()
+                }
+            } finally {
+                mutableState.update {
+                    if (it.route == thread) it.copy(threadBlockUpdating = false) else it
+                }
+            }
+        }
     }
 
     private fun send(selectedSim: Int? = null) {

@@ -90,6 +90,15 @@
     <string name="sms_no_matches">پیامی پیدا نشد</string>
     <string name="sms_search_hint">واژه یا شمارهٔ دیگری را امتحان کنید.</string>
     <string name="sms_unknown_sender">فرستندهٔ ناشناس</string>
+    <string name="sms_show_thread_details">نمایش اطلاعات فرستنده</string>
+    <string name="sms_hide_thread_details">بستن اطلاعات فرستنده</string>
+    <string name="sms_thread_call">تماس</string>
+    <string name="sms_thread_add_contact">افزودن به مخاطبان</string>
+    <string name="sms_thread_view_contact">مشاهدهٔ مخاطب</string>
+    <string name="sms_thread_block">مسدود کردن شماره</string>
+    <string name="sms_thread_unblock">رفع مسدودی شماره</string>
+    <string name="sms_thread_block_description">اندروید تماس‌ها و پیامک‌های ورودی این شماره را مسدود می‌کند.</string>
+    <string name="sms_thread_action_error">انجام این کار ممکن نشد.</string>
     <string name="sms_back">بازگشت</string>
     <string name="sms_thread_empty">هیچ پیام قابل‌نمایشی در این گفت‌وگو نیست.</string>
     <string name="sms_recipient">شمارهٔ گیرنده</string>

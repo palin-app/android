@@ -1,0 +1,139 @@
+package org.persiansms.app.feature.sms
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import org.persiansms.app.R
+import org.persiansms.app.design.Space
+import org.persiansms.app.sms.SmsContact
+import org.persiansms.app.sms.smsDestination
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThreadHeader(
+    thread: SmsRoute.Thread,
+    contact: SmsContact?,
+    state: SmsUiState,
+    searching: Boolean,
+    onSearch: () -> Unit,
+    onAction: (SmsAction) -> Unit,
+) {
+    val number = remember(thread.address) { smsDestination(thread.address) }
+    var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
+    var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
+    BackHandler(expanded && number != null) { expanded = false }
+    LaunchedEffect(expanded, number, state.access.held) {
+        if (expanded && number != null && state.access.held) onAction(SmsAction.ShowThreadDetails)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
+        val identity = Modifier.weight(1f).heightIn(min = 48.dp)
+        Row(
+            modifier = if (number == null) identity else identity.clip(MaterialTheme.shapes.medium).clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (expanded) R.string.sms_hide_thread_details else R.string.sms_show_thread_details,
+                ),
+                onClick = { expanded = !expanded },
+            ),
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SmsAvatar(contact)
+            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
+            if (number != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                )
+            }
+        }
+        if (state.access.read) {
+            SmsIconButton(
+                if (searching) R.drawable.ic_close else R.drawable.ic_search,
+                if (searching) R.string.sms_close_search else R.string.sms_search,
+                onSearch,
+            )
+        }
+    }
+    if (!expanded || number == null) return
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+            if (!contact?.name.isNullOrBlank()) {
+                Text(number, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                OutlinedButton(onClick = { onAction(SmsAction.DialThreadNumber(number)) }) {
+                    Text(stringResource(R.string.sms_thread_call))
+                }
+                OutlinedButton(onClick = { onAction(SmsAction.OpenThreadContact(number, contact?.lookupUri)) }) {
+                    Text(stringResource(if (contact?.lookupUri == null) R.string.sms_thread_add_contact else R.string.sms_thread_view_contact))
+                }
+                state.threadBlocked?.let { blocked ->
+                    OutlinedButton(
+                        enabled = !state.threadBlockUpdating,
+                        onClick = {
+                            if (blocked) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
+                        },
+                    ) {
+                        Text(stringResource(if (blocked) R.string.sms_thread_unblock else R.string.sms_thread_block))
+                    }
+                }
+            }
+        }
+    }
+    if (confirmBlock && state.threadBlocked == false) {
+        AlertDialog(
+            onDismissRequest = { confirmBlock = false },
+            title = { Text(stringResource(R.string.sms_thread_block)) },
+            text = { Text(stringResource(R.string.sms_thread_block_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBlock = false
+                    onAction(SmsAction.SetThreadBlocked(true))
+                }) { Text(stringResource(R.string.sms_thread_block)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBlock = false }) { Text(stringResource(R.string.sms_cancel_send)) }
+            },
+        )
+    }
+}
