@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
 import android.icu.text.DateFormat as LocalizedDateFormat
-import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.text.SpannableString
@@ -54,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -674,19 +674,7 @@ private fun MessageList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
-                    val locale = LocalAppDateLocale.current
-                    val calendar = remember(locale) { Calendar.getInstance(locale) }
                     val clipboard = rememberMessageClipboard()
-                    val persianDate = locale.language == "fa"
-                    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
-                    val dayWithoutYear = remember(locale) {
-                        if (persianDate) SimpleDateFormat("EEEE، d MMMM", locale)
-                        else LocalizedDateFormat.getInstanceForSkeleton("MMMMEEEEd", locale)
-                    }
-                    val dayWithYear = remember(locale) {
-                        if (persianDate) SimpleDateFormat("EEEE، d MMMM y", locale)
-                        else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale)
-                    }
                     val clockFormatter = rememberMessageClock()
                     if ((target == null || positioned) && !state.threadDeleteMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
@@ -708,38 +696,17 @@ private fun MessageList(
                             contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
                         ) { index ->
                             val message = messages[index] ?: return@items
-                            val older = if (index + 1 < messages.itemCount) messages.peek(index + 1)?.date else null
-                            val atEnd = messages.loadState.append.endOfPaginationReached
-                            val startsDay = remember(message.date, older, atEnd, calendar) {
-                                if (older == null) atEnd else !sameDay(calendar, message.date, older)
-                            }
-                            Column {
-                                if (startsDay) {
-                                    val day = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
-                                        calendar.timeInMillis = message.date
-                                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
-                                        formatter.format(Date(message.date))
-                                    }
-                                    Text(
-                                        day,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium)
-                                            .semantics { heading() },
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            textDirection = if (persianDate) TextDirection.Rtl else TextDirection.Ltr,
-                                        ),
-                                        textAlign = TextAlign.Center,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                MessageBubble(
-                                    message, archived = false, onAction, clipboard, clockFormatter, textCache,
-                                    textScale = state.threadPreferences.textScale ?: defaultTextScale,
-                                    appearance = appearance,
-                                    selectedForDeletion = if (state.threadDeleteMode) message.id in state.threadDeleteIds else null,
-                                )
-                            }
+                            MessageBubble(
+                                message, archived = false, onAction, clipboard, clockFormatter, textCache,
+                                textScale = state.threadPreferences.textScale ?: defaultTextScale,
+                                appearance = appearance,
+                                selectedForDeletion = if (state.threadDeleteMode) message.id in state.threadDeleteIds else null,
+                            )
                         }
                         pagingBoundary(messages, newer = false)
+                    }
+                    if (target == null || positioned) {
+                        ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
                     }
                 }
             }
@@ -748,6 +715,41 @@ private fun MessageList(
             ComposeControls(state, onAction, editRecipient = false)
         }
     }
+}
+
+@Composable
+private fun ConversationScrollDate(
+    listState: LazyListState,
+    messages: LazyPagingItems<SmsMessageRow>,
+    modifier: Modifier = Modifier,
+) {
+    val locale = LocalAppDateLocale.current
+    val calendar = remember(locale) { Calendar.getInstance(locale) }
+    val shortDate = rememberSmsDateFormatter("MMMd")
+    val fullDate = rememberSmsDateFormatter("yMMMd")
+    val topMessageId by remember(listState) {
+        derivedStateOf {
+            if (!listState.isScrollInProgress) null else listState.layoutInfo.visibleItemsInfo
+                .filter { it.key is Long }
+                .maxByOrNull { it.index }?.key as? Long
+        }
+    }
+    val id = topMessageId ?: return
+    val timestamp = messages.itemSnapshotList.items.firstOrNull { it.id == id }?.date ?: return
+    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
+    val label = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
+        calendar.timeInMillis = timestamp
+        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
+        formatter.format(Date(timestamp))
+    }
+    Text(
+        label,
+        modifier = modifier.padding(top = Space.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .padding(horizontal = Space.compact, vertical = Space.tiny),
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelMedium,
+    )
 }
 
 @Composable
@@ -1200,14 +1202,6 @@ private fun rememberMessageClock(includeDate: Boolean = false): LocalizedDateFor
 private fun rememberMessageClipboard(): ClipboardManager? {
     val context = LocalContext.current
     return remember(context) { context.getSystemService(ClipboardManager::class.java) }
-}
-
-private fun sameDay(calendar: Calendar, first: Long, second: Long): Boolean {
-    calendar.timeInMillis = first
-    val year = calendar.get(Calendar.YEAR)
-    val day = calendar.get(Calendar.DAY_OF_YEAR)
-    calendar.timeInMillis = second
-    return year == calendar.get(Calendar.YEAR) && day == calendar.get(Calendar.DAY_OF_YEAR)
 }
 
 @Composable
