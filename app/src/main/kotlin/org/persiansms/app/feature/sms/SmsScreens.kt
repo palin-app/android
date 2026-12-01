@@ -86,7 +86,6 @@ import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
@@ -371,7 +370,7 @@ private fun InboxToolbar(
 
 private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
 private val persianMessageRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
-private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn, fontWeight = FontWeight.Medium)
+private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn)
 
 private fun AnnotatedString.Builder.appendMessageText(text: String) {
     val start = length

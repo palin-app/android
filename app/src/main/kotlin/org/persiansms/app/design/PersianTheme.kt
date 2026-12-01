@@ -63,7 +63,6 @@ private val shape = Shapes(
 internal val vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
-    Font(R.font.vazirmatn_semibold, FontWeight.SemiBold),
 )
 
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
@@ -76,13 +75,10 @@ private fun typography(locale: Locale, isRtl: Boolean): Typography {
     val locales = LocaleList(TextLocale(locale.toLanguageTag()))
     val direction = if (isRtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr
 
-    fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    val defaults = Typography()
+    fun type(style: TextStyle, size: Int, height: Int) = TextStyle(
         fontFamily = font,
-        fontWeight = when {
-            persian && weight == FontWeight.Bold -> FontWeight.SemiBold
-            persian && weight == FontWeight.Normal -> FontWeight.Medium
-            else -> weight
-        },
+        fontWeight = style.fontWeight,
         fontSize = size.sp,
         lineHeight = height.sp,
         localeList = locales,
@@ -90,21 +86,21 @@ private fun typography(locale: Locale, isRtl: Boolean): Typography {
     )
 
     return Typography(
-        displayLarge = type(44, 66, FontWeight.Bold),
-        displayMedium = type(38, 56, FontWeight.Bold),
-        displaySmall = type(33, 50, FontWeight.Bold),
-        headlineLarge = type(30, 45, FontWeight.Bold),
-        headlineMedium = type(26, 39, FontWeight.Bold),
-        headlineSmall = type(23, 35, FontWeight.Bold),
-        titleLarge = type(20, 30, FontWeight.Bold),
-        titleMedium = type(16, 26, FontWeight.Bold),
-        titleSmall = type(14, 23, FontWeight.Medium),
-        bodyLarge = type(16, 28),
-        bodyMedium = type(14, 25),
-        bodySmall = type(12, 21),
-        labelLarge = type(15, 24, FontWeight.Bold),
-        labelMedium = type(13, 21, FontWeight.Medium),
-        labelSmall = type(11, 18, FontWeight.Medium),
+        displayLarge = type(defaults.displayLarge, 44, 66),
+        displayMedium = type(defaults.displayMedium, 38, 56),
+        displaySmall = type(defaults.displaySmall, 33, 50),
+        headlineLarge = type(defaults.headlineLarge, 30, 45),
+        headlineMedium = type(defaults.headlineMedium, 26, 39),
+        headlineSmall = type(defaults.headlineSmall, 23, 35),
+        titleLarge = type(defaults.titleLarge, 20, 30),
+        titleMedium = type(defaults.titleMedium, 16, 26),
+        titleSmall = type(defaults.titleSmall, 14, 23),
+        bodyLarge = type(defaults.bodyLarge, 16, 28),
+        bodyMedium = type(defaults.bodyMedium, 14, 25),
+        bodySmall = type(defaults.bodySmall, 12, 21),
+        labelLarge = type(defaults.labelLarge, 15, 24),
+        labelMedium = type(defaults.labelMedium, 13, 21),
+        labelSmall = type(defaults.labelSmall, 11, 18),
     )
 }
 
