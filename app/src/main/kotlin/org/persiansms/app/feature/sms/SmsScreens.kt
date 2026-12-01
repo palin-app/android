@@ -650,7 +650,6 @@ private fun MessageList(
                 { if (searching) closeSearch() else showSearch = true }, onAction,
             )
         }
-        HorizontalDivider()
         if (state.access.read && searching && !state.threadDeleteMode) {
             val focus = remember { FocusRequester() }
             MessageSearchField(
