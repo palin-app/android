@@ -2,6 +2,7 @@ package org.persiansms.app.feature.sms
 
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -50,8 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -166,6 +170,19 @@ internal fun MessageList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
+                    val dateLocale = LocalAppDateLocale.current
+                    val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
+                    val persianDate = dateLocale.language == AppLanguage.Persian.tag
+                    calendar.timeInMillis = System.currentTimeMillis()
+                    val currentYear = calendar.get(Calendar.YEAR)
+                    val dayWithoutYear = remember(dateLocale, persianDate) {
+                        if (persianDate) SimpleDateFormat("EEEE، d MMMM", dateLocale)
+                        else LocalizedDateFormat.getInstanceForSkeleton("MMMMEEEEd", dateLocale)
+                    }
+                    val dayWithYear = remember(dateLocale, persianDate) {
+                        if (persianDate) SimpleDateFormat("EEEE، d MMMM y", dateLocale)
+                        else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", dateLocale)
+                    }
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
@@ -189,14 +206,40 @@ internal fun MessageList(
                             contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
                         ) { index ->
                             val message = messages[index] ?: return@items
-                            MessageBubble(
-                                message, thread.spam, onAction, clipboard, clockFormatter, textCache,
-                                incomingOnStart = incomingOnStart,
-                                textScale = state.threadPreferences.textScale ?: defaultTextScale,
-                                appearance = appearance,
-                                selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
-                                spamActionEnabled = !state.threadActionRunning,
-                            )
+                            val older = if (index + 1 < messages.itemCount) messages.peek(index + 1)?.date else null
+                            val startsDay = if (older == null) messages.loadState.append.endOfPaginationReached else
+                                remember(calendar, message.date, older) {
+                                    calendar.timeInMillis = message.date
+                                    val day = calendar.get(Calendar.JULIAN_DAY)
+                                    calendar.timeInMillis = older
+                                    day != calendar.get(Calendar.JULIAN_DAY)
+                                }
+                            Column {
+                                if (startsDay) {
+                                    val date = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
+                                        calendar.timeInMillis = message.date
+                                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
+                                        formatter.format(Date(message.date))
+                                    }
+                                    Text(
+                                        date,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium).semantics { heading() },
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            textDirection = if (persianDate) TextDirection.Rtl else TextDirection.Ltr,
+                                        ),
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                MessageBubble(
+                                    message, thread.spam, onAction, clipboard, clockFormatter, textCache,
+                                    incomingOnStart = incomingOnStart,
+                                    textScale = state.threadPreferences.textScale ?: defaultTextScale,
+                                    appearance = appearance,
+                                    selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
+                                    spamActionEnabled = !state.threadActionRunning,
+                                )
+                            }
                         }
                         pagingBoundary(messages, newer = false)
                     }
