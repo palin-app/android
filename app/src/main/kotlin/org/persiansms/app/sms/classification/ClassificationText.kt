@@ -16,6 +16,7 @@ internal class ClassificationText(body: String) {
         val spaced = commercialTokenBoundaries.replace(compact, " ")
         splitKeywords.replace(spaced) { match -> match.value.filter(Char::isLetter) }
     }
+    val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
@@ -51,7 +52,7 @@ internal class ClassificationText(body: String) {
                 },
         )
 
-        private fun normalizeLine(line: String): String =
+        fun normalizeLine(line: String): String =
             PersianSearch.normalize(invisibles.replace(line.replace('\u200b', ' '), ""))
                 .replace('آ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('ٱ', 'ا')
                 .replace('ۀ', 'ه').replace('ة', 'ه').replace('ئ', 'ی')

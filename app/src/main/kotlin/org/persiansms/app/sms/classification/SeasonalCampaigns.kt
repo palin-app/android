@@ -61,6 +61,18 @@ internal object SeasonalCampaigns {
     private val broadCampaign = phrase("""جشنواره|کمپین|جشن بزرگ|فروش ویژه|حراج""")
     private val specialOffer = phrase("""پیشنهاد(?: ?های|ات)? (?:ویژه|استثنایی|انحصاری)|اخرین تخفیف(?: سال)?""")
     private val offerTerms = phrase("""کف خرید|اعتبار خرید|حداقل سفارش|$VALUE|$PERCENT""")
+    private val catalogOffer = phrase(
+        """(?:مگا|سوپر|بزرگترین) ?(?:حراج|تخفیف)|تخفیف(?:ات| ?های)? (?:نجومی|اختصاصی|باورنکردنی|لحظه ای)|""" +
+            """(?:حراج|فروش) (?:شبانه|لحظه ای|خصوصی|تضمینی|بدون سود)|قیمت(?: ?های)? (?:شکسته|باورنکردنی)|""" +
+            """(?:فروش|خرید) (?:بدون پیش پرداخت|مستقیم کارخانه)|پیش ?فروش ویژه|زیر قیمت بازار|""" +
+            """بخر(?:ید)? [0-9]+ (?:هم )?ببر(?:ید)?|یکی بخر(?:ید)?[^.!؟؛;\n]{0,20}(?:هدیه|رایگان)|""" +
+            """flash[ -]sale|final[ -]sale|clearance[ -]sale|free[ -]shipping|buy[ -]one[ -]get[ -]one""",
+    )
+    private val response = phrase(
+        """(?:ارسال|بفرستید|پیامک کنید) *(?:عدد *)?[0-9]{1,6}|عدد [0-9]{1,6} را (?:بفرستید|ارسال کنید)|""" +
+            """(?:همین حالا|امروز) (?:بخر(?:ید)?|سفارش بده(?:ید)?|ثبت ?نام کن(?:ید)?|رزرو کن(?:ید)?)|""" +
+            """shop[ -]now|order[ -]now|join[ -]now|claim[ -]now""",
+    )
 
     fun match(message: ClassificationText): ClassificationReason? {
         val text = message.marketingText
@@ -88,7 +100,36 @@ internal object SeasonalCampaigns {
                 ClassificationReason.CAMPAIGN
             link && specialOffer.containsMatchIn(text) && offerTerms.containsMatchIn(text) &&
                 (timeLimit.containsMatchIn(text) || participation.containsMatchIn(text)) -> ClassificationReason.CAMPAIGN
-            else -> null
+            else -> vocabularyCampaign(message, link, footer)
+                ?: vocabularyGreeting(message, link, footer)
+        }
+    }
+
+    private fun vocabularyCampaign(message: ClassificationText, link: Boolean, footer: Boolean): ClassificationReason? {
+        val text = message.marketingText
+        val offer = saleBenefit.find(text) ?: specialOffer.find(text) ?: catalogOffer.find(text) ?: return null
+        val action = response.findAll(text).firstOrNull { !it.overlaps(offer) }
+            ?: participation.findAll(text).firstOrNull { !it.overlaps(offer) }
+        val deadline = timeLimit.findAll(text).firstOrNull { !it.overlaps(offer) }
+        val contactRoute = link || (footer && (action != null || phone.containsMatchIn(text) ||
+            (retailer.containsMatchIn(text) && venue.containsMatchIn(text))))
+        if (!contactRoute) return null
+
+        if (ContextualVocabulary.occasions.hasMatchOutside(message.contextTokens, offer.range)) {
+            return ClassificationReason.CAMPAIGN
+        }
+        val corroboration = action ?: deadline ?: return null
+        return ClassificationReason.CAMPAIGN.takeIf {
+            ContextualVocabulary.commercial.hasMatchOutside(message.contextTokens, offer.range, corroboration.range)
+        }
+    }
+
+    private fun vocabularyGreeting(message: ClassificationText, link: Boolean, footer: Boolean): ClassificationReason? {
+        if (!link || !footer) return null
+        val salutation = greeting.find(message.marketingText) ?: return null
+        val signature = businessGreeting.find(message.marketingText) ?: return null
+        return ClassificationReason.BRAND_OUTREACH.takeIf {
+            ContextualVocabulary.occasions.hasMatchOutside(message.contextTokens, salutation.range, signature.range)
         }
     }
 }

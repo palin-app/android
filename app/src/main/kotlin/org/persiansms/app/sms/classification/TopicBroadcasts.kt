@@ -57,8 +57,27 @@ internal object TopicBroadcasts {
         """(?:هشدار فوری|اخطار فوری|وضعیت اضطراری)[^.!؟؛;\n]{0,80}(?:تخلیه (?:کنید|فوری)|پناه بگیرید)|""" +
             """(?:منطقه|ساختمان|محل) (?:را|رو) (?:فورا|هم ?اکنون) تخلیه کنید|از منطقه حادثه فاصله بگیرید""",
     )
+    private val publicSubject = phrase(
+        """راهپیمایی (?:روز قدس|[0-9]{1,2} بهمن)|روز (?:جهانی )?قدس|دهه (?:فجر|کرامت|محرم|ولایت)|""" +
+            """فاطمیه|شب(?: ?های)? قدر|لیالی قدر|عید(?: سعید)? (?:فطر|قربان)|تعزیه|روضه ?خوانی|زیارت کربلا|""" +
+            """اعزام زایر|کاروان زیارتی|عتبات(?: مقدسه)?|سامانه سماح|مسجد جمکران|مهدویت|""" +
+            """جشن ظهور|حفظ قران|محفل قرانی|جهاد تبیین|دفاع مقدس|هفته بسیج|یادواره شهدا|شهدای خدمت|""" +
+            """پایگاه بسیج|ستاد خبری حفاظت اطلاعات|سپاه پاسداران|مقاومت اسلامی|سفیران مقاومت|""" +
+            """گرامیداشت شهدا|شهدای گمنام|حفاظت اطلاعات|شورای نگهبان|مجلس خبرگان رهبری|""" +
+            """ستاد انتخاباتی|نامزد انتخاباتی|کاندیدا(?: ?های)?|تبلیغات انتخاباتی|اخذ رای|""" +
+            """ولایت فقیه|امام خامنه ای|امام خمینی|شورای هماهنگی تبلیغات اسلامی|سازمان تبلیغات اسلامی""",
+    )
+    private val publicFrame = phrase(
+        """دعوت (?:عمومی|به حضور|به شرکت)|فراخوان(?: عمومی| مردمی)?|با حضور پرشور|شرکت در مراسم|""" +
+            """(?:جهت|برای) (?:مشارکت|حضور|شرکت|اعزام)|اعلام حضور|ثبت ?نام|عضو کانال|""" +
+            """(?:برگزاری|برپایی) (?:مراسم|مراسمی|مراسم های|گردهمایی|یادواره|جشن|مجلس|نشست|راهپیمایی|محفل)|""" +
+            """(?:پخش زنده|از شبکه|مسیر اصلی|زمان حرکت)|(?:برگزار|پخش|اعزام) (?:می ?شود|خواهد شد)|""" +
+            """(?:اسامی|لیست|فهرست) (?:نامزدها|نامزد ?های|کاندیدا ?ها|داوطلبان|شعب(?:ه)? اخذ رای)|""" +
+            """شعبه اخذ رای|تبلیغات (?:رسمی|مردمی)|تجدید بیعت|ستاد خبری|موارد مشکوک را گزارش""",
+    )
 
-    fun matches(text: String): Boolean {
+    fun matches(message: ClassificationText): Boolean {
+        val text = message.marketingText
         if (emergency.containsMatchIn(text)) return false
         val armed = armedTopic.find(text)
         return (campaign.containsMatchIn(text) && campaignContext.containsMatchIn(text)) ||
@@ -66,6 +85,15 @@ internal object TopicBroadcasts {
             religiousGreeting.containsMatchIn(text) ||
             (election.containsMatchIn(text) && electionContext.containsMatchIn(text)) ||
             (politicalVoice.containsMatchIn(text) && politicalContext.containsMatchIn(text)) ||
-            (armed != null && armedContext.findAll(text).any { !it.overlaps(armed) })
+            (armed != null && armedContext.findAll(text).any { !it.overlaps(armed) }) ||
+            vocabularyBroadcast(message)
+    }
+
+    private fun vocabularyBroadcast(message: ClassificationText): Boolean {
+        val text = message.marketingText
+        val subject = publicSubject.find(text) ?: religious.find(text) ?: election.find(text)
+            ?: politicalVoice.find(text) ?: armedTopic.find(text) ?: campaign.find(text) ?: return false
+        val frame = publicFrame.findAll(text).firstOrNull { !it.overlaps(subject) } ?: return false
+        return ContextualVocabulary.publicTopics.hasMatchOutside(message.contextTokens, subject.range, frame.range)
     }
 }

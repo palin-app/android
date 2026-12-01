@@ -80,3 +80,9 @@ The seasonal matcher covers Iranian cultural, calendar, religious, and professio
 The product and retail rules recognize merchant openings, shorthand prices and vouchers, model launches, growth and advertising tools, school exam preparation, webinars, campaign draws, and compact carrier plans. Individual account expiry, completed payments, existing appointments, and order confirmations keep their protection. Offers are matched by structure across senders and brands.
 
 Sources: [Iranian cultural practices documented by UNESCO](https://ich.unesco.org/en/state/iran-islamic-republic-of-IR?info=elements-on-the-lists), [seasonal SMS examples by Radin Payamak](https://radinpayamak.com/blog/posts/influential-sms-strategies-seasonal-sales/), and [Iranian seasonal sale templates](https://icosms.ir/sale-sms-templates/).
+
+## Built-in rule version 15
+
+Three local phrase lists expand coverage of occasions and retail campaigns, Persian and English advertising language, and public religious, political, election, and conflict broadcasts. Matching uses normalized phrases within the bounded message text. An occasion phrase can support an independent offer with a contact or participation route. The general commercial fallback also requires an independent call to action or deadline. Public broadcast vocabulary supports a separate topic and public outreach cue.
+
+The phrase lists contain 2,065 input entries, including overlapping spellings and repeated phrases. A dictionary hit, place name, brand, or opt-out marker alone cannot trigger a move. Protection for authentication, essential services, saved contacts, and manual decisions still applies.

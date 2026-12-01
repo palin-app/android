@@ -13,7 +13,7 @@ internal object PromotionDetector {
     fun detect(message: ClassificationText, sender: String): Evidence {
         val text = message.marketingText
         val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
-        if (TopicBroadcasts.matches(text)) return Evidence(true, setOf(ClassificationReason.TOPIC_BROADCAST))
+        if (TopicBroadcasts.matches(message)) return Evidence(true, setOf(ClassificationReason.TOPIC_BROADCAST))
         val template = CampaignTemplates.headline(text, message.hasUnsubscribe)
             ?: SeasonalCampaigns.match(message)
             ?: BroadcastCampaigns.match(message)
