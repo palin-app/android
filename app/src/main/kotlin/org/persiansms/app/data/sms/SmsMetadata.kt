@@ -59,6 +59,15 @@ internal abstract class SmsMetadataDao {
     @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun archivedIds(ids: List<Long>): List<Long>
 
+    @Query("SELECT smsId FROM archive WHERE smsId > :after AND archivedAt < :before ORDER BY smsId LIMIT :limit")
+    abstract suspend fun archiveIdsForReview(after: Long, before: Long, limit: Int): List<Long>
+
+    @Query(
+        """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.archivedAt < :before
+            AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
+    )
+    abstract suspend fun archiveIdsForRestore(ids: List<Long>, before: Long): List<Long>
+
     @Query(
         """SELECT smsId FROM archive WHERE smsId IN (:ids)
             UNION SELECT smsId FROM sms_archive_override WHERE smsId IN (:ids)""",

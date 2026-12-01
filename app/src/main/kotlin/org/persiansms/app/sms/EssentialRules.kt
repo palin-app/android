@@ -43,11 +43,11 @@ internal object EssentialRules {
     )
     val invoiceAmount = Regex(
         """(?m)^ *(?:مبلغ قابل پرداخت(?: نهایی)?|مبلغ نهایی قابل پرداخت|مبلغ (?:فاکتور|صورت ?حساب)|invoice total|amount due)""" +
-            """(?: *[:=] *\n? *| +)$AMOUNT *(?:تومان|ریال|irr|irt|tomans?|usd|eur|gbp) *(?=$|\n)""",
+            """(?: *[:=] *(?:\n *){0,3}| +)$AMOUNT *(?:تومان|ریال|irr|irt|tomans?|usd|eur|gbp) *(?=$|\n)""",
     )
     private const val LINK = ClassificationText.LINK
     val invoicePayment = Regex(
-        """(?m)^ *(?:لینک پرداخت|لینک صورت ?حساب|پرداخت (?:صورتحساب|فاکتور)|payment link|invoice link) *[:=] *\n? *$LINK""",
+        """(?m)^ *(?:لینک پرداخت|لینک صورت ?حساب|پرداخت (?:صورتحساب|فاکتور)|payment link|invoice link) *[:=] *(?:\n *){0,3}$LINK""",
     )
     val supportIncident = phrase(
         """(?:تاخیر|اختلال|مشکل|عدم پاسخ ?گویی)[^.!؟؛;]{0,60}?(?:تیکت|درخواست پشتیبانی|پاسخ ?گویی)|""" +
@@ -55,8 +55,19 @@ internal object EssentialRules {
     )
     val supportCompensation = phrase(
         """(?:به ?منظور|برای|جهت) جبران[^.!؟؛;]{0,180}?(?:اعتبار|وجه|مبلغ)[^.!؟؛;]{0,180}?""" +
-            """\s+(?:اختصاص|تخصیص|اضافه|واریز) (?:داده )?$COMPLETED|""" +
+            """\s+(?:اختصاص|تخصیص|اضافه|واریز)\s+(?:داده\s+)?$COMPLETED|""" +
             """(?:to compensate|as compensation)[^.!?;]{0,140}?(?:credit|amount)[^.!?;]{0,120}?(?:was|has been) (?:added|credited)""",
+    )
+    val purchaseThanks = phrase(
+        """از خرید (?:شما|تان)\s*[,،]?\s*(?:ممنونیم|متشکریم|سپاسگزاریم|سپاس گزاریم|سپاس)|""" +
+            """(?:ممنونیم|متشکریم|سپاسگزاریم) (?:از|بابت) خرید (?:شما|تان)|thank you for your (?:completed )?(?:purchase|order)""",
+    )
+    val personalizedReferral = phrase(
+        """کد (?:معرف(?:ی)?|دعوت|ارجاع)(?: اختصاصی)? (?:شما|تان)|your (?:personal |unique )?referral code""",
+    )
+    val assignedCode = Regex(
+        """(?m)^ *(?:کد (?:اختصاصی|معرف(?:ی)?|دعوت|ارجاع)(?: اختصاصی)? (?:شما|تان)|""" +
+            """your (?:personal |unique )?referral code) *[:=] *(?:\n *)?[a-z0-9][a-z0-9_-]{3,30} *(?=$|\n)""",
     )
 
     val notices = listOf(

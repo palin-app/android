@@ -165,6 +165,41 @@ internal class ClassificationRepository(
         }
     }
 
+    suspend fun restoreTransactionNotices(): Int = withContext(maintenance) {
+        val metadata = database.metadata()
+        val before = System.currentTimeMillis()
+        var after = 0L
+        var restored = 0
+        do {
+            access.requireSmsRead()
+            val ids = metadata.archiveIdsForReview(after, before, SCAN_BATCH)
+            if (ids.isEmpty()) break
+            val messages = provider.incomingMessages(ids)
+            val matches = withContext(Dispatchers.Default) {
+                messages.values.mapNotNull { message ->
+                    currentCoroutineContext().ensureActive()
+                    message.id.takeIf {
+                        message.body.length <= ClassificationText.MAX_LENGTH &&
+                            EssentialDetector.transactionNotice(ClassificationText(message.body)) != null
+                    }
+                }
+            }
+            if (matches.isNotEmpty()) {
+                restored += classificationLock.withLock {
+                    access.requireSmsRead()
+                    database.withTransaction {
+                        val eligible = metadata.archiveIdsForRestore(matches, before)
+                        if (eligible.isNotEmpty()) metadata.restore(eligible)
+                        eligible.size
+                    }
+                }
+            }
+            after = ids.last()
+            yield()
+        } while (ids.size == SCAN_BATCH)
+        restored
+    }
+
     private suspend fun archivePromotions(ids: List<Long>) {
         if (ids.isEmpty()) return
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)

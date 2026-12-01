@@ -111,6 +111,8 @@ internal data class SmsUiState(
     val inboxStartRequest: Int = 0,
     val spamStartRequest: Int = 0,
     val spamScan: SmsScan? = null,
+    val restoringSpamNotices: Boolean = false,
+    val restoredSpamNoticeCount: Int? = null,
     val sending: Boolean = false,
     val sendSimOptions: List<SmsSim> = emptyList(),
     val notice: Int? = null,
@@ -188,6 +190,7 @@ internal sealed interface SmsAction {
     data class MessagesVisible(val threadId: Long, val rows: List<VisibleSms>) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction
+    data object RestoreSpamNotices : SmsAction
     data object PauseSpamHistory : SmsAction
     data class PickMmsImage(val uri: Uri) : SmsAction
     data object RemoveMmsImage : SmsAction
@@ -587,6 +590,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.MessagesVisible -> markVisible(action)
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
             SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
+            SmsAction.RestoreSpamNotices -> restoreSpamNotices()
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
             is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
             SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
@@ -1126,13 +1130,30 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun changeSpamScan(pause: Boolean) {
-        if (!state.value.access.read) return
+        if (!state.value.access.read || state.value.restoringSpamNotices) return
         viewModelScope.launch {
             try {
                 if (pause) services.classification.stop(ScanStatus.PAUSED) else services.classification.start()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.sms_scan_failed)
+            }
+        }
+    }
+
+    private fun restoreSpamNotices() {
+        val snapshot = state.value
+        if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScan?.status == ScanStatus.RUNNING) return
+        mutableState.update { it.copy(restoringSpamNotices = true, restoredSpamNoticeCount = null) }
+        viewModelScope.launch {
+            try {
+                val count = services.classification.restoreTransactionNotices()
+                mutableState.update { it.copy(restoredSpamNoticeCount = count) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_spam_error)
+            } finally {
+                mutableState.update { it.copy(restoringSpamNotices = false) }
             }
         }
     }

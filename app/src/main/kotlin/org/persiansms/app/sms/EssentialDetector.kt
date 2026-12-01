@@ -3,20 +3,23 @@ package org.persiansms.app.sms
 internal object EssentialDetector {
     data class Evidence(val reason: ClassificationReason, val signal: ProtectionSignal, val confirmed: Boolean)
 
+    fun transactionNotice(message: ClassificationText): ClassificationReason? = with(EssentialRules) {
+        when {
+            invoiceAmount.containsMatchIn(message.lines) && invoicePayment.containsMatchIn(message.textWithLinks) ->
+                ClassificationReason.BILLING_UPDATE
+            supportIncident.containsMatchIn(message.lines) && supportCompensation.containsMatchIn(message.lines) ->
+                ClassificationReason.SUPPORT_UPDATE
+            purchaseThanks.containsMatchIn(message.lines) && personalizedReferral.containsMatchIn(message.lines) &&
+                assignedCode.containsMatchIn(message.lines) -> ClassificationReason.ORDER_UPDATE
+            else -> null
+        }
+    }
+
     fun detect(message: ClassificationText): Evidence? {
+        transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
         val clauses = message.clauses
         if (hasBankingFields(clauses)) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
-        }
-        if (EssentialRules.invoiceAmount.containsMatchIn(message.lines) &&
-            EssentialRules.invoicePayment.containsMatchIn(message.textWithLinks)
-        ) {
-            return Evidence(ClassificationReason.BILLING_UPDATE, ProtectionSignal.SERVICE, true)
-        }
-        if (EssentialRules.supportIncident.containsMatchIn(message.lines) &&
-            EssentialRules.supportCompensation.containsMatchIn(message.lines)
-        ) {
-            return Evidence(ClassificationReason.SUPPORT_UPDATE, ProtectionSignal.SERVICE, true)
         }
         var uncertain: Evidence? = null
         for (rule in EssentialRules.notices) {

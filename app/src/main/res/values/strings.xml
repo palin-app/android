@@ -22,6 +22,12 @@
     <string name="spam_empty_body">Filtered messages and messages you move to Spam appear here.</string>
     <string name="sms_scan_title">Scan message history</string>
     <string name="sms_scan_description">Scan received messages and move clear promotions to Spam.</string>
+    <string name="sms_restore_notices_description">Check Spam for invoices, support compensation, and purchase confirmations with a personal referral code. Matching messages return to the inbox.</string>
+    <string name="sms_restore_notices">Restore service messages</string>
+    <plurals name="sms_restored_notices">
+        <item quantity="one">%1$s message restored</item>
+        <item quantity="other">%1$s messages restored</item>
+    </plurals>
     <string name="sms_scan_apply">Scan and move</string>
     <string name="sms_scan_pause">Pause</string>
     <string name="sms_scan_resume">Resume</string>

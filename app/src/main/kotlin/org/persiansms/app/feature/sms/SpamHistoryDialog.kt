@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +21,13 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.Space
 
 @Composable
-internal fun SpamHistoryDialog(scan: SmsScan?, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
+internal fun SpamHistoryDialog(
+    scan: SmsScan?,
+    restoring: Boolean,
+    restoredCount: Int?,
+    onDismiss: () -> Unit,
+    onAction: (SmsAction) -> Unit,
+) {
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_pause
@@ -46,10 +54,25 @@ internal fun SpamHistoryDialog(scan: SmsScan?, onDismiss: () -> Unit, onAction: 
                     Text(pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)))
                 }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                HorizontalDivider()
+                Text(stringResource(R.string.sms_restore_notices_description))
+                OutlinedButton(
+                    onClick = { onAction(SmsAction.RestoreSpamNotices) },
+                    enabled = !running && !restoring,
+                ) {
+                    Text(stringResource(R.string.sms_restore_notices))
+                }
+                if (restoring) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (restoredCount != null) {
+                    Text(pluralStringResource(R.plurals.sms_restored_notices, restoredCount, localizedNumber(restoredCount)))
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) }) {
+            TextButton(
+                onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) },
+                enabled = !restoring,
+            ) {
                 Text(stringResource(control))
             }
         },

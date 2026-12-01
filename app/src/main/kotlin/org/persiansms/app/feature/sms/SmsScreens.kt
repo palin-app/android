@@ -296,7 +296,10 @@ private fun ConversationList(
         else -> emptyList()
     }
     if (scanOpen && spam && state.access.read) {
-        SpamHistoryDialog(state.spamScan, onDismiss = { scanOpen = false }, onAction = onAction)
+        SpamHistoryDialog(
+            state.spamScan, state.restoringSpamNotices, state.restoredSpamNoticeCount,
+            onDismiss = { scanOpen = false }, onAction = onAction,
+        )
     }
     val closeSearch = {
         searchOpen = false
