@@ -405,7 +405,7 @@ internal class SmsProvider(context: Context) {
             ),
         )
 
-    fun recoverIncoming(message: IncomingSms): Long? {
+    fun recoverIncoming(message: IncomingSms): SmsMessageRow? {
         val sameSubscription = if (message.subscriptionId >= 0) " AND ${Columns.SUBSCRIPTION_ID}=?" else ""
         val where = "${Columns.TYPE}=? AND ${Columns.ADDRESS}=? AND ${Columns.DATE}=? AND " +
             "${Columns.DATE_SENT}=? AND ${Columns.BODY}=?$sameSubscription"
@@ -414,8 +414,8 @@ internal class SmsProvider(context: Context) {
             message.sentAt.toString(), message.body,
         )
         if (message.subscriptionId >= 0) args += message.subscriptionId.toString()
-        return resolver.query(Sms.CONTENT_URI, arrayOf(BaseColumns._ID), where, args.toTypedArray(), null)
-            ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        return checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, args.toTypedArray(), null))
+            .use { if (it.moveToFirst()) it.toMessage() else null }
     }
 
     fun insertIncoming(message: IncomingSms): Long {
@@ -436,16 +436,17 @@ internal class SmsProvider(context: Context) {
         return ContentUris.parseId(checkNotNull(resolver.insert(Sms.Outbox.CONTENT_URI, values)))
     }
 
-    fun updateOutgoing(id: Long, type: Int, status: Int, sentAt: Long = 0L) {
+    fun updateOutgoing(id: Long, type: Int, status: Int, sentAt: Long = 0L, expectedDate: Long? = null): Int {
         val values = ContentValues().apply {
             put(Columns.TYPE, type)
             put(Columns.STATUS, status)
             if (sentAt > 0L) put(Columns.DATE_SENT, sentAt)
         }
-        resolver.update(
-            ContentUris.withAppendedId(Sms.CONTENT_URI, id), values, "${Columns.TYPE} NOT IN (?, ?)",
-            arrayOf(Columns.MESSAGE_TYPE_INBOX.toString(), Columns.MESSAGE_TYPE_DRAFT.toString()),
-        )
+        val types = arrayOf(Columns.MESSAGE_TYPE_INBOX.toString(), Columns.MESSAGE_TYPE_DRAFT.toString())
+        val selection = "${Columns.TYPE} NOT IN (?, ?)"
+        val uri = ContentUris.withAppendedId(Sms.CONTENT_URI, id)
+        return if (expectedDate == null) resolver.update(uri, values, selection, types)
+        else resolver.update(uri, values, "$selection AND ${Columns.DATE} = ?", types + expectedDate.toString())
     }
 
     private fun baseValues(address: String, body: String, date: Long, subscriptionId: Int) =

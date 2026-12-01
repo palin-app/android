@@ -37,6 +37,7 @@
 - Keep histories paged, queries incremental, caches bounded, and blocking work off the main thread. Preserve stable lazy item keys and content types. Avoid unnecessary recompositions, polling, and unbounded background work.
 
 - Verify an exhausted provider window independently before completing a history scan. Reconcile stale routing when the provider row date identifies a different message.
+- Batch SMS recovery, retain interrupted work until storage is confirmed, and coalesce redundant retries.
 
 ## Verification and Git
 

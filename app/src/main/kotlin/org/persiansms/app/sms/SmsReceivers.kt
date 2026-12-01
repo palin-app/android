@@ -28,7 +28,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                SmsRecoveryService.schedule(context)
+                SmsRecoveryService.scheduleSms(context)
                 services.notifications.problem()
             } finally {
                 if (ordered) pending.resultCode = result
@@ -77,7 +77,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
                 services.transport.recordStatus(intent, result)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                SmsRecoveryService.schedule(context)
+                SmsRecoveryService.scheduleSms(context)
                 services.notifications.problem()
             } finally {
                 pending.finish()

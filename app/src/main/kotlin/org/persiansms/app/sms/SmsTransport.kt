@@ -1,9 +1,11 @@
 package org.persiansms.app.sms
 
+import android.Manifest
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Trace
@@ -20,13 +22,16 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.OutgoingRequest
+import org.persiansms.app.data.sms.OutgoingSync
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.File
 import java.io.IOException
 import java.io.Serializable
+import java.nio.file.Files
 import java.security.MessageDigest
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -46,6 +51,9 @@ internal class SmsTransport(
     private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
     private val mutex = Mutex()
+    private val recoveryMutex = Mutex()
+    private var recoveryGeneration = 0L
+    private var recoveredGeneration = -1L
     private val pendingDirectory = File(context.noBackupFilesDir, "incoming_sms")
 
     fun originalSubscription(id: Long): Int? = provider.messageSubscription(id)
@@ -71,42 +79,120 @@ internal class SmsTransport(
         mutex.withLock {
             val pending = File(pendingDirectory, "$key.json")
             val journal = AtomicFile(pending)
-            val saved = if (pending.exists() || File(pending.path + ".bak").exists()) {
-                readPending(pending)
-            } else {
-                if (receivedId(key) != null) return@withLock
-                writeAtomically(pending, encode(message))
-                message
+            val exists = pending.hasJournal()
+            val receiptChecked = if (exists) false else try {
+                if (metadata.receivedSmsId(key) != null) return@withLock
+                true
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                false
             }
-            SmsRecoveryService.schedule(context)
-            persist(saved, journal, recover = saved !== message)
+            recoverOnInterrupt {
+                val saved = if (exists) readPending(journal) else {
+                    writeAtomically(pending, encode(message))
+                    message
+                }
+                persist(saved, journal, recover = !receiptChecked)
+            }
         }
         true
     }
 
     suspend fun replayPending(): Boolean = withContext(Dispatchers.IO) {
-        val state = access.snapshot()
-        if (!state.held || !state.read) return@withContext true
-        mutex.withLock {
-            var stored = true
-            val files = pendingDirectory.listFiles().orEmpty()
-            val names = files.map { it.name.removeSuffix(".bak") }
-                .filter(receiptFileName::matches)
-                .distinct()
-            for (name in names) {
-                val file = File(pendingDirectory, name)
-                try {
-                    if (!persist(readPending(file), AtomicFile(file))) stored = false
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    stored = false
-                    notifications.problem()
+        recoveryMutex.withLock {
+            val generation = mutex.withLock { recoveryGeneration.takeUnless { it == recoveredGeneration } }
+                ?: return@withLock true
+            if (!access.isDefault() ||
+                context.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED
+            ) return@withLock true
+            val incomingStored = try {
+                replayIncoming()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                false
+            }
+            val outgoingStored = replayOutgoing()
+            val complete = mutex.withLock {
+                if (incomingStored && outgoingStored && generation == recoveryGeneration) {
+                    recoveredGeneration = generation
+                    true
+                } else {
+                    SmsRecoveryService.scheduleSms(context)
+                    false
                 }
             }
-            for (id in metadata.pendingOutgoingUpdates()) {
-                syncOutgoing(id)
+            if (!incomingStored || !outgoingStored) notifications.problem()
+            complete
+        }
+    }
+
+    private suspend fun replayIncoming(): Boolean {
+        if (!pendingDirectory.exists()) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Files.newDirectoryStream(pendingDirectory.toPath()).use { entries ->
+                return replayIncoming(entries.iterator().asSequence().map { it.fileName.toString() })
             }
-            stored
+        }
+        val names = pendingDirectory.list() ?: throw IOException()
+        return replayIncoming(names.asSequence())
+    }
+
+    private suspend fun replayIncoming(names: Sequence<String>): Boolean {
+        var complete = true
+        for (name in names) {
+            val base = name.removeSuffix(".bak")
+            if (!receiptFileName.matches(base)) continue
+            val file = File(pendingDirectory, base)
+            val stored = mutex.withLock {
+                val journal = AtomicFile(file)
+                if ((base != name && file.exists()) || !file.hasJournal()) return@withLock true
+                try {
+                    persist(readPending(journal), journal)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    false
+                }
+            }
+            if (!stored) complete = false
+            yield()
+        }
+        return complete
+    }
+
+    private suspend fun replayOutgoing(): Boolean {
+        var after = 0L
+        var complete = true
+        do {
+            val updates = mutex.withLock {
+                val batch = metadata.pendingOutgoingUpdates(after, Long.MAX_VALUE, RECOVERY_BATCH)
+                val synced = ArrayList<Long>(batch.size)
+                for (update in batch) {
+                    try {
+                        syncOutgoing(update)
+                        synced.add(update.smsId)
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        complete = false
+                    }
+                }
+                if (synced.isNotEmpty()) metadata.finishOutgoingUpdates(synced)
+                batch
+            }
+            if (updates.isEmpty()) break
+            after = updates.last().smsId
+            yield()
+        } while (updates.size == RECOVERY_BATCH)
+        return complete
+    }
+
+    private suspend inline fun recoverOnInterrupt(schedule: Boolean = true, operation: () -> Boolean) {
+        if (schedule) SmsRecoveryService.scheduleSms(context)
+        var complete = false
+        try {
+            complete = operation()
+        } finally {
+            if (!complete) recoveryGeneration++
+            else if (schedule && recoveryGeneration == recoveredGeneration) SmsRecoveryService.cancelSms(context)
         }
     }
 
@@ -144,9 +230,12 @@ internal class SmsTransport(
                 } catch (error: Exception) {
                     // Finish the local failure state before propagating cancellation to the caller.
                     withContext(NonCancellable) {
-                        metadata.failUnsubmittedParts(id)
-                        provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
-                        metadata.finishOutgoingUpdate(id)
+                        recoverOnInterrupt {
+                            metadata.failUnsubmittedParts(id)
+                            val stored = provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE) == 1
+                            if (stored) metadata.finishOutgoingUpdates(listOf(id))
+                            stored
+                        }
                     }
                     if (error is CancellationException) throw error
                     checkNotNull(provider.get(id))
@@ -163,50 +252,55 @@ internal class SmsTransport(
         val part = path[1].toIntOrNull()?.takeIf { it in 0 until 255 } ?: return@withContext
         mutex.withLock {
             if (path.size == 3 && metadata.outgoingRequestKey(id) != path[2]) return@withLock
-            when (intent.action) {
-                SENT -> metadata.recordSent(id, part, result == Activity.RESULT_OK)
-                DELIVERED -> deliveryResult(intent, result)?.let { metadata.recordDelivery(id, part, it) }
+            val sent = intent.action == SENT
+            val success = when (intent.action) {
+                SENT -> result == Activity.RESULT_OK
+                DELIVERED -> deliveryResult(intent, result) ?: return@withLock
                 else -> return@withLock
             }
-            if (!access.isDefault()) return@withLock
-            syncOutgoing(id)
+            val canSync = access.isDefault()
+            recoverOnInterrupt(schedule = canSync) {
+                val changed = if (sent) metadata.recordSent(id, part, success) else metadata.recordDelivery(id, part, success)
+                if (changed == 0) return@recoverOnInterrupt true
+                if (!canSync) return@recoverOnInterrupt false
+                val update = metadata.pendingOutgoingUpdates(id - 1, id, 1).singleOrNull()
+                if (update != null) {
+                    syncOutgoing(update)
+                    metadata.finishOutgoingUpdates(listOf(id))
+                }
+                true
+            }
         }
     }
 
-    private suspend fun syncOutgoing(id: Long) {
-        val parts = metadata.parts(id)
-        if (parts.none { it.syncPending }) return
-        val previous = provider.get(id)
-        if (previous == null || previous.delivery == SmsDelivery.Received || previous.delivery == SmsDelivery.Draft) {
-            metadata.finishOutgoingUpdate(id)
-            return
-        }
-        if (parts.any { it.sent == false }) {
-            provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
+    private suspend fun syncOutgoing(update: OutgoingSync) {
+        if (!update.failed && !update.submitted) return
+        val id = update.smsId
+        val previous = provider.get(id) ?: return
+        if (previous.delivery == SmsDelivery.Received || previous.delivery == SmsDelivery.Draft) return
+        if (update.failed) {
+            check(provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE, expectedDate = previous.date) == 1)
             if (previous.delivery != SmsDelivery.Failed &&
                 metadata.outgoingRequestKey(id)?.startsWith(SmsNotificationActionReceiver.REPLY_KEY) == true
             ) notifications.replyFailed(previous.threadId)
-        } else if (parts.all { it.sent == true || it.delivered != null }) {
+        } else {
             val status = when {
-                parts.any { it.delivered == false } -> Columns.STATUS_FAILED
-                parts.all { it.delivered == true } -> Columns.STATUS_COMPLETE
+                update.deliveryFailed -> Columns.STATUS_FAILED
+                update.delivered -> Columns.STATUS_COMPLETE
                 else -> Columns.STATUS_PENDING
             }
             val sentAt = if (previous.delivery == SmsDelivery.Sending) System.currentTimeMillis() else 0L
-            provider.updateOutgoing(id, Columns.MESSAGE_TYPE_SENT, status, sentAt)
+            check(provider.updateOutgoing(id, Columns.MESSAGE_TYPE_SENT, status, sentAt, previous.date) == 1)
         }
-        metadata.finishOutgoingUpdate(id)
     }
 
     private suspend fun persist(message: IncomingSms, journal: AtomicFile, recover: Boolean = true): Boolean {
         val complete = classificationLock.withLock {
-            val receiptId = receivedId(message.key)
-            if (receiptId != null && provider.recoverIncoming(message) != receiptId) return@withLock true
-            var inserted = false
-            val id = receiptId ?: traceSmsWork("PersianSMS.incomingTelephony") {
-                (if (recover) provider.recoverIncoming(message) else null)
-                    ?: provider.insertIncoming(message).also { inserted = true }
-            }
+            val receiptId = if (recover) metadata.receivedSmsId(message.key) else null
+            val recovered = if (recover) provider.recoverIncoming(message) else null
+            if (receiptId != null && recovered?.id != receiptId) return@withLock true
+            val id = recovered?.id ?: traceSmsWork("PersianSMS.incomingTelephony") { provider.insertIncoming(message) }
+            val inserted = recovered == null
             val excluded = try {
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
@@ -228,21 +322,17 @@ internal class SmsTransport(
             }
             if (excluded == false || (excluded == null && inserted)) {
                 traceSmsWork("PersianSMS.incomingNotification") {
-                    provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+                    (recovered ?: provider.get(id))?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
                 }
             }
             excluded != null
         }
-        if (complete) journal.delete()
-        return complete
+        if (!complete) return false
+        journal.delete()
+        return !journal.baseFile.hasJournal()
     }
 
-    private suspend fun receivedId(key: String): Long? = try {
-        metadata.receivedSmsId(key)
-    } catch (error: Exception) {
-        if (error is CancellationException) throw error
-        null
-    }
+    private fun File.hasJournal(): Boolean = exists() || File("$path.bak").exists()
 
     private fun callback(id: Long, part: Int, delivery: Boolean, requestKey: String): PendingIntent {
         val action = if (delivery) DELIVERED else SENT
@@ -262,10 +352,13 @@ internal class SmsTransport(
             .put("sentAt", value.sentAt).put("receivedAt", value.receivedAt)
             .put("subscriptionId", value.subscriptionId).toString().toByteArray()
 
-    private fun readPending(file: File): IncomingSms {
-        val value = JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8))
+    private fun readPending(journal: AtomicFile): IncomingSms {
+        val value = journal.openRead().use { input ->
+            if (input.channel.size() > MAX_JOURNAL_BYTES) throw IOException()
+            JSONObject(input.reader(Charsets.UTF_8).readText())
+        }
         return IncomingSms(
-            file.nameWithoutExtension, value.getString("address"), value.getString("body"),
+            journal.baseFile.nameWithoutExtension, value.getString("address"), value.getString("body"),
             value.getLong("sentAt"), value.getLong("receivedAt"), value.getInt("subscriptionId"),
         )
     }
@@ -295,6 +388,8 @@ internal class SmsTransport(
         const val SENT = "org.persiansms.app.SMS_SENT"
         const val DELIVERED = "org.persiansms.app.SMS_DELIVERED"
         const val MAX_SMS_PDU_BYTES = 4096
+        const val MAX_JOURNAL_BYTES = 255L * MAX_SMS_PDU_BYTES * 8 + 4096
+        const val RECOVERY_BATCH = 32
         val receiptFileName = Regex("[a-f0-9]{64}\\.json")
     }
 }

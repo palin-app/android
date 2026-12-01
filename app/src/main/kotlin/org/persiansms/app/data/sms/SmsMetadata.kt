@@ -55,6 +55,14 @@ internal data class OutgoingPart(
     val syncPending: Boolean = false,
 )
 
+internal data class OutgoingSync(
+    val smsId: Long,
+    val failed: Boolean,
+    val submitted: Boolean,
+    val deliveryFailed: Boolean,
+    val delivered: Boolean,
+)
+
 @Entity(tableName = "incoming_mms")
 internal data class MmsRecord(
     @PrimaryKey val key: String,
@@ -237,9 +245,6 @@ internal abstract class SmsMetadataDao {
         addParts(List(count) { index -> OutgoingPart(smsId, index) })
     }
 
-    @Query("SELECT * FROM outgoing_parts WHERE smsId = :id")
-    abstract suspend fun parts(id: Long): List<OutgoingPart>
-
     @Query("UPDATE outgoing_parts SET sent = :success, syncPending = 1 WHERE smsId = :id AND part = :part AND sent IS NULL")
     abstract suspend fun recordSent(id: Long, part: Int, success: Boolean): Int
 
@@ -249,11 +254,23 @@ internal abstract class SmsMetadataDao {
     @Query("UPDATE outgoing_parts SET sent = 0, syncPending = 1 WHERE smsId = :id AND sent IS NULL")
     abstract suspend fun failUnsubmittedParts(id: Long)
 
-    @Query("SELECT DISTINCT smsId FROM outgoing_parts WHERE syncPending = 1")
-    abstract suspend fun pendingOutgoingUpdates(): List<Long>
+    @Query(
+        """SELECT smsId,
+            MAX(CASE WHEN sent = 0 THEN 1 ELSE 0 END) AS failed,
+            MIN(CASE WHEN sent = 1 OR delivered IS NOT NULL THEN 1 ELSE 0 END) AS submitted,
+            MAX(CASE WHEN delivered = 0 THEN 1 ELSE 0 END) AS deliveryFailed,
+            MIN(CASE WHEN delivered = 1 THEN 1 ELSE 0 END) AS delivered
+            FROM outgoing_parts WHERE smsId IN (
+                SELECT DISTINCT smsId FROM outgoing_parts
+                WHERE smsId > :after AND smsId <= :through AND syncPending = 1
+                ORDER BY smsId LIMIT :limit
+            )
+            GROUP BY smsId ORDER BY smsId""",
+    )
+    abstract suspend fun pendingOutgoingUpdates(after: Long, through: Long, limit: Int): List<OutgoingSync>
 
-    @Query("UPDATE outgoing_parts SET syncPending = 0 WHERE smsId = :id AND syncPending = 1")
-    abstract suspend fun finishOutgoingUpdate(id: Long)
+    @Query("UPDATE outgoing_parts SET syncPending = 0 WHERE smsId IN (:ids) AND syncPending = 1")
+    abstract suspend fun finishOutgoingUpdates(ids: List<Long>)
 
     @Query("SELECT * FROM incoming_mms ORDER BY receivedAt DESC")
     abstract fun observeMms(): Flow<List<MmsRecord>>
