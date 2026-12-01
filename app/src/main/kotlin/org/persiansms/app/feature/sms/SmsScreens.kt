@@ -74,10 +74,13 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.data.sms.AdaptiveSpamState
+import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
@@ -102,6 +105,8 @@ internal fun SmsInboxScreen(
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
     spam: Boolean = false,
+    spamScan: Flow<SmsScan?> = emptyFlow(),
+    adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
 ) {
     val route = state.route.takeIf {
         when (it) {
@@ -156,6 +161,7 @@ internal fun SmsInboxScreen(
             }
             ConversationList(
                 state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
+                spamScan, adaptiveSpam,
             ) { action ->
                 if (action is SmsAction.OpenThread) {
                     val index = inboxScroll.firstVisibleItemIndex
@@ -193,7 +199,7 @@ internal fun SmsInboxScreen(
                     )
                 }
             }
-            ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoading() || state.inboxActionRunning))
+            ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoadingFirstPage() || state.inboxActionRunning))
             if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
             if (!spam && state.access.canSend && state.inboxSelection.isEmpty()) {
                 FloatingActionButton(
@@ -233,6 +239,8 @@ private fun ConversationList(
     spam: Boolean,
     query: String,
     textScale: Float,
+    spamScan: Flow<SmsScan?>,
+    adaptiveSpam: Flow<AdaptiveSpamState?>,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -252,14 +260,12 @@ private fun ConversationList(
     }
     if (scanOpen && spam && state.access.read) {
         SpamHistoryDialog(
-            state.spamScan, state.restoringSpamNotices, state.restoredSpamNoticeCount,
+            spamScan, state.restoringSpamNotices, state.restoredSpamNoticeCount,
             onDismiss = { scanOpen = false }, onAction = onAction,
         )
     }
     if (adaptiveOpen && spam && state.access.read) {
-        state.adaptiveSpam?.let { adaptive ->
-            AdaptiveSpamDialog(adaptive, state.adaptiveSpamBusy, onDismiss = { adaptiveOpen = false }, onAction = onAction)
-        }
+        AdaptiveSpamDialog(adaptiveSpam, state.adaptiveSpamBusy, onDismiss = { adaptiveOpen = false }, onAction = onAction)
     }
     val closeSearch = {
         searchOpen = false
@@ -808,10 +814,8 @@ internal fun smsTime(timestamp: Long): String {
     }
 }
 
-internal fun LazyPagingItems<*>.isLoading(): Boolean {
-    val loads = loadState
-    return loads.refresh is LoadState.Loading || loads.prepend is LoadState.Loading || loads.append is LoadState.Loading
-}
+internal fun LazyPagingItems<*>.isLoadingFirstPage(): Boolean =
+    itemCount == 0 && loadState.refresh is LoadState.Loading
 
 internal fun LazyListScope.pagingBoundary(items: LazyPagingItems<*>, newer: Boolean) {
     val direction = if (newer) "newer" else "older"

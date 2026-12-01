@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,8 +50,12 @@ internal class SmsServices private constructor(context: Context) {
         .catch { if (it is CancellationException) throw it }
         .map { Unit }
     val messageChanges = merge(providerChanges, archiveChanges)
+    private val archivePagingChanges = archiveChanges.conflate().transform { change ->
+        emit(change)
+        delay(ARCHIVE_REFRESH_INTERVAL_MILLIS)
+    }
     val paging = SmsPagingRepository(
-        provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
+        provider, metadata, contacts, merge(providerChanges.drop(1), archivePagingChanges), background, classificationLock,
     )
     val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, adaptiveSpam)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -224,6 +230,7 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     companion object {
+        private const val ARCHIVE_REFRESH_INTERVAL_MILLIS = 750L
         @Volatile private var instance: SmsServices? = null
 
         fun get(context: Context): SmsServices = instance ?: synchronized(this) {

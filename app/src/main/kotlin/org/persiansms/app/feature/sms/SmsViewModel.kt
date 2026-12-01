@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +58,12 @@ import java.util.UUID
 internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val mutableState = MutableStateFlow(SmsUiState())
     val state = mutableState.asStateFlow()
+    val spamScan = services.classification.observeScan()
+        .catch { if (it is CancellationException) throw it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val adaptiveSpam = services.adaptiveSpam.state
+        .catch { if (it is CancellationException) throw it else alert(R.string.sms_storage_error) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val contacts = services.contacts
     private var surface = SmsSurface.Other
     private var foreground = false
@@ -133,16 +141,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     init {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
-        viewModelScope.launch {
-            services.classification.observeScan()
-                .catch { if (it is CancellationException) throw it }
-                .collect { scan -> mutableState.update { it.copy(spamScan = scan) } }
-        }
-        viewModelScope.launch {
-            services.adaptiveSpam.state
-                .catch { if (it is CancellationException) throw it else alert(R.string.sms_storage_error) }
-                .collect { adaptive -> mutableState.update { it.copy(adaptiveSpam = adaptive) } }
-        }
         watchThreadReplies()
         observeThreadPreferences()
         viewModelScope.launch {
@@ -1015,7 +1013,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun restoreSpamNotices() {
         val snapshot = state.value
-        if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScan?.status == ScanStatus.RUNNING) return
+        if (!snapshot.access.read || snapshot.restoringSpamNotices || spamScan.value?.status == ScanStatus.RUNNING) return
         mutableState.update { it.copy(restoringSpamNotices = true, restoredSpamNoticeCount = null) }
         viewModelScope.launch {
             try {

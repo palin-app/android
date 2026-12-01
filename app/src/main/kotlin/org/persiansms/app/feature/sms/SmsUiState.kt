@@ -6,8 +6,6 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.MmsRecord
-import org.persiansms.app.data.sms.AdaptiveSpamState
-import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.sms.MmsPreview
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
@@ -71,8 +69,6 @@ internal data class SmsUiState(
     val spamByMessage: Boolean = false,
     val inboxStartRequest: Int = 0,
     val spamStartRequest: Int = 0,
-    val spamScan: SmsScan? = null,
-    val adaptiveSpam: AdaptiveSpamState? = null,
     val adaptiveSpamBusy: Boolean = false,
     val restoringSpamNotices: Boolean = false,
     val restoredSpamNoticeCount: Int? = null,

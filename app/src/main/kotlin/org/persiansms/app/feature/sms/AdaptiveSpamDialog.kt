@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.Space
@@ -36,11 +38,12 @@ import org.persiansms.app.sms.classification.ClassificationReason
 
 @Composable
 internal fun AdaptiveSpamDialog(
-    state: AdaptiveSpamState,
+    stateUpdates: Flow<AdaptiveSpamState?>,
     busy: Boolean,
     onDismiss: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    val state = stateUpdates.collectAsStateWithLifecycle(initialValue = null).value ?: return
     var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
     val protectedContexts = remember(state.rules) {
         state.rules.filter { it.protects }.mapNotNull { it.contextKey }.toSet()

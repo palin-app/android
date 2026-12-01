@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
+import org.persiansms.app.data.sms.AdaptiveSpamState
+import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.Motion
 import org.persiansms.app.design.ScreenLoading
@@ -71,6 +73,7 @@ import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
 private enum class Destination(@StringRes val title: Int, @DrawableRes val icon: Int) {
@@ -92,6 +95,8 @@ internal fun PersianSmsApp(
     threadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
     spamPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
     spamThreadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
+    spamScan: Flow<SmsScan?> = emptyFlow(),
+    adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,
 ) {
@@ -124,6 +129,8 @@ internal fun PersianSmsApp(
                     threadPages = threadPages,
                     spamPages = spamPages,
                     spamThreadPages = spamThreadPages,
+                    spamScan = spamScan,
+                    adaptiveSpam = adaptiveSpam,
                     onSmsAction = onSmsAction,
                     contacts = contacts,
                 )
@@ -146,6 +153,8 @@ private fun AppShell(
     threadPages: Flow<PagingData<SmsMessageRow>>,
     spamPages: Flow<PagingData<SmsConversation>>,
     spamThreadPages: Flow<PagingData<SmsMessageRow>>,
+    spamScan: Flow<SmsScan?>,
+    adaptiveSpam: Flow<AdaptiveSpamState?>,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
 ) {
@@ -221,6 +230,8 @@ private fun AppShell(
                                             contacts = contacts,
                                             inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
                                             threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
+                                            spamScan = spamScan,
+                                            adaptiveSpam = adaptiveSpam,
                                             menu = menu,
                                             defaultTextScale = settings.messageTextScale,
                                             onAction = onSmsAction,

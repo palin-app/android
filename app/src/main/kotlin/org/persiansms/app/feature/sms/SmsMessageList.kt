@@ -118,7 +118,7 @@ internal fun MessageList(
     BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
-    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.threadActionRunning))
+    ScreenLoading(state.access.read && (staleMessages || messages.isLoadingFirstPage() || state.threadActionRunning))
     val appearance = state.threadPreferences.appearance
     val scheme = MaterialTheme.colorScheme
     val conversationSurface = when (appearance) {

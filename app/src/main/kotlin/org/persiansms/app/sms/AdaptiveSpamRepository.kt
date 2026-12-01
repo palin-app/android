@@ -201,14 +201,18 @@ internal class AdaptiveSpamRepository(
         return matchingRules(pattern).any { it.protects }
     }
 
-    suspend fun processRequestedScan(ids: List<Long>, saved: Set<String>) {
+    suspend fun processRequestedScan(
+        ids: List<Long>,
+        saved: Set<String>,
+        decisions: Map<SmsMessageRow, ClassificationDecision>,
+    ) {
         val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION } ?: return
         if (dao.ruleCount() == 0) return
-        val candidates = buildCandidates(provider.incomingMessages(ids).values, prefs.salt)
+        val candidates = buildCandidates(provider.incomingMessages(ids).values, prefs.salt, decisions)
         if (candidates.isEmpty()) return
         indexCandidates(candidates)
         val matching = candidatesWithRules(candidates)
-        if (matching.isNotEmpty()) reconsider(matching, saved, prefs.salt)
+        if (matching.isNotEmpty()) reconsider(matching, saved, prefs.salt, decisions)
     }
 
     private suspend fun reclassifyHistory() {
@@ -292,16 +296,24 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    private suspend fun buildCandidates(rows: Collection<SmsMessageRow>, salt: String): List<AdaptiveCandidate> =
-        withContext(Dispatchers.Default) {
-            rows.mapNotNull { row ->
-                currentCoroutineContext().ensureActive()
-                val base = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
-                template(row.body, base, salt)?.candidate(row.id)
-            }
+    private suspend fun buildCandidates(
+        rows: Collection<SmsMessageRow>,
+        salt: String,
+        decisions: Map<SmsMessageRow, ClassificationDecision> = emptyMap(),
+    ): List<AdaptiveCandidate> = withContext(Dispatchers.Default) {
+        rows.mapNotNull { row ->
+            currentCoroutineContext().ensureActive()
+            val base = decisions[row] ?: OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
+            template(row.body, base, salt)?.candidate(row.id)
         }
+    }
 
-    private suspend fun reconsider(batch: List<AdaptiveCandidate>, contacts: Set<String>, salt: String) {
+    private suspend fun reconsider(
+        batch: List<AdaptiveCandidate>,
+        contacts: Set<String>,
+        salt: String,
+        decisions: Map<SmsMessageRow, ClassificationDecision> = emptyMap(),
+    ) {
         val ids = batch.map(AdaptiveCandidate::smsId)
         val indexed = batch.associateBy(AdaptiveCandidate::smsId)
         val rows = provider.incomingMessages(ids)
@@ -312,7 +324,8 @@ internal class AdaptiveSpamRepository(
                 currentCoroutineContext().ensureActive()
                 val row = rows[item.smsId] ?: return@mapNotNull null
                 if (row.id in reviewed) return@mapNotNull null
-                val decision = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
+                val decision = decisions[row] ?: OfflineMessageClassifier.classifyOrNull(row.body, row.address)
+                    ?: return@mapNotNull null
                 Triple(row, decision, template(row.body, decision, salt))
             }
         }

@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
@@ -22,12 +24,13 @@ import org.persiansms.app.design.Space
 
 @Composable
 internal fun SpamHistoryDialog(
-    scan: SmsScan?,
+    scanUpdates: Flow<SmsScan?>,
     restoring: Boolean,
     restoredCount: Int?,
     onDismiss: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    val scan = scanUpdates.collectAsStateWithLifecycle(initialValue = null).value
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_pause

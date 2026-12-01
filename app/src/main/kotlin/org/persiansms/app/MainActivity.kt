@@ -101,6 +101,8 @@ class MainActivity : AppCompatActivity() {
                     threadPages = sms.messages,
                     spamPages = sms.spamConversations,
                     spamThreadPages = sms.spamMessages,
+                    spamScan = sms.spamScan,
+                    adaptiveSpam = sms.adaptiveSpam,
                     onSmsAction = ::onSmsAction,
                     contacts = sms.contacts,
                 )

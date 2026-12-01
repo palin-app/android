@@ -23,6 +23,7 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -94,13 +95,14 @@ internal class ClassificationRepository(
                 access.requireSmsRead()
                 val cached = if (ids.isEmpty()) emptySet() else dao.classifiedIds(ids, VERSION).toHashSet()
                 val messages = provider.incomingMessages(ids.filterNot(cached::contains))
-                val predictions = withContext(Dispatchers.Default) {
+                val decisions = withContext(Dispatchers.Default) {
                     messages.values.mapNotNull { message ->
                         currentCoroutineContext().ensureActive()
                         OfflineMessageClassifier.classifyOrNull(message.body, message.address)
-                            ?.let { SmsClassification(message.id, it) }
-                    }
+                            ?.let { message to it }
+                    }.toMap()
                 }
+                val predictions = decisions.map { (message, decision) -> SmsClassification(message.id, decision) }
                 val present = ids.filter { it in cached || it in messages }
                 val finished = ids.size < SCAN_BATCH || ids.lastOrNull() == scan.upperId
                 val checkpoint = scan.copy(
@@ -113,7 +115,7 @@ internal class ClassificationRepository(
                     access.requireSmsRead()
                     database.withTransaction {
                         dao.saveBatch(checkpoint, scan.lastId, present, predictions)
-                        archivePromotions(present)
+                        archivePromotions(present, decisions)
                     }
                     scan = checkpoint
                 }
@@ -164,13 +166,13 @@ internal class ClassificationRepository(
         restored
     }
 
-    private suspend fun archivePromotions(ids: List<Long>) {
+    private suspend fun archivePromotions(ids: List<Long>, decisions: Map<SmsMessageRow, ClassificationDecision>) {
         if (ids.isEmpty()) return
         val metadata = database.metadata()
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
         val saved = contacts.savedNumbers() ?: return
-        adaptiveSpam.processRequestedScan(ids, saved)
+        adaptiveSpam.processRequestedScan(ids, saved, decisions)
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)
         val archive = contactCheckedArchive(candidates, saved)
         if (archive.isNotEmpty()) metadata.archiveAll(archive)
