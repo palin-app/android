@@ -48,14 +48,17 @@ internal fun smsText(
     linkColor: Color = Color.Unspecified,
     activeLinks: Boolean = true,
 ): AnnotatedString {
-    val textKey = remember(body, preview, linkColor, activeLinks) { SmsTextKey(body, preview, linkColor, activeLinks) }
+    val displayBody = remember(body, preview) { if (preview) body.take(1024) else body }
+    val textKey = remember(displayBody, preview, linkColor, activeLinks) {
+        SmsTextKey(displayBody, preview, linkColor, activeLinks)
+    }
     return key(textKey) {
-        val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(body) }
+        val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(displayBody) }
         val text by produceState(initial, cache) {
             value = cache[textKey] ?: withContext(Dispatchers.Default) {
                 buildAnnotatedString {
                     if (preview) {
-                        appendMessageText(previewWhitespace.replace(body, " ").trim())
+                        appendMessageText(previewWhitespace.replace(displayBody, " ").trim())
                     } else {
                         appendMessageText(body)
                         var start = 0

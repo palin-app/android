@@ -36,6 +36,8 @@
 - Keep `APP_NAME_FA` and `APP_NAME_EN` in `config/branding.properties`. Reference generated `R.string.app_name` and preserve the application ID, signing identity, and API 24 launcher resources.
 - Keep histories paged, queries incremental, caches bounded, and blocking work off the main thread. Preserve stable lazy item keys and content types. Avoid unnecessary recompositions, polling, and unbounded background work.
 
+- Verify an exhausted provider window independently before completing a history scan. Reconcile stale routing when the provider row date identifies a different message.
+
 ## Verification and Git
 
 - After changing app code, resources, or build configuration, run `pnpm dev` to build and install the debug app. Report the installation result.

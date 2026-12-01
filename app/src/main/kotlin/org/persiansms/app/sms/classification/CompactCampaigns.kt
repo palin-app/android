@@ -11,6 +11,12 @@ internal object CompactCampaigns {
     private val discount = phrase("""$PERCENT *تخفیف|تخفیف *(?:تا *)?$PERCENT|$VALUE *تخفیف|(?:کد|کوپن) تخفیف""")
     private val percentage = phrase(PERCENT)
     private val price = phrase(VALUE)
+    private val advertisedPrice = phrase("""(?:فقط|تنها) *${CommercialTerms.PRICE}""")
+    private val joinedSale = Regex("""(?:فروشویژه|جشنوارهخرید|حراجویژه)\p{sc=Arabic}{2,36}(?:باتخفیف|تخفیف) *$PERCENT""")
+    private val joinedOrder = phrase("""(?:سفارش(?:در|ثبت)?(?:بدهید|دهید)|ثبتسفارش(?:کنید|کنین)|همینحالا(?:بخرید|خریدکنید))""")
+    private val arabicOffer = phrase("""عرض (?:خاص|حصری|لفتره محدوده)|تخفیضات|تصفیه""")
+    private val arabicDiscount = phrase("""خصم *$PERCENT|$PERCENT *خصم""")
+    private val arabicPurchase = phrase("""اشتر (?:الان|الیوم)|اطلب (?:الان|الیوم)|تسوق (?:الان|الیوم)""")
     private val catalogPrices = Regex("""(?m)(?<![0-9])(?:[0-9]{1,3}(?:[.,،٬][0-9]{3}){1,4}|[0-9]{5,9}) *$""")
     private val deadline = phrase(
         """(?:فقط *)?تا *(?:فردا|امشب|امروز|پایان|جمعه|[0-9]{1,2} *(?:روز|ساعت|مرداد|شهریور|مهر|ابان|اذر))|""" +
@@ -96,6 +102,12 @@ internal object CompactCampaigns {
         val footer = message.hasUnsubscribe
         val contact = link || (footer && (phone.containsMatchIn(text) || reply.containsMatchIn(text)))
         return when {
+            text.length <= 160 && sale.containsMatchIn(text) && advertisedPrice.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            link && joinedSale.containsMatchIn(text) && joinedOrder.containsMatchIn(text) ->
+                ClassificationReason.DISCOUNT
+            arabicOffer.containsMatchIn(text) && arabicDiscount.containsMatchIn(text) &&
+                arabicPurchase.containsMatchIn(text) -> ClassificationReason.DISCOUNT
             isBillOffer(message) -> ClassificationReason.FINANCING_OFFER
             isVoucherOffer(message) -> ClassificationReason.DISCOUNT
             isWebinarPitch(message) -> ClassificationReason.REGISTRATION_OFFER

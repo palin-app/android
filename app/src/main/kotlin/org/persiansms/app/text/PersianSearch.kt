@@ -6,10 +6,12 @@ import java.util.Locale
 internal class PersianSearch(query: String) {
     private val needle = normalize(query)
     private val joinedNeedle = normalize(query, joinNonJoiners = true)
+    private val asciiWord = needle.isNotEmpty() && needle.all { it in 'a'..'z' || it in '0'..'9' }
     val isEmpty: Boolean get() = needle.isEmpty()
 
     fun matches(text: String): Boolean {
         if (isEmpty) return true
+        if (asciiWord && text.all { it.code < 128 }) return text.contains(needle, ignoreCase = true)
         val normalized = normalize(text)
         return normalized.contains(needle) ||
             (joinedNeedle != needle && normalized.contains(joinedNeedle)) ||

@@ -79,7 +79,7 @@ internal class SmsTransport(
                 message
             }
             SmsRecoveryService.schedule(context)
-            persist(saved, journal)
+            persist(saved, journal, recover = saved !== message)
         }
         true
     }
@@ -124,12 +124,17 @@ internal class SmsTransport(
                     val prior = metadata.outgoingSmsId(requestKey)
                     return@withLock checkNotNull(prior?.let(provider::get))
                 }
-                val id = provider.insertOutgoing(normalized, body, subscriptionId)
+                val id = try {
+                    provider.insertOutgoing(normalized, body, subscriptionId)
+                } catch (error: Exception) {
+                    withContext(NonCancellable) { metadata.releaseUnattachedSend(requestKey) }
+                    throw error
+                }
                 try {
                     metadata.startSend(requestKey, id, parts.size)
                     val message = checkNotNull(provider.get(id))
-                    val sent = ArrayList(parts.indices.map { callback(id, it, false) })
-                    val delivered = ArrayList(parts.indices.map { callback(id, it, true) })
+                    val sent = ArrayList(parts.indices.map { callback(id, it, false, requestKey) })
+                    val delivered = ArrayList(parts.indices.map { callback(id, it, true, requestKey) })
                     if (parts.size == 1) {
                         manager.sendTextMessage(normalized, null, parts.single(), sent.single(), delivered.single())
                     } else {
@@ -153,10 +158,11 @@ internal class SmsTransport(
         val uri = intent.data?.takeIf { it.scheme == "persiansms" && it.authority == intent.action?.substringAfterLast('.') }
             ?: return@withContext
         val path = uri.pathSegments
-        if (path.size != 2) return@withContext
+        if (path.size !in 2..3) return@withContext
         val id = path[0].toLongOrNull()?.takeIf { it > 0 } ?: return@withContext
         val part = path[1].toIntOrNull()?.takeIf { it in 0 until 255 } ?: return@withContext
         mutex.withLock {
+            if (path.size == 3 && metadata.outgoingRequestKey(id) != path[2]) return@withLock
             when (intent.action) {
                 SENT -> metadata.recordSent(id, part, result == Activity.RESULT_OK)
                 DELIVERED -> deliveryResult(intent, result)?.let { metadata.recordDelivery(id, part, it) }
@@ -170,10 +176,14 @@ internal class SmsTransport(
     private suspend fun syncOutgoing(id: Long) {
         val parts = metadata.parts(id)
         if (parts.none { it.syncPending }) return
+        val previous = provider.get(id)
+        if (previous == null || previous.delivery == SmsDelivery.Received || previous.delivery == SmsDelivery.Draft) {
+            metadata.finishOutgoingUpdate(id)
+            return
+        }
         if (parts.any { it.sent == false }) {
-            val previous = provider.get(id)
             provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
-            if (previous != null && previous.delivery != SmsDelivery.Failed &&
+            if (previous.delivery != SmsDelivery.Failed &&
                 metadata.outgoingRequestKey(id)?.startsWith(SmsNotificationActionReceiver.REPLY_KEY) == true
             ) notifications.replyFailed(previous.threadId)
         } else if (parts.all { it.sent == true || it.delivered != null }) {
@@ -182,19 +192,20 @@ internal class SmsTransport(
                 parts.all { it.delivered == true } -> Columns.STATUS_COMPLETE
                 else -> Columns.STATUS_PENDING
             }
-            val previous = provider.get(id)
-            val sentAt = if (previous?.delivery == SmsDelivery.Sending) System.currentTimeMillis() else 0L
+            val sentAt = if (previous.delivery == SmsDelivery.Sending) System.currentTimeMillis() else 0L
             provider.updateOutgoing(id, Columns.MESSAGE_TYPE_SENT, status, sentAt)
         }
         metadata.finishOutgoingUpdate(id)
     }
 
-    private suspend fun persist(message: IncomingSms, journal: AtomicFile): Boolean {
+    private suspend fun persist(message: IncomingSms, journal: AtomicFile, recover: Boolean = true): Boolean {
         val complete = classificationLock.withLock {
             val receiptId = receivedId(message.key)
+            if (receiptId != null && provider.recoverIncoming(message) != receiptId) return@withLock true
             var inserted = false
             val id = receiptId ?: traceSmsWork("PersianSMS.incomingTelephony") {
-                provider.recoverIncoming(message) ?: provider.insertIncoming(message).also { inserted = true }
+                (if (recover) provider.recoverIncoming(message) else null)
+                    ?: provider.insertIncoming(message).also { inserted = true }
             }
             val excluded = try {
                 if (receiptId != null) {
@@ -208,6 +219,7 @@ internal class SmsTransport(
                         analysis,
                         message.address,
                         message.receivedAt.takeIf { inserted },
+                        recoveredAt = message.receivedAt.takeUnless { inserted },
                     )
                 }
             } catch (error: Exception) {
@@ -232,10 +244,10 @@ internal class SmsTransport(
         null
     }
 
-    private fun callback(id: Long, part: Int, delivery: Boolean): PendingIntent {
+    private fun callback(id: Long, part: Int, delivery: Boolean, requestKey: String): PendingIntent {
         val action = if (delivery) DELIVERED else SENT
         val uri = Uri.Builder().scheme("persiansms").authority(action.substringAfterLast('.'))
-            .appendPath(id.toString()).appendPath(part.toString()).build()
+            .appendPath(id.toString()).appendPath(part.toString()).appendPath(requestKey).build()
         val intent = Intent(action, uri, context, SmsStatusReceiver::class.java)
         val flags = when {
             !delivery -> PendingIntent.FLAG_IMMUTABLE

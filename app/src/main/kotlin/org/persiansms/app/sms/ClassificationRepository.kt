@@ -132,7 +132,7 @@ internal class ClassificationRepository(
             val rows = traceSmsWork("PersianSMS.historyRead") {
                 provider.incomingScanPage(after, scan.upperId, SCAN_BATCH)
             }
-            val through = if (rows.size < SCAN_BATCH) scan.upperId else rows.last().id
+            val through = historyPageEnd(rows.lastOrNull()?.id, scan.upperId)
             emit(ScanPage(after, through, rows))
             after = through
         } while (after < scan.upperId)
@@ -171,18 +171,28 @@ internal class ClassificationRepository(
                 }
                 val currentSalt = adaptiveSpam.scanSalt()
                 if (current == page.rows && currentSalt == batch.salt) {
+                    if (current.isEmpty() && page.through == scan.upperId) {
+                        verifyHistoryTail(provider.hasIncomingAfter(page.after, page.through))
+                    }
                     val ids = current.map(ScanSms::id)
                     val predictions = batch.results.map { SmsClassification(it.row.id, it.decision) }
                     val saved = if (ids.isEmpty()) null else contacts.savedNumbers()
                     val checkpoint = scan.copy(
                         lastId = page.through,
                         status = if (page.through == scan.upperId) ScanStatus.COMPLETE else ScanStatus.RUNNING,
-                        processed = scan.processed + predictions.size,
+                        processed = scan.processed + ids.size,
                         elapsedMillis = elapsed + SystemClock.elapsedRealtime() - started,
                     )
                     traceSmsWork("PersianSMS.historyPersist") {
                         database.withTransaction {
-                            dao.saveBatch(checkpoint, scan.lastId, predictions)
+                            if (ids.isNotEmpty()) {
+                                val dates = current.associate { it.id to it.date }
+                                val metadata = database.metadata()
+                                for ((id, date) in metadata.datedRouting(ids)) {
+                                    if (dates[id] != date) metadata.clearReusedMessageRouting(id)
+                                }
+                            }
+                            dao.saveBatch(checkpoint, scan.lastId, ids, predictions)
                             archivePromotions(ids, batch.results, saved)
                         }
                     }
@@ -274,7 +284,8 @@ internal class ClassificationRepository(
 
     private suspend fun recordStoppedScan(scan: SmsScan, status: ScanStatus) {
         try {
-            dao.saveScan(scan.copy(status = status))
+            val stored = dao.scan()?.takeIf { it.version == scan.version && it.upperId == scan.upperId } ?: scan
+            if (stored.status == ScanStatus.RUNNING) dao.saveScan(stored.copy(status = status))
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             scanFailure.value = status
@@ -291,4 +302,10 @@ internal class ClassificationRepository(
         const val PROGRESS_INTERVAL_MILLIS = 150L
         val resumable = setOf(ScanStatus.RUNNING, ScanStatus.PAUSED, ScanStatus.FAILED)
     }
+}
+
+internal fun historyPageEnd(lastVisibleId: Long?, upperId: Long): Long = lastVisibleId ?: upperId
+
+internal fun verifyHistoryTail(hasMore: Boolean) {
+    check(!hasMore)
 }

@@ -23,6 +23,7 @@ internal object MarketLifecycleCampaigns {
     ), 3)
     private val recommendationSource = Cue(phrase(
         """(?:بر اساس|با توجه به|بنا به) (?:بازدید(?:های)?|خرید(?:های)?|جستجو(?:های)?) (?:اخیر|قبلی)(?: شما|تان)?|""" +
+            """(?:بر اساس|با توجه به) (?:محصول|کالا)(?:اتی|هایی|ی)? که (?:قبلا |اخیرا )?(?:مشاهده کردید|دیدید|خریدید)|""" +
             """(?:چون|از انجایی که) [^.!؟؛;\n]{1,44} (?:خریدید|مشاهده کردید|جستجو کردید)|""" +
             """based on (?:your )?(?:recent (?:views|searches|خرید)|what you (?:viewed|bought))|""" +
             """bar asase (?:bazdid|josteju|خرید)(?: haye)? (?:akhir|ghabli)(?: shoma)?""",
@@ -34,7 +35,7 @@ internal object MarketLifecycleCampaigns {
             """پیشنهاد (?:makhsoos|makhsus) (?:shoma|to)""",
     ), 2)
     private val discovery = Cue(phrase(
-        """(?:برای|جهت) مشاهده (?:پیشنهاد|مجموعه|محصول|کالا|لیست)|(?:مجموعه|مدل|محصول|کالا)(?: ?های)? """ +
+        """(?:برای|جهت) مشاهده و (?:خرید|سفارش) کلیک کنید|(?:برای|جهت) مشاهده (?:پیشنهاد|مجموعه|محصول|کالا|لیست)|(?:مجموعه|مدل|محصول|کالا)(?: ?های)? """ +
             """(?:را |رو )?(?:ببینید|بررسی کنید|امتحان کنید)|از (?:مجموعه|فروشگاه|ویترین) دیدن کنید|""" +
             """browse (?:the |our )?(?:collection|selection)|explore (?:the |our )?(?:range|collection)|""" +
             """majmooe (?:ra|ro) ببینید""",
@@ -135,11 +136,12 @@ internal object MarketLifecycleCampaigns {
         """کد (?:دستوری|زیر)|(?:را|رو) شمارهگیری (?:نمایید|کنید)|شمارهگیری""",
     ), 2)
     private const val MOBILE_PLAN_PRICE = """[0-9]{1,4} *(?:گیگ(?:ابایت)?|مگ(?:ابایت)?)(?:ی)?(?: اینترنت)?[^.!؟؛;\n]{0,40} $VALUE"""
+    private val singlePricedPlan = Cue(phrase(MOBILE_PLAN_PRICE), 3)
     private val pricedPlans = Cue(phrase(
         """$MOBILE_PLAN_PRICE[\s،,:;]{1,20}$MOBILE_PLAN_PRICE""",
     ), 3)
     private val planOffer = Cue(phrase(
-        """بسته (?:پیشنهاد(?:ی)?|منتخب|ویژه|اختصاصی)|بسته امروز|(?:ویژه|مخصوص) شما|""" +
+        """پیشنهاد ویژه|بسته (?:پیشنهاد(?:ی)?|منتخب|ویژه|اختصاصی)|بسته امروز|(?:ویژه|مخصوص) شما|""" +
             """(?:پیشنهاد|انتخاب) (?:امروز|اختصاصی)|تنوع بسته""",
     ), 3)
     private val planAction = Cue(phrase(
@@ -166,6 +168,7 @@ internal object MarketLifecycleCampaigns {
         !completedPlan.containsMatchIn(evidence.text) &&
             (evidence.matches(telecom, telecomAction, telecomPitch, PURCHASE) ||
                 evidence.matches(pricedPlans, planOffer, planAction, PURCHASE) ||
+                evidence.matches(singlePricedPlan, planOffer, telecomAction) ||
                 evidence.matches(telecomCatalog, telecomEnrollment, dialing, PURCHASE)) ->
             ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         evidence.matches(referral, referralAction, reward) ->

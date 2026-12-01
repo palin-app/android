@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const windows = process.platform === "win32";
 const wrapper = windows ? ".\\gradlew.bat" : "./gradlew";
+const appId = "org.persiansms.app";
 const debugApk = "app/build/outputs/apk/debug/app-debug.apk";
 const releaseApk = "app/build/outputs/apk/release/app-release-unsigned.apk";
 
@@ -39,10 +40,24 @@ function android(...args) {
 }
 
 switch (process.argv[2]) {
-  case "dev":
+  case "dev": {
     gradle(":app:assembleDebug");
-    android("run", `--apks=${debugApk}`);
+    android("install", `--apks=${debugApk}`);
+    const main = "android.intent.action.MAIN";
+    const category = "android.intent.category.LAUNCHER";
+    const output = run("adb", [
+      "shell", "cmd", "package", "resolve-activity", "--brief", "-a", main, "-c", category, "-p", appId,
+    ], true);
+    const launcher = output.split(/\r?\n/).map((line) => line.trim()).find((line) =>
+      /^org\.persiansms\.app\/(?:org\.persiansms\.app)?\.(?:Persian|English|DeviceLanguage)Launcher$/.test(line),
+    );
+    if (!launcher) {
+      console.error("Could not resolve the enabled PersianSMS launcher.");
+      process.exit(1);
+    }
+    run("adb", ["shell", "am", "start", "-n", launcher, "-a", main, "-c", category]);
     break;
+  }
   case "build":
     gradle(":app:assembleDebug");
     break;

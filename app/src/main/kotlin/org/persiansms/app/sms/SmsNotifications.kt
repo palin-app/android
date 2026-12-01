@@ -63,30 +63,41 @@ internal class SmsNotifications(
     }
 
     suspend fun incoming(message: SmsMessageRow) = mutex.withLock {
-        if (!access.isDefault() || !enabled() || message.threadId <= 0 || isMuted(message.threadId)) {
+        if (message.read || !access.isDefault() || !enabled() || message.threadId <= 0 || isMuted(message.threadId)) {
             return@withLock
         }
-        val active = activeThreads()
+        val snapshot = manager.activeNotifications
+        val active = activeThreads(snapshot)
         val current = active.firstOrNull { it.threadId == message.threadId }
         val otherUnread = active.filter { it.threadId != message.threadId }.sumOf { it.notification.notification.number }
-        if (current != null && message.id in current.firstId..current.lastId) {
-            updateSummary(otherUnread + current.notification.notification.number)
+        val previousTailDate = current?.notification?.notification?.extras?.getLong(LAST_DATE) ?: 0L
+        if (current != null && message.id in current.firstId..current.lastId &&
+            (message.id != current.lastId || previousTailDate == 0L || previousTailDate == message.date)
+        ) {
+            updateSummary(otherUnread + current.notification.notification.number, snapshot)
             return@withLock
         }
         val firstId = current?.firstId?.coerceAtMost(message.id) ?: message.id
         val lastId = current?.lastId?.coerceAtLeast(message.id) ?: message.id
-        val unread = unread(message.threadId, firstId, lastId, fallbackId = message.id)
-        if (unread.isEmpty()) return@withLock
-        val posted = postConversation(message.threadId, unread, loadOptions(), alert = message.id in unread)
+        val unread = if (current == null) UnreadWindow(listOf(message.id), 1, message.id)
+        else unread(message.threadId, firstId, lastId, incomingId = message.id)
+        val window = unread ?: return@withLock
+        val posted = postConversation(
+            message.threadId, window, loadOptions(), alert = window.includesIncoming || current == null,
+            knownMessage = message.takeIf { current == null }, previous = current?.notification,
+        )
         if (posted) {
-            val replaced = unread.mapTo(HashSet()) { "sms-$it" }
-            manager.activeNotifications.filter { it.tag in replaced }.forEach { manager.cancel(it.tag, it.id) }
+            for (record in snapshot) {
+                val id = record.tag?.removePrefix("sms-")?.toLongOrNull() ?: continue
+                if (id == message.id || id in window.recent) manager.cancel(record.tag, record.id)
+            }
         }
-        updateSummary(otherUnread + if (posted) unread.size else 0)
+        updateSummary(otherUnread + if (posted) window.size else 0, snapshot)
     }
 
     suspend fun reconcile(refresh: Boolean = false, repliedThread: Long? = null) = mutex.withLock {
-        val active = activeThreads()
+        val snapshot = manager.activeNotifications
+        val active = activeThreads(snapshot)
         if (!access.isDefault()) {
             active.forEach { manager.cancel(it.notification.tag, ID) }
             manager.cancel(GROUP_SUMMARY, ID)
@@ -98,26 +109,29 @@ internal class SmsNotifications(
         active.forEach { current ->
             val unread = unread(current.threadId, current.firstId, current.lastId)
             when {
-                unread.isEmpty() && repliedThread == current.threadId -> acknowledgeReply(current)
-                unread.isEmpty() || isMuted(current.threadId) -> manager.cancel(current.notification.tag, ID)
+                unread == null && repliedThread == current.threadId -> acknowledgeReply(current)
+                unread == null || isMuted(current.threadId) -> manager.cancel(current.notification.tag, ID)
                 refresh || repliedThread == current.threadId || unread.size != current.notification.notification.number ||
-                    unread.first() != current.firstId || unread.last() != current.lastId -> {
-                    if (postConversation(current.threadId, unread, checkNotNull(options), alert = false)) count += unread.size
+                    unread.first != current.firstId || unread.recent.last() != current.lastId -> {
+                    if (postConversation(
+                            current.threadId, unread, checkNotNull(options), alert = false, previous = current.notification,
+                        )
+                    ) count += unread.size
                 }
                 else -> count += unread.size
             }
         }
-        val legacy = manager.activeNotifications.mapNotNull { it.tag?.removePrefix("sms-")?.toLongOrNull() }
+        val legacy = snapshot.mapNotNull { it.tag?.removePrefix("sms-")?.toLongOrNull() }
         if (legacy.isNotEmpty()) {
             val unread = provider.incomingMessages(legacy).filterValues { !it.read }
             val excluded = legacy.chunked(100).flatMap { metadata.notificationExcludedIds(it) }.toSet()
             legacy.filter { it !in unread || it in excluded }.forEach { manager.cancel("sms-$it", ID) }
         }
-        updateSummary(count)
+        updateSummary(count, snapshot)
     }
 
     suspend fun markRead(threadId: Long, firstId: Long, lastId: Long, replied: Boolean) {
-        provider.markRead(threadId, unread(threadId, firstId, lastId).toSet())
+        visitUnread(threadId, firstId, lastId) { provider.markRead(threadId, it.toSet()) }
         reconcile(repliedThread = threadId.takeIf { replied })
     }
 
@@ -141,27 +155,62 @@ internal class SmsNotifications(
         manager.cancel("mms-$key", ID)
     }
 
-    private suspend fun unread(threadId: Long, firstId: Long, lastId: Long, fallbackId: Long? = null): List<Long> {
-        val ids = ArrayList<Long>()
+    private data class UnreadWindow(
+        val recent: List<Long>,
+        val size: Int,
+        val first: Long,
+        val includesIncoming: Boolean = false,
+    )
+
+    private suspend fun unread(threadId: Long, firstId: Long, lastId: Long, incomingId: Long? = null): UnreadWindow? {
+        var count = 0
+        var first = 0L
+        var includesIncoming = false
+        val recent = ArrayDeque<Long>(MAX_MESSAGES)
+        try {
+            visitUnread(threadId, firstId, lastId) { ids ->
+                for (id in ids) {
+                    if (count++ == 0) first = id
+                    if (id == incomingId) includesIncoming = true
+                    if (recent.size == MAX_MESSAGES) recent.removeFirst()
+                    recent.addLast(id)
+                }
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException || incomingId == null) throw error
+            return UnreadWindow(listOf(incomingId), 1, incomingId, includesIncoming = true)
+        }
+        return if (count == 0) null else UnreadWindow(recent.toList(), count, first, includesIncoming)
+    }
+
+    private suspend fun visitUnread(
+        threadId: Long,
+        firstId: Long,
+        lastId: Long,
+        visit: (List<Long>) -> Unit,
+    ) {
         var after = firstId - 1
         do {
             val batch = provider.unreadWindow(listOf(threadId), null, after, 100, lastId).map(UnreadSms::id)
             if (batch.isEmpty()) break
-            val excluded = try {
-                metadata.notificationExcludedIds(batch).toSet()
-            } catch (error: Exception) {
-                if (error is CancellationException || fallbackId == null) throw error
-                return listOf(fallbackId)
-            }
-            batch.filterTo(ids) { it !in excluded }
+            val excluded = metadata.notificationExcludedIds(batch).toSet()
+            visit(batch.filterNot(excluded::contains))
             after = batch.last()
         } while (after < lastId && batch.size == 100)
-        return ids
     }
 
-    private suspend fun postConversation(threadId: Long, unread: List<Long>, options: NotificationSettings, alert: Boolean): Boolean {
-        val messages = provider.incomingMessages(unread.takeLast(MAX_MESSAGES)).values.filter { !it.read }
-            .sortedWith(compareBy(SmsMessageRow::date, SmsMessageRow::id))
+    private suspend fun postConversation(
+        threadId: Long,
+        unread: UnreadWindow,
+        options: NotificationSettings,
+        alert: Boolean,
+        knownMessage: SmsMessageRow? = null,
+        previous: StatusBarNotification? = null,
+    ): Boolean {
+        val messages = if (knownMessage != null) listOf(knownMessage) else {
+            provider.incomingMessages(unread.recent).values.filter { !it.read }
+                .sortedWith(compareBy(SmsMessageRow::date, SmsMessageRow::id))
+        }
         val latest = messages.lastOrNull() ?: return false
         val localized = localizedContext()
         val baseChannel = channel(options, localized)
@@ -212,10 +261,11 @@ internal class SmsNotifications(
             if (alert && options.sound) builder.setSound(sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             if (alert && options.vibration) builder.setVibrate(VIBRATION)
         }
-        builder.extras.putLong(FIRST_ID, unread.first())
-        builder.extras.putLong(LAST_ID, unread.last())
-        val firstId = unread.first().toString()
-        val lastId = unread.last().toString()
+        builder.extras.putLong(FIRST_ID, unread.first)
+        builder.extras.putLong(LAST_ID, unread.recent.last())
+        builder.extras.putLong(LAST_DATE, messages.firstOrNull { it.id == unread.recent.last() }?.date ?: 0L)
+        val firstId = unread.first.toString()
+        val lastId = unread.recent.last().toString()
         if (smsDestination(latest.address) != null && !declaresNoSmsReplies(latest.body) && access.snapshot().canSend) {
             val label = localized.getString(R.string.sms_notification_reply)
             builder.addAction(
@@ -235,8 +285,7 @@ internal class SmsNotifications(
                 action(localized.getString(R.string.sms_copy_otp), SmsNotificationActionReceiver.COPY, threadId, latest.id.toString()).build(),
             )
         }
-        val existing = manager.activeNotifications.firstOrNull { it.tag == tag }
-        if (Build.VERSION.SDK_INT >= 26 && existing != null && existing.notification.channelId != channel) {
+        if (Build.VERSION.SDK_INT >= 26 && previous != null && previous.notification.channelId != channel) {
             manager.cancel(tag, ID)
         }
         manager.notify(tag, ID, builder.build())
@@ -275,7 +324,7 @@ internal class SmsNotifications(
             .setShowsUserInterface(false)
     }
 
-    private fun activeThreads(): List<ActiveThread> = manager.activeNotifications.mapNotNull { active ->
+    private fun activeThreads(snapshot: Array<StatusBarNotification>): List<ActiveThread> = snapshot.mapNotNull { active ->
         val thread = active.tag?.takeIf { it.startsWith(THREAD_PREFIX) }
             ?.removePrefix(THREAD_PREFIX)?.toLongOrNull() ?: return@mapNotNull null
         val extras = active.notification.extras
@@ -283,8 +332,8 @@ internal class SmsNotifications(
             .takeIf { it.firstId > 0 && it.lastId >= it.firstId }
     }
 
-    private fun updateSummary(count: Int) {
-        val summary = manager.activeNotifications.firstOrNull { it.tag == GROUP_SUMMARY }
+    private fun updateSummary(count: Int, snapshot: Array<StatusBarNotification>) {
+        val summary = snapshot.firstOrNull { it.tag == GROUP_SUMMARY }
         if (count == 0) {
             if (summary != null) manager.cancel(GROUP_SUMMARY, ID)
             return
@@ -438,6 +487,7 @@ internal class SmsNotifications(
         const val THREAD_PREFIX = "sms-thread-"
         const val FIRST_ID = "org.persiansms.app.notification.FIRST_ID"
         const val LAST_ID = "org.persiansms.app.notification.LAST_ID"
+        const val LAST_DATE = "org.persiansms.app.notification.last_date"
         const val UNREAD_COUNT = "org.persiansms.app.notification.UNREAD_COUNT"
         const val SUMMARY_LANGUAGE = "org.persiansms.app.notification.SUMMARY_LANGUAGE"
         val VIBRATION = longArrayOf(0, 180, 100, 180)

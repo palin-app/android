@@ -23,6 +23,7 @@ internal object TradingOutreach {
             """(?:با|با هر|پس از|به ازای) (?:دعوت|معرفی)(?: از)? دوست(?:ان|انت)?|دعوت (?:از )?دوستان معامله ?گر|""" +
             """(?:دوستان معامله ?گر|دوست(?:ان)?(?:ت|تان|تون)?) (?:خود |خودت )?(?:را|رو) دعوت (?:کنید|کن)""",
     ), 3)
+    private val freeAsset = Cue(phrase("""(?:رمز ?ارز|ارز دیجیتال|تتر|بیت ?کوین|توکن) رایگان"""), 3)
     private val tradeReferral = Cue(phrase(
         """دوستان معامله ?گر|دعوت از (?:معامله ?گران|تریدرها)|(?:معرفی|دعوت) به صرافی|""" +
             """صرافی (?:ارز ?دیجیتال|رمز ?ارز)""",
@@ -106,7 +107,8 @@ internal object TradingOutreach {
         evidence.matches(transferInvitation, sweepstakes, transferReward, WEB)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(bonus, finance, route = WEB) || evidence.matches(bonus, bonusTerms) ||
+        evidence.matches(freeAsset, qualify, acquire, WEB) ||
+            evidence.matches(bonus, finance, route = WEB) || evidence.matches(bonus, bonusTerms) ||
             evidence.matches(method, finance, acquire, WEB) || evidence.matches(method, depositPitch, acquire, WEB) ||
             evidence.matches(marketReturn, marketRank, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.PURCHASE_ACTION)

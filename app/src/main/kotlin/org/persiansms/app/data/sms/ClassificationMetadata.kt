@@ -137,9 +137,9 @@ internal abstract class ClassificationDao {
     protected abstract suspend fun prunePredictions(start: Long, end: Long, present: List<Long>)
 
     @Transaction
-    open suspend fun saveBatch(scan: SmsScan, previousId: Long, batch: List<SmsClassification>) {
+    open suspend fun saveBatch(scan: SmsScan, previousId: Long, present: List<Long>, batch: List<SmsClassification>) {
         val ids = batch.map(SmsClassification::smsId)
-        prunePredictions(previousId, scan.lastId, ids.ifEmpty { listOf(0L) })
+        prunePredictions(previousId, scan.lastId, present.ifEmpty { listOf(0L) })
         if (batch.isNotEmpty()) {
             val stored = predictions(ids).associateBy(SmsClassification::smsId)
             val changed = batch.filter { stored[it.smsId] != it }

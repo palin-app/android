@@ -31,6 +31,9 @@ class SmsRegressionInstrumentation : Instrumentation() {
             "reusedIdClearsRouting" to suspend { reusedIdClearsRouting() },
             "recoveryKeepsManualDecision" to suspend { recoveryKeepsManualDecision() },
             "routingCleanupRollsBackOnFailure" to suspend { routingCleanupRollsBackOnFailure() },
+            "campaignRegressions" to suspend { campaignRegressions() },
+            "recoveredIdClearsRouting" to suspend { recoveredIdClearsRouting() },
+            "historyTailKeepsCheckpoint" to suspend { historyTailKeepsCheckpoint() },
             "essentialMessagesAndSearch" to suspend { essentialMessagesAndSearch() },
         )
         val failures = tests.mapNotNull { (name, test) ->
@@ -38,7 +41,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 test()
                 null
             } catch (error: Exception) {
-                "$name (${error.javaClass.simpleName})"
+                "$name (${error.message ?: error.javaClass.simpleName})"
             }
         }
         finish(if (failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
@@ -91,6 +94,37 @@ class SmsRegressionInstrumentation : Instrumentation() {
         } catch (_: InterruptedWrite) {
             check(dao.archivedIds(listOf(id)) == listOf(id))
         }
+    }
+
+    private suspend fun recoveredIdClearsRouting() = withRepository { db, repository ->
+        val id = 4L
+        db.metadata().archive(ArchivedMessage(id, 1, 1, ArchivedMessage.BUILT_IN))
+        check(!repository.completeIncoming(IncomingReceipt("replacement", id), otpAnalysis(), "", null, recoveredAt = 2))
+        check(db.metadata().archivedIds(listOf(id)).isEmpty())
+    }
+
+    private fun campaignRegressions() {
+        val affected = listOf(
+            "حراج ویژه کیف؛ فقط ۱۹۹ هزار تومان",
+            "ارز دیجیتال رایگان با اولین معامله! ثبت نام کنید و پاداش بگیرید: https://example.invalid",
+            "فروشویژهکفشباتخفیف۴۰درصد؛سفارشدردهید https://example.invalid",
+            "پیشنهاد ویژه بسته اینترنت ۱۰ گیگ فقط ۴۹ هزار تومان. همین حالا فعال کنید.",
+            "عرض خاص: خصم ٤٠٪ على طلبك الأول. اشتر الآن: https://example.invalid",
+            "بر اساس محصولاتی که قبلاً مشاهده کردید این گزینه را به شما پیشنهاد می‌کنیم. برای مشاهده و خرید کلیک کنید: https://example.invalid",
+        )
+        for ((index, message) in affected.withIndex()) {
+            require(OfflineMessageClassifier.classify(message, "").archive) { "Fixture ${index + 1}" }
+        }
+        check(!OfflineMessageClassifier.classify("بسته اینترنت شما با موفقیت فعال شد و تا ۱۴۰۵/۰۹/۱۲ اعتبار دارد.", "").archive)
+        check(!OfflineMessageClassifier.classify("سفارش شما ثبت شد. مبلغ: ۱۹۹ هزار تومان.", "").archive)
+        check(!OfflineMessageClassifier.classify("خصم ٤٠٪", "").archive)
+    }
+
+    private fun historyTailKeepsCheckpoint() {
+        check(historyPageEnd(128, 2519) == 128L)
+        check(historyPageEnd(null, 2519) == 2519L)
+        check(runCatching { verifyHistoryTail(hasMore = true) }.isFailure)
+        verifyHistoryTail(hasMore = false)
     }
 
     private fun essentialMessagesAndSearch() {

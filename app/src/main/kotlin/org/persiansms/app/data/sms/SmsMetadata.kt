@@ -178,6 +178,12 @@ internal abstract class SmsMetadataDao {
     )
     abstract suspend fun autoArchiveExcludedIds(ids: List<Long>): List<Long>
 
+    @Query(
+        """SELECT a.smsId, a.smsDate FROM archive a
+            WHERE a.smsId IN (:ids) AND a.smsDate IS NOT NULL AND a.origin <> 'legacy'""",
+    )
+    abstract suspend fun datedRouting(ids: List<Long>): List<ArchivedPosition>
+
     @Query("SELECT smsId FROM incoming_sms WHERE `key` = :key")
     abstract suspend fun receivedSmsId(key: String): Long?
 
@@ -202,6 +208,9 @@ internal abstract class SmsMetadataDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun reserveSend(request: OutgoingRequest): Long
 
+    @Query("DELETE FROM outgoing_sms WHERE `key` = :key AND smsId IS NULL")
+    abstract suspend fun releaseUnattachedSend(key: String)
+
     @Query("SELECT smsId FROM outgoing_sms WHERE `key` = :key")
     abstract suspend fun outgoingSmsId(key: String): Long?
 
@@ -211,11 +220,19 @@ internal abstract class SmsMetadataDao {
     @Query("UPDATE outgoing_sms SET smsId = :smsId WHERE `key` = :key")
     protected abstract suspend fun attachSend(key: String, smsId: Long)
 
+    @Query("UPDATE outgoing_sms SET smsId = NULL WHERE smsId = :smsId")
+    protected abstract suspend fun detachPreviousSend(smsId: Long)
+
+    @Query("DELETE FROM outgoing_parts WHERE smsId = :smsId")
+    protected abstract suspend fun clearOutgoingParts(smsId: Long)
+
     @Insert
     protected abstract suspend fun addParts(parts: List<OutgoingPart>)
 
     @Transaction
     open suspend fun startSend(key: String, smsId: Long, count: Int) {
+        detachPreviousSend(smsId)
+        clearOutgoingParts(smsId)
         attachSend(key, smsId)
         addParts(List(count) { index -> OutgoingPart(smsId, index) })
     }

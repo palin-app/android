@@ -327,6 +327,13 @@ internal class SmsProvider(context: Context) {
         if (it.moveToFirst()) it.getLong(0) else 0
     }
 
+    fun hasIncomingAfter(after: Long, through: Long): Boolean =
+        incomingIds(
+            "${BaseColumns._ID}>? AND ${BaseColumns._ID}<=?",
+            arrayOf(after.toString(), through.toString()),
+            ascending = true,
+        ).use { it.moveToFirst() }
+
     suspend fun incomingIdPage(after: Long, through: Long, limit: Int): List<Long> = queryWindow(
         arrayOf(BaseColumns._ID), "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
         listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
@@ -435,7 +442,10 @@ internal class SmsProvider(context: Context) {
             put(Columns.STATUS, status)
             if (sentAt > 0L) put(Columns.DATE_SENT, sentAt)
         }
-        resolver.update(ContentUris.withAppendedId(Sms.CONTENT_URI, id), values, null, null)
+        resolver.update(
+            ContentUris.withAppendedId(Sms.CONTENT_URI, id), values, "${Columns.TYPE} NOT IN (?, ?)",
+            arrayOf(Columns.MESSAGE_TYPE_INBOX.toString(), Columns.MESSAGE_TYPE_DRAFT.toString()),
+        )
     }
 
     private fun baseValues(address: String, body: String, date: Long, subscriptionId: Int) =
