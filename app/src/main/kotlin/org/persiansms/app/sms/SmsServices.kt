@@ -36,7 +36,7 @@ internal class SmsServices private constructor(context: Context) {
     val contacts = SmsContacts(context)
     val settings = SettingsRepository(context)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
-    val transport = SmsTransport(context, access, provider, metadata, notifications, classificationLock)
+    val transport = SmsTransport(context, access, provider, metadata, notifications, contacts, classificationLock)
     val mms = MmsInbox(context, access, metadata, notifications)
     val blockedNumbers = SmsBlockedNumbers(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,11 +48,22 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(
         provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
     )
-    val classification = ClassificationRepository(database, access, provider, classificationLock, background, providerChanges)
+    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, providerChanges)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
+    private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
 
     init {
+        background.launch {
+            observeContacts.flatMapLatest { if (it) contacts.changes() else flowOf() }
+                .conflate().collect {
+                    try {
+                        classification.restoreSavedContacts()
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                    }
+                }
+        }
         background.launch {
             observeSms.flatMapLatest { if (it) messageChanges else flowOf(Unit) }
                 .conflate().collect {
@@ -67,6 +78,7 @@ internal class SmsServices private constructor(context: Context) {
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         observeSms.value = state.held && state.read
+        observeContacts.value = state.read && state.contacts
     }
 
     suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
@@ -76,22 +88,31 @@ internal class SmsServices private constructor(context: Context) {
     suspend fun singleThreadSim(threadId: Long): Int? =
         provider.singleThreadSim(threadId, metadata::archivedIds)
 
-    suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean) = classificationLock.withLock {
+    suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
+        val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
         val now = System.currentTimeMillis()
+        var allMoved = true
         database.withTransaction {
             forEachThreadBatch(threads, inSpam = !spam) { positions ->
                 if (spam) {
-                    metadata.archiveAll(positions.map { ArchivedMessage(it.smsId, now, it.smsDate) })
+                    val eligible = provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values.filterNot {
+                        saved.containsContact(it.address)
+                    }
+                    allMoved = allMoved && eligible.size == positions.size
+                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date) })
                 } else {
                     metadata.restore(positions.map(ArchivedPosition::smsId))
                 }
             }
         }
         if (spam) notifications.reconcile()
+        allMoved
     }
 
-    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
+    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
+        val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
         val now = System.currentTimeMillis()
+        var allMoved = true
         database.withTransaction {
             for (batch in ids.chunked(100)) {
                 val archived = metadata.archivedIds(batch).toHashSet()
@@ -100,13 +121,16 @@ internal class SmsServices private constructor(context: Context) {
                 }
                 if (rows.isEmpty()) continue
                 if (spam) {
-                    metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date) })
+                    val eligible = rows.filterNot { saved.containsContact(it.address) }
+                    allMoved = allMoved && eligible.size == rows.size
+                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date) })
                 } else {
                     metadata.restore(rows.map(SmsMessageRow::id))
                 }
             }
         }
         if (spam) notifications.reconcile()
+        allMoved
     }
 
     suspend fun markRead(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {

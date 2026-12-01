@@ -53,6 +53,7 @@ internal class ClassificationRepository(
     private val database: SmsMetadataDatabase,
     private val access: SmsAccessManager,
     private val provider: SmsProvider,
+    private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     private val scope: CoroutineScope,
     private val providerChanges: Flow<Unit>,
@@ -203,10 +204,38 @@ internal class ClassificationRepository(
     private suspend fun archivePromotions(ids: List<Long>) {
         if (ids.isEmpty()) return
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)
-        val dates = provider.datesByIds(candidates, incomingOnly = true)
-        if (dates.isNotEmpty()) {
-            val now = System.currentTimeMillis()
-            dao.archiveAll(dates.map { (id, date) -> ArchivedMessage(id, now, date) })
+        val archive = contactCheckedArchive(candidates)
+        if (archive.isNotEmpty()) dao.archiveAll(archive)
+    }
+
+    suspend fun restoreSavedContacts() {
+        val saved = contacts.savedNumbers()?.takeIf { it.isNotEmpty() } ?: return
+        val metadata = database.metadata()
+        var after = 0L
+        while (access.snapshot().let { it.read && it.contacts }) {
+            currentCoroutineContext().ensureActive()
+            val ids = classificationLock.withLock {
+                val batch = metadata.archiveIdsForReview(after, Long.MAX_VALUE, SCAN_BATCH)
+                if (batch.isNotEmpty()) {
+                    val matches = provider.messagesByIds(batch).values
+                        .filter { saved.containsContact(it.address) }
+                        .map(SmsMessageRow::id)
+                    if (matches.isNotEmpty()) dao.unarchive(matches)
+                }
+                batch
+            }
+            if (ids.size < SCAN_BATCH) break
+            after = ids.last()
+            yield()
+        }
+    }
+
+    private suspend fun contactCheckedArchive(ids: List<Long>): List<ArchivedMessage> {
+        if (ids.isEmpty()) return emptyList()
+        val saved = contacts.savedNumbers() ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return provider.incomingMessages(ids).values.mapNotNull { message ->
+            ArchivedMessage(message.id, now, message.date).takeUnless { saved.containsContact(message.address) }
         }
     }
 
@@ -296,19 +325,13 @@ internal class ClassificationRepository(
 
     suspend fun archiveConfirmed(ids: Set<Long>): Int = withContext(Dispatchers.IO) {
         access.requireSmsRead()
-        val now = System.currentTimeMillis()
-        database.withTransaction {
-            ids.chunked(REVIEW_BATCH).sumOf { chunk ->
-                val rows = dao.reviewRows(chunk, VERSION).filter {
-                    it.canArchive && database.metadata().canAutoArchive(it.smsId)
-                }
-                if (rows.isEmpty()) {
-                    0
-                } else {
-                    val dates = provider.datesByIds(rows.map(SmsReview::smsId), incomingOnly = true)
-                    val archive = rows.mapNotNull { row ->
-                        dates[row.smsId]?.let { ArchivedMessage(row.smsId, now, it) }
+        classificationLock.withLock {
+            database.withTransaction {
+                ids.chunked(REVIEW_BATCH).sumOf { chunk ->
+                    val rows = dao.reviewRows(chunk, VERSION).filter {
+                        it.canArchive && database.metadata().canAutoArchive(it.smsId)
                     }
+                    val archive = contactCheckedArchive(rows.map(SmsReview::smsId))
                     if (archive.isEmpty()) 0 else dao.archiveAll(archive).count { it != -1L }
                 }
             }

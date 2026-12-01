@@ -1,5 +1,7 @@
 package org.persiansms.app.sms
 
+import android.database.ContentObserver
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,13 +11,16 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.net.Uri
+import android.provider.ContactsContract
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -35,6 +40,42 @@ internal class SmsContacts(private val context: Context) {
         generation++
         details.evictAll()
         avatars.evictAll()
+    }
+
+    fun changes() = callbackFlow {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        try {
+            resolver.registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer)
+        } catch (_: SecurityException) {
+            close()
+            return@callbackFlow
+        }
+        trySend(Unit)
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }
+
+    suspend fun savedNumbers(): Set<String>? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.query(Phone.CONTENT_URI, arrayOf(Phone.NUMBER), null, null, null)?.use { cursor ->
+                buildSet {
+                    while (cursor.moveToNext()) {
+                        ensureActive()
+                        cursor.getString(0)?.let(::savedContactNumber)?.let(::add)
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        }
     }
 
     suspend fun recipients(): List<SmsRecipient>? = withContext(Dispatchers.IO) {
@@ -169,3 +210,11 @@ internal class SmsContacts(private val context: Context) {
 
     private data class ContactDetails(val name: String? = null, val photoUri: String? = null, val lookupUri: Uri? = null)
 }
+
+internal fun Set<String>.containsContact(address: String): Boolean =
+    savedContactNumber(address)?.let(::contains) == true
+
+private fun savedContactNumber(address: String): String? =
+    smsSearchNumber(address)?.let { number ->
+        if (number.length == 10 && number.startsWith('9')) "0$number" else number
+    }

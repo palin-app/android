@@ -136,6 +136,8 @@
     <string name="sms_move_selected_to_spam">انتقال موارد انتخاب‌شده به هرزنامه</string>
     <string name="sms_restore_selected">بازگرداندن موارد انتخاب‌شده از هرزنامه</string>
     <string name="sms_spam_error">جابه‌جایی پیام‌ها انجام نشد.</string>
+    <string name="sms_spam_contact_protected">پیام‌های مخاطب‌های ذخیره‌شده در صندوق ورودی می‌مانند.</string>
+    <string name="sms_spam_contacts_permission">برای انتقال پیام‌ها به هرزنامه، دسترسی به مخاطب‌ها را فعال کنید.</string>
     <string name="sms_retry">تلاش دوباره</string>
     <string name="sms_read_error">خواندن پیام‌ها انجام نشد.</string>
     <string name="sms_storage_error">پردازش یکی از پیام‌ها کامل نشد. برای بررسی وضعیت، برنامه را باز کنید.</string>

@@ -35,6 +35,7 @@ internal class SmsTransport(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
     private val notifications: SmsNotifications,
+    private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
@@ -180,10 +181,12 @@ internal class SmsTransport(
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
                     val decision = withContext(Dispatchers.Default) { classifier.classifyOrNull(message.body, message.address) }
+                    val shouldArchive = decision?.archive == true && recoveredId == null &&
+                        contacts.savedNumbers()?.containsContact(message.address) == false
                     metadata.completeIncoming(
                         IncomingReceipt(message.key, id),
                         decision?.let { SmsClassification(id, it) },
-                        message.receivedAt.takeIf { decision?.archive == true && recoveredId == null },
+                        message.receivedAt.takeIf { shouldArchive },
                     )
                 }
             } catch (error: Exception) {

@@ -815,7 +815,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         InboxOperation.Mute, InboxOperation.Unmute ->
                             services.settings.setThreadsMuted(ids, operation == InboxOperation.Mute)
                         InboxOperation.MoveToSpam, InboxOperation.NotSpam ->
-                            services.changeConversationSpam(ids, spam = operation == InboxOperation.MoveToSpam)
+                            if (!services.changeConversationSpam(ids, spam = operation == InboxOperation.MoveToSpam)) {
+                                alert(spamContactProtectionMessage())
+                            }
                         InboxOperation.Block, InboxOperation.Unblock -> {
                             val blocked = operation == InboxOperation.Block
                             for (number in targets.map { requireNotNull(smsDestination(it.address)) }.distinct()) {
@@ -1170,9 +1172,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { it.copy(threadActionRunning = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                val moved = withContext(Dispatchers.IO) {
                     services.changeMessageSpam(action.threadId, ids, spam = thread?.spam == false)
                 }
+                if (!moved) alert(spamContactProtectionMessage())
                 mutableState.update {
                     if (it.draft.key != snapshot.draft.key || action.id != null) it else
                         it.copy(threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false)
@@ -1185,6 +1188,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         }
     }
+
+    private fun spamContactProtectionMessage(): Int =
+        if (services.access.snapshot().contacts) R.string.sms_spam_contact_protected
+        else R.string.sms_spam_contacts_permission
 
     private fun watchThreadReplies() = viewModelScope.launch {
         state.map { snapshot ->
