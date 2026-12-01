@@ -24,7 +24,12 @@ internal object EssentialDetector {
         var uncertain: Evidence? = null
         for (rule in EssentialRules.notices) {
             if (clauses.any { clause ->
-                rule.confirmed.findAll(clause).any { rule.signal == ProtectionSignal.PERSONAL || isActual(clause, it) }
+                if (rule.signal == ProtectionSignal.PERSONAL) {
+                    rule.confirmed.containsMatchIn(clause) &&
+                        !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
+                } else {
+                    rule.confirmed.findAll(clause).any { isActual(clause, it) }
+                }
             }) {
                 return Evidence(rule.reason, rule.signal, true)
             }

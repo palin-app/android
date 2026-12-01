@@ -16,6 +16,7 @@ internal class ClassificationText(body: String) {
         val spaced = commercialTokenBoundaries.replace(compact, " ")
         splitKeywords.replace(spaced) { match -> match.value.filter(Char::isLetter) }
     }
+    val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
         val hash = body.lineSequence().map { it.trim() }.lastOrNull {

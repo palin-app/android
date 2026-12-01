@@ -18,6 +18,10 @@ internal object CampaignTemplates {
         """$BULLETS(?:فرصت|پیشنهاد|طرح) (?:استثنایی|ویژه|انحصاری) (?:برای |جهت )?""" +
             """سرمایه گذاری با سود (?:تضمینی|تضمین شده)(?: [0-9]{1,3} *درصد)?$BULLETS""",
     )
+    private val serviceSale = Regex(
+        """$BULLETS(?:تخفیف(?:ات)? (?:ویژه|استثنایی)|حراج ویژه) (?:خدمات|پکیج|دوره) """ +
+            """(?:زیبایی|لیزر|ورزشی|ارایشی|اموزشی|دندان ?پزشکی)(?: و [\p{L} ]{2,24})?$BULLETS""",
+    )
     private val siteAvailability = Regex(
         """(?:[\p{L}\p{M}\p{S} ]{2,32}(?:عزیز|گرامی)[!،: ]{0,4}\n *)?""" +
             """(?:سایت|وب ?سایت|فروشگاه اینترنتی) (?:هم ?اکنون|اکنون|حالا|از امروز) در دسترس (?:است|قرار گرفت)""" +
@@ -56,7 +60,7 @@ internal object CampaignTemplates {
         val headline = text.trim()
         return when {
             guaranteedInvestment.matches(headline) -> ClassificationReason.FINANCING_OFFER
-            hasUnsubscribe && shortSale.matches(headline) -> ClassificationReason.CAMPAIGN
+            hasUnsubscribe && (shortSale.matches(headline) || serviceSale.matches(headline)) -> ClassificationReason.CAMPAIGN
             hasUnsubscribe && siteAvailability.matches(headline) -> ClassificationReason.CAMPAIGN
             hasUnsubscribe && timedPrice.matches(headline) -> ClassificationReason.COMMERCIAL_LISTING
             else -> null

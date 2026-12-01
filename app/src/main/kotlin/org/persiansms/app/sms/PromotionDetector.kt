@@ -13,7 +13,7 @@ internal object PromotionDetector {
     fun detect(message: ClassificationText, sender: String): Evidence {
         val text = message.marketingText
         val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
-        CampaignTemplates.headline(text, message.hasUnsubscribe)?.let { reason ->
+        (CampaignTemplates.headline(text, message.hasUnsubscribe) ?: BroadcastCampaigns.match(message))?.let { reason ->
             return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }
         val offers = cues(PromotionRules.offers, text).filterNot { cue ->
@@ -48,6 +48,17 @@ internal object PromotionDetector {
                         if (broadcast) add(ClassificationReason.BROADCAST_SENDER)
                     },
                 )
+            }
+        }
+        val discounts = offers.filter { it.rule.reason == ClassificationReason.DISCOUNT && it.rule.weight == PromotionPart.OFFER.weight }
+        for (discount in discounts) {
+            val bonus = offers.firstOrNull {
+                discount.near(it) && (it.rule.reason == ClassificationReason.FREE_DELIVERY || it.rule.reason == ClassificationReason.PURCHASE_INCENTIVE)
+            } ?: continue
+            val link = hasNearbyLink(text, listOf(discount, bonus))
+            if (link || message.hasUnsubscribe) {
+                val reasons = footer + discount.rule.reason + bonus.rule.reason + ClassificationReason.CAMPAIGN_TEMPLATE
+                return Evidence(true, if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
             }
         }
         return Evidence(false, offers.mapTo(footer.toMutableSet()) { it.rule.reason })

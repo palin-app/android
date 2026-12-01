@@ -1,7 +1,8 @@
 package org.persiansms.app.sms
 
 internal object ClassificationRules {
-    const val USSD = """[*＊#＃][0-9]{1,8}(?:\s*[*＊]\s*[0-9]{1,8}){0,7}\s*[#＃]"""
+    private const val DIAL_SEGMENTS = """[0-9]{1,8}(?:\s*[*＊]\s*[0-9]{1,8}){0,7}\s*"""
+    const val USSD = """(?:[*＊]$DIAL_SEGMENTS[#＃]|[#＃]$DIAL_SEGMENTS[*＊#＃])"""
 
     val code = phrase("""[0-9]{4,8}""")
     val originalDigits = Regex("""(?<!\p{Nd})\p{Nd}{4,8}(?!\p{Nd})""")

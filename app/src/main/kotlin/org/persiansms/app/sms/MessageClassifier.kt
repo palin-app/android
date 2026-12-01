@@ -86,6 +86,10 @@ internal enum class ClassificationReason {
     SURVEY_INVITATION,
     EVENT_INVITATION,
     PRODUCT_ANNOUNCEMENT,
+    BRAND_OUTREACH,
+    CHECKOUT_REMINDER,
+    MEDIA_PROMOTION,
+    SUBSCRIPTION_OFFER,
 }
 
 internal data class ClassificationDecision(
@@ -103,7 +107,7 @@ internal data class ClassificationDecision(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 8
+    const val VERSION = 9
 
     override fun classify(body: String, sender: String): ClassificationDecision {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {

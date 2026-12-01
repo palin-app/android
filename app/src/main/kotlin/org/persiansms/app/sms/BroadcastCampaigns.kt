@@ -1,0 +1,110 @@
+package org.persiansms.app.sms
+
+import org.persiansms.app.sms.ClassificationRules.phrase
+
+internal object BroadcastCampaigns {
+    private const val NEAR = """[^.!؟؛;\n]{0,54}?"""
+    private const val LINK = ClassificationText.LINK
+    private const val POINTER = PromotionRules.LINK_POINTER
+    private const val SOCIAL = """(?:اینستاگرام|تلگرام|شبکه ?های اجتماعی|کانال (?:رسمی|تلگرامی))"""
+    private val ringback = phrase("""(?:اوا(?:ی|های| های)? انتظار|اهنگ(?: های)? پیشواز)""")
+    private val selectTrack = phrase(
+        """(?:ارسال|پیامک) (?:شماره|کد) *(?:اوا|اهنگ|پیشواز)|""" +
+            """(?:کد|شماره) *(?:اوا|اهنگ)(?:ی مورد ?نظر)? (?:را )?به [0-9]{3,8} (?:بفرستید|ارسال کنید)|""" +
+            """(?:ارسال|پیامک) (?:عدد|کد|شماره)[^.!؟؛;\n]{0,28}?به\s{0,6}[0-9]{3,8}|""" +
+            """(?:برای |جهت )?فعال ?سازی$NEAR[ :：،]*(?:ارسال|پیامک) (?:عدد|کد|شماره)""",
+    )
+    val numberedTitle = Regex("""(?m)^[ \p{S}•]{0,8}[0-9]{1,5}[ .،,:\-)]{0,6}(?=[\p{sc=Arabic}])""")
+    private val titleNumber = Regex("""(?m)^[^\n]{2,45}(?:[:=]|کد(?: اوا)?) *[0-9]{1,5} *$""")
+    private val salesHeading = phrase("""(?:برترین|محبوب ?ترین|پیشنهادی(?: ما)?|گلچین|جدیدترین) (?:اوا|اهنگ)(?:ی| ?ها(?:ی)?)?""")
+    private val trackSubscription = phrase(
+        """(?:هزینه|تعرفه|اشتراک) *[:=]? *[0-9]{1,6}(?:[.,٬][0-9]{3})?(?: هزار)? *(?:تومان|ریال)|""" +
+            """(?:هزینه|تعرفه) (?:ماهانه|هفتگی)|(?:تومان|ریال) در (?:ماه|هفته)""",
+    )
+    private val packageHeading = phrase("""بسته(?: ?های?| ی)?""")
+    private val dataAllowance = phrase("""[0-9]{1,5} *(?:گیگ(?:ابایت)?|مگابایت)(?:ی)?""")
+    private val dialCode = Regex(ClassificationRules.USSD)
+    private val planSelection = phrase(
+        """(?:فعال ?سازی|خرید) (?:بسته|با شماره ?گیری)|بهترین بسته(?: ?ها(?:ی)?)?|""" +
+            """بسته(?: ?های)? (?:پیشنهادی|حجیم|شبانه|ساعتی|ویژه)|ویژه (?:ساعت|دانلود)|(?:قیمت|تعرفه)(?: بسته)?|""" +
+            """(?:کد دستوری|شماره ?گیری) (?:برای |جهت )?(?:خرید|فعال ?سازی)""",
+    )
+    private val seasonalGreeting = phrase(
+        """(?:نوروز|سال نو|یلدا|عید)(?:تان| شما| باستانی)? (?:مبارک|پیروز|خجسته)|""" +
+            """(?:نوروز|سال نو|یلدا)(?: را)? (?:به شما )?تبریک می ?گوییم""",
+    )
+    private val customerThanks = phrase(
+        """(?:یک سال |این (?:سال|مدت) )?(?:همراه ما|مشتری ما) بود(?:ید|ی)|""" +
+            """(?:بابت|از) (?:یک سال )?(?:همراهی|اعتماد)(?: شما|تان|ت)""",
+    )
+    private val checkout = phrase(
+        """برای تکمیل خرید(?:ت|تان| شما)|(?:خرید|سبد خرید|سرمایه گذاری)(?:ت| ?تان| شما)?$NEAR نیمه ?کاره (?:مانده|مونده)|""" +
+            """(?:سفارش|سبد خرید)(?:ت|تان| شما)? (?:رو|را) (?:نیمه ?کاره|رها) کرد(?:ی|ید)""",
+    )
+    private val checkoutInvitation = phrase(
+        """پشتیبانی (?:انلاین|[0-9]{1,2} ساعته)|(?:ارتباط|تماس) با (?:تیم )?پشتیبانی|""" +
+            """(?:تا|که) خرید(?:ت|تان)? (?:انجام|تکمیل) (?:شود|بشه)|تکمیل سبد خرید|ادامه (?:خرید|سفارش)""",
+    )
+    private val social = phrase(SOCIAL)
+    private val socialInvitation = phrase(
+        """(?:ورود|پیوستن) به $SOCIAL|(?:به )?(?:کانال|صفحه) رسمی$NEAR (?:بپیوندید|سر بزنید)|""" +
+            """(?:فعالیت|فروش)$NEAR در $SOCIAL از سر گرفته شد|""" +
+            """(?:تخفیف(?: ?های)?|پیشنهاد(?: ?های)?)(?: جهانی| ویژه)? را در $SOCIAL""",
+    )
+    private val live = phrase("""لایو|پخش زنده|نشست زنده""")
+    private val liveStart = phrase("""(?:شروع|اغاز) (?:شد|شده|می ?شود)|(?:امروز|امشب)|ساعت [0-9]{1,2}""")
+    private val joinLive = phrase(
+        """(?:ورود به|تماشای|شرکت در) (?:این )?(?:لایو|پخش زنده|نشست زنده)|""" +
+            """(?m)^ *(?:ورود|تماشا) *[:：]? *(?:$POINTER *)?(?:\n *){0,3}(?=$LINK)""",
+    )
+    private val broadcastSchedule = phrase("""(?:از|در) شبکه (?:[0-9]{1,2}|یک|دو|سه|چهار|پنج|ورزش|نمایش)(?: سیما)?""")
+    private val watch = phrase("""از دست ند(?:ه|ید|هید|ین)|تماشا کن(?:ید)?|بیننده باشید""")
+    private val roundTheClock = phrase("""دسترسی (?:24 ساعته|شبانه ?روزی) به (?:همه )?خدمات""")
+    private val retailLocation = phrase("""کیوسک (?:هوشمند|دیجیتال)|نمایندگی$NEAR شعبه""")
+    private val retailServices = phrase("""خرید[،, ]+(?:و )?تعویض سیم ?کارت|خرید و (?:فروش|تعویض) سیم ?کارت""")
+    private val newFundingMethod = phrase("""واریز (?:تومانی|ریالی|وجه) به صرافی از طریق (?:کارت به کارت|درگاه بانکی)""")
+    private val featureAvailable = phrase("""برای شما (?:فعال|فراهم|در دسترس) (?:شد|شده است)""")
+    private val exchangeSignature = phrase("""صرافی (?:ارز|ارزهای) دیجیتال""")
+    private val challenge = phrase("""ماراتن|چالش (?:هفتگی|روزانه)|مسابقه (?:هفتگی|پیامکی)""")
+    private val reward = phrase("""جایزه(?: ?ها(?:ی)?)?|پاداش(?: نقدی)?""")
+    private val prizeAmount = phrase(PromotionRules.VALUE + """ (?:جایزه|پاداش نقدی)""")
+    private val tournament = phrase("""جام ?جهانی|لیگ (?:برتر|قهرمانان)|مسابقات (?:ورزشی|فوتبال|والیبال)""")
+    private val participate = phrase("""(?:تماس|هدیه) بگیر(?:ید)?|شرکت کن(?:ید|ی)?|شانست(?:ان)? (?:را|رو) امتحان کن(?:ید)?""")
+
+    fun isRingbackCatalog(text: String): Boolean {
+        if (!ringback.containsMatchIn(text) || !selectTrack.containsMatchIn(text)) return false
+        return numberedTitle.findAll(text).take(2).count() == 2 || titleNumber.findAll(text).take(2).count() == 2 ||
+            salesHeading.containsMatchIn(text) || trackSubscription.containsMatchIn(text)
+    }
+
+    private fun isDataPlanCatalog(text: String): Boolean =
+        packageHeading.containsMatchIn(text) && dataAllowance.findAll(text).take(2).count() == 2 &&
+            planSelection.containsMatchIn(text) && dialCode.findAll(text).map { it.value }.distinct().take(2).count() == 2
+
+    fun match(message: ClassificationText): ClassificationReason? {
+        if (message.isRingbackCatalog) return ClassificationReason.RECURRING_SERVICE_OFFER
+        val text = message.marketingText
+        val link = ClassificationText.LINK in text
+        val footer = message.hasUnsubscribe
+        return when {
+            isDataPlanCatalog(text) -> ClassificationReason.PACKAGE_OFFER
+            footer && seasonalGreeting.containsMatchIn(text) && customerThanks.containsMatchIn(text) ->
+                ClassificationReason.BRAND_OUTREACH
+            footer && link && checkout.containsMatchIn(text) && checkoutInvitation.containsMatchIn(text) ->
+                ClassificationReason.CHECKOUT_REMINDER
+            footer && link && social.containsMatchIn(text) && socialInvitation.containsMatchIn(text) ->
+                ClassificationReason.BRAND_OUTREACH
+            link && live.containsMatchIn(text) && liveStart.containsMatchIn(text) && (footer || joinLive.containsMatchIn(text)) ->
+                ClassificationReason.MEDIA_PROMOTION
+            footer && broadcastSchedule.containsMatchIn(text) && watch.containsMatchIn(text) -> ClassificationReason.MEDIA_PROMOTION
+            link && challenge.containsMatchIn(text) && reward.containsMatchIn(text) && participate.containsMatchIn(text) ->
+                ClassificationReason.SWEEPSTAKES
+            link && prizeAmount.containsMatchIn(text) && tournament.containsMatchIn(text) -> ClassificationReason.SWEEPSTAKES
+            roundTheClock.containsMatchIn(text) && retailLocation.containsMatchIn(text) && retailServices.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            footer && link && newFundingMethod.containsMatchIn(text) && featureAvailable.containsMatchIn(text) &&
+                exchangeSignature.containsMatchIn(text) -> ClassificationReason.PRODUCT_ANNOUNCEMENT
+            else -> null
+        }
+    }
+}
