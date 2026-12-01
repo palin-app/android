@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationConfidence
 import org.persiansms.app.sms.classification.ClassificationDecision
-import org.persiansms.app.sms.classification.ClassificationReason
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 
 @Entity(tableName = "sms_classification", indices = [Index(value = ["version", "smsId"])])
@@ -25,10 +24,6 @@ internal data class SmsClassification(
     @ColumnInfo(defaultValue = "''") val reasons: String,
     @ColumnInfo(defaultValue = "0") val protection: Int,
 ) {
-    val archiveFromSavedContact: Boolean
-        get() = classification == Classification.PROMOTION && protection == 0 &&
-            reasons.splitToSequence(',').any { it == ClassificationReason.EXPLICIT_SOLICITATION.name }
-
     constructor(id: Long, decision: ClassificationDecision) : this(
         id,
         decision.classification,
@@ -115,9 +110,6 @@ internal abstract class ClassificationDao {
     @Query("SELECT MAX(smsId) FROM sms_classification")
     abstract suspend fun latestPredictionId(): Long?
 
-    @Query("SELECT smsId FROM sms_classification WHERE version = :version AND smsId IN (:ids)")
-    abstract suspend fun classifiedIds(ids: List<Long>, version: Int): List<Long>
-
     @Query("SELECT * FROM sms_classification WHERE smsId IN (:ids)")
     abstract suspend fun predictions(ids: List<Long>): List<SmsClassification>
 
@@ -145,9 +137,14 @@ internal abstract class ClassificationDao {
     protected abstract suspend fun prunePredictions(start: Long, end: Long, present: List<Long>)
 
     @Transaction
-    open suspend fun saveBatch(scan: SmsScan, previousId: Long, present: List<Long>, predictions: List<SmsClassification>) {
-        prunePredictions(previousId, scan.lastId, present.ifEmpty { listOf(0L) })
-        if (predictions.isNotEmpty()) savePredictions(predictions)
+    open suspend fun saveBatch(scan: SmsScan, previousId: Long, batch: List<SmsClassification>) {
+        val ids = batch.map(SmsClassification::smsId)
+        prunePredictions(previousId, scan.lastId, ids.ifEmpty { listOf(0L) })
+        if (batch.isNotEmpty()) {
+            val stored = predictions(ids).associateBy(SmsClassification::smsId)
+            val changed = batch.filter { stored[it.smsId] != it }
+            if (changed.isNotEmpty()) savePredictions(changed)
+        }
         saveScan(scan)
     }
 }

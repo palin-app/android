@@ -1,18 +1,29 @@
 package org.persiansms.app.sms
 
+import android.os.Build
 import android.os.SystemClock
+import android.os.Trace
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,7 +34,6 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
-import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -40,6 +50,8 @@ internal class ClassificationRepository(
 ) {
     private val dao = database.classifications()
     private val maintenance = Dispatchers.IO.limitedParallelism(1)
+    private val workerCount = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 4)
+    private val classificationWorkers = Dispatchers.Default.limitedParallelism(workerCount)
     private val commands = Mutex()
     private var scanner: Job? = null
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)
@@ -51,6 +63,9 @@ internal class ClassificationRepository(
         } else {
             current
         }
+    }.distinctUntilChanged().conflate().transform { scan ->
+        emit(scan)
+        if (scan?.status == ScanStatus.RUNNING) delay(PROGRESS_INTERVAL_MILLIS)
     }
 
     suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
@@ -90,37 +105,9 @@ internal class ClassificationRepository(
     private suspend fun runScan(initial: SmsScan) {
         var scan = initial
         try {
-            var started = SystemClock.elapsedRealtime()
-            provider.scanIncomingIds(scan.lastId, scan.upperId, SCAN_BATCH) { ids ->
-                access.requireSmsRead()
-                val cached = if (ids.isEmpty()) emptySet() else dao.classifiedIds(ids, VERSION).toHashSet()
-                val messages = provider.incomingMessages(ids.filterNot(cached::contains))
-                val decisions = withContext(Dispatchers.Default) {
-                    messages.values.mapNotNull { message ->
-                        currentCoroutineContext().ensureActive()
-                        OfflineMessageClassifier.classifyOrNull(message.body, message.address)
-                            ?.let { message to it }
-                    }.toMap()
-                }
-                val predictions = decisions.map { (message, decision) -> SmsClassification(message.id, decision) }
-                val present = ids.filter { it in cached || it in messages }
-                val finished = ids.size < SCAN_BATCH || ids.lastOrNull() == scan.upperId
-                val checkpoint = scan.copy(
-                    lastId = if (finished) scan.upperId else ids.last(),
-                    status = if (finished) ScanStatus.COMPLETE else ScanStatus.RUNNING,
-                    processed = scan.processed + cached.size + predictions.size,
-                    elapsedMillis = scan.elapsedMillis + SystemClock.elapsedRealtime() - started,
-                )
-                classificationLock.withLock {
-                    access.requireSmsRead()
-                    database.withTransaction {
-                        dao.saveBatch(checkpoint, scan.lastId, present, predictions)
-                        archivePromotions(present, decisions)
-                    }
-                    scan = checkpoint
-                }
-                started = SystemClock.elapsedRealtime()
-                yield()
+            val started = SystemClock.elapsedRealtime()
+            pages(initial).buffer(1).map { prepare(it, adaptiveSpam.scanSalt()) }.buffer(1).collect { batch ->
+                scan = persistBatch(scan, batch, started, initial.elapsedMillis)
             }
         } catch (error: CancellationException) {
             throw error
@@ -128,6 +115,93 @@ internal class ClassificationRepository(
             recordStoppedScan(scan, ScanStatus.PAUSED)
         } catch (_: Exception) {
             recordStoppedScan(scan, ScanStatus.FAILED)
+        }
+    }
+
+    private data class ScanPage(val after: Long, val through: Long, val rows: List<ScanSms>)
+
+    private data class PreparedPage(
+        val page: ScanPage,
+        val salt: String?,
+        val results: List<AdaptiveSpamRepository.HistoryResult>,
+    )
+
+    private fun pages(scan: SmsScan) = flow {
+        var after = scan.lastId
+        do {
+            access.requireSmsRead()
+            val rows = traceScan("PersianSMS.historyRead") {
+                provider.incomingScanPage(after, scan.upperId, SCAN_BATCH)
+            }
+            val through = if (rows.size < SCAN_BATCH) scan.upperId else rows.last().id
+            emit(ScanPage(after, through, rows))
+            after = through
+        } while (after < scan.upperId)
+    }
+
+    private suspend fun prepare(page: ScanPage, salt: String?, previous: PreparedPage? = null): PreparedPage = coroutineScope {
+        val reusable = previous?.takeIf { it.salt == salt }?.results.orEmpty().associateBy { it.row.id }
+        val chunkSize = ((page.rows.size + workerCount - 1) / workerCount).coerceAtLeast(1)
+        val results = page.rows.chunked(chunkSize).map { rows ->
+            async(classificationWorkers) {
+                Trace.beginSection("PersianSMS.classifyHistory")
+                try {
+                    rows.mapNotNull { row ->
+                        ensureActive()
+                        reusable[row.id]?.takeIf { it.row == row }?.let { return@mapNotNull it }
+                        val result = OfflineMessageClassifier.classifyHistory(row.body, salt) ?: return@mapNotNull null
+                        AdaptiveSpamRepository.HistoryResult(row, result.decision, result.pattern)
+                    }
+                } finally {
+                    Trace.endSection()
+                }
+            }
+        }.awaitAll().flatten()
+        PreparedPage(page, salt, results)
+    }
+
+    private suspend fun persistBatch(scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long): SmsScan {
+        var batch = initial
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = batch.page
+            val (rows, salt) = classificationLock.withLock {
+                access.requireSmsRead()
+                val current = traceScan("PersianSMS.historyValidate") {
+                    provider.incomingScanPage(page.after, page.through, SCAN_BATCH)
+                }
+                val currentSalt = adaptiveSpam.scanSalt()
+                if (current == page.rows && currentSalt == batch.salt) {
+                    val ids = current.map(ScanSms::id)
+                    val predictions = batch.results.map { SmsClassification(it.row.id, it.decision) }
+                    val saved = if (ids.isEmpty()) null else contacts.savedNumbers()
+                    val checkpoint = scan.copy(
+                        lastId = page.through,
+                        status = if (page.through == scan.upperId) ScanStatus.COMPLETE else ScanStatus.RUNNING,
+                        processed = scan.processed + predictions.size,
+                        elapsedMillis = elapsed + SystemClock.elapsedRealtime() - started,
+                    )
+                    traceScan("PersianSMS.historyPersist") {
+                        database.withTransaction {
+                            dao.saveBatch(checkpoint, scan.lastId, predictions)
+                            archivePromotions(ids, batch.results, saved)
+                        }
+                    }
+                    return checkpoint
+                }
+                current to currentSalt
+            }
+            batch = prepare(page.copy(rows = rows), salt, previous = batch)
+        }
+    }
+
+    private suspend inline fun <T> traceScan(name: String, block: () -> T): T {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !Trace.isEnabled()) return block()
+        Trace.beginAsyncSection(name, 0)
+        try {
+            return block()
+        } finally {
+            Trace.endAsyncSection(name, 0)
         }
     }
 
@@ -166,15 +240,22 @@ internal class ClassificationRepository(
         restored
     }
 
-    private suspend fun archivePromotions(ids: List<Long>, decisions: Map<SmsMessageRow, ClassificationDecision>) {
+    private suspend fun archivePromotions(
+        ids: List<Long>, results: List<AdaptiveSpamRepository.HistoryResult>, saved: Set<String>?,
+    ) {
         if (ids.isEmpty()) return
         val metadata = database.metadata()
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
-        val saved = contacts.savedNumbers() ?: return
-        adaptiveSpam.processRequestedScan(ids, saved, decisions)
-        val candidates = dao.automaticArchiveCandidates(ids, VERSION)
-        val archive = contactCheckedArchive(candidates, saved)
+        if (saved == null) return
+        val blocked = adaptiveSpam.processRequestedScan(results, saved)
+        val candidates = dao.automaticArchiveCandidates(ids, VERSION).toHashSet()
+        val now = System.currentTimeMillis()
+        val archive = results.mapNotNull { (row, decision) ->
+            if (row.id !in candidates || row.id in blocked ||
+                (saved.containsContact(row.address) && !decision.archiveFromSavedContact)) null
+            else ArchivedMessage(row.id, now, row.date, ArchivedMessage.BUILT_IN)
+        }
         if (archive.isNotEmpty()) metadata.archiveAll(archive)
     }
 
@@ -202,21 +283,6 @@ internal class ClassificationRepository(
         }
     }
 
-    private suspend fun contactCheckedArchive(ids: List<Long>, saved: Set<String>): List<ArchivedMessage> {
-        if (ids.isEmpty()) return emptyList()
-        val now = System.currentTimeMillis()
-        val messages = provider.incomingMessages(ids).values
-        val fromContacts = messages.filter { saved.containsContact(it.address) }.map(SmsMessageRow::id).toSet()
-        val explicit = if (fromContacts.isEmpty()) emptySet() else {
-            dao.predictions(fromContacts.toList()).filter(SmsClassification::archiveFromSavedContact)
-                .mapTo(HashSet(), SmsClassification::smsId)
-        }
-        return messages.mapNotNull { message ->
-            if ((message.id in fromContacts && message.id !in explicit) || adaptiveSpam.blocksBuiltIn(message)) null
-            else ArchivedMessage(message.id, now, message.date, ArchivedMessage.BUILT_IN)
-        }
-    }
-
     private suspend fun recordStoppedScan(scan: SmsScan, status: ScanStatus) {
         try {
             dao.saveScan(scan.copy(status = status))
@@ -233,6 +299,7 @@ internal class ClassificationRepository(
     private companion object {
         const val VERSION = OfflineMessageClassifier.VERSION
         const val SCAN_BATCH = 128
+        const val PROGRESS_INTERVAL_MILLIS = 150L
         val resumable = setOf(ScanStatus.RUNNING, ScanStatus.PAUSED, ScanStatus.FAILED)
     }
 }

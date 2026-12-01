@@ -333,21 +333,22 @@ internal class SmsProvider(context: Context) {
         read = { it.getLong(0) },
     )
 
-    suspend fun scanIncomingIds(after: Long, through: Long, batchSize: Int, consume: suspend (List<Long>) -> Unit) {
-        incomingIds(
+    suspend fun incomingScanPage(after: Long, through: Long, limit: Int): List<ScanSms> =
+        queryWindow(
+            scanProjection,
             "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
-            arrayOf(after.toString(), through.toString()),
-            ascending = true,
-        ).use { cursor ->
-            do {
-                currentCoroutineContext().ensureActive()
-                val batch = buildList {
-                    while (size < batchSize && cursor.moveToNext()) add(cursor.getLong(0))
+            listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
+            ordered = { rows ->
+                var previous = after
+                rows.all { row ->
+                    val ordered = row.id > previous && row.id <= through
+                    previous = row.id
+                    ordered
                 }
-                consume(batch)
-            } while (batch.size == batchSize && batch.last() < through)
+            },
+        ) {
+            ScanSms(it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3))
         }
-    }
 
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 
@@ -472,6 +473,7 @@ internal class SmsProvider(context: Context) {
     }
 
     private companion object {
+        val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
             Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,

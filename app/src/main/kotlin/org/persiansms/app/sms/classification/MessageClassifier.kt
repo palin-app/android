@@ -7,8 +7,11 @@ internal fun interface MessageClassifier {
 }
 
 internal fun MessageClassifier.classifyOrNull(body: String, sender: String): ClassificationDecision? =
+    classificationOrNull { classify(body, sender) }
+
+internal inline fun <T> classificationOrNull(evaluate: () -> T): T? =
     try {
-        classify(body, sender)
+        evaluate()
     } catch (error: Exception) {
         if (error is CancellationException) throw error
         null
@@ -118,11 +121,31 @@ internal data class ClassificationDecision(
 internal object OfflineMessageClassifier : MessageClassifier {
     const val VERSION = 25
 
+    data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
+
     override fun classify(body: String, sender: String): ClassificationDecision {
-        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {
-            return ClassificationDecision(Classification.UNKNOWN)
+        val message = matchingText(body) ?: return ClassificationDecision(Classification.UNKNOWN)
+        return classify(message)
+    }
+
+    fun classifyHistory(body: String, salt: String?): HistoryDecision? {
+        var text: ClassificationText? = null
+        val decision = classificationOrNull {
+            text = matchingText(body)
+            text?.let(::classify) ?: ClassificationDecision(Classification.UNKNOWN)
+        } ?: return null
+        val pattern = if (salt == null) null else try {
+            AdaptiveTemplate.create(body, decision, salt, text)
+        } catch (_: StackOverflowError) {
+            null
         }
-        val message = ClassificationText(body)
+        return HistoryDecision(decision, pattern)
+    }
+
+    private fun matchingText(body: String): ClassificationText? =
+        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body)
+
+    private fun classify(message: ClassificationText): ClassificationDecision {
         AuthenticationDetector.detect(message)?.let {
             return ClassificationDecision(
                 if (it.code != null) Classification.AUTHENTICATION else Classification.POSSIBLE_AUTHENTICATION,

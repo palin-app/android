@@ -141,6 +141,12 @@ internal abstract class SmsMetadataDao {
     )
     abstract suspend fun canAutoArchive(id: Long): Boolean
 
+    @Query(
+        """SELECT smsId FROM sms_archive_override WHERE smsId IN (:ids)
+            UNION SELECT smsId FROM sms_feedback WHERE smsId IN (:ids) AND spam IS NOT NULL""",
+    )
+    abstract suspend fun autoArchiveExcludedIds(ids: List<Long>): List<Long>
+
     @Query("SELECT smsId FROM incoming_sms WHERE `key` = :key")
     abstract suspend fun receivedSmsId(key: String): Long?
 

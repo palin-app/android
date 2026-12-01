@@ -67,6 +67,7 @@ internal data class AdaptiveRuleSummary(
     val positive: Int,
     val negative: Int,
     val contextKey: String?,
+    val intentKey: String?,
 ) {
     val filters: Boolean get() = enabled && positive > 0 && negative == 0
     val protects: Boolean get() = enabled && negative > 0
@@ -112,6 +113,24 @@ internal abstract class AdaptiveSpamDao {
         intentKey: String?,
         version: Int,
     ): List<AdaptiveRuleSummary>
+
+    @Query(
+        RULE_SUMMARIES + """ WHERE r.version = :version
+            AND (r.fingerprint IN (:fingerprints) OR r.contextKey IN (:contexts) OR r.intentKey IN (:intents))
+            GROUP BY r.fingerprint""",
+    )
+    abstract suspend fun matchingBatchRules(
+        version: Int,
+        fingerprints: List<String>,
+        contexts: List<String>,
+        intents: List<String>,
+    ): List<AdaptiveRuleSummary>
+
+    @Query(
+        """SELECT salt FROM adaptive_preferences WHERE id = 1 AND version = :version
+            AND EXISTS (SELECT 1 FROM adaptive_rules)""",
+    )
+    abstract suspend fun historyScanSalt(version: Int): String?
 
     @Query("SELECT COUNT(*) FROM adaptive_rules")
     abstract suspend fun ruleCount(): Int
@@ -223,10 +242,10 @@ internal abstract class AdaptiveSpamDao {
     @Query("SELECT * FROM adaptive_candidates WHERE pending = 1 ORDER BY smsId LIMIT :limit")
     abstract suspend fun pending(limit: Int): List<AdaptiveCandidate>
 
-    @Query("SELECT * FROM adaptive_candidates WHERE smsId = :smsId")
-    abstract suspend fun candidate(smsId: Long): AdaptiveCandidate?
+    @Query("SELECT * FROM adaptive_candidates WHERE smsId IN (:ids)")
+    abstract suspend fun candidates(ids: List<Long>): List<AdaptiveCandidate>
 
-    @Query("UPDATE adaptive_candidates SET pending = 0 WHERE smsId IN (:ids)")
+    @Query("UPDATE adaptive_candidates SET pending = 0 WHERE pending = 1 AND smsId IN (:ids)")
     abstract suspend fun complete(ids: List<Long>)
 
     @Query("DELETE FROM adaptive_candidates WHERE smsId IN (:ids)")
@@ -235,8 +254,8 @@ internal abstract class AdaptiveSpamDao {
     @Query("SELECT smsId, archivedAt, smsDate, origin FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun archives(ids: List<Long>): List<ArchivedMessage>
 
-    @Query("UPDATE archive SET origin = :origin WHERE smsId = :smsId")
-    abstract suspend fun updateOrigin(smsId: Long, origin: String)
+    @Query("UPDATE archive SET origin = :origin WHERE smsId IN (:ids)")
+    abstract suspend fun updateOrigins(ids: List<Long>, origin: String)
 
     @Query("SELECT smsId FROM sms_feedback WHERE spam IS NOT NULL AND smsId IN (:ids)")
     abstract suspend fun manuallyReviewed(ids: List<Long>): List<Long>
@@ -246,7 +265,7 @@ internal abstract class AdaptiveSpamDao {
 
     companion object {
         private const val RULE_SUMMARIES =
-            """SELECT r.fingerprint, r.reason, r.enabled, r.contextKey,
+            """SELECT r.fingerprint, r.reason, r.enabled, r.contextKey, r.intentKey,
                 COUNT(DISTINCT CASE WHEN f.spam = 1 THEN f.sample END) AS positive,
                 COUNT(DISTINCT CASE WHEN f.spam = 0 THEN f.sample END) AS negative
                 FROM adaptive_rules r LEFT JOIN adaptive_feedback f

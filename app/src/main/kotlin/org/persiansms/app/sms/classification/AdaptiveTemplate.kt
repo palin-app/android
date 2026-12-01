@@ -63,12 +63,17 @@ internal data class AdaptiveTemplate(
             "لباس" to "پوشاک", "پکیج" to "بسته", "محصول" to "کالا",
         )
 
-        fun create(body: String, builtIn: ClassificationDecision, salt: String): AdaptiveTemplate? {
+        fun create(
+            body: String,
+            builtIn: ClassificationDecision,
+            salt: String,
+            normalized: ClassificationText? = null,
+        ): AdaptiveTemplate? {
             if (body.length !in 24..ClassificationText.MAX_LENGTH || builtIn.protection.isNotEmpty() ||
                 ClassificationReason.TOPIC_BROADCAST in builtIn.reasons ||
                 builtIn.classification !in setOf(Classification.PROMOTION, Classification.UNKNOWN)
             ) return null
-            val message = ClassificationText(body)
+            val message = normalized ?: ClassificationText(body)
             val text = message.marketingText
             val contextualReason = ContextualPromotions.adaptiveReason(message)
             val reason = if (builtIn.archive) {

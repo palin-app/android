@@ -187,32 +187,23 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    suspend fun blocksBuiltIn(row: SmsMessageRow): Boolean {
-        val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION } ?: return false
-        val indexed = dao.candidate(row.id)
-        if (indexed?.intentKey != null) {
-            return dao.matchingRules(indexed.fingerprint, indexed.contextKey, indexed.intentKey, AdaptiveTemplate.VERSION)
-                .any { it.protects }
-        }
-        val pattern = withContext(Dispatchers.Default) {
-            val base = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@withContext null
-            template(row.body, base, prefs.salt)
-        } ?: return false
-        return matchingRules(pattern).any { it.protects }
-    }
+    data class HistoryResult(val row: ScanSms, val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 
-    suspend fun processRequestedScan(
-        ids: List<Long>,
-        saved: Set<String>,
-        decisions: Map<SmsMessageRow, ClassificationDecision>,
-    ) {
-        val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION } ?: return
-        if (dao.ruleCount() == 0) return
-        val candidates = buildCandidates(provider.incomingMessages(ids).values, prefs.salt, decisions)
-        if (candidates.isEmpty()) return
+    suspend fun scanSalt(): String? = dao.historyScanSalt(AdaptiveTemplate.VERSION)
+
+    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): Set<Long> {
+        val candidates = results.mapNotNull { it.pattern?.candidate(it.row.id) }
+        if (candidates.isEmpty()) return emptySet()
         indexCandidates(candidates)
-        val matching = candidatesWithRules(candidates)
-        if (matching.isNotEmpty()) reconsider(matching, saved, prefs.salt, decisions)
+        val matches = matchingBatch(candidates)
+        val matching = results.filter { it.row.id in matches }
+        if (matching.isNotEmpty()) {
+            val ids = matching.map { it.row.id }
+            val reviewed = dao.manuallyReviewed(ids).toHashSet()
+            persistReconsidered(matching.filterNot { it.row.id in reviewed }, saved, matches)
+            dao.complete(ids)
+        }
+        return matches.filterValues { rules -> rules.any { it.protects } }.keys
     }
 
     private suspend fun reclassifyHistory() {
@@ -263,8 +254,15 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun indexCandidates(candidates: List<AdaptiveCandidate>) {
-        dao.index(candidates.map { it.copy(pending = false) })
-        dao.updateCandidateKeys(candidates.map { AdaptiveCandidateKeys(it.smsId, it.fingerprint, it.contextKey, it.intentKey) })
+        val current = dao.candidates(candidates.map(AdaptiveCandidate::smsId)).associateBy(AdaptiveCandidate::smsId)
+        val fresh = candidates.filter { it.smsId !in current }
+        if (fresh.isNotEmpty()) dao.index(fresh.map { it.copy(pending = false) })
+        val changed = candidates.mapNotNull {
+            val old = current[it.smsId] ?: return@mapNotNull null
+            if (old.copy(pending = it.pending) == it) null else
+                AdaptiveCandidateKeys(it.smsId, it.fingerprint, it.contextKey, it.intentKey)
+        }
+        if (changed.isNotEmpty()) dao.updateCandidateKeys(changed)
     }
 
     private suspend fun candidatesWithRules(candidates: List<AdaptiveCandidate>): List<AdaptiveCandidate> {
@@ -296,67 +294,92 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    private suspend fun buildCandidates(
-        rows: Collection<SmsMessageRow>,
-        salt: String,
-        decisions: Map<SmsMessageRow, ClassificationDecision> = emptyMap(),
-    ): List<AdaptiveCandidate> = withContext(Dispatchers.Default) {
-        rows.mapNotNull { row ->
-            currentCoroutineContext().ensureActive()
-            val base = decisions[row] ?: OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
-            template(row.body, base, salt)?.candidate(row.id)
+    private suspend fun buildCandidates(rows: Collection<SmsMessageRow>, salt: String): List<AdaptiveCandidate> =
+        withContext(Dispatchers.Default) {
+            rows.mapNotNull { row ->
+                currentCoroutineContext().ensureActive()
+                OfflineMessageClassifier.classifyHistory(row.body, salt)?.pattern?.candidate(row.id)
+            }
         }
-    }
 
-    private suspend fun reconsider(
-        batch: List<AdaptiveCandidate>,
-        contacts: Set<String>,
-        salt: String,
-        decisions: Map<SmsMessageRow, ClassificationDecision> = emptyMap(),
-    ) {
+    private suspend fun reconsider(batch: List<AdaptiveCandidate>, contacts: Set<String>, salt: String) {
         val ids = batch.map(AdaptiveCandidate::smsId)
         val indexed = batch.associateBy(AdaptiveCandidate::smsId)
         val rows = provider.incomingMessages(ids)
         val reviewed = dao.manuallyReviewed(ids).toHashSet()
-        val archives = dao.archives(ids).associateBy(ArchivedMessage::smsId)
         val results = withContext(Dispatchers.Default) {
             batch.mapNotNull { item ->
                 currentCoroutineContext().ensureActive()
                 val row = rows[item.smsId] ?: return@mapNotNull null
                 if (row.id in reviewed) return@mapNotNull null
-                val decision = decisions[row] ?: OfflineMessageClassifier.classifyOrNull(row.body, row.address)
-                    ?: return@mapNotNull null
-                Triple(row, decision, template(row.body, decision, salt))
+                val result = OfflineMessageClassifier.classifyHistory(row.body, salt) ?: return@mapNotNull null
+                HistoryResult(ScanSms(row.id, row.address, row.body, row.date), result.decision, result.pattern)
             }
         }
         database.withTransaction {
-            val missing = ids.filterNot(rows::containsKey)
-            if (missing.isNotEmpty()) dao.removeCandidates(missing)
-            val now = System.currentTimeMillis()
-            for ((row, base, pattern) in results) {
-                val rules = pattern?.let { matchingRules(it) }.orEmpty()
-                val target = archiveOrigin(base, rules)?.takeIf {
-                    !contacts.containsContact(row.address) || (it == ArchivedMessage.BUILT_IN && base.archiveFromSavedContact)
-                }
-                val archive = archives[row.id]
-                val current = pattern?.candidate(row.id)?.copy(pending = false)
-                if (indexed[row.id]?.copy(pending = false) != current) {
-                    dao.removeCandidates(listOf(row.id))
-                    if (current != null) dao.index(listOf(current))
-                }
-                when {
-                    archive == null && target != null && rules.any { it.filters } && metadata.canAutoArchive(row.id) ->
-                        metadata.archive(ArchivedMessage(row.id, now, row.date, target))
-                    target == null && (archive?.origin == ArchivedMessage.LEARNED || archive?.origin == ArchivedMessage.BUILT_IN) ->
-                        metadata.unarchive(listOf(row.id))
-                    archive?.origin == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN ->
-                        dao.updateOrigin(row.id, ArchivedMessage.BUILT_IN)
-                    archive?.origin == ArchivedMessage.BUILT_IN && target == ArchivedMessage.LEARNED ->
-                        dao.updateOrigin(row.id, ArchivedMessage.LEARNED)
-                }
-            }
+            val updated = results.filter { (row, _, pattern) -> indexed[row.id] != pattern?.candidate(row.id) }
+            val removed = ids.filterNot(rows::containsKey) + updated.filter { it.pattern == null }.map { it.row.id }
+            if (removed.isNotEmpty()) dao.removeCandidates(removed)
+            val refreshed = updated.mapNotNull { it.pattern?.candidate(it.row.id) }
+            if (refreshed.isNotEmpty()) indexCandidates(refreshed)
+            val matches = matchingBatch(results.mapNotNull { it.pattern?.candidate(it.row.id) })
+            persistReconsidered(results, contacts, matches)
             dao.complete(ids)
         }
+    }
+
+    private suspend fun matchingBatch(candidates: List<AdaptiveCandidate>): Map<Long, List<AdaptiveRuleSummary>> {
+        if (candidates.isEmpty()) return emptyMap()
+        val rules = dao.matchingBatchRules(
+            AdaptiveTemplate.VERSION,
+            candidates.map(AdaptiveCandidate::fingerprint).distinct(),
+            candidates.mapNotNull(AdaptiveCandidate::contextKey).distinct(),
+            candidates.mapNotNull(AdaptiveCandidate::intentKey).distinct(),
+        )
+        val exact = rules.associateBy(AdaptiveRuleSummary::fingerprint)
+        val contextual = rules.filter { it.contextKey != null }.groupBy(AdaptiveRuleSummary::contextKey)
+        val intents = rules.filter { it.intentKey != null }.groupBy(AdaptiveRuleSummary::intentKey)
+        return buildMap {
+            for (candidate in candidates) {
+                val matches = listOfNotNull(exact[candidate.fingerprint]) +
+                    contextual[candidate.contextKey].orEmpty() + intents[candidate.intentKey].orEmpty()
+                if (matches.isNotEmpty()) put(candidate.smsId, matches)
+            }
+        }
+    }
+
+    private suspend fun persistReconsidered(
+        results: List<HistoryResult>,
+        contacts: Set<String>,
+        matches: Map<Long, List<AdaptiveRuleSummary>>,
+    ) {
+        if (results.isEmpty()) return
+        val ids = results.map { it.row.id }
+        val archives = dao.archives(ids).associateBy(ArchivedMessage::smsId)
+        val overrides = metadata.autoArchiveExcludedIds(ids).toHashSet()
+        val added = ArrayList<ArchivedMessage>()
+        val removed = ArrayList<Long>()
+        val builtIn = ArrayList<Long>()
+        val learned = ArrayList<Long>()
+        val now = System.currentTimeMillis()
+        for ((row, base) in results) {
+            val rules = matches[row.id].orEmpty()
+            val target = archiveOrigin(base, rules)?.takeIf {
+                !contacts.containsContact(row.address) || (it == ArchivedMessage.BUILT_IN && base.archiveFromSavedContact)
+            }
+            val old = archives[row.id]?.origin
+            when {
+                old == null && target != null && rules.any { it.filters } && row.id !in overrides ->
+                    added += ArchivedMessage(row.id, now, row.date, target)
+                target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) -> removed += row.id
+                old == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN -> builtIn += row.id
+                old == ArchivedMessage.BUILT_IN && target == ArchivedMessage.LEARNED -> learned += row.id
+            }
+        }
+        if (added.isNotEmpty()) metadata.archiveAll(added)
+        if (removed.isNotEmpty()) metadata.unarchive(removed)
+        if (builtIn.isNotEmpty()) dao.updateOrigins(builtIn, ArchivedMessage.BUILT_IN)
+        if (learned.isNotEmpty()) dao.updateOrigins(learned, ArchivedMessage.LEARNED)
     }
 
     private fun AdaptiveTemplate.candidate(id: Long): AdaptiveCandidate =
