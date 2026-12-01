@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -69,6 +71,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -153,6 +157,7 @@ internal fun SmsInboxScreen(
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     ScreenLoading(state.sending, label = R.string.sms_sending)
+    ScreenLoading(state.preparingMms, label = R.string.mms_preparing_image)
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val conversations = inboxPages.collectAsLazyPagingItems()
@@ -807,11 +812,36 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 },
             )
         }
+        val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) onAction(SmsAction.PickMmsImage(uri))
+        }
+        if (draft.image != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                Icon(painterResource(R.drawable.ic_attach_image), contentDescription = null)
+                Text(stringResource(R.string.mms_image_attached), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                SmsIconButton(R.drawable.ic_close, R.string.mms_remove_image, { onAction(SmsAction.RemoveMmsImage) }, !state.sending)
+            }
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.small),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            SmsIconButton(
+                R.drawable.ic_attach_image, R.string.mms_attach_image,
+                {
+                    try {
+                        pickImage.launch("image/*")
+                    } catch (_: ActivityNotFoundException) {
+                        onAction(SmsAction.ThreadSettingsUnavailable)
+                    }
+                },
+                enabled = !state.sending && !state.preparingMms,
+            )
             UnicodeTextField(
                 value = draft.body,
                 onValueChange = { onAction(SmsAction.EditBody(it)) },
@@ -826,7 +856,8 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 onClick = {
                     if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
-                enabled = !state.sending && draft.body.isNotBlank() && draft.address.isNotBlank(),
+                enabled = !state.sending && !state.preparingMms &&
+                    (draft.body.isNotBlank() || draft.image != null) && draft.address.isNotBlank(),
                 modifier = Modifier.size(56.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
@@ -963,6 +994,7 @@ private fun MessageBubble(
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf(false) }
+    var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
     val leading = incoming || archived
     val colors = MaterialTheme.colorScheme
@@ -1023,6 +1055,15 @@ private fun MessageBubble(
                     )
                 }
                 DropdownMenu(expanded = menu && selectedForDeletion == null, onDismissRequest = { menu = false }) {
+                    if (!archived && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sms_resend)) },
+                            onClick = {
+                                menu = false
+                                confirmRetry = true
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.sms_copy_message)) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
@@ -1047,6 +1088,22 @@ private fun MessageBubble(
         }
         if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
     }
+    if (confirmRetry && selectedForDeletion == null) {
+        AlertDialog(
+            onDismissRequest = { confirmRetry = false },
+            title = { Text(stringResource(R.string.sms_resend)) },
+            text = { Text(stringResource(R.string.sms_resend_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRetry = false
+                    onAction(SmsAction.RetryFailedSms(message))
+                }) { Text(stringResource(R.string.sms_resend)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRetry = false }) { Text(stringResource(R.string.sms_cancel_send)) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -1065,7 +1122,47 @@ private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat,
 @Composable
 private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     ScreenLoading(state.media.any { it.state == "downloading" }, label = R.string.mms_downloading)
+    ScreenLoading(state.media.any { it.state == "sending" }, label = R.string.mms_sending)
+    state.mmsPreview?.let { preview ->
+        AlertDialog(
+            onDismissRequest = { onAction(SmsAction.CloseMmsPreview) },
+            title = { Text(stringResource(R.string.mms_preview)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                    if (preview.text.isNotEmpty()) Text(preview.text)
+                    preview.image?.let { photo ->
+                        Image(
+                            bitmap = photo.asImageBitmap(),
+                            contentDescription = stringResource(R.string.mms_image_attached),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction(SmsAction.CloseMmsPreview) }) { Text(stringResource(R.string.sms_close_emoji)) }
+            },
+        )
+    }
     var exportKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var retryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    retryKey?.let { key ->
+        AlertDialog(
+            onDismissRequest = { retryKey = null },
+            title = { Text(stringResource(R.string.sms_resend)) },
+            text = { Text(stringResource(R.string.sms_resend_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    retryKey = null
+                    onAction(SmsAction.RetryMms(key))
+                }) { Text(stringResource(R.string.sms_resend)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { retryKey = null }) { Text(stringResource(R.string.sms_cancel_send)) }
+            },
+        )
+    }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.wap.mms-message")) { uri ->
         val key = exportKey
         exportKey = null
@@ -1084,20 +1181,34 @@ private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
                         "ready" -> R.string.mms_ready
                         "downloading" -> R.string.mms_downloading
                         "failed" -> R.string.mms_download_error
+                        "sending" -> R.string.mms_sending
+                        "sent" -> R.string.mms_sent
+                        "send_failed" -> R.string.mms_send_error
                         else -> R.string.mms_pending
                     }
                     Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
                     Text(smsTime(record.receivedAt), style = MaterialTheme.typography.bodySmall)
-                    if (state.access.held && record.state != "ready") {
+                    if (record.outgoing || record.state == "ready") {
+                        TextButton(onClick = { onAction(SmsAction.PreviewMms(record.key)) }) {
+                            Text(stringResource(R.string.mms_preview))
+                        }
+                    }
+                    if (state.access.held && !record.outgoing && record.state != "ready") {
                         TextButton(onClick = { onAction(SmsAction.DownloadMms(record.key)) }) {
                             Text(stringResource(if (record.state == "downloading") R.string.mms_retry else R.string.mms_download))
                         }
                     }
+                    if (state.access.canSend && record.outgoing && record.state == "send_failed") {
+                        TextButton(onClick = { retryKey = record.key }) {
+                            Text(stringResource(R.string.sms_resend))
+                        }
+                    }
+                    val hasMessage = record.outgoing || record.state == "ready"
                     TextButton(onClick = {
                         exportKey = record.key
-                        save.launch(if (record.state == "ready") "message.mms" else "notice.mms")
+                        save.launch(if (hasMessage) "message.mms" else "notice.mms")
                     }) {
-                        Text(stringResource(if (record.state == "ready") R.string.mms_export else R.string.mms_export_notice))
+                        Text(stringResource(if (hasMessage) R.string.mms_export else R.string.mms_export_notice))
                     }
                 }
             }

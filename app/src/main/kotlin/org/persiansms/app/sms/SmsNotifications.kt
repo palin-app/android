@@ -119,6 +119,10 @@ internal class SmsNotifications(
         reconcile(repliedThread = threadId.takeIf { replied })
     }
 
+    fun mmsSendFailed(key: String) {
+        postNotice("mms-$key", R.string.mms_title, R.string.mms_send_error, "media", key)
+    }
+
     fun mms(key: String) {
         postNotice("mms-$key", R.string.mms_title, R.string.mms_received_notification, "media", key)
     }

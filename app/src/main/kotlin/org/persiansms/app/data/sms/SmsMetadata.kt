@@ -50,7 +50,9 @@ internal data class MmsRecord(
     val state: String = "pending",
     val attempt: String? = null,
     val startedAt: Long = 0,
-)
+) {
+    val outgoing: Boolean get() = key.startsWith("out-")
+}
 
 @Dao
 internal abstract class SmsMetadataDao {
@@ -185,6 +187,15 @@ internal abstract class SmsMetadataDao {
 
     @Query("UPDATE incoming_mms SET state = :state WHERE `key` = :key AND attempt = :attempt")
     abstract suspend fun finishMmsDownload(key: String, attempt: String, state: String)
+
+    @Query(
+        "UPDATE incoming_mms SET state = 'sending', attempt = :attempt, startedAt = :now " +
+            "WHERE `key` = :key AND (state = 'send_failed' OR (state = 'sending' AND startedAt < :expiredBefore))",
+    )
+    abstract suspend fun retryMmsSend(key: String, attempt: String, now: Long, expiredBefore: Long): Int
+
+    @Query("UPDATE incoming_mms SET state = 'send_failed' WHERE state = 'sending' AND startedAt <= :expiredBefore")
+    abstract suspend fun expireMmsSends(expiredBefore: Long)
 
     @Query("UPDATE incoming_mms SET state = 'ready', attempt = :attempt WHERE `key` = :key AND state <> 'ready'")
     abstract suspend fun rememberDownloadedMms(key: String, attempt: String): Int

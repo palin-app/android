@@ -156,10 +156,10 @@
     <string name="sms_mute_thread">بی‌صدا کردن گفت‌وگو</string>
     <string name="sms_unmute_thread">لغو بی‌صدا کردن گفت‌وگو</string>
     <string name="mms_title">پیام‌های چندرسانه‌ای</string>
-    <string name="mms_description">اعلان‌های MMS دریافتی اینجا ذخیره می‌شوند. پیام را از اپراتور دریافت کنید یا دادهٔ ذخیره‌شده را خروجی بگیرید.</string>
+    <string name="mms_description">پیام‌های چندرسانه‌ای را از طریق اپراتور بفرستید یا دانلود کنید.</string>
     <string name="mms_empty">پیام چندرسانه‌ای ذخیره نشده است.</string>
     <string name="mms_pending">اعلان MMS ذخیره شد</string>
-    <string name="mms_ready">فایل MMS آمادهٔ خروجی است</string>
+    <string name="mms_ready">پیام چندرسانه‌ای دانلود شد</string>
     <string name="mms_downloading">در انتظار پاسخ اپراتور</string>
     <string name="mms_download">دریافت از اپراتور</string>
     <string name="mms_retry">تلاش دوباره برای دریافت</string>
@@ -234,4 +234,16 @@
     <string name="sms_inbox_reset_filters">بازنشانی فیلترها</string>
     <string name="sms_inbox_filters_empty">گفت‌وگویی مطابق این فیلترها پیدا نشد.</string>
     <string name="app_loading">در حال بارگذاری</string>
+    <string name="sms_resend">ارسال مجدد</string>
+    <string name="sms_resend_description">اگر گیرنده بخشی از پیام قبلی را دریافت کرده باشد، ممکن است دوباره آن را دریافت کند.</string>
+    <string name="mms_attach_image">پیوست تصویر (MMS)</string>
+    <string name="mms_image_attached">تصویر پیوست شد</string>
+    <string name="mms_remove_image">حذف تصویر</string>
+    <string name="mms_preparing_image">آماده‌سازی تصویر</string>
+    <string name="mms_pick_error">پیوست تصویر انجام نشد. تصویر کوچک‌تری انتخاب کنید.</string>
+    <string name="mms_sending">در حال ارسال پیام چندرسانه‌ای</string>
+    <string name="mms_sent">پیام چندرسانه‌ای ارسال شد</string>
+    <string name="mms_send_error">ارسال پیام چندرسانه‌ای انجام نشد. اتصال اپراتور و حجم پیام را بررسی کنید.</string>
+    <string name="mms_preview">نمایش پیام چندرسانه‌ای</string>
+    <string name="mms_preview_unavailable">این پیام چندرسانه‌ای قابل نمایش نیست. می‌توانید فایل اصلی را ذخیره کنید.</string>
 </resources>

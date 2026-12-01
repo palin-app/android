@@ -73,6 +73,8 @@ internal data class InboxPreferences(
     val categories: Map<Long, String> = emptyMap(),
 )
 
+internal data class ThreadDraft(val body: String = "", val image: String? = null)
+
 internal enum class ThreadAppearance { Default, Calm, Contrast }
 
 internal data class ThreadPreferences(
@@ -169,11 +171,27 @@ internal class SettingsRepository(context: Context) {
             val categories = it[threadCategoriesKey].asJson()
             ids.forEach { id ->
                 it.remove(profileKey(id))
+                it.remove(draftKey(id))
                 categories.remove(id.toString())
             }
             it[threadCategoriesKey] = categories.toString()
         }
     }
+
+    suspend fun loadThreadDraft(id: Long): ThreadDraft {
+        val json = store.data.first()[draftKey(id)].asJson()
+        return ThreadDraft(json.optString("body"), json.optString("image").takeIf(String::isNotEmpty))
+    }
+
+    suspend fun saveThreadDraft(id: Long, draft: ThreadDraft) {
+        val key = draftKey(id)
+        store.edit {
+            if (draft == ThreadDraft()) it.remove(key)
+            else it[key] = JSONObject().put("body", draft.body).put("image", draft.image).toString()
+        }
+    }
+
+    private fun draftKey(id: Long) = stringPreferencesKey("thread_draft_$id")
 
     private fun profileKey(id: Long) = stringPreferencesKey("thread_profile_$id")
 

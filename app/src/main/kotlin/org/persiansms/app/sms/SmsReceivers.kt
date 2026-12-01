@@ -99,7 +99,11 @@ class MmsResultReceiver : BroadcastReceiver() {
         val pending = goAsync()
         services.background.launch {
             try {
-                services.mms.complete(paths[0], paths[1], result)
+                if (intent.data?.authority == "mms-send") {
+                    services.mms.completeSend(paths[0], paths[1], result, intent.getByteArrayExtra(android.telephony.SmsManager.EXTRA_MMS_DATA))
+                } else {
+                    services.mms.complete(paths[0], paths[1], result)
+                }
             } catch (_: Exception) {
                 services.notifications.problem()
             } finally {

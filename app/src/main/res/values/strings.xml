@@ -156,10 +156,10 @@
     <string name="sms_mute_thread">Mute conversation</string>
     <string name="sms_unmute_thread">Unmute conversation</string>
     <string name="mms_title">Multimedia messages</string>
-    <string name="mms_description">Incoming MMS notices are saved here. Download the message from your carrier or export the saved data.</string>
+    <string name="mms_description">Send and download multimedia messages through your carrier.</string>
     <string name="mms_empty">There are no saved multimedia messages.</string>
     <string name="mms_pending">MMS notice saved</string>
-    <string name="mms_ready">MMS file ready to export</string>
+    <string name="mms_ready">Multimedia message downloaded</string>
     <string name="mms_downloading">Waiting for the carrier</string>
     <string name="mms_download">Download from carrier</string>
     <string name="mms_retry">Retry download</string>
@@ -234,4 +234,16 @@
     <string name="sms_inbox_reset_filters">Reset filters</string>
     <string name="sms_inbox_filters_empty">No conversations match these filters.</string>
     <string name="app_loading">Loading</string>
+    <string name="sms_resend">Send again</string>
+    <string name="sms_resend_description">If the recipient already received any part of the original message, they may receive it again.</string>
+    <string name="mms_attach_image">Attach image (MMS)</string>
+    <string name="mms_image_attached">Image attached</string>
+    <string name="mms_remove_image">Remove image</string>
+    <string name="mms_preparing_image">Preparing image</string>
+    <string name="mms_pick_error">Could not attach the image. Try a smaller image.</string>
+    <string name="mms_sending">Sending multimedia message</string>
+    <string name="mms_sent">Multimedia message sent</string>
+    <string name="mms_send_error">Could not send the multimedia message. Check the carrier and message size.</string>
+    <string name="mms_preview">View multimedia message</string>
+    <string name="mms_preview_unavailable">This multimedia message cannot be displayed. You can save the original file.</string>
 </resources>

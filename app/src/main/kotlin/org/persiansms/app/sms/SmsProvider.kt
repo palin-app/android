@@ -330,6 +330,10 @@ internal class SmsProvider(context: Context) {
 
     private fun inClause(column: String, size: Int) = "$column IN (${List(size) { "?" }.joinToString(",")})"
 
+    fun messageSubscription(id: Long): Int? =
+        resolver.query(ContentUris.withAppendedId(Sms.CONTENT_URI, id), arrayOf(Columns.SUBSCRIPTION_ID), null, null, null)
+            ?.use { if (it.moveToFirst()) it.subscriptionId(0) else null }
+
     fun get(id: Long): SmsMessageRow? =
         resolver.query(ContentUris.withAppendedId(Sms.CONTENT_URI, id), projection, null, null, null)
             ?.use { if (it.moveToFirst()) it.toMessage() else null }
