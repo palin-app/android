@@ -118,6 +118,28 @@ val ktlint = configurations.create("ktlint") {
     isCanBeConsumed = false
 }
 
+val patchedGuava = libs.versions.guavaPatched.get()
+val patchedLogback = libs.versions.logbackPatched.get()
+val patchedCommonsLang = libs.versions.commonsLangPatched.get()
+val patchedHttpClient = libs.versions.httpclientPatched.get()
+val patchedBouncyCastle = libs.versions.bouncyCastlePatched.get()
+
+configurations.configureEach {
+    val guavaVariant = if (name == "androidLintTool" || name.contains("ksp", ignoreCase = true)) "jre" else "android"
+    resolutionStrategy.eachDependency {
+        val version = when ("${requested.group}:${requested.name}") {
+            "com.google.guava:guava" -> "$patchedGuava-$guavaVariant"
+            "ch.qos.logback:logback-classic", "ch.qos.logback:logback-core" -> patchedLogback
+            "org.apache.commons:commons-lang3" -> patchedCommonsLang
+            "org.apache.httpcomponents:httpclient" -> patchedHttpClient
+            "org.bouncycastle:bcpkix-jdk18on", "org.bouncycastle:bcprov-jdk18on", "org.bouncycastle:bcutil-jdk18on" ->
+                patchedBouncyCastle
+            else -> null
+        }
+        if (version != null) useVersion(version)
+    }
+}
+
 dependencyLocking {
     lockAllConfigurations()
 }

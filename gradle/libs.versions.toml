@@ -1,4 +1,9 @@
 [versions]
+guavaPatched = "33.7.2"
+logbackPatched = "1.5.38"
+commonsLangPatched = "3.18.0"
+httpclientPatched = "4.5.14"
+bouncyCastlePatched = "1.85"
 agp = "9.5.3"
 kotlin = "2.4.21"
 composeBom = "2026.11.01"
