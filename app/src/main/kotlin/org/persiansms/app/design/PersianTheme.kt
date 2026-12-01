@@ -63,7 +63,7 @@ private val shape = Shapes(
 internal val vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
-    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+    Font(R.font.vazirmatn_semibold, FontWeight.SemiBold),
 )
 
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
@@ -78,7 +78,11 @@ private fun typography(locale: Locale, isRtl: Boolean): Typography {
 
     fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
         fontFamily = font,
-        fontWeight = if (persian && weight == FontWeight.Normal) FontWeight.Medium else weight,
+        fontWeight = when {
+            persian && weight == FontWeight.Bold -> FontWeight.SemiBold
+            persian && weight == FontWeight.Normal -> FontWeight.Medium
+            else -> weight
+        },
         fontSize = size.sp,
         lineHeight = height.sp,
         localeList = locales,
