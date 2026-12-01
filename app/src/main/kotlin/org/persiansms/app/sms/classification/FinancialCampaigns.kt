@@ -38,6 +38,20 @@ internal object FinancialCampaigns {
     private val benefit = Cue(phrase(
         """$CASH|[0-9]{1,3} *درصد|(?:هدیه|اعتبار) (?:نقدی|خرید|رایگان)|کارمزد صفر""",
     ), 2)
+    private val balanceSource = Cue(phrase(
+        """(?:موجودی|مانده) $ACCOUNT|موجودی(?:ت|تون|تان)|اعتبار (?:کیف ?پول|خرید)|کیف ?پول(?:ت|تون|تان)?""",
+    ), 3)
+    private val balanceGrowth = Cue(phrase(
+        """(?:تا )?$CASH (?:بیشتر|اضافه|هدیه)|(?:دو|سه|چند|[2-9]) ?برابر (?:کنید|می ?شود|می ?کنیم)|""" +
+            """(?:تبدیل (?:به|کنید)|(?:می ?تونه|می ?تواند) بشه) [^.!؟؛;\n]{0,20}(?:$CASH|اعتبار (?:خرید|هدیه)|""" +
+            """پاداش|طلا)|(?:تبدیل کنید|کن) به (?:$CASH|اعتبار خرید)|""" +
+            """(?:به|تا) (?:$CASH|اعتبار خرید) تبدیل (?:شود|بشه|می ?شود|میشه)|(?:می ?شود|میشه) تا $CASH""",
+    ), 3)
+    private val topUpAction = Cue(phrase(
+        """(?:شارژ|واریز|فعالسازی) کنید|(?:برای|با|پس از|به ازای) (?:شارژ|واریز) (?:کیف ?پول|حساب|$CASH)|""" +
+            """(?:کیف ?پول|حساب)(?:ت|تون|تان)? (?:رو|را) شارژ کنید|(?:ثبت|تکمیل) خرید|""" +
+            """(?:خرید|ثبتنام) کنید|(?:برای|لینک) (?:فعالسازی|دریافت پاداش)|top up now""",
+    ), 2)
     private val promise = Cue(phrase(
         """(?:مبلغ|وجه|پول|اعتبار|پاداش)(?: نقدی| خرید)?[^.!؟؛;\n]{0,40}(?:به کیف ?پول|به اعتبار حساب|به حساب|واریز شد)|""" +
             """اعتبار (?:برای |به )?شما (?:فراهم|اماده|مهیا|اختصاص داده) شد|""" +
@@ -64,8 +78,31 @@ internal object FinancialCampaigns {
             """فقط (?:با|تا)|در کمتر از [0-9]{1,3} (?:ساعت|روز)|""" +
             """(?:اقساط|بازپرداخت) [0-9]{1,3} ماهه|[0-9]{1,3} قسط|اعتبار (?:فوری|انلاین)""",
     ), 2)
+    private val financingPitch = Cue(phrase(
+        """(?:تا|سقف) $CASH (?:وام|اعتبار خرید|قدرت خرید)|اعتبار(?: برای)? (?:خرید|خرید کالا|خرید از فروشگاه)|""" +
+            """(?:خرید|تمدید) (?:بیمه|بیمه ?نامه)(?: [\p{L}]{1,14}){0,3} (?:قسطی|اعتباری)|""" +
+            """(?:بیمه(?: ?نامه)?|بیمه خودرو) (?:قسطی|اعتباری)|(?:وام|تسهیلات) (?:خرید|انلاین)|""" +
+            """قدرت خرید را افزایش دهید|الان بخر(?:ید)? [،,]? (?:بعدا|بعدتر) پرداخت کنید|buy now pay later""",
+    ), 4)
+    private val financingAction = Cue(phrase(
+        """(?:اعتبار|وام|تسهیلات) (?:بگیرید|فعال کنید|بگیرید و خرید کنید)|""" +
+            """(?:دریافت|فعالسازی) (?:اعتبار|وام|تسهیلات)|از فروشگاه(?: ?های)? (?:همکار|طرف قرارداد) خرید کنید|""" +
+            """(?:برای|لینک) (?:درخواست|استعلام|خرید|فعالسازی)|(?:درخواست اعتبار|استعلام بیمه) *(?:[:：][ \n]{0,8})?(?=$LINK)|""" +
+            """قسطی(?:ش)? کنید|(?:بیمه|بیمه ?نامه)(?:ت|تان)? (?:را|رو) (?:بخرید|قسطی کنید)""",
+    ), 3)
     private val asset = Cue(phrase("""$ASSET(?: و $ASSET)?"""), 3)
-    private val assetReady = Cue(phrase("""(?:طلا|نقره)ی? (?:شما|تان) (?:اماده|منتظر)(?: است| ست)?"""), 4)
+    private val assetReady = Cue(phrase(
+        """(?:طلا|نقره)(?:ی? (?:شما|تان)|ت|تون|تان) (?:اماده|منتظر)(?: ?ست| است)?""",
+    ), 4)
+    private val metalBonus = Cue(phrase(
+        """(?:هدیه|پاداش) (?:طلا|نقره)|(?:طلا|نقره) (?:هدیه|رایگان)|""" +
+            """[0-9]{1,6} *(?:سوت|گرم) (?:طلای?|نقره)[ ،:]*(?:هدیه|جایزه|پاداش)""",
+    ), 4)
+    private val metalOnboarding = Cue(phrase(
+        """(?:ثبتنام|احراز هویت)(?:ت|تان)? (?:کنید|تکمیل کنید)|(?:تکمیل|برای) ثبتنام|""" +
+            """(?:اولین|نخستین) (?:خرید|واریز)|(?:با|به ازای|پس از) (?:ثبتنام|واریز|خرید)|""" +
+            """برای شروع سرمایه گذاری|(?:دریافت|گرفتن) هدیه *(?:[:：][ \n]{0,8})?(?=$LINK)""",
+    ), 3)
     private val saveAction = Cue(phrase(
         """(?:پس ?انداز|سرمایه گذاری) (?:کنید|کنین|کن)|پس ?انداز (?:در|با) (?:طلا|نقره|سکه)|""" +
             """(?:برای|شروع) پس ?انداز|(?:مدیریت|مدیریت کردن) (?:هوشمندانه|هوشمندانه تر)|""" +
@@ -101,9 +138,14 @@ internal object FinancialCampaigns {
             """(?:طلای?|نقره|سکه) (?:را |رو )?(?:بخرید|معامله کنید)|دارایی(?:ت|تان|تون)? (?:را|رو) طلا کنید""",
     ), 3)
 
-    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+    fun hasBalanceGrowthOffer(evidence: CampaignEvidence): Boolean =
+        evidence.matches(balanceSource, topUpAction, balanceGrowth, WEB)
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(promise, qualifying, promiseDetail) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE, explicit = true)
+        message.hasBalanceGrowthOffer ->
+            ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(promise, loanAction, loanTerms, WEB) ||
             evidence.matches(depositStyle, deadline, route = WEB) ||
             evidence.matches(payoff, claim, route = WEB) ||
@@ -112,9 +154,12 @@ internal object FinancialCampaigns {
             evidence.matches(wallet, claim, campaign, WEB) ||
             evidence.matches(wallet, deadline, campaign, WEB) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.LINKED_OFFER, explicit = true)
-        evidence.matches(loan, loanAction, loanTerms, WEB) ->
+        evidence.matches(loan, loanAction, loanTerms, WEB) ||
+            evidence.matches(financingPitch, financingAction, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(assetReady, saveAction, route = WEB) ||
+        evidence.matches(metalBonus, metalOnboarding, route = WEB) ||
+            evidence.matches(assetReady, metalOnboarding, benefit, WEB) ||
+            evidence.matches(assetReady, saveAction, route = WEB) ||
             evidence.matches(asset, saveAction, savePitch, WEB) ||
             evidence.matches(investmentProduct, investmentAction, investmentTerms, WEB) ||
             evidence.matches(marketQuote, quoteAction, route = WEB) ->

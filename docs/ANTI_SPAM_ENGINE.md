@@ -171,3 +171,13 @@ Retail catalog and limited-stock offers require a shopping action and separate m
 Streaming offers use separate access terms, viewing invitations, or vouchers. Software acquisition requires a distinct launch or trial benefit, while job-platform acquisition can qualify through explicit discovery of open roles. Course and recruitment matches require enrollment or application language and separate terms. Investment price headlines require a related purchase or investment invitation before a link can support the decision.
 
 First sign-in offers recognize quantified mobile rewards and platform-specific installation instructions. Paid referral offers require a separate reward amount or redemption action. Package catalogs require multiple priced plans alongside a selection pitch and an activation route. A dated call notice with a caller number takes service priority when a first sign-in reward accompanies it. The existing adaptive matching and manual override flow remain in use.
+
+## Built-in rule version 24
+
+The routing outcome is binary. A corroborated message is moved to Spam silently. Essential and uncertain messages retain normal inbox routing. Internal classifications and reason codes support precedence and diagnosis.
+
+Accommodation and ride offers require a booking or ride-request action with a separate selling point. Travel surveys require a booking benefit. Curated products and shop openings require a purchase, price, or campaign cue. Reward announcements require a separate redemption or first-purchase condition.
+
+Wallet conversion offers combine a balance subject, an affirmative growth promise, and a top-up or acquisition action. Financing and insurance installment offers require a separate application or purchase action. Gold signup offers require reward or investment context. Streaming invitations use separate content and acquisition or viewing cues. A generic subscription reminder can qualify when it carries a linked renewal offer and lacks concrete service-status fields.
+
+Linked fundraising and news outreach require separate participation and distribution cues. Existing emergency, transaction, authentication, saved-contact, and manual protections retain their precedence. The shared campaign score and distinct-span checks still apply. The matching copy handles additional Finglish action variants alongside existing Persian character, digit, spacing, and punctuation normalization.

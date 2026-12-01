@@ -22,7 +22,7 @@ internal object RetailAndOutreachCampaigns {
     private val retailFrame = phrase(
         """فروش ویژه|زنگ تخفیف|جشنواره|حراج|کف قیمت|مرز قیمت|(?:قیمت|نرخ) ویژه|شگفت انگیز|""" +
             """فقط (?:امروز|فردا|تا امشب)|تا امشب|(?:زمان|تعداد|فرصت|موجودی) محدود|""" +
-            """[0-9]{1,3} *درصد تخفیف""",
+            """[0-9]{1,3} *درصد تخفیف|حراج (?:اخر هفته|پایان هفته)|قیمت افتتاح(?:یه)?|جمعه سیاه|black friday""",
     )
     private val retailOutlet = phrase("""(?:شعبه|شعب|فروشگاه)(?: های)? (?:منتخب|زنجیره ای)|(?:هایپر|سوپر) ?مارکت""")
     private val sale = Cue(phrase("""[0-9]{1,3} *درصد|کوپن|کد تخفیف"""), 3)
@@ -106,6 +106,28 @@ internal object RetailAndOutreachCampaigns {
         """همشهریان گرامی|از عموم(?: مردم)?|ساعت [0-9]{1,2}|مکان برگزاری|محل تجمع|مسیر حرکت|""" +
             """پخش زنده|اعلام حضور|همه دعوتید|حضور پرشور|مشارکت مردمی|فراخوان سراسری|واریز نذورات""",
     ), 2)
+    private val fundraiser = Cue(phrase(
+        """پویش (?:همدلی|کمک|نذری|حمایت)|جمع ?اوری (?:کمک مردمی|نذورات|کمک مالی)|""" +
+            """کمپین (?:خیریه|کمک|نیکوکاری)|طرح (?:اطعام|حمایت از نیازمندان)|گلریزان|کمک به (?:نیازمندان|اسیب دیدگان)""",
+    ), 3)
+    private val contribution = Cue(phrase(
+        """(?:کمک|اهدای|پرداخت|مشارکت) (?:کنید|بفرمایید|نمایید)|(?:برای|جهت) واریز|به پویش بپیوندید|""" +
+            """(?:برای|لینک) (?:کمک|مشارکت|حمایت)|واریز (?:نذر|نذورات|کمک)|donate now""",
+    ), 3)
+    private val distribution = Cue(phrase(
+        """فراخوان(?: عمومی| سراسری| مردمی)|دعوت (?:عمومی|همگانی)|کمک(?: ?های)? مردمی|از عموم(?: مردم)?|""" +
+            """تا پایان پویش|از طریق درگاه|همه می توانند|همه دعوتید""",
+    ), 2)
+    private val newsletter = Cue(phrase(
+        """خبرنامه (?:روزانه|هفتگی|سیاسی)|کانال (?:اخبار|خبری)|اخبار (?:لحظه ?ای|سیاسی|انتخابات)|""" +
+            """(?:تازه ?ترین|مهم ?ترین) اخبار (?:روز|انتخابات|سیاسی)""",
+    ), 3)
+    private val followNews = Cue(phrase(
+        """(?:عضو|مشترک) شوید|به کانال بپیوندید|اخبار را دنبال کنید|برای دریافت اخبار|دنبال کنید|join the channel""",
+    ), 3)
+    private val newsletterPitch = Cue(phrase(
+        """هر روز|هر هفته|به صورت رایگان|سریع تر از همه|پوشش زنده|خبر(?: ?های)? اختصاصی|علاقه مندان|پوشش لحظه ?ای""",
+    ), 2)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
         val text = evidence.text
@@ -132,6 +154,11 @@ internal object RetailAndOutreachCampaigns {
                 ContextualPromotions.Match(ClassificationReason.LOYALTY_REWARD, ClassificationReason.PURCHASE_INCENTIVE)
             evidence.matches(publicSubject, publicAction, publicFrame) ->
                 ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION, explicit = true)
+            evidence.matches(fundraiser, contribution, distribution, WEB) ||
+                evidence.matches(fundraiser, contribution, distribution) && message.hasUnsubscribe ->
+                ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
+            evidence.matches(newsletter, followNews, newsletterPitch, WEB) ->
+                ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
             else -> null
         }
     }

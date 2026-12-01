@@ -1,0 +1,54 @@
+package org.persiansms.app.sms.classification
+
+import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
+
+internal object TravelCampaigns {
+    private const val LINK = ClassificationText.LINK
+    private const val STAY = """(?:اقامتگاه|هتل|ویلای?|کلبه|بوم ?گردی)"""
+    private val accommodation = Cue(phrase(
+        """$STAY(?: ?های(?:ی)?)?|اقامت (?:(?:پنج|5) ?ستاره|نوروزی|لوکس)|جاباما|jabama|hotel stays?""",
+    ), 3)
+    private val booking = Cue(phrase(
+        """رزرو (?:کنید|بفرمایید|نمایید)|(?:برای|لینک) رزرو|رزرو(?: انلاین)? *(?:[:：][ \n]{0,8})?(?=$LINK)|""" +
+            """انتخاب کنید|""" +
+            """(?:مشاهده|دیدن) (?:اتاق|ویلا|اقامتگاه)(?: ?های)? (?:موجود|منتخب)|book now""",
+    ), 3)
+    private val stayOffer = Cue(phrase(
+        """بهترین (?:قیمت|نرخ)|(?:قیمت|نرخ) (?:ویژه|رقابتی)|ارزان ترین|تضمین قیمت|رزرو قسطی|""" +
+            """(?:تخفیف|هدیه) (?:رزرو|اقامت|اولین سفر)|کد تخفیف|با تخفیف|[0-9]{1,3} *درصد تخفیف|""" +
+            """برای تعطیلات(?:تون|تان|ت)?|(?:ظرفیت|اتاق)(?: ?ها)? (?:محدود|رو به اتمام)|در حال پر شدن|""" +
+            """(?:ظرفیت|موجودی) (?:رو به اتمام|محدود)|فقط (?:تا|امروز|امشب)|best price|rooms filling""",
+    ), 2)
+    private val survey = Cue(phrase(
+        """در نظرسنجی شرکت کنید|شرکت در نظرسنجی|(?:نظر|بازخورد)(?: ?تان|تون)? (?:را|رو) (?:ثبت کنید|بفرستید|بگویید)""",
+    ), 3)
+    private val surveyReward = Cue(phrase(
+        """کد تخفیف|(?:هدیه|جایزه) (?:برای |با )?(?:رزرو|اقامت)|تخفیف (?:رزرو|اقامت|سفر) بعدی|اعتبار (?:سفر|رزرو)""",
+    ), 2)
+    private val ride = Cue(phrase(
+        """تاکسی (?:انلاین|اینترنتی)|سفر (?:شهری|درون ?شهری|بین ?شهری)|سفر(?: ?های)? (?:بعدی|اول|جدید)(?:ت|تان|تون)?|""" +
+            """درخواست خودرو|پیک موتوری|(?:اسنپ|تپسی) (?:خودرو|سفر)|ride ?hailing""",
+    ), 3)
+    private val rideRequest = Cue(phrase(
+        """درخواست (?:خودرو|سفر|ماشین|پیک) (?:بدهید|بدید|ثبت کنید)|(?:سفر|مسیر)(?:تون|تان|ت)? (?:رو|را) (?:شروع کنید|ثبت کنید)|""" +
+            """(?:برای|لینک) درخواست (?:سفر|خودرو|تاکسی)|(?:بریم|بروید) سفر|(?:سفر|تاکسی) بگیرید|""" +
+            """از (?:این )?کد (?:استفاده کنید|در سفر استفاده کنید)|""" +
+            """(?:ثبت|درخواست) سفر *(?:[:：][ \n]{0,8})?(?=$LINK)|book a ride""",
+    ), 3)
+    private val rideBenefit = Cue(phrase(
+        """کد تخفیف|(?:تخفیف|هدیه|کشبک) (?:سفر|کرایه|اولین سفر)|[0-9]{1,3} *درصد تخفیف|""" +
+            """${CommercialTerms.VALUE} تخفیف|اعتبار سفر|سفر ارزان|کرایه کمتر|بدون هزینه ارسال""",
+    ), 2)
+
+    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(accommodation, booking, stayOffer, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(accommodation, survey, surveyReward, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.PURCHASE_INCENTIVE)
+        evidence.matches(ride, rideRequest, rideBenefit, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.DISCOUNT)
+        else -> null
+    }
+}

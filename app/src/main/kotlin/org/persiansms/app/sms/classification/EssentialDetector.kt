@@ -38,6 +38,7 @@ internal object EssentialDetector {
                         isActual(clause, it) &&
                             !(rule.signal == ProtectionSignal.FINANCIAL && conditionalCredit(message, clause, it)) &&
                             !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
+                            !(rule.reason == ClassificationReason.ACCOUNT_STATUS && isPromotionalRenewal(message, it)) &&
                             !(rule.reason == ClassificationReason.BILLING_UPDATE &&
                                 CompactCampaigns.isBillTeaser(message, it.value))
                     }
@@ -123,10 +124,17 @@ internal object EssentialDetector {
     private fun isFundingInvitation(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
         if (!balanceCue.matches(evidence.value)) return false
         val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
-        return fundingInvitation.containsMatchIn(after) ||
-            (!numericBalance.containsMatchIn(after) && promotionalBalance.containsMatchIn(after) &&
-                message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER)
+        if (fundingInvitation.containsMatchIn(after)) return true
+        if (numericBalance.containsMatchIn(after)) return false
+        return (promotionalBalance.containsMatchIn(after) &&
+            message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER) ||
+            (balanceConversion.containsMatchIn(after) && !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
+                message.hasBalanceGrowthOffer)
     }
+
+    private fun isPromotionalRenewal(message: ClassificationText, evidence: MatchResult): Boolean =
+        genericRenewal.matches(evidence.value) && !renewalStatusAnchor.containsMatchIn(message.lines) &&
+            message.hasRenewalOffer
 
     private const val CONDITION_DISTANCE = 72
     private val followingCondition = Regex(
@@ -149,5 +157,15 @@ internal object EssentialDetector {
     )
     private val fundingInvitation = Regex(
         """^[^0-9.!؟؛;]{0,62} (?:را|رو) (?:افزایش (?:بده(?:ید)?|دهید)|شارژ کن(?:ید)?)""",
+    )
+    private val balanceConversion = Regex(
+        """^ *[،,:-]? *(?:می ?تواند|می ?تونه|می ?شود|میشه|(?:را|رو) تبدیل (?:کنید|کن))""" +
+            """(?=$|[ ،,])""",
+    )
+    private val genericRenewal = Regex("""یاداوری تمدید (?:سرویس|اشتراک|عضویت) (?:شما|تان)""")
+    private val renewalStatusAnchor = ClassificationRules.phrase(
+        """(?:تاریخ|زمان) (?:پایان|انقضا|اتمام|تمدید)|(?:[0-9]{1,3}|یک|دو|سه) روز باقی ?م(?:انده|ونده)|""" +
+            """[0-9]{1,4}[/.-][0-9]{1,2}[/.-][0-9]{1,4}|(?:شماره|شناسه) (?:اشتراک|سفارش|پرداخت)|""" +
+            """تمدید خودکار|(?:معتبر|قابل استفاده) تا|(?:تمدید|فعال|لغو) (?:شد|گردید|شده است)""",
     )
 }

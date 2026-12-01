@@ -31,6 +31,34 @@ internal object DigitalDiscoveryCampaigns {
     private val screeningVoucher = Cue(phrase(
         """کد تخفیف (?:ویژه|اختصاصی|کاربران)|کد تخفیف *[:：] *[a-z0-9][a-z0-9_-]{2,23}""",
     ), 4)
+    private val discoveryQuestion = Cue(phrase(
+        """دید(?:ی|ید|ین)(?= *[؟?])|شنید(?:ی|ید|ین)(?= *[؟?])|تا حالا تماشا کرد(?:ی|ید|ین)|""" +
+            """دنبال(?: یه| یک)? سریال (?:جدید|تازه)|از دست(?:ش)? نده(?:ید|ین)?|این قسمت را از دست ندهید""",
+    ), 2)
+    private val serviceTrial = Cue(phrase(
+        """(?:به|در) (?:اپلیکیشن|برنامه) تماشا کنید|(?:نصب|دانلود|فعالسازی) کنید|""" +
+            """(?:اپلیکیشن|برنامه)(?:ت|تان)? (?:رو|را) (?:نصب|دانلود) کنید|(?:برای|لینک) (?:نصب|دانلود|تماشا)|""" +
+            """(?:تماشا|دانلود|نصب|فعالسازی) *(?:[:：][ \n]{0,8})?(?=$LINK)|try now""",
+    ), 3)
+    private val sportsStream = Cue(phrase(
+        """پخش زنده (?:بازی|دیدار|مسابقه|فوتبال|والیبال)|(?:مسابقه|دیدار) (?:زنده|فوتبال|والیبال)|""" +
+            """لیگ (?:برتر|قهرمانان)|جام جهانی""",
+    ), 3)
+    private val streamBenefit = Cue(phrase(
+        """(?:پخش|تماشای) (?:اختصاصی|رایگان)|بدون (?:خرید )?اشتراک|(?:اینترنت|ترافیک) (?:رایگان|نیمبها)|""" +
+            """از دست(?:ش)? نده(?:ید|ین)?|(?:فقط|تنها) در (?:اپلیکیشن|برنامه)|live stream exclusive""",
+    ), 2)
+    private val renewalSubject = Cue(phrase(
+        """اشتراک(?:ت|تون|تان| شما)?|عضویت(?:ت|تون|تان)?|پلن (?:ماهانه|سالانه)|subscription""",
+    ), 3)
+    private val renewalAction = Cue(phrase(
+        """(?:برای|لینک) تمدید|تمدید (?:کنید|بفرمایید|نمایید)|دوباره عضو شوید|""" +
+            """(?:اشتراک|عضویت)(?:ت|تون|تان)? (?:رو|را) تمدید کنید|تمدید *(?:[:：][ \n]{0,8})?(?=$LINK)|renew now""",
+    ), 3)
+    private val renewalBenefit = Cue(phrase(
+        """(?:هدیه|تخفیف) (?:برای |با )?تمدید|(?:با|همراه) تخفیف|کد تخفیف|""" +
+            """[0-9]{1,3} *درصد تخفیف|[0-9]{1,2} *ماه (?:هدیه|رایگان)|قیمت (?:ویژه|کمتر)|پیشنهاد (?:ویژه|بازگشت)""",
+    ), 2)
     private val software = Cue(phrase(
         """اپلیکیشن|نرم ?افزار|برنامه (?:موبایل|اندروید|ایفون)|افزونه|وردپرس|پنل پیامک|سرویس ابری|""" +
             """سرور مجازی|هاست|میزبانی وب|ابزار (?:انلاین|هوشمند)|(?:android|ios) app""",
@@ -82,6 +110,9 @@ internal object DigitalDiscoveryCampaigns {
             """همه (?:افراد|علاقه مندان)|(?:فرصت|مهلت) ارسال|تا تکمیل ظرفیت|دعوت عمومی|بدون سابقه کار""",
     ), 2)
 
+    fun hasRenewalOffer(evidence: CampaignEvidence): Boolean =
+        evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB)
+
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(media, viewing, mediaAccess, WEB) ||
             evidence.matches(screening, mediaAccess, subscriptionIncentive, WEB) ||
@@ -89,6 +120,9 @@ internal object DigitalDiscoveryCampaigns {
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.SUBSCRIPTION_OFFER)
         evidence.matches(screening, screeningVoucher, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.VOUCHER_CODE)
+        evidence.matches(media, serviceTrial, discoveryQuestion, WEB) ||
+            evidence.matches(sportsStream, viewing, streamBenefit, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(jobDiscovery, softwareAcquisition, route = WEB) ->
