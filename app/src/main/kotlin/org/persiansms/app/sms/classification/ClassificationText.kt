@@ -1,6 +1,6 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 
 internal class ClassificationText(body: String) {
     private val normalized = body.lineSequence().joinToString("\n", transform = ::normalizeLine)

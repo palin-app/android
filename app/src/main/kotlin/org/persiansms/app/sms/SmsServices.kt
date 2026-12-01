@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
@@ -48,17 +50,20 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(
         provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
     )
-    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, providerChanges)
+    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
     private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
 
     init {
         background.launch {
-            observeContacts.flatMapLatest { if (it) contacts.changes() else flowOf() }
-                .conflate().collect {
+            observeContacts.flatMapLatest { enabled ->
+                if (enabled) contacts.changes().conflate().map { contacts.savedNumbers() }
+                else flowOf(null)
+            }.distinctUntilChanged().collect { saved ->
+                if (saved.isNullOrEmpty()) return@collect
                     try {
-                        classification.restoreSavedContacts()
+                    classification.restoreSavedContacts(saved)
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
                     }
@@ -154,6 +159,22 @@ internal class SmsServices private constructor(context: Context) {
                 after = batch.last()
             }
         }
+    }
+
+    suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = classificationLock.withLock {
+        for (batch in targets.chunked(100)) {
+            val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+            batch.filterNot { it.id in archived }.forEach { provider.markUnread(it.threadId, it.id) }
+        }
+    }
+
+    suspend fun forgetRemovedThreads(threads: Set<Long>) {
+        val removed = classificationLock.withLock { threads.filter { provider.threadAddress(it) == null }.toSet() }
+        if (removed.isNotEmpty()) settings.forgetThreads(removed)
+    }
+
+    suspend fun failedSms(id: Long): SmsMessageRow? = withContext(Dispatchers.IO) {
+        provider.get(id)?.takeIf { it.delivery == SmsDelivery.Failed || it.delivery == SmsDelivery.DeliveryFailed }
     }
 
     suspend fun deleteInboxThreads(threads: Set<Long>) = classificationLock.withLock {

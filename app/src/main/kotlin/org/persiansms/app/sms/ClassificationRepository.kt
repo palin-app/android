@@ -1,53 +1,32 @@
 package org.persiansms.app.sms
 
 import android.os.SystemClock
-import androidx.paging.PagingData
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import org.persiansms.app.data.PersianSearch
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ScanStatus
-import org.persiansms.app.data.sms.SmsArchiveOverride
 import org.persiansms.app.data.sms.SmsClassification
-import org.persiansms.app.data.sms.SmsFeedback
 import org.persiansms.app.data.sms.SmsMetadataDatabase
-import org.persiansms.app.data.sms.SmsReview
 import org.persiansms.app.data.sms.SmsScan
-import org.persiansms.app.data.sms.SeekPagingSource
-import org.persiansms.app.data.sms.seekPages
-
-internal data class ReviewFilter(
-    val category: Classification? = null,
-    val confidence: ClassificationConfidence? = null,
-    val query: String = "",
-)
-
-internal data class ReviewCursor(val priority: Int, val id: Long) {
-    constructor(row: SmsReview) : this(row.priority, row.smsId)
-}
-
-internal data class ReviewMessage(val review: SmsReview, val message: SmsMessageRow)
-internal data class FeedbackCorrection(val category: Classification?, val spam: Boolean?)
+import org.persiansms.app.sms.classification.ClassificationText
+import org.persiansms.app.sms.classification.EssentialDetector
+import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.classifyOrNull
 
 internal class ClassificationRepository(
     private val database: SmsMetadataDatabase,
@@ -56,7 +35,6 @@ internal class ClassificationRepository(
     private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     private val scope: CoroutineScope,
-    private val providerChanges: Flow<Unit>,
 ) {
     private val dao = database.classifications()
     private val maintenance = Dispatchers.IO.limitedParallelism(1)
@@ -71,26 +49,6 @@ internal class ClassificationRepository(
         } else {
             current
         }
-    }
-    fun evaluationChanges() = database.invalidationTracker.createFlow("sms_classification", "sms_feedback")
-    suspend fun evaluation() = dao.evaluation(VERSION)
-    fun inboxChanges() = providerChanges
-    suspend fun incomingCount(): Int = withContext(Dispatchers.IO) { provider.incomingCount() }
-
-    suspend fun reconcileMissingMessages() = withContext(maintenance) {
-        var after = 0L
-        do {
-            currentCoroutineContext().ensureActive()
-            val ids = classificationLock.withLock {
-                val ids = dao.predictionIds(after, RECONCILE_BATCH)
-                val present = provider.presentIncomingIds(ids).toHashSet()
-                val missing = ids.filterNot(present::contains)
-                if (missing.isNotEmpty()) dao.removePredictions(missing)
-                ids
-            }
-            after = ids.lastOrNull() ?: break
-            yield()
-        } while (ids.size == RECONCILE_BATCH)
     }
 
     suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
@@ -205,11 +163,10 @@ internal class ClassificationRepository(
         if (ids.isEmpty()) return
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)
         val archive = contactCheckedArchive(candidates)
-        if (archive.isNotEmpty()) dao.archiveAll(archive)
+        if (archive.isNotEmpty()) database.metadata().archiveAll(archive)
     }
 
-    suspend fun restoreSavedContacts() {
-        val saved = contacts.savedNumbers()?.takeIf { it.isNotEmpty() } ?: return
+    suspend fun restoreSavedContacts(saved: Set<String>) {
         val metadata = database.metadata()
         var after = 0L
         while (access.snapshot().let { it.read && it.contacts }) {
@@ -220,7 +177,7 @@ internal class ClassificationRepository(
                     val matches = provider.messagesByIds(batch).values
                         .filter { saved.containsContact(it.address) }
                         .map(SmsMessageRow::id)
-                    if (matches.isNotEmpty()) dao.unarchive(matches)
+                    if (matches.isNotEmpty()) metadata.unarchive(matches)
                 }
                 batch
             }
@@ -248,101 +205,6 @@ internal class ClassificationRepository(
         }
     }
 
-    @OptIn(FlowPreview::class)
-    fun review(filter: ReviewFilter): Flow<PagingData<ReviewMessage>> {
-        val changes = merge(
-            providerChanges.drop(1),
-            database.invalidationTracker.createFlow(
-                "sms_classification", "sms_feedback", "archive", emitInitialState = false,
-            ).map { Unit },
-        ).debounce(350)
-        return seekPages(changes) {
-            val search = PersianSearch(filter.query)
-            SeekPagingSource(keyOf = { message: ReviewMessage -> ReviewCursor(message.review) }) { boundary, newer, inclusive, limit ->
-                withContext(Dispatchers.IO) { reviewWindow(filter, search, boundary, newer, inclusive, limit) }
-            }
-        }
-    }
-
-    private suspend fun reviewWindow(
-        filter: ReviewFilter,
-        search: PersianSearch,
-        boundary: ReviewCursor?,
-        newer: Boolean,
-        inclusive: Boolean,
-        limit: Int,
-    ): List<ReviewMessage> {
-        val direction = if (newer) 1 else -1
-        val endId = if (newer) 0L else Long.MAX_VALUE
-        var cursor = boundary ?: ReviewCursor(TOP_PRIORITY, endId)
-        var include = inclusive
-        val result = ArrayList<ReviewMessage>(limit)
-        while (cursor.priority in 0..TOP_PRIORITY) {
-            currentCoroutineContext().ensureActive()
-            val rows = if (newer) {
-                dao.newerReviewPage(VERSION, filter.category, filter.confidence, cursor.priority, cursor.id, REVIEW_BATCH)
-            } else {
-                dao.reviewPage(VERSION, filter.category, filter.confidence, cursor.priority, cursor.id, include, REVIEW_BATCH)
-            }
-            val messages = provider.incomingMessages(rows.map(SmsReview::smsId))
-            val matching = if (search.isEmpty) messages.keys else withContext(Dispatchers.Default) {
-                messages.values.mapNotNullTo(HashSet()) { message ->
-                    ensureActive()
-                    message.id.takeIf { search.matches(message.body) || search.matches(message.address) }
-                }
-            }
-            for (row in rows) {
-                if (row.smsId in matching) {
-                    result += ReviewMessage(row, messages.getValue(row.smsId))
-                    if (result.size == limit) return result
-                }
-            }
-            cursor = if (rows.size < REVIEW_BATCH) ReviewCursor(cursor.priority + direction, endId) else ReviewCursor(rows.last())
-            include = false
-        }
-        return result
-    }
-
-    suspend fun correct(ids: Set<Long>, correction: FeedbackCorrection): Int = withContext(Dispatchers.IO) {
-        val present = presentIds(ids)
-        val now = System.currentTimeMillis()
-        database.withTransaction {
-            present.chunked(REVIEW_BATCH).sumOf { chunk ->
-                val rows = dao.reviewRows(chunk, VERSION)
-                val feedback = rows.map {
-                    val category = correction.category ?: it.correctedCategory?.takeUnless { previous -> previous == Classification.PROMOTION }
-                    SmsFeedback(it.smsId, category, correction.spam, now, it.prediction, it.version)
-                }
-                if (feedback.isNotEmpty()) dao.saveFeedback(feedback)
-                if (correction.spam == false && feedback.isNotEmpty()) {
-                    dao.rememberRestored(feedback.map { SmsArchiveOverride(it.smsId) })
-                    dao.unarchive(feedback.map { it.smsId })
-                }
-                feedback.size
-            }
-        }
-    }
-
-    suspend fun archiveConfirmed(ids: Set<Long>): Int = withContext(Dispatchers.IO) {
-        access.requireSmsRead()
-        classificationLock.withLock {
-            database.withTransaction {
-                ids.chunked(REVIEW_BATCH).sumOf { chunk ->
-                    val rows = dao.reviewRows(chunk, VERSION).filter {
-                        it.canArchive && database.metadata().canAutoArchive(it.smsId)
-                    }
-                    val archive = contactCheckedArchive(rows.map(SmsReview::smsId))
-                    if (archive.isEmpty()) 0 else dao.archiveAll(archive).count { it != -1L }
-                }
-            }
-        }
-    }
-
-    private fun presentIds(ids: Set<Long>): List<Long> {
-        access.requireSmsRead()
-        return ids.chunked(REVIEW_BATCH).flatMap { provider.presentIncomingIds(it) }
-    }
-
     private fun SmsAccessManager.requireSmsRead() {
         if (!snapshot().read) throw SecurityException()
     }
@@ -350,9 +212,6 @@ internal class ClassificationRepository(
     private companion object {
         const val VERSION = OfflineMessageClassifier.VERSION
         const val SCAN_BATCH = 128
-        const val RECONCILE_BATCH = 500
-        const val REVIEW_BATCH = 80
-        const val TOP_PRIORITY = 3
         val resumable = setOf(ScanStatus.RUNNING, ScanStatus.PAUSED, ScanStatus.FAILED)
     }
 }

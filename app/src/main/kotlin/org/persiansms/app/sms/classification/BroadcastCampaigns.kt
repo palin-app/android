@@ -1,11 +1,11 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.sms.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
 internal object BroadcastCampaigns {
     private const val NEAR = """[^.!؟؛;\n]{0,54}?"""
     private const val LINK = ClassificationText.LINK
-    private const val POINTER = PromotionRules.LINK_POINTER
+    private const val POINTER = CommercialTerms.LINK_POINTER
     private const val SOCIAL = """(?:اینستاگرام|تلگرام|شبکه ?های اجتماعی|کانال (?:رسمی|تلگرامی))"""
     private val ringback = phrase("""(?:اوا(?:ی|های| های)? انتظار|اهنگ(?: های)? پیشواز)""")
     private val selectTrack = phrase(
@@ -67,7 +67,7 @@ internal object BroadcastCampaigns {
     private val exchangeSignature = phrase("""صرافی (?:ارز|ارزهای) دیجیتال""")
     private val challenge = phrase("""ماراتن|چالش (?:هفتگی|روزانه)|مسابقه (?:هفتگی|پیامکی)""")
     private val reward = phrase("""جایزه(?: ?ها(?:ی)?)?|پاداش(?: نقدی)?""")
-    private val prizeAmount = phrase(PromotionRules.VALUE + """ (?:جایزه|پاداش نقدی)""")
+    private val prizeAmount = phrase(CommercialTerms.VALUE + """ (?:جایزه|پاداش نقدی)""")
     private val tournament = phrase("""جام ?جهانی|لیگ (?:برتر|قهرمانان)|مسابقات (?:ورزشی|فوتبال|والیبال)""")
     private val participate = phrase("""(?:تماس|هدیه) بگیر(?:ید)?|شرکت کن(?:ید|ی)?|شانست(?:ان)? (?:را|رو) امتحان کن(?:ید)?""")
 

@@ -1,4 +1,4 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -11,6 +11,9 @@ internal fun MessageClassifier.classifyOrNull(body: String, sender: String): Cla
         classify(body, sender)
     } catch (error: Exception) {
         if (error is CancellationException) throw error
+        null
+    } catch (_: StackOverflowError) {
+        // A recursive regex match must fail open without dropping the inbound message.
         null
     }
 

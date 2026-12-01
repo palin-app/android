@@ -15,6 +15,7 @@ import android.util.AtomicFile
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,7 +28,12 @@ import java.io.File
 import java.io.IOException
 import java.io.Serializable
 import java.security.MessageDigest
+import org.persiansms.app.sms.classification.MessageClassifier
+import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.Locale
+
+internal const val MAX_OUTGOING_SMS_LENGTH = 255 * 160
 
 internal class SmsTransport(
     private val context: Context,
@@ -42,15 +48,21 @@ internal class SmsTransport(
     private val mutex = Mutex()
     private val pendingDirectory = File(context.noBackupFilesDir, "incoming_sms")
 
+    fun originalSubscription(id: Long): Int? = provider.messageSubscription(id)
+
     suspend fun receive(intent: Intent): Boolean = withContext(Dispatchers.IO) {
+        val rawPdus = IntentCompat.getSerializableExtra(intent, "pdus", Serializable::class.java) as? Array<*>
+            ?: return@withContext false
+        if (rawPdus.size !in 1..255 || rawPdus.any { it !is ByteArray || it.size !in 1..MAX_SMS_PDU_BYTES }) {
+            return@withContext false
+        }
         val parts = Intents.getMessagesFromIntent(intent).orEmpty()
         val first = parts.firstOrNull() ?: return@withContext false
         val sender = first.originatingAddress ?: return@withContext false
         if (parts.any { it.originatingAddress != sender || it.messageBody == null }) return@withContext false
         val subscriptionId = intent.incomingSubscription()
-        val rawPdus = IntentCompat.getSerializableExtra(intent, "pdus", Serializable::class.java) as? Array<*>
-        val pdus = rawPdus?.mapNotNull { it as? ByteArray }.orEmpty()
-        if (pdus.isEmpty() || pdus.size != parts.size) return@withContext false
+        val pdus = rawPdus.filterIsInstance<ByteArray>()
+        if (pdus.size != parts.size) return@withContext false
         val key = fingerprint(listOf(subscriptionId.toString().toByteArray()) + pdus)
         val message = IncomingSms(
             key, sender, parts.joinToString("") { it.messageBody }, first.timestampMillis,
@@ -79,7 +91,7 @@ internal class SmsTransport(
             var stored = true
             val files = pendingDirectory.listFiles().orEmpty()
             val names = files.map { it.name.removeSuffix(".bak") }
-                .filter { it.matches(Regex("[a-f0-9]{64}\\.json")) }
+                .filter(receiptFileName::matches)
                 .distinct()
             for (name in names) {
                 val file = File(pendingDirectory, name)
@@ -102,7 +114,7 @@ internal class SmsTransport(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val normalized = requireNotNull(smsDestination(address))
-                require(body.isNotBlank())
+                require(body.length <= MAX_OUTGOING_SMS_LENGTH && body.isNotBlank())
                 check(access.snapshot().canSend)
                 val subscriptionId = access.resolveSim(selectedSim) ?: throw SmsSimUnavailable()
                 val manager = access.manager(subscriptionId)
@@ -124,20 +136,26 @@ internal class SmsTransport(
                         manager.sendMultipartTextMessage(normalized, null, parts, sent, delivered)
                     }
                     message
-                } catch (_: Exception) {
-                    metadata.failUnsubmittedParts(id)
-                    provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
-                    metadata.finishOutgoingUpdate(id)
+                } catch (error: Exception) {
+                    // Finish the local failure state before propagating cancellation to the caller.
+                    withContext(NonCancellable) {
+                        metadata.failUnsubmittedParts(id)
+                        provider.updateOutgoing(id, Columns.MESSAGE_TYPE_FAILED, Columns.STATUS_NONE)
+                        metadata.finishOutgoingUpdate(id)
+                    }
+                    if (error is CancellationException) throw error
                     checkNotNull(provider.get(id))
                 }
             }
         }
 
     suspend fun recordStatus(intent: Intent, result: Int) = withContext(Dispatchers.IO) {
-        val path = intent.data?.pathSegments ?: return@withContext
+        val uri = intent.data?.takeIf { it.scheme == "persiansms" && it.authority == intent.action?.substringAfterLast('.') }
+            ?: return@withContext
+        val path = uri.pathSegments
         if (path.size != 2) return@withContext
         val id = path[0].toLongOrNull()?.takeIf { it > 0 } ?: return@withContext
-        val part = path[1].toIntOrNull()?.takeIf { it >= 0 } ?: return@withContext
+        val part = path[1].toIntOrNull()?.takeIf { it in 0 until 255 } ?: return@withContext
         mutex.withLock {
             when (intent.action) {
                 SENT -> metadata.recordSent(id, part, result == Activity.RESULT_OK)
@@ -259,6 +277,8 @@ internal class SmsTransport(
     private companion object {
         const val SENT = "org.persiansms.app.SMS_SENT"
         const val DELIVERED = "org.persiansms.app.SMS_DELIVERED"
+        const val MAX_SMS_PDU_BYTES = 4096
+        val receiptFileName = Regex("[a-f0-9]{64}\\.json")
     }
 }
 

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
 
 internal data class SmsAccess(
@@ -42,10 +43,15 @@ internal data class SmsAccess(
 internal data class SmsSim(val id: Int, val slot: Int, val name: String)
 
 internal class SmsAccessManager(private val context: Context) {
-    fun isDefault(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
-    } else {
-        Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    private val roleReady = BuildConfig.DEBUG && context.resources.getBoolean(R.bool.sms_role_ready)
+
+    fun isDefault(): Boolean {
+        if (!roleReady) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
     }
 
     fun snapshot(): SmsAccess = SmsAccess(
@@ -54,7 +60,7 @@ internal class SmsAccessManager(private val context: Context) {
         } else {
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
         },
-        roleReady = context.resources.getBoolean(R.bool.sms_role_ready),
+        roleReady = roleReady,
         held = isDefault(),
         read = has(Manifest.permission.READ_SMS),
         send = has(Manifest.permission.SEND_SMS),

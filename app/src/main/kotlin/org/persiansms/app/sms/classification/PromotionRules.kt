@@ -1,7 +1,12 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.sms.ClassificationRules.phrase
-import org.persiansms.app.sms.PromotionRule.Companion.offer
+import org.persiansms.app.sms.classification.CommercialTerms.LINK_POINTER
+import org.persiansms.app.sms.classification.CommercialTerms.MONEY
+import org.persiansms.app.sms.classification.CommercialTerms.PERCENT
+import org.persiansms.app.sms.classification.CommercialTerms.PRICE
+import org.persiansms.app.sms.classification.CommercialTerms.VALUE
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.PromotionRule.Companion.offer
 
 internal enum class PromotionPart(val weight: Int) {
     OFFER(4),
@@ -31,19 +36,11 @@ internal object PromotionRules {
     const val GENERAL_OFFER_WEIGHT = 2
 
     private const val BEFORE_END = """[^.!؟؛;\n]{0,40}?"""
-    private const val PERCENT_NUMBER = """[0-9]{1,3}(?:[.٫,][0-9]{1,2})?"""
-    private const val MONEY = """(?:[0-9]{1,3}(?:[.,،٬ ][0-9]{3}){1,4}|[0-9]{1,13})(?:[.٫][0-9]{1,2})?"""
-    private const val SCALE = """(?:هزار|میلیون|میلیارد)"""
-    private const val WRITTEN_AMOUNT = """(?:یک|دو|سه|چهار|پنج|ده|صد) $SCALE"""
-    const val PRICE = """(?:$MONEY *$SCALE?|$WRITTEN_AMOUNT) *(?:تومان(?:ی)?|تومن(?:ی)?|ریال)"""
-    const val VALUE = """(?:$PRICE|$MONEY *(?:$SCALE(?:ی)?|م)|$WRITTEN_AMOUNT)"""
-    const val PERCENT = """(?:$PERCENT_NUMBER *(?:[%٪]|درصد(?:ی)?)|[%٪] *$PERCENT_NUMBER)"""
     private const val SALE_EVENT = """(?:بلک ?فرایدی|جمعه سیاه|قسطی ?جمعه|black friday|cyber monday)"""
     private const val VOUCHER = """(?=[a-z0-9_-]{0,23}[a-z])[a-z0-9][a-z0-9_-]{2,23}"""
     private const val USSD = ClassificationRules.USSD
     private const val LINK = ClassificationText.LINK
     private const val LINK_GAP = """ *(?:\n *){0,3}"""
-    const val LINK_POINTER = """(?:👇|👈|👉|⬇|🔗|🌐)[🏻🏼🏽🏾🏿]?"""
 
     val offers = listOf(
         offer(

@@ -30,6 +30,7 @@ import org.persiansms.app.data.NotificationSettings
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.IOException
+import org.persiansms.app.sms.classification.AuthenticationDetector
 import java.util.UUID
 
 internal class SmsNotifications(

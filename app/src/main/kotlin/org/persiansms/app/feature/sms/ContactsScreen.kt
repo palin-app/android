@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
@@ -99,7 +99,11 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                     Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                    items(visible) { contact ->
+                    items(
+                        visible,
+                        key = { "${it.number.length}:${it.number}${it.name}" },
+                        contentType = { "contact" },
+                    ) { contact ->
                         Surface(
                             onClick = { onAction(SmsAction.WriteTo(contact.number)) },
                             modifier = Modifier.fillMaxWidth(),

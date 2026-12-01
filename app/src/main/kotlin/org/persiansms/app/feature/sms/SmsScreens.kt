@@ -1,22 +1,11 @@
 package org.persiansms.app.feature.sms
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
-import android.content.Intent
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.util.Calendar
-import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.text.SpannableString
-import android.text.style.URLSpan
-import android.text.util.Linkify
-import android.util.LruCache
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,20 +23,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -63,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -73,12 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,55 +63,32 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.ParagraphStyle
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.persiansms.app.R
-import org.persiansms.app.data.ThreadAppearance
-import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.MessageEmptyState
-import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
-import org.persiansms.app.design.vazirmatn
-import org.persiansms.app.sms.AuthenticationDetector
-import org.persiansms.app.sms.copySensitive
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
-import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.SmsSim
-import org.persiansms.app.sms.SmsKey
-import org.persiansms.app.sms.key as smsKey
 import java.text.NumberFormat
 import java.util.Date
 
@@ -472,69 +425,6 @@ private fun InboxToolbar(
     }
 }
 
-private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
-private val persianMessageRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
-private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn)
-
-private fun AnnotatedString.Builder.appendMessageText(text: String) {
-    val start = length
-    append(text)
-    persianMessageRun.findAll(text).forEach { match ->
-        addStyle(persianMessageStyle, start + match.range.first, start + match.range.last + 1)
-    }
-}
-
-private data class SmsTextKey(val body: String, val preview: Boolean, val linkColor: Color, val activeLinks: Boolean)
-
-private class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
-    override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
-}
-
-@Composable
-private fun smsText(
-    body: String,
-    cache: SmsTextCache,
-    preview: Boolean = false,
-    linkColor: Color = Color.Unspecified,
-    activeLinks: Boolean = true,
-): AnnotatedString {
-    val textKey = remember(body, preview, linkColor, activeLinks) { SmsTextKey(body, preview, linkColor, activeLinks) }
-    return key(textKey) {
-        val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(body) }
-        val text by produceState(initial, cache) {
-            value = cache[textKey] ?: withContext(Dispatchers.Default) {
-                buildAnnotatedString {
-                    if (preview) {
-                        appendMessageText(previewWhitespace.replace(body, " ").trim())
-                    } else {
-                        appendMessageText(body)
-                        var start = 0
-                        body.splitToSequence('\n').forEach { line ->
-                            val end = (start + line.length + 1).coerceAtMost(body.length)
-                            if (line.any(Char::isDigit) && line.none(Char::isLetter)) {
-                                addStyle(ParagraphStyle(textDirection = TextDirection.Ltr), start, end)
-                            }
-                            start = end
-                        }
-                        val linked = SpannableString(body)
-                        if (linkColor != Color.Unspecified && Linkify.addLinks(linked, Linkify.WEB_URLS)) {
-                            val style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-                            val styles = TextLinkStyles(style = style)
-                            linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
-                                val first = linked.getSpanStart(span)
-                                val last = linked.getSpanEnd(span)
-                                if (activeLinks) addLink(LinkAnnotation.Url(span.url, styles), first, last)
-                                else addStyle(style, first, last)
-                            }
-                        }
-                    }
-                }
-            }.also { cache.put(textKey, it) }
-        }
-        text
-    }
-}
-
 @Composable
 private fun SpamMessageListRow(
     message: SmsMessageRow,
@@ -750,7 +640,7 @@ private fun ConversationRow(
 }
 
 @Composable
-private fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val access = state.access
     val description = when {
         !access.roleReady -> R.string.sms_role_pending
@@ -782,327 +672,7 @@ private fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 }
 
 @Composable
-private fun MessageList(
-    state: SmsUiState,
-    thread: SmsRoute.Thread,
-    messages: LazyPagingItems<SmsMessageRow>,
-    listState: LazyListState,
-    contacts: SmsContacts?,
-    textCache: SmsTextCache,
-    defaultTextScale: Float,
-    onAction: (SmsAction) -> Unit,
-) {
-    val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
-    val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
-    var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
-    LaunchedEffect(target, messages, listState) {
-        if (target != null && !positioned) {
-            val index = snapshotFlow {
-                val page = messages.itemSnapshotList.items
-                if (messages.loadState.refresh !is LoadState.NotLoading || page.firstOrNull()?.threadId != thread.id) {
-                    null
-                } else {
-                    val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                    match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
-                }
-            }.filterNotNull().first()
-            listState.scrollToItem(index)
-            positioned = true
-        }
-    }
-    var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
-    val searching = showSearch || state.threadQuery.isNotEmpty()
-    val keyboard = LocalSoftwareKeyboardController.current
-    val closeSearch = {
-        keyboard?.hide()
-        showSearch = false
-        onAction(SmsAction.Search(""))
-    }
-    BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
-    BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
-    val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
-    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.threadActionRunning))
-    val appearance = state.threadPreferences.appearance
-    val scheme = MaterialTheme.colorScheme
-    val conversationSurface = when (appearance) {
-        ThreadAppearance.Default -> Modifier
-        ThreadAppearance.Calm -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerLow)
-        ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
-    }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        if (state.threadSelectionMode) {
-            ThreadSelectionBar(state, thread, onAction)
-        } else {
-            ThreadHeader(
-                thread, contact, state, searching, defaultTextScale,
-                { if (searching) closeSearch() else showSearch = true }, onAction,
-            )
-        }
-        if (state.access.read && searching && !state.threadSelectionMode) {
-            val focus = remember { FocusRequester() }
-            MessageSearchField(
-                state.threadQuery,
-                onAction,
-                filled = true,
-                modifier = Modifier.focusRequester(focus),
-                onClose = closeSearch,
-            )
-            LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
-            when {
-                !state.access.read -> SmsAccessPanel(state, onAction)
-                staleMessages -> Unit
-                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> Unit
-                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
-                messages.itemCount == 0 -> Text(
-                    stringResource(
-                        when {
-                            state.threadQuery.isNotBlank() -> R.string.sms_no_matches
-                            thread.spam -> R.string.spam_empty_title
-                            else -> R.string.sms_thread_empty
-                        },
-                    ),
-                    modifier = Modifier.padding(Space.medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                else -> {
-                    val clipboard = rememberMessageClipboard()
-                    val clockFormatter = rememberMessageClock()
-                    if ((target == null || positioned) && !state.threadSelectionMode) {
-                        ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
-                    }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(Space.compact),
-                        contentPadding = PaddingValues(
-                            horizontal = if (appearance == ThreadAppearance.Default) 0.dp else Space.small,
-                            vertical = Space.small,
-                        ),
-                    ) {
-                        pagingBoundary(messages, newer = true)
-                        items(
-                            messages.itemCount,
-                            key = messages.itemKey(SmsMessageRow::id),
-                            contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
-                        ) { index ->
-                            val message = messages[index] ?: return@items
-                            MessageBubble(
-                                message, thread.spam, onAction, clipboard, clockFormatter, textCache,
-                                textScale = state.threadPreferences.textScale ?: defaultTextScale,
-                                appearance = appearance,
-                                selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
-                                spamActionEnabled = !state.threadActionRunning,
-                            )
-                        }
-                        pagingBoundary(messages, newer = false)
-                    }
-                    if (target == null || positioned) {
-                        ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
-                    }
-                }
-            }
-        }
-        if (!thread.spam && state.access.canSend && state.threadReplyAllowed == true && !state.threadSelectionMode) {
-            ComposeControls(state, onAction, editRecipient = false)
-        }
-    }
-}
-
-@Composable
-private fun ConversationScrollDate(
-    listState: LazyListState,
-    messages: LazyPagingItems<SmsMessageRow>,
-    modifier: Modifier = Modifier,
-) {
-    val locale = LocalAppDateLocale.current
-    val calendar = remember(locale) { Calendar.getInstance(locale) }
-    val shortDate = rememberSmsDateFormatter("MMMd")
-    val fullDate = rememberSmsDateFormatter("yMMMd")
-    val topMessageId by remember(listState) {
-        derivedStateOf {
-            if (!listState.isScrollInProgress) null else listState.layoutInfo.visibleItemsInfo
-                .filter { it.key is Long }
-                .maxByOrNull { it.index }?.key as? Long
-        }
-    }
-    val id = topMessageId ?: return
-    val timestamp = messages.itemSnapshotList.items.firstOrNull { it.id == id }?.date ?: return
-    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
-    val label = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
-        calendar.timeInMillis = timestamp
-        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
-        formatter.format(Date(timestamp))
-    }
-    Text(
-        label,
-        modifier = modifier.padding(top = Space.small)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-            .padding(horizontal = Space.compact, vertical = Space.tiny),
-        color = MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.labelMedium,
-    )
-}
-
-@Composable
-private fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
-            Text(
-                stringResource(R.string.sms_new_conversation),
-                modifier = Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
-        HorizontalDivider()
-        Spacer(Modifier.weight(1f))
-        if (state.access.canSend) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ComposeControls(state, onAction, editRecipient = true)
-            }
-        } else {
-            SmsAccessPanel(state, onAction)
-        }
-    }
-}
-
-@Composable
-private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, editRecipient: Boolean) {
-    val draft = state.draft
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        if (editRecipient) {
-            val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val picked = result.data?.data
-                    if (picked != null) onAction(SmsAction.PickRecipient(picked)) else onAction(SmsAction.RecipientPickFailed)
-                }
-            }
-            UnicodeTextField(
-                value = draft.address,
-                onValueChange = { onAction(SmsAction.EditAddress(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(R.string.sms_recipient),
-                kind = InputKind.Phone,
-                enabled = !state.sending,
-                filled = true,
-                trailingIcon = {
-                    SmsIconButton(R.drawable.ic_person, R.string.sms_pick_contact, {
-                        try {
-                            pickContact.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
-                        } catch (_: ActivityNotFoundException) {
-                            onAction(SmsAction.RecipientPickFailed)
-                        }
-                    }, enabled = !state.sending)
-                },
-            )
-        }
-        // Re-enable this image picker and its MMS attachment button only when the user asks.
-        // val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        //     if (uri != null) onAction(SmsAction.PickMmsImage(uri))
-        // }
-        if (draft.image != null) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.small),
-            ) {
-                Icon(painterResource(R.drawable.ic_attach_image), contentDescription = null)
-                Text(stringResource(R.string.mms_image_attached), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                SmsIconButton(R.drawable.ic_close, R.string.mms_remove_image, { onAction(SmsAction.RemoveMmsImage) }, !state.sending)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Re-enable only when the user asks to show the MMS attachment button again.
-            // SmsIconButton(
-            //     R.drawable.ic_attach_image, R.string.mms_attach_image,
-            //     {
-            //         try {
-            //             pickImage.launch("image/*")
-            //         } catch (_: ActivityNotFoundException) {
-            //             onAction(SmsAction.ThreadSettingsUnavailable)
-            //         }
-            //     },
-            //     enabled = !state.sending && !state.preparingMms,
-            // )
-            UnicodeTextField(
-                value = draft.body,
-                onValueChange = { onAction(SmsAction.EditBody(it)) },
-                modifier = Modifier.weight(1f),
-                label = stringResource(R.string.sms_body_label),
-                maxLines = 4,
-                enabled = !state.sending,
-                filled = true,
-                trailingIcon = { insertText -> MessageEmojiPicker(!state.sending, insertText) },
-            )
-            FilledIconButton(
-                onClick = {
-                    if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
-                },
-                enabled = !state.sending && !state.preparingMms &&
-                    (draft.body.isNotBlank() || draft.image != null) && draft.address.isNotBlank(),
-                modifier = Modifier.size(56.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
-            ) {
-                Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
-            }
-        }
-        if (!state.access.sims) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
-                    Text(stringResource(R.string.sms_sim_access_request))
-                }
-            }
-        }
-    }
-    if (state.sendSimOptions.isNotEmpty()) SendSimDialog(state.sendSimOptions, onAction)
-}
-
-@Composable
-private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
-    val dismiss = { onAction(SmsAction.CancelSendSim) }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.sms_choose_send_sim)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.small),
-            ) {
-                sims.forEach { sim ->
-                    val slot = stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))
-                    Surface(
-                        onClick = { onAction(SmsAction.SendUsingSim(sim.id)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Column(Modifier.padding(Space.compact)) {
-                            Text(slot, style = MaterialTheme.typography.titleMedium)
-                            if (sim.name.isNotBlank() && sim.name != slot) {
-                                Text(sim.name, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = dismiss) { Text(stringResource(R.string.sms_cancel_send)) }
-        },
-    )
-}
-
-@Composable
-private fun MessageSearchField(
+internal fun MessageSearchField(
     query: String,
     onAction: (SmsAction) -> Unit,
     filled: Boolean = false,
@@ -1120,259 +690,6 @@ private fun MessageSearchField(
             { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }
         },
     )
-}
-
-@Composable
-private fun MessageBubble(
-    message: SmsMessageRow,
-    spam: Boolean,
-    onAction: (SmsAction) -> Unit,
-    clipboard: ClipboardManager?,
-    clockFormatter: LocalizedDateFormat,
-    textCache: SmsTextCache,
-    textScale: Float = 1f,
-    appearance: ThreadAppearance = ThreadAppearance.Default,
-    selectedForAction: Boolean? = null,
-    spamActionEnabled: Boolean = true,
-) {
-    val actions = stringResource(R.string.sms_message_actions)
-    val clipLabel = stringResource(R.string.sms_clip_label)
-    var menu by remember(message.id) { mutableStateOf(false) }
-    var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
-    val incoming = message.delivery == SmsDelivery.Received
-    val leading = incoming
-    val colors = MaterialTheme.colorScheme
-    val bubbleColor = when {
-        leading -> colors.surfaceContainerHigh
-        appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
-        appearance == ThreadAppearance.Contrast -> colors.primary
-        else -> colors.primaryContainer
-    }
-    val bubbleContent = when {
-        leading -> colors.onSurface
-        appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
-        appearance == ThreadAppearance.Contrast -> colors.onPrimary
-        else -> colors.onPrimaryContainer
-    }
-    val linkColor = if (leading) colors.primary else bubbleContent
-    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) linkColor else Color.Unspecified)
-    val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
-        onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
-    }
-    Row(
-        Modifier.fillMaxWidth().then(selection),
-        horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (selectedForAction != null) Checkbox(
-            checked = selectedForAction,
-            onCheckedChange = null,
-            modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
-        )
-        if (!leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
-        Surface(
-            modifier = Modifier.weight(0.74f, fill = false),
-            color = bubbleColor,
-            contentColor = bubbleContent,
-            shape = messageBubbleShape(leading),
-        ) {
-            Box {
-                Column(
-                    (if (selectedForAction == null) Modifier.combinedClickable(
-                        onLongClickLabel = actions,
-                        onLongClick = { menu = true },
-                        onClick = { menu = true },
-                    ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
-                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                ) {
-                    SmsBubbleText(body, textScale)
-                }
-                DropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
-                    if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sms_resend)) },
-                            onClick = {
-                                menu = false
-                                confirmRetry = true
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sms_copy_message)) },
-                        onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
-                    )
-                    if (menu && incoming) {
-                        val authCode by produceState<String?>(null, message.body) {
-                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
-                        }
-                        authCode?.let { code ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sms_copy_otp)) },
-                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
-                            )
-                        }
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },
-                        leadingIcon = { Icon(painterResource(if (spam) R.drawable.ic_inbox else R.drawable.ic_spam), null) },
-                        enabled = spamActionEnabled,
-                        onClick = { menu = false; onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id)) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sms_thread_select_messages)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_select), null) },
-                        enabled = spamActionEnabled,
-                        onClick = { menu = false; onAction(SmsAction.SelectThreadMessage(message.threadId, message.id)) },
-                    )
-                }
-            }
-        }
-        if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
-    }
-    if (confirmRetry && selectedForAction == null) {
-        AlertDialog(
-            onDismissRequest = { confirmRetry = false },
-            title = { Text(stringResource(R.string.sms_resend)) },
-            text = { Text(stringResource(R.string.sms_resend_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRetry = false
-                    onAction(SmsAction.RetryFailedSms(message))
-                }) { Text(stringResource(R.string.sms_resend)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRetry = false }) { Text(stringResource(R.string.sms_cancel_send)) }
-            },
-        )
-    }
-}
-
-private fun messageBubbleShape(leading: Boolean) = RoundedCornerShape(
-    topStart = 20.dp,
-    topEnd = 20.dp,
-    bottomStart = if (leading) 6.dp else 20.dp,
-    bottomEnd = if (leading) 20.dp else 6.dp,
-)
-
-@Composable
-private fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
-    val style = MaterialTheme.typography.bodyLarge
-    Text(
-        body,
-        modifier = modifier,
-        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
-        textAlign = TextAlign.Start,
-    )
-}
-
-@Composable
-private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
-    val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
-    Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
-        val style = MaterialTheme.typography.labelSmall
-        Text(time, style = style, color = color)
-        deliveryLabel(message.delivery)?.let { label ->
-            Text(stringResource(label), style = style, color = color)
-        }
-    }
-}
-
-@Composable
-private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    ScreenLoading(state.media.any { it.state == "downloading" }, label = R.string.mms_downloading)
-    ScreenLoading(state.media.any { it.state == "sending" }, label = R.string.mms_sending)
-    state.mmsPreview?.let { preview ->
-        AlertDialog(
-            onDismissRequest = { onAction(SmsAction.CloseMmsPreview) },
-            title = { Text(stringResource(R.string.mms_preview)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                    if (preview.text.isNotEmpty()) Text(preview.text)
-                    preview.image?.let { photo ->
-                        Image(
-                            bitmap = photo.asImageBitmap(),
-                            contentDescription = stringResource(R.string.mms_image_attached),
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { onAction(SmsAction.CloseMmsPreview) }) { Text(stringResource(R.string.sms_close_emoji)) }
-            },
-        )
-    }
-    var exportKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var retryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    retryKey?.let { key ->
-        AlertDialog(
-            onDismissRequest = { retryKey = null },
-            title = { Text(stringResource(R.string.sms_resend)) },
-            text = { Text(stringResource(R.string.sms_resend_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    retryKey = null
-                    onAction(SmsAction.RetryMms(key))
-                }) { Text(stringResource(R.string.sms_resend)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { retryKey = null }) { Text(stringResource(R.string.sms_cancel_send)) }
-            },
-        )
-    }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.wap.mms-message")) { uri ->
-        val key = exportKey
-        exportKey = null
-        if (uri != null && key != null) onAction(SmsAction.ExportMms(key, uri))
-    }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        item { TextButton(onClick = { onAction(SmsAction.Back) }) { Text(stringResource(R.string.sms_back)) } }
-        item { PageHeading(stringResource(R.string.mms_title), stringResource(R.string.mms_description)) }
-        if (state.media.isEmpty()) {
-            item { Text(stringResource(R.string.mms_empty), style = MaterialTheme.typography.bodyMedium) }
-        }
-        items(state.media, key = MmsRecord::key) { record ->
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth().padding(Space.medium)) {
-                    val label = when (record.state) {
-                        "ready" -> R.string.mms_ready
-                        "downloading" -> R.string.mms_downloading
-                        "failed" -> R.string.mms_download_error
-                        "sending" -> R.string.mms_sending
-                        "sent" -> R.string.mms_sent
-                        "send_failed" -> R.string.mms_send_error
-                        else -> R.string.mms_pending
-                    }
-                    Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
-                    Text(smsTime(record.receivedAt), style = MaterialTheme.typography.bodySmall)
-                    if (record.outgoing || record.state == "ready") {
-                        TextButton(onClick = { onAction(SmsAction.PreviewMms(record.key)) }) {
-                            Text(stringResource(R.string.mms_preview))
-                        }
-                    }
-                    if (state.access.held && !record.outgoing && record.state != "ready") {
-                        TextButton(onClick = { onAction(SmsAction.DownloadMms(record.key)) }) {
-                            Text(stringResource(if (record.state == "downloading") R.string.mms_retry else R.string.mms_download))
-                        }
-                    }
-                    if (state.access.canSend && record.outgoing && record.state == "send_failed") {
-                        TextButton(onClick = { retryKey = record.key }) {
-                            Text(stringResource(R.string.sms_resend))
-                        }
-                    }
-                    val hasMessage = record.outgoing || record.state == "ready"
-                    TextButton(onClick = {
-                        exportKey = record.key
-                        save.launch(if (hasMessage) "message.mms" else "notice.mms")
-                    }) {
-                        Text(stringResource(if (hasMessage) R.string.mms_export else R.string.mms_export_notice))
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1442,7 +759,7 @@ private fun PermissionSetting(
 }
 
 @Composable
-private fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean, revision: Long = 0): SmsContact? {
+internal fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean, revision: Long = 0): SmsContact? {
     val contact by produceState<SmsContact?>(null, address, contacts, allowed, revision) {
         value = null
         if (allowed) value = contacts?.find(address)
@@ -1457,26 +774,26 @@ internal fun localizedNumber(number: Int): String {
 }
 
 @Composable
-private fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
+internal fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
     val locale = LocalAppDateLocale.current
     return remember(skeleton, locale) { LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale) }
 }
 
 @Composable
-private fun rememberMessageClock(): LocalizedDateFormat {
+internal fun rememberMessageClock(): LocalizedDateFormat {
     val context = LocalContext.current
     val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
     return rememberSmsDateFormatter(clock)
 }
 
 @Composable
-private fun rememberMessageClipboard(): ClipboardManager? {
+internal fun rememberMessageClipboard(): ClipboardManager? {
     val context = LocalContext.current
     return remember(context) { context.getSystemService(ClipboardManager::class.java) }
 }
 
 @Composable
-private fun smsTime(timestamp: Long): String {
+internal fun smsTime(timestamp: Long): String {
     val locale = LocalAppDateLocale.current
     return remember(timestamp, locale) {
         LocalizedDateFormat.getDateTimeInstance(LocalizedDateFormat.SHORT, LocalizedDateFormat.SHORT, locale)
@@ -1514,79 +831,10 @@ internal fun ResetListOnChange(list: LazyListState, value: String) {
     }
 }
 
-private data class VisibleMessages(
-    val newest: SmsKey?,
-    val refreshing: Boolean,
-    val atStart: Boolean,
-    val rows: List<VisibleSms>,
-)
-
 @Composable
-private fun ObserveVisibleMessages(
-    threadId: Long,
-    query: String,
-    messages: LazyPagingItems<SmsMessageRow>,
-    list: LazyListState,
-    onAction: (SmsAction) -> Unit,
-) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val dispatch by rememberUpdatedState(onAction)
-    LaunchedEffect(lifecycle, threadId, query, messages, list) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var lastVisible = emptySet<Long>()
-            var previousNewest: SmsKey? = null
-            var followedNewest = false
-            snapshotFlow {
-                val page = messages.itemSnapshotList.items
-                val atNewest = messages.loadState.prepend.endOfPaginationReached
-                val prependRow = if (messages.loadState.prepend is LoadState.Error) 1 else 0
-                val retryRow = if (messages.loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
-                val layout = list.layoutInfo
-                val rows = layout.visibleItemsInfo.mapNotNull { item ->
-                    val index = item.index - prependRow - retryRow
-                    page.getOrNull(index)?.takeIf { it.id == item.key && it.delivery == SmsDelivery.Received }
-                        ?.let { VisibleSms(it.id, !it.read) }
-                }
-                VisibleMessages(
-                    newest = page.firstOrNull()?.smsKey?.takeIf { atNewest },
-                    refreshing = messages.loadState.refresh is LoadState.Loading,
-                    atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
-                    rows = rows,
-                )
-            }.collect { (newest, refreshing, atStart, rows) ->
-                val fresh = rows.filter { it.id !in lastVisible }
-                lastVisible = rows.mapTo(HashSet(), VisibleSms::id)
-                if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
-                if (!refreshing) {
-                    val before = previousNewest
-                    if (query.isBlank() && followedNewest && newest != null && before != null &&
-                        (newest.date > before.date || newest.date == before.date && newest.id > before.id)
-                    ) {
-                        list.scrollToItem(0)
-                        followedNewest = true
-                    } else {
-                        followedNewest = newest != null && atStart
-                    }
-                    previousNewest = newest
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ErrorRow(onRetry: () -> Unit) {
+internal fun ErrorRow(onRetry: () -> Unit) {
     Column {
         Text(stringResource(R.string.sms_read_error))
         TextButton(onClick = onRetry) { Text(stringResource(R.string.sms_retry)) }
     }
-}
-
-private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
-    SmsDelivery.Received, SmsDelivery.Sent, SmsDelivery.Delivered -> null
-    SmsDelivery.Draft -> R.string.sms_draft
-    SmsDelivery.Sending -> R.string.sms_sending
-    SmsDelivery.DeliveryPending -> R.string.sms_delivery_pending
-    SmsDelivery.Failed -> R.string.sms_failed
-    SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
 }

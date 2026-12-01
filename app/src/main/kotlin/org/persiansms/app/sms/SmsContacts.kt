@@ -1,8 +1,7 @@
 package org.persiansms.app.sms
 
-import android.database.ContentObserver
-
 import android.content.Context
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader

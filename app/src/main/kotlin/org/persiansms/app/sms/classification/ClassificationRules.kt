@@ -1,4 +1,4 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
 internal object ClassificationRules {
     private const val DIAL_SEGMENTS = """[0-9]{1,8}(?:\s*[*＊]\s*[0-9]{1,8}){0,7}\s*"""

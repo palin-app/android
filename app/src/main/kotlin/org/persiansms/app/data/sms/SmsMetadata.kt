@@ -101,7 +101,7 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun archiveAll(rows: List<ArchivedMessage>)
 
     @Query("DELETE FROM archive WHERE smsId IN (:ids)")
-    protected abstract suspend fun unarchive(ids: List<Long>)
+    abstract suspend fun unarchive(ids: List<Long>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun rememberRestored(rows: List<SmsArchiveOverride>)
@@ -114,9 +114,6 @@ internal abstract class SmsMetadataDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun saveClassification(row: SmsClassification)
-
-    @Query("SELECT * FROM sms_classification WHERE smsId = :id AND version = :version")
-    abstract suspend fun currentPrediction(id: Long, version: Int): SmsClassification?
 
     @Query(
         """SELECT NOT EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)

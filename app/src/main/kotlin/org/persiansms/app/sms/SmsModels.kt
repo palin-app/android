@@ -1,0 +1,38 @@
+package org.persiansms.app.sms
+
+import org.persiansms.app.data.InboxFilters
+
+internal enum class SmsDelivery { Received, Draft, Sending, Sent, DeliveryPending, Delivered, Failed, DeliveryFailed }
+
+internal data class SmsMessageRow(
+    val id: Long,
+    val threadId: Long,
+    val address: String,
+    val body: String,
+    val date: Long,
+    val read: Boolean,
+    val delivery: SmsDelivery,
+)
+
+internal data class SmsConversation(
+    val latest: SmsMessageRow,
+    val unread: Int,
+    val searchQuery: String,
+    val pinned: Boolean = false,
+    val filters: InboxFilters = InboxFilters(),
+    val individual: Boolean = false,
+) {
+    val listId: Long get() = if (individual) latest.id else latest.threadId
+}
+internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
+internal data class SmsKey(val date: Long, val id: Long)
+internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
+internal data class UnreadSms(val id: Long, val threadId: Long)
+internal data class IncomingSms(
+    val key: String,
+    val address: String,
+    val body: String,
+    val sentAt: Long,
+    val receivedAt: Long,
+    val subscriptionId: Int,
+)

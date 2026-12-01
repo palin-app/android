@@ -10,7 +10,10 @@ import android.os.Build
 import android.telephony.SmsManager
 import android.net.Uri
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -18,7 +21,7 @@ import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URI
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -39,16 +42,17 @@ internal class MmsInbox(
     private val downloads = File(context.filesDir, "mms/downloads")
     private val draftImages = File(context.noBackupFilesDir, "mms_draft_images")
 
+    fun observe() = metadata.observeMms()
+
     suspend fun stageImage(uri: Uri): String = withContext(Dispatchers.IO) {
-        require(uri.scheme == "content")
+        require(uri.scheme == "content" && !uri.authority.isNullOrEmpty() &&
+            uri.authority != "${context.packageName}.mms-files")
         val resolver = context.contentResolver
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-        require(options.outWidth > 0 && options.outHeight > 0)
-        options.inJustDecodeBounds = false
-        options.inSampleSize = sampleSize(options.outWidth, options.outHeight)
-        val image = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw IllegalArgumentException()
+        val mime = resolver.getType(uri)
+        require(mime == null || mime.startsWith("image/"))
+        // Inspect and decode the same bounded snapshot. A provider can return different bytes on a second open.
+        val source = resolver.openInputStream(uri)?.use { it.readBounded(MAX_PICKED_IMAGE_BYTES) }
+        val image = requireNotNull(source?.let(::decodeImage))
         try {
             val bytes = ByteArrayOutputStream()
             var quality = 88
@@ -77,7 +81,8 @@ internal class MmsInbox(
                 val previous = metadata.mms(key)
                 if (previous != null) return@withLock previous.state in setOf("sending", "sent")
                 require(body.length <= MAX_TEXT_LENGTH)
-                val pdu = MmsPdu.send(destination, body, draftImage(image).readBytes(), requestKey)
+                val draft = draftImage(image).inputStream().use { it.readBounded(MAX_DRAFT_IMAGE_BYTES) }
+                val pdu = MmsPdu.send(destination, body, requireNotNull(draft), requestKey)
                 val manager = access.manager(subscriptionId)
                 val limit = manager.carrierConfigValues.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, DEFAULT_MESSAGE_LIMIT)
                 require(pdu.size <= (limit.takeIf { it > 0 } ?: DEFAULT_MESSAGE_LIMIT))
@@ -112,7 +117,7 @@ internal class MmsInbox(
         manager.sendMultimediaMessage(context, content, null, null, callback)
         true
     } catch (error: Exception) {
-        if (error is kotlinx.coroutines.CancellationException) throw error
+        if (error is CancellationException) throw error
         metadata.finishMmsDownload(key, attempt, "send_failed")
         false
     }
@@ -121,7 +126,8 @@ internal class MmsInbox(
         mutex.withLock {
             val record = metadata.mms(key) ?: return@withLock
             if (!record.outgoing || record.state != "sending" || record.attempt != attempt) return@withLock
-            val sent = result == Activity.RESULT_OK && (response == null || response.isEmpty() || MmsPdu.responseAccepted(response))
+            val sent = result == Activity.RESULT_OK && (response == null || response.isEmpty() ||
+                response.size <= MAX_NOTICE_BYTES && MmsPdu.responseAccepted(response))
             metadata.finishMmsDownload(key, attempt, if (sent) "sent" else "send_failed")
             if (!sent) notifications.mmsSendFailed(key)
         }
@@ -129,18 +135,12 @@ internal class MmsInbox(
 
     suspend fun preview(key: String): MmsPreview? = withContext(Dispatchers.IO) {
         val record = metadata.mms(key) ?: return@withContext null
-        val source = messageFile(record)?.takeIf { it.isFile && it.length() in 1..MAX_RECEIVED_BYTES } ?: return@withContext null
-        val parts = MmsPdu.parts(source.readBytes())
+        val source = messageFile(record)?.takeIf { it.isFile && it.length() in 1L..MAX_RECEIVED_BYTES.toLong() }
+            ?: return@withContext null
+        val pdu = source.inputStream().use { it.readBounded(MAX_RECEIVED_BYTES) } ?: return@withContext null
+        val parts = MmsPdu.parts(pdu)
         val text = parts.filter { it.type == "text/plain" }.joinToString("\n") { it.bytes.decodeToString().trimEnd('\u0000') }
-        val picture = parts.firstOrNull { it.type.startsWith("image/") }?.bytes?.let { bytes ->
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            if (options.outWidth <= 0 || options.outHeight <= 0) null else {
-                options.inJustDecodeBounds = false
-                options.inSampleSize = sampleSize(options.outWidth, options.outHeight)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            }
-        }
+        val picture = parts.firstOrNull { it.type.startsWith("image/") }?.bytes?.let(::decodeImage)
         if (text.isEmpty() && picture == null) null else MmsPreview(text, picture)
     }
 
@@ -148,11 +148,20 @@ internal class MmsInbox(
         mutex.withLock { metadata.expireMmsSends(System.currentTimeMillis() - MMS_RETRY_AFTER_MILLIS) }
     }
 
-    private fun sampleSize(width: Int, height: Int): Int {
+    private fun decodeImage(bytes: ByteArray): Bitmap? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val width = options.outWidth
+        val height = options.outHeight
+        if (width <= 0 || height <= 0 || width.toLong() * height > MAX_IMAGE_PIXELS ||
+            options.outMimeType?.startsWith("image/") != true
+        ) return null
         var sample = 1
         val longest = maxOf(width, height)
         while (longest / sample > MAX_IMAGE_EDGE) sample *= 2
-        return sample
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
     private fun messageFile(record: MmsRecord): File? =
@@ -169,6 +178,7 @@ internal class MmsInbox(
     }
 
     suspend fun receive(payload: ByteArray, subscriptionId: Int) = withContext(Dispatchers.IO) {
+        require(payload.size in 1..MAX_NOTICE_BYTES)
         val key = fingerprint(listOf(subscriptionId.toString().toByteArray(), payload))
         mutex.withLock {
             val file = notice(key)
@@ -191,7 +201,7 @@ internal class MmsInbox(
                 try {
                     register(file)
                 } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    if (error is CancellationException) throw error
                     stored = false
                     notifications.problem()
                 }
@@ -204,9 +214,9 @@ internal class MmsInbox(
         mutex.withLock {
             if (!access.isDefault()) return@withLock false
             val record = metadata.mms(key)?.takeUnless(MmsRecord::outgoing) ?: return@withLock false
-            val notice = notice(key).readBytes()
+            val notice = notice(key).inputStream().use { it.readBounded(HEADER_SIZE + MAX_NOTICE_BYTES) } ?: return@withLock false
             if (notice.size <= HEADER_SIZE) return@withLock false
-            val location = contentLocation(notice.copyOfRange(HEADER_SIZE, notice.size)) ?: return@withLock false
+            val location = MmsPdu.contentLocation(notice.copyOfRange(HEADER_SIZE, notice.size)) ?: return@withLock false
             val subscription = record.subscriptionId.takeIf { it >= 0 } ?: access.resolveSim(null)
                 ?: throw SmsSimUnavailable()
             val attempt = UUID.randomUUID().toString()
@@ -223,7 +233,8 @@ internal class MmsInbox(
                 val pending = PendingIntent.getBroadcast(context, 0, callback, PendingIntent.FLAG_IMMUTABLE)
                 access.manager(subscription).downloadMultimediaMessage(context, location, target, null, pending)
                 true
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 metadata.finishMmsDownload(key, attempt, "failed")
                 false
             }
@@ -234,9 +245,11 @@ internal class MmsInbox(
         mutex.withLock {
             val record = metadata.mms(key) ?: return@withLock
             if (record.outgoing || record.attempt != attempt || record.state != "downloading") return@withLock
-            if (result == Activity.RESULT_OK && downloaded(attempt).length() > 0) {
+            val file = downloaded(attempt)
+            if (result == Activity.RESULT_OK && file.length() in 1L..MAX_RECEIVED_BYTES.toLong()) {
                 if (metadata.rememberDownloadedMms(key, attempt) > 0) notifications.mms(key)
             } else if (record.attempt == attempt && record.state == "downloading") {
+                if (file.length() > MAX_RECEIVED_BYTES) file.delete()
                 metadata.finishMmsDownload(key, attempt, "failed")
                 notifications.mms(key)
             }
@@ -244,81 +257,63 @@ internal class MmsInbox(
     }
 
     suspend fun export(key: String, target: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (target.scheme != "content" || target.authority == "${context.packageName}.mms-files") return@withContext false
         val record = metadata.mms(key) ?: return@withContext false
         val source = messageFile(record)
         if (record.outgoing && source?.isFile != true) return@withContext false
-        val output = context.contentResolver.openOutputStream(target) ?: return@withContext false
-        output.use { stream ->
-            if (source != null && source.exists()) {
-                source.inputStream().use { it.copyTo(stream) }
-            } else {
-                notice(key).inputStream().use {
-                    if (it.skip(HEADER_SIZE.toLong()) != HEADER_SIZE.toLong()) return@withContext false
-                    it.copyTo(stream)
-                }
+        val bytes = if (source?.isFile == true) {
+            source.inputStream().use { it.readBounded(MAX_RECEIVED_BYTES) }
+        } else {
+            notice(key).inputStream().use { input ->
+                input.readBounded(HEADER_SIZE + MAX_NOTICE_BYTES)?.takeIf { it.size > HEADER_SIZE }
+                    ?.let { it.copyOfRange(HEADER_SIZE, it.size) }
             }
-        }
+        } ?: return@withContext false
+        val output = context.contentResolver.openOutputStream(target) ?: return@withContext false
+        output.use { it.write(bytes) }
         true
     }
 
     private suspend fun register(file: File) {
-        val bytes = ByteBuffer.wrap(file.readBytes())
+        val data = file.inputStream().use { it.readBounded(HEADER_SIZE + MAX_NOTICE_BYTES) }
+        val bytes = ByteBuffer.wrap(requireNotNull(data?.takeIf { it.size > HEADER_SIZE }))
         val record = MmsRecord(file.nameWithoutExtension, bytes.long, bytes.int)
         if (metadata.rememberMms(record) != -1L) notifications.mms(record.key)
     }
 
-    private fun notice(key: String) = File(notices, "$key.notice")
-    private fun downloaded(attempt: String) = File(downloads, "$attempt.pdu")
-
-    private fun contentLocation(payload: ByteArray): String? {
-        if (payload.size < 3 || payload.octet(0) != 0x8c || payload.octet(1) != 0x82) return null
-        var index = 2
-        while (index < payload.size) {
-            val header = payload.octet(index++)
-            if (header < 128) return null
-            if (header == 0x83) {
-                if (index < payload.size && payload.octet(index) == 0x7f) index++
-                val start = index
-                while (index < payload.size && payload[index] != 0.toByte() && index - start <= 2048) index++
-                if (index == payload.size || payload[index] != 0.toByte()) return null
-                val raw = payload.decodeToString(start, index)
-                val uri = try { URI(raw) } catch (_: java.net.URISyntaxException) { return null }
-                return raw.takeIf {
-                    uri.scheme?.lowercase(java.util.Locale.ROOT) in setOf("http", "https") &&
-                        uri.host != null && uri.userInfo == null && uri.fragment == null
-                }
-            }
-            if (index >= payload.size) return null
-            when (val first = payload.octet(index++)) {
-                in 0..30 -> index += first
-                31 -> {
-                    var length = 0
-                    var count = 0
-                    var octet: Int
-                    do {
-                        if (index >= payload.size || count++ >= 4) return null
-                        octet = payload.octet(index++)
-                        length = (length shl 7) or (octet and 0x7f)
-                    } while ((octet and 0x80) != 0)
-                    index += length
-                }
-                in 32..127 -> {
-                    while (index < payload.size && payload.octet(index) != 0) index++
-                    index++
-                }
-            }
-        }
-        return null
+    private fun notice(key: String): File {
+        val name = "$key.notice"
+        require(noticeName.matches(name))
+        return File(notices, name)
     }
 
-    private fun ByteArray.octet(index: Int): Int = this[index].toInt() and 0xff
+    private fun downloaded(attempt: String): File {
+        require(uuid.matches(attempt))
+        return File(downloads, "$attempt.pdu")
+    }
+
+    private suspend fun InputStream.readBounded(maxBytes: Int): ByteArray? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        val caller = currentCoroutineContext()
+        while (true) {
+            caller.ensureActive()
+            val count = read(buffer, 0, minOf(buffer.size, maxBytes - output.size() + 1))
+            if (count < 0) return output.toByteArray()
+            if (count == 0 || count > maxBytes - output.size()) return null
+            output.write(buffer, 0, count)
+        }
+    }
 
     private companion object {
         const val HEADER_SIZE = 12
         const val MAX_IMAGE_EDGE = 1280
+        const val MAX_IMAGE_PIXELS = 50_000_000L
+        const val MAX_PICKED_IMAGE_BYTES = 16 * 1024 * 1024
         const val MAX_DRAFT_IMAGE_BYTES = 250 * 1024
         const val DEFAULT_MESSAGE_LIMIT = 300 * 1024
-        const val MAX_RECEIVED_BYTES = 10L * 1024 * 1024
+        const val MAX_RECEIVED_BYTES = 10 * 1024 * 1024
+        const val MAX_NOTICE_BYTES = 64 * 1024
         const val MAX_TEXT_LENGTH = 10_000
         val uuid = Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
         val noticeName = Regex("[a-f0-9]{64}\\.notice")

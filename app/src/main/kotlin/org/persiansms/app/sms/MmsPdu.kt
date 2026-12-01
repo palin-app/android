@@ -1,6 +1,8 @@
 package org.persiansms.app.sms
 
 import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Locale
 
 internal data class MmsPart(val type: String, val bytes: ByteArray)
@@ -50,6 +52,49 @@ internal object MmsPdu {
     } catch (_: IllegalArgumentException) {
         emptyList()
     }
+
+    fun contentLocation(payload: ByteArray): String? {
+        if (payload.size < 3 || payload.octet(0) != 0x8c || payload.octet(1) != 0x82) return null
+        var index = 2
+        while (index < payload.size) {
+            val header = payload.octet(index++)
+            if (header < 128) return null
+            if (header == 0x83) {
+                if (index < payload.size && payload.octet(index) == 0x7f) index++
+                val start = index
+                while (index < payload.size && payload[index] != 0.toByte() && index - start <= 2048) index++
+                if (index == payload.size || payload[index] != 0.toByte()) return null
+                val raw = payload.decodeToString(start, index)
+                val uri = try { URI(raw) } catch (_: URISyntaxException) { return null }
+                return raw.takeIf {
+                    uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
+                        uri.host != null && uri.userInfo == null && uri.fragment == null
+                }
+            }
+            if (index >= payload.size) return null
+            when (val first = payload.octet(index++)) {
+                in 0..30 -> index += first
+                31 -> {
+                    var length = 0
+                    var count = 0
+                    var octet: Int
+                    do {
+                        if (index >= payload.size || count++ >= 4) return null
+                        octet = payload.octet(index++)
+                        length = (length shl 7) or (octet and 0x7f)
+                    } while ((octet and 0x80) != 0)
+                    index += length
+                }
+                in 32..127 -> {
+                    while (index < payload.size && payload.octet(index) != 0) index++
+                    index++
+                }
+            }
+        }
+        return null
+    }
+
+    private fun ByteArray.octet(index: Int): Int = this[index].toInt() and 0xff
 
     fun responseAccepted(pdu: ByteArray): Boolean = try {
         val reader = Reader(pdu)

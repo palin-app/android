@@ -1,6 +1,6 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.sms.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
 internal data class EssentialRule(
     val reason: ClassificationReason,

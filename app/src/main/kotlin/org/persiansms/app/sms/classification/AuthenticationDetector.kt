@@ -1,6 +1,6 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 
 internal object AuthenticationDetector {
     fun codeForCopy(body: String): String? {

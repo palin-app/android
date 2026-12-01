@@ -1,4 +1,4 @@
-package org.persiansms.app.data
+package org.persiansms.app.text
 
 import java.text.Normalizer
 import java.util.Locale

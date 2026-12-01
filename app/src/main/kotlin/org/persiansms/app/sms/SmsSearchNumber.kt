@@ -1,6 +1,6 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 
 internal fun smsSearchNumber(value: String): String? {
     val number = buildString {

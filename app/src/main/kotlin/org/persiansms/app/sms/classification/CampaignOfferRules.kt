@@ -1,10 +1,10 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.sms.ClassificationRules.USSD
-import org.persiansms.app.sms.PromotionRule.Companion.offer
-import org.persiansms.app.sms.PromotionRules.PERCENT
-import org.persiansms.app.sms.PromotionRules.PRICE
-import org.persiansms.app.sms.PromotionRules.VALUE
+import org.persiansms.app.sms.classification.ClassificationRules.USSD
+import org.persiansms.app.sms.classification.PromotionRule.Companion.offer
+import org.persiansms.app.sms.classification.CommercialTerms.PERCENT
+import org.persiansms.app.sms.classification.CommercialTerms.PRICE
+import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 
 internal object CampaignOfferRules {
     private const val NEAR = """[^.!؟؛;]{0,56}?"""

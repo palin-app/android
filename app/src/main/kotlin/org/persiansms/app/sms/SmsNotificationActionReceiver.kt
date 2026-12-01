@@ -10,13 +10,21 @@ import android.os.PersistableBundle
 import androidx.core.app.RemoteInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.R
 
 class SmsNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
+        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) return
         val data = intent.data?.takeIf { it.scheme == "persiansms" && it.authority == "notification" } ?: return
         val path = data.pathSegments
+        val expected = when (intent.action) {
+            COPY -> 2
+            READ -> 3
+            REPLY -> 4
+            else -> return
+        }
+        if (path.size != expected) return
         val threadId = path.firstOrNull()?.toLongOrNull()?.takeIf { it > 0 } ?: return
         val services = SmsServices.get(context)
         if (!services.access.isDefault()) return
@@ -24,8 +32,8 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
         services.background.launch {
             try {
                 when (intent.action) {
-                    COPY -> if (path.size == 2) {
-                        val message = path[1].toLongOrNull()?.let(services.provider::get)
+                    COPY -> {
+                        val message = path[1].toLongOrNull()?.takeIf { it > 0 }?.let(services.provider::get)
                         if (message?.threadId != threadId || message.delivery != SmsDelivery.Received) return@launch
                         if (services.metadata.notificationExcludedIds(listOf(message.id)).isNotEmpty()) return@launch
                         val code = AuthenticationDetector.codeForCopy(message.body) ?: return@launch
@@ -36,10 +44,12 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                         val firstId = path.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 } ?: return@launch
                         val lastId = path.getOrNull(2)?.toLongOrNull()?.takeIf { it >= firstId } ?: return@launch
                         if (intent.action == REPLY) {
+                            if (services.provider.get(lastId)?.threadId != threadId) return@launch
                             if (services.metadata.notificationExcludedIds(listOf(lastId)).isNotEmpty()) return@launch
                             val requestKey = path.getOrNull(3) ?: return@launch
-                            val body = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_TEXT)?.toString()
-                                ?.takeIf(String::isNotBlank) ?: return@launch
+                            val body = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_TEXT)
+                                ?.takeIf { it.length <= MAX_OUTGOING_SMS_LENGTH && it.isNotBlank() }
+                                ?.toString() ?: return@launch
                             val recipient = services.threadReplyContext(threadId) ?: return@launch
                             if (recipient.incomingBody?.let(::declaresNoSmsReplies) == true) {
                                 services.notifications.replyFailed(threadId)

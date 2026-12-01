@@ -1,0 +1,469 @@
+package org.persiansms.app.feature.sms
+
+import android.content.ClipboardManager
+import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.util.Calendar
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import org.persiansms.app.R
+import org.persiansms.app.data.ThreadAppearance
+import org.persiansms.app.design.LocalAppDateLocale
+import org.persiansms.app.design.ScreenLoading
+import org.persiansms.app.design.Space
+import org.persiansms.app.sms.classification.AuthenticationDetector
+import org.persiansms.app.sms.copySensitive
+import org.persiansms.app.sms.SmsContacts
+import org.persiansms.app.sms.SmsDelivery
+import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsKey
+import org.persiansms.app.sms.key as smsKey
+import java.util.Date
+
+@Composable
+internal fun MessageList(
+    state: SmsUiState,
+    thread: SmsRoute.Thread,
+    messages: LazyPagingItems<SmsMessageRow>,
+    listState: LazyListState,
+    contacts: SmsContacts?,
+    textCache: SmsTextCache,
+    defaultTextScale: Float,
+    onAction: (SmsAction) -> Unit,
+) {
+    val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
+    val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
+    var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
+    LaunchedEffect(target, messages, listState) {
+        if (target != null && !positioned) {
+            val index = snapshotFlow {
+                val page = messages.itemSnapshotList.items
+                if (messages.loadState.refresh !is LoadState.NotLoading || page.firstOrNull()?.threadId != thread.id) {
+                    null
+                } else {
+                    val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
+                    match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
+                }
+            }.filterNotNull().first()
+            listState.scrollToItem(index)
+            positioned = true
+        }
+    }
+    var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
+    val searching = showSearch || state.threadQuery.isNotEmpty()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val closeSearch = {
+        keyboard?.hide()
+        showSearch = false
+        onAction(SmsAction.Search(""))
+    }
+    BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
+    BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
+    val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
+    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.threadActionRunning))
+    val appearance = state.threadPreferences.appearance
+    val scheme = MaterialTheme.colorScheme
+    val conversationSurface = when (appearance) {
+        ThreadAppearance.Default -> Modifier
+        ThreadAppearance.Calm -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerLow)
+        ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+        if (state.threadSelectionMode) {
+            ThreadSelectionBar(state, thread, onAction)
+        } else {
+            ThreadHeader(
+                thread, contact, state, searching, defaultTextScale,
+                { if (searching) closeSearch() else showSearch = true }, onAction,
+            )
+        }
+        if (state.access.read && searching && !state.threadSelectionMode) {
+            val focus = remember { FocusRequester() }
+            MessageSearchField(
+                state.threadQuery,
+                onAction,
+                filled = true,
+                modifier = Modifier.focusRequester(focus),
+                onClose = closeSearch,
+            )
+            LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
+            when {
+                !state.access.read -> SmsAccessPanel(state, onAction)
+                staleMessages -> Unit
+                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> Unit
+                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
+                messages.itemCount == 0 -> Text(
+                    stringResource(
+                        when {
+                            state.threadQuery.isNotBlank() -> R.string.sms_no_matches
+                            thread.spam -> R.string.spam_empty_title
+                            else -> R.string.sms_thread_empty
+                        },
+                    ),
+                    modifier = Modifier.padding(Space.medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> {
+                    val clipboard = rememberMessageClipboard()
+                    val clockFormatter = rememberMessageClock()
+                    if ((target == null || positioned) && !state.threadSelectionMode) {
+                        ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        reverseLayout = true,
+                        verticalArrangement = Arrangement.spacedBy(Space.compact),
+                        contentPadding = PaddingValues(
+                            horizontal = if (appearance == ThreadAppearance.Default) 0.dp else Space.small,
+                            vertical = Space.small,
+                        ),
+                    ) {
+                        pagingBoundary(messages, newer = true)
+                        items(
+                            messages.itemCount,
+                            key = messages.itemKey(SmsMessageRow::id),
+                            contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
+                        ) { index ->
+                            val message = messages[index] ?: return@items
+                            MessageBubble(
+                                message, thread.spam, onAction, clipboard, clockFormatter, textCache,
+                                textScale = state.threadPreferences.textScale ?: defaultTextScale,
+                                appearance = appearance,
+                                selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
+                                spamActionEnabled = !state.threadActionRunning,
+                            )
+                        }
+                        pagingBoundary(messages, newer = false)
+                    }
+                    if (target == null || positioned) {
+                        ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
+                    }
+                }
+            }
+        }
+        if (!thread.spam && state.access.canSend && state.threadReplyAllowed == true && !state.threadSelectionMode) {
+            ComposeControls(state, onAction, editRecipient = false)
+        }
+    }
+}
+
+@Composable
+private fun ConversationScrollDate(
+    listState: LazyListState,
+    messages: LazyPagingItems<SmsMessageRow>,
+    modifier: Modifier = Modifier,
+) {
+    val locale = LocalAppDateLocale.current
+    val calendar = remember(locale) { Calendar.getInstance(locale) }
+    val shortDate = rememberSmsDateFormatter("MMMd")
+    val fullDate = rememberSmsDateFormatter("yMMMd")
+    val topMessageId by remember(listState) {
+        derivedStateOf {
+            if (!listState.isScrollInProgress) null else listState.layoutInfo.visibleItemsInfo
+                .filter { it.key is Long }
+                .maxByOrNull { it.index }?.key as? Long
+        }
+    }
+    val id = topMessageId ?: return
+    val timestamp = messages.itemSnapshotList.items.firstOrNull { it.id == id }?.date ?: return
+    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
+    val label = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
+        calendar.timeInMillis = timestamp
+        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
+        formatter.format(Date(timestamp))
+    }
+    Text(
+        label,
+        modifier = modifier.padding(top = Space.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+            .padding(horizontal = Space.compact, vertical = Space.tiny),
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelMedium,
+    )
+}
+
+@Composable
+private fun MessageBubble(
+    message: SmsMessageRow,
+    spam: Boolean,
+    onAction: (SmsAction) -> Unit,
+    clipboard: ClipboardManager?,
+    clockFormatter: LocalizedDateFormat,
+    textCache: SmsTextCache,
+    textScale: Float = 1f,
+    appearance: ThreadAppearance = ThreadAppearance.Default,
+    selectedForAction: Boolean? = null,
+    spamActionEnabled: Boolean = true,
+) {
+    val actions = stringResource(R.string.sms_message_actions)
+    val clipLabel = stringResource(R.string.sms_clip_label)
+    var menu by remember(message.id) { mutableStateOf(false) }
+    var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
+    val incoming = message.delivery == SmsDelivery.Received
+    val leading = incoming
+    val colors = MaterialTheme.colorScheme
+    val bubbleColor = when {
+        leading -> colors.surfaceContainerHigh
+        appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
+        appearance == ThreadAppearance.Contrast -> colors.primary
+        else -> colors.primaryContainer
+    }
+    val bubbleContent = when {
+        leading -> colors.onSurface
+        appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
+        appearance == ThreadAppearance.Contrast -> colors.onPrimary
+        else -> colors.onPrimaryContainer
+    }
+    val linkColor = if (leading) colors.primary else bubbleContent
+    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) linkColor else Color.Unspecified)
+    val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
+        onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
+    }
+    Row(
+        Modifier.fillMaxWidth().then(selection),
+        horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (selectedForAction != null) Checkbox(
+            checked = selectedForAction,
+            onCheckedChange = null,
+            modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
+        )
+        if (!leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        Surface(
+            modifier = Modifier.weight(0.74f, fill = false),
+            color = bubbleColor,
+            contentColor = bubbleContent,
+            shape = messageBubbleShape(leading),
+        ) {
+            Box {
+                Column(
+                    (if (selectedForAction == null) Modifier.combinedClickable(
+                        onLongClickLabel = actions,
+                        onLongClick = { menu = true },
+                        onClick = { menu = true },
+                    ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
+                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                ) {
+                    SmsBubbleText(body, textScale)
+                }
+                DropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
+                    if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sms_resend)) },
+                            onClick = {
+                                menu = false
+                                confirmRetry = true
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sms_copy_message)) },
+                        onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
+                    )
+                    if (menu && incoming) {
+                        val authCode by produceState<String?>(null, message.body) {
+                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
+                        }
+                        authCode?.let { code ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sms_copy_otp)) },
+                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
+                            )
+                        }
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },
+                        leadingIcon = { Icon(painterResource(if (spam) R.drawable.ic_inbox else R.drawable.ic_spam), null) },
+                        enabled = spamActionEnabled,
+                        onClick = { menu = false; onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id)) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sms_thread_select_messages)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_select), null) },
+                        enabled = spamActionEnabled,
+                        onClick = { menu = false; onAction(SmsAction.SelectThreadMessage(message.threadId, message.id)) },
+                    )
+                }
+            }
+        }
+        if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+    }
+    if (confirmRetry && selectedForAction == null) {
+        AlertDialog(
+            onDismissRequest = { confirmRetry = false },
+            title = { Text(stringResource(R.string.sms_resend)) },
+            text = { Text(stringResource(R.string.sms_resend_description)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRetry = false
+                    onAction(SmsAction.RetryFailedSms(message))
+                }) { Text(stringResource(R.string.sms_resend)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRetry = false }) { Text(stringResource(R.string.sms_cancel_send)) }
+            },
+        )
+    }
+}
+
+internal fun messageBubbleShape(leading: Boolean) = RoundedCornerShape(
+    topStart = 20.dp,
+    topEnd = 20.dp,
+    bottomStart = if (leading) 6.dp else 20.dp,
+    bottomEnd = if (leading) 20.dp else 6.dp,
+)
+
+@Composable
+internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.bodyLarge
+    Text(
+        body,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
+        textAlign = TextAlign.Start,
+    )
+}
+
+@Composable
+internal fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
+    val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
+    Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        val style = MaterialTheme.typography.labelSmall
+        Text(time, style = style, color = color)
+        deliveryLabel(message.delivery)?.let { label ->
+            Text(stringResource(label), style = style, color = color)
+        }
+    }
+}
+
+private data class VisibleMessages(
+    val newest: SmsKey?,
+    val refreshing: Boolean,
+    val atStart: Boolean,
+    val rows: List<VisibleSms>,
+)
+
+@Composable
+private fun ObserveVisibleMessages(
+    threadId: Long,
+    query: String,
+    messages: LazyPagingItems<SmsMessageRow>,
+    list: LazyListState,
+    onAction: (SmsAction) -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val dispatch by rememberUpdatedState(onAction)
+    LaunchedEffect(lifecycle, threadId, query, messages, list) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var lastVisible = emptySet<Long>()
+            var previousNewest: SmsKey? = null
+            var followedNewest = false
+            snapshotFlow {
+                val page = messages.itemSnapshotList.items
+                val atNewest = messages.loadState.prepend.endOfPaginationReached
+                val prependRow = if (messages.loadState.prepend is LoadState.Error) 1 else 0
+                val retryRow = if (messages.loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
+                val layout = list.layoutInfo
+                val rows = layout.visibleItemsInfo.mapNotNull { item ->
+                    val index = item.index - prependRow - retryRow
+                    page.getOrNull(index)?.takeIf { it.id == item.key && it.delivery == SmsDelivery.Received }
+                        ?.let { VisibleSms(it.id, !it.read) }
+                }
+                VisibleMessages(
+                    newest = page.firstOrNull()?.smsKey?.takeIf { atNewest },
+                    refreshing = messages.loadState.refresh is LoadState.Loading,
+                    atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
+                    rows = rows,
+                )
+            }.collect { (newest, refreshing, atStart, rows) ->
+                val fresh = rows.filter { it.id !in lastVisible }
+                lastVisible = rows.mapTo(HashSet(), VisibleSms::id)
+                if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
+                if (!refreshing) {
+                    val before = previousNewest
+                    if (query.isBlank() && followedNewest && newest != null && before != null &&
+                        (newest.date > before.date || newest.date == before.date && newest.id > before.id)
+                    ) {
+                        list.scrollToItem(0)
+                        followedNewest = true
+                    } else {
+                        followedNewest = newest != null && atStart
+                    }
+                    previousNewest = newest
+                }
+            }
+        }
+    }
+}
+
+private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
+    SmsDelivery.Received, SmsDelivery.Sent, SmsDelivery.Delivered -> null
+    SmsDelivery.Draft -> R.string.sms_draft
+    SmsDelivery.Sending -> R.string.sms_sending
+    SmsDelivery.DeliveryPending -> R.string.sms_delivery_pending
+    SmsDelivery.Failed -> R.string.sms_failed
+    SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
+}

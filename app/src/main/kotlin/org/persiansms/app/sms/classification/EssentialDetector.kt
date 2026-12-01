@@ -1,4 +1,4 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
 internal object EssentialDetector {
     data class Evidence(val reason: ClassificationReason, val signal: ProtectionSignal, val confirmed: Boolean)

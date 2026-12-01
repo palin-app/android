@@ -18,7 +18,7 @@ import kotlinx.coroutines.yield
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.data.sms.ArchivedPosition
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SmsMetadataDao

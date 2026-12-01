@@ -118,7 +118,6 @@
     <string name="sms_delivery_pending">در انتظار تحویل</string>
     <string name="sms_failed">ارسال نشد</string>
     <string name="sms_delivery_failed">تحویل نشد</string>
-    <string name="sms_choose_sim">انتخاب سیم‌کارت</string>
     <string name="sms_choose_send_sim">با کدام سیم‌کارت ارسال شود؟</string>
     <string name="sms_cancel_send">انصراف</string>
     <string name="sms_sim_slot">سیم‌کارت %1$s</string>

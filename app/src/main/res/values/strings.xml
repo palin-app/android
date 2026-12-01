@@ -118,7 +118,6 @@
     <string name="sms_delivery_pending">Awaiting delivery</string>
     <string name="sms_failed">Could not send</string>
     <string name="sms_delivery_failed">Could not deliver</string>
-    <string name="sms_choose_sim">Choose SIM</string>
     <string name="sms_choose_send_sim">Send with which SIM?</string>
     <string name="sms_cancel_send">Cancel</string>
     <string name="sms_sim_slot">SIM %1$s</string>

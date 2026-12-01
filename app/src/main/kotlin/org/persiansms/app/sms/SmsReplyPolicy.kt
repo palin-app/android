@@ -1,6 +1,6 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.text.PersianSearch
 
 internal fun declaresNoSmsReplies(body: String): Boolean = body.lineSequence().any { line ->
     val text = PersianSearch.normalize(line)

@@ -1,9 +1,9 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
-import org.persiansms.app.sms.PromotionPart.ACTION
-import org.persiansms.app.sms.PromotionPart.DEADLINE
-import org.persiansms.app.sms.PromotionPart.OFFER
-import org.persiansms.app.sms.PromotionPart.TERMS
+import org.persiansms.app.sms.classification.PromotionPart.ACTION
+import org.persiansms.app.sms.classification.PromotionPart.DEADLINE
+import org.persiansms.app.sms.classification.PromotionPart.OFFER
+import org.persiansms.app.sms.classification.PromotionPart.TERMS
 
 internal object CampaignTemplates {
     private const val LINK = ClassificationText.LINK
@@ -25,7 +25,7 @@ internal object CampaignTemplates {
     private val siteAvailability = Regex(
         """(?:[\p{L}\p{M}\p{S} ]{2,32}(?:عزیز|گرامی)[!،: ]{0,4}\n *)?""" +
             """(?:سایت|وب ?سایت|فروشگاه اینترنتی) (?:هم ?اکنون|اکنون|حالا|از امروز) در دسترس (?:است|قرار گرفت)""" +
-            """[ :.!،]*(?:\n *){0,3}(?:${PromotionRules.LINK_POINTER} *)?$LINK""",
+            """[ :.!،]*(?:\n *){0,3}(?:${CommercialTerms.LINK_POINTER} *)?$LINK""",
     )
     private val timedPrice = Regex(
         """[^\n$LINK]{2,48} (?:[0-9]{1,12}|صد|دویست|پانصد|هزار|یک|دو|سه|پنج|ده) *(?:هزار|میلیون)? *""" +

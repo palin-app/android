@@ -1,4 +1,4 @@
-package org.persiansms.app.sms
+package org.persiansms.app.sms.classification
 
 internal object PromotionDetector {
     data class Evidence(val archive: Boolean, val reasons: Set<ClassificationReason>)
