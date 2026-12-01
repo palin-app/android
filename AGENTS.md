@@ -20,6 +20,9 @@
 - Classify individual messages with deterministic, explainable Kotlin rules. Preserve essential, ambiguous, and saved-contact messages. Fail open on classification or contact-access failure. Keep a separate normalized copy for matching, and never modify the original.
 - Automatically move and silence only corroborated promotions. A link, unsubscribe marker, short sender, or single keyword is insufficient. Preserve manual Spam and Not Spam decisions, subject to saved-contact protection. Never automatically block a sender or permanently delete a message.
 - Keep rule priorities, thresholds, reason codes, and versioning explicit. Explain changes to detection behavior and preserve it during refactors. Keep internal labels out of the primary UI.
+- Keep adaptive filtering separate from built-in rules. Learn from explicit individual Spam and Not Spam corrections only. Require at least two distinct positive examples and corroborated promotional intent before a matching template can filter. A negative example protects only its matching template. Never learn from automatic classifications or apply feedback sender-wide.
+- Give authentication, finance, security, service, mixed, and ambiguous protected messages precedence over learned patterns. Preserve manual message decisions and saved contacts. Store only bounded, versioned adaptive rules and salted fingerprints without plaintext message content, URLs, codes, or personal identifiers.
+- Recheck historical candidates off the main thread in bounded, restartable batches. Coalesce changes, use indexed matches, and restore only messages with known automatic provenance. Never send new-message alerts for historical work. Adaptive reset preserves built-in rules, messages, and manual decisions.
 
 ## Localization and performance
 

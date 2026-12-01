@@ -90,6 +90,20 @@ internal object PromotionDetector {
         return listOfNotNull(action, deadline, terms)
     }
 
+    fun adaptiveOffer(text: String): ClassificationReason? {
+        val offers = cues(PromotionRules.offers, text)
+            .filter { it.rule.weight == PromotionPart.OFFER.weight }
+        if (offers.isEmpty()) return null
+        val supporting = cues(PromotionRules.supporting, text)
+        return offers.firstOrNull { cue ->
+            val end = cue.range.last + 1
+            !PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length))) &&
+                corroboration(cue, supporting).any {
+                    it.rule.weight >= PromotionPart.TERMS.weight && it.rule.pattern != PromotionRules.linkPointer
+                }
+        }?.rule?.reason
+    }
+
     private fun hasNearbyLink(text: String, cues: List<Cue>): Boolean {
         val start = (cues.minOf { it.range.first } - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)
         val end = (cues.maxOf { it.range.last } + PromotionRules.CONTEXT_DISTANCE).coerceAtMost(text.lastIndex)

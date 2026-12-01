@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.OutgoingRequest
-import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.File
 import java.io.IOException
@@ -41,8 +40,8 @@ internal class SmsTransport(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
     private val notifications: SmsNotifications,
-    private val contacts: SmsContacts,
     private val classificationLock: Mutex,
+    private val adaptiveSpam: AdaptiveSpamRepository,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
     private val mutex = Mutex()
@@ -199,12 +198,12 @@ internal class SmsTransport(
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
                     val decision = withContext(Dispatchers.Default) { classifier.classifyOrNull(message.body, message.address) }
-                    val shouldArchive = decision?.archive == true && recoveredId == null &&
-                        contacts.savedNumbers()?.containsContact(message.address) == false
-                    metadata.completeIncoming(
+                    adaptiveSpam.completeIncoming(
                         IncomingReceipt(message.key, id),
-                        decision?.let { SmsClassification(id, it) },
-                        message.receivedAt.takeIf { shouldArchive },
+                        decision,
+                        message.body,
+                        message.address,
+                        message.receivedAt.takeIf { recoveredId == null },
                     )
                 }
             } catch (error: Exception) {

@@ -37,11 +37,12 @@ internal class SmsServices private constructor(context: Context) {
     val provider = SmsProvider(context)
     val contacts = SmsContacts(context)
     val settings = SettingsRepository(context)
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
-    val transport = SmsTransport(context, access, provider, metadata, notifications, contacts, classificationLock)
+    val transport = SmsTransport(context, access, provider, metadata, notifications, classificationLock, adaptiveSpam)
     val mms = MmsInbox(context, access, metadata, notifications)
     val blockedNumbers = SmsBlockedNumbers(context)
-    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
         .catch { if (it is CancellationException) throw it }
@@ -50,12 +51,13 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(
         provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
     )
-    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background)
+    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, adaptiveSpam)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
     private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
 
     init {
+        adaptiveSpam.schedule()
         background.launch {
             observeContacts.flatMapLatest { enabled ->
                 if (enabled) contacts.changes().conflate().map { contacts.savedNumbers() }
@@ -84,6 +86,7 @@ internal class SmsServices private constructor(context: Context) {
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         observeSms.value = state.held && state.read
         observeContacts.value = state.read && state.contacts
+        if (state.read && state.contacts) adaptiveSpam.schedule()
     }
 
     suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
@@ -97,19 +100,29 @@ internal class SmsServices private constructor(context: Context) {
         val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
         val now = System.currentTimeMillis()
         var allMoved = true
+        var movedCount = 0L
+        var firstMoved: Long? = null
         database.withTransaction {
             forEachThreadBatch(threads, inSpam = !spam) { positions ->
-                if (spam) {
+                val ids = if (spam) {
                     val eligible = provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values.filterNot {
                         saved.containsContact(it.address)
                     }
                     allMoved = allMoved && eligible.size == positions.size
-                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date) })
+                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                    eligible.map(SmsMessageRow::id)
                 } else {
-                    metadata.restore(positions.map(ArchivedPosition::smsId))
+                    positions.map(ArchivedPosition::smsId).also { metadata.restore(it) }
                 }
+                movedCount += ids.size
+                if (firstMoved == null) firstMoved = ids.firstOrNull()
+                adaptiveSpam.recordManual(ids, spam)
+            }
+            if (movedCount == 1L && firstMoved != null) {
+                adaptiveSpam.learnFrom(provider.incomingMessages(listOf(checkNotNull(firstMoved))).values, spam)
             }
         }
+        if (movedCount == 1L) adaptiveSpam.schedule()
         if (spam) notifications.reconcile()
         allMoved
     }
@@ -128,12 +141,19 @@ internal class SmsServices private constructor(context: Context) {
                 if (spam) {
                     val eligible = rows.filterNot { saved.containsContact(it.address) }
                     allMoved = allMoved && eligible.size == rows.size
-                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date) })
+                    val eligibleIds = eligible.map(SmsMessageRow::id)
+                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                    adaptiveSpam.recordManual(eligibleIds, spam = true)
+                    adaptiveSpam.learnFrom(provider.incomingMessages(eligibleIds).values, spam = true)
                 } else {
-                    metadata.restore(rows.map(SmsMessageRow::id))
+                    val restoredIds = rows.map(SmsMessageRow::id)
+                    metadata.restore(restoredIds)
+                    adaptiveSpam.recordManual(restoredIds, spam = false)
+                    adaptiveSpam.learnFrom(provider.incomingMessages(restoredIds).values, spam = false)
                 }
             }
         }
+        adaptiveSpam.schedule()
         if (spam) notifications.reconcile()
         allMoved
     }

@@ -14,6 +14,8 @@ PersianSMS applies deterministic rules on the device. Application code has no ne
 
 Telephony owns SMS bodies. Room holds local indexes and operation metadata. DataStore holds settings and drafts. Pending delivery journals, draft pictures and MMS files live in private app storage. Both backup rule formats exclude app data, including device transfer. Device behavior for system-managed messages and data held by a carrier is outside the app's backup policy.
 
+Adaptive filtering derives salted fingerprints on the device and stores those fingerprints with local message IDs and feedback. Its tables contain no plaintext SMS content, phone numbers, links, or codes. The Spam settings control whether the app records new learning evidence and whether it applies rule changes to older messages automatically.
+
 Message notifications use a private visibility level and expose a generic lock-screen version. The notification summary can show a count. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews. Exporting MMS uses the system document picker and leaves a user-selected copy outside private app storage.
 
 Do not include real message content, personal contacts, tokens, or private logs when reporting issues. See [the security review](SECURITY_REVIEW.md) for verification limits.

@@ -237,6 +237,7 @@ private fun ConversationList(
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var scanOpen by rememberSaveable { mutableStateOf(false) }
+    var adaptiveOpen by rememberSaveable { mutableStateOf(false) }
     val searching = searchOpen || query.isNotEmpty()
     val inboxMenu = when {
         !spam -> menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
@@ -245,6 +246,7 @@ private fun ConversationList(
                 onAction(SmsAction.ToggleSpamListMode)
             },
             SmsMenuItem(R.string.sms_scan_title) { scanOpen = true },
+            SmsMenuItem(R.string.sms_adaptive_title) { adaptiveOpen = true },
         )
         else -> emptyList()
     }
@@ -253,6 +255,11 @@ private fun ConversationList(
             state.spamScan, state.restoringSpamNotices, state.restoredSpamNoticeCount,
             onDismiss = { scanOpen = false }, onAction = onAction,
         )
+    }
+    if (adaptiveOpen && spam && state.access.read) {
+        state.adaptiveSpam?.let { adaptive ->
+            AdaptiveSpamDialog(adaptive, state.adaptiveSpamBusy, onDismiss = { adaptiveOpen = false }, onAction = onAction)
+        }
     }
     val closeSearch = {
         searchOpen = false

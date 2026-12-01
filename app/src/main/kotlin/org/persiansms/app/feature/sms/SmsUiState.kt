@@ -6,6 +6,7 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.MmsRecord
+import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.sms.MmsPreview
 import org.persiansms.app.sms.SmsAccess
@@ -71,6 +72,8 @@ internal data class SmsUiState(
     val inboxStartRequest: Int = 0,
     val spamStartRequest: Int = 0,
     val spamScan: SmsScan? = null,
+    val adaptiveSpam: AdaptiveSpamState? = null,
+    val adaptiveSpamBusy: Boolean = false,
     val restoringSpamNotices: Boolean = false,
     val restoredSpamNoticeCount: Int? = null,
     val sending: Boolean = false,
@@ -151,6 +154,14 @@ internal sealed interface SmsAction {
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction
     data object RestoreSpamNotices : SmsAction
+    sealed interface Adaptive : SmsAction {
+        data class Learning(val enabled: Boolean) : Adaptive
+        data class History(val enabled: Boolean) : Adaptive
+        data class EnableRule(val key: String, val enabled: Boolean) : Adaptive
+        data class RemoveRule(val key: String) : Adaptive
+        data object Undo : Adaptive
+        data object Reset : Adaptive
+    }
     data object PauseSpamHistory : SmsAction
     data class PickMmsImage(val uri: Uri) : SmsAction
     data object RemoveMmsImage : SmsAction

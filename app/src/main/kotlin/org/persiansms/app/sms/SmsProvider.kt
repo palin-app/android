@@ -327,6 +327,12 @@ internal class SmsProvider(context: Context) {
         if (it.moveToFirst()) it.getLong(0) else 0
     }
 
+    suspend fun incomingIdPage(after: Long, through: Long, limit: Int): List<Long> = queryWindow(
+        arrayOf(BaseColumns._ID), "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
+        listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
+        read = { it.getLong(0) },
+    )
+
     suspend fun scanIncomingIds(after: Long, through: Long, batchSize: Int, consume: suspend (List<Long>) -> Unit) {
         incomingIds(
             "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",

@@ -113,11 +113,14 @@ internal abstract class ClassificationDao {
     @Query("SELECT smsId FROM sms_classification WHERE version = :version AND smsId IN (:ids)")
     abstract suspend fun classifiedIds(ids: List<Long>, version: Int): List<Long>
 
+    @Query("SELECT * FROM sms_classification WHERE smsId IN (:ids)")
+    abstract suspend fun predictions(ids: List<Long>): List<SmsClassification>
+
     @Query(
         """SELECT r.smsId FROM sms_review r WHERE r.smsId IN (:ids) AND r.version = :version
             AND r.prediction = 'PROMOTION' AND r.category = 'PROMOTION'
             AND r.confidence = 'HIGH' AND r.protection = 0 AND r.archived = 0
-            AND (r.spam IS NULL OR r.spam = 1)
+            AND r.spam IS NULL
             AND NOT EXISTS(SELECT 1 FROM sms_archive_override o WHERE o.smsId = r.smsId)""",
     )
     abstract suspend fun automaticArchiveCandidates(ids: List<Long>, version: Int): List<Long>

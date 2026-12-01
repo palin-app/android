@@ -35,6 +35,7 @@ internal class ClassificationRepository(
     private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     private val scope: CoroutineScope,
+    private val adaptiveSpam: AdaptiveSpamRepository,
 ) {
     private val dao = database.classifications()
     private val maintenance = Dispatchers.IO.limitedParallelism(1)
@@ -161,8 +162,10 @@ internal class ClassificationRepository(
 
     private suspend fun archivePromotions(ids: List<Long>) {
         if (ids.isEmpty()) return
+        val saved = contacts.savedNumbers() ?: return
+        adaptiveSpam.processRequestedScan(ids, saved)
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)
-        val archive = contactCheckedArchive(candidates)
+        val archive = contactCheckedArchive(candidates, saved)
         if (archive.isNotEmpty()) database.metadata().archiveAll(archive)
     }
 
@@ -187,12 +190,12 @@ internal class ClassificationRepository(
         }
     }
 
-    private suspend fun contactCheckedArchive(ids: List<Long>): List<ArchivedMessage> {
+    private suspend fun contactCheckedArchive(ids: List<Long>, saved: Set<String>): List<ArchivedMessage> {
         if (ids.isEmpty()) return emptyList()
-        val saved = contacts.savedNumbers() ?: return emptyList()
         val now = System.currentTimeMillis()
         return provider.incomingMessages(ids).values.mapNotNull { message ->
-            ArchivedMessage(message.id, now, message.date).takeUnless { saved.containsContact(message.address) }
+            if (saved.containsContact(message.address) || adaptiveSpam.blocksBuiltIn(message)) null
+            else ArchivedMessage(message.id, now, message.date, ArchivedMessage.BUILT_IN)
         }
     }
 

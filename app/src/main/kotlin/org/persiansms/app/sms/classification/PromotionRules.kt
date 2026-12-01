@@ -41,6 +41,7 @@ internal object PromotionRules {
     private const val USSD = ClassificationRules.USSD
     private const val LINK = ClassificationText.LINK
     private const val LINK_GAP = """ *(?:\n *){0,3}"""
+    val linkPointer = Regex("""$LINK_POINTER$LINK_GAP(?=$LINK)""")
 
     val offers = listOf(
         offer(
@@ -215,7 +216,7 @@ internal object PromotionRules {
         PromotionRule(
             ClassificationReason.PURCHASE_ACTION,
             PromotionPart.ACTION,
-            Regex("""$LINK_POINTER$LINK_GAP(?=$LINK)"""),
+            linkPointer,
             weight = 2,
         ),
         PromotionRule(

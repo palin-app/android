@@ -14,11 +14,12 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 ## Message paths
 
 - `SmsTransport` journals an incoming delivery in private storage before writing it to Telephony. Room records the receipt and routing metadata. The journal is removed after metadata completion. Recovery replays pending operations and uses receipt keys and provider recovery checks.
-- `SmsProvider` is the authoritative SMS source. Room stores the archive, versioned predictions, overrides, send state and MMS bookkeeping. `SmsPagingRepository` combines provider rows with metadata in bounded, incremental windows. List item IDs and content types support stable Compose scrolling.
+- `SmsProvider` is the authoritative SMS source. Room stores the archive, versioned predictions, manual decisions, adaptive pattern fingerprints, send state and MMS bookkeeping. `SmsPagingRepository` combines provider rows with metadata in bounded, incremental windows. List item IDs and content types support stable Compose scrolling.
 - `ClassificationRepository` applies rule decisions and saved-contact protection to old messages in cancellable, checkpointed batches. Incoming routing, manual moves, and contact restoration share a mutex with archive-sensitive operations. A completed scan is not repeated on startup. Renaming a contact without changing its number does not trigger an archive scan.
+- `AdaptiveSpamRepository` records explicit decisions and manages learned evidence, archive provenance and a resumable fingerprint index. The same routing gate applies to incoming SMS, requested scans, and automatic rechecks. Historical work changes archive metadata and relies on silent notification reconciliation.
 - `MmsInbox` uses Android's carrier APIs and stores staged and downloaded PDUs in private app storage. This implementation does not yet mirror full MMS conversations into the Telephony MMS provider. The MMS media screen is separate and attachment composition is currently hidden.
 - `SmsNotifications` reconciles bounded unread ranges and owns trusted callback intents. `AppEntryActivity` handles public launcher aliases and compose requests, while internal notification navigation goes directly to the private UI Activity.
 
-Room retains schema version 3 and the existing 1→2 and 2→3 migrations. The unused internal evaluation entry points were removed while the stored review view, feedback, and overrides remain readable by active code.
+Room schema version 4 adds the adaptive tables and archive provenance with a non-destructive 3→4 migration. The existing 1→2 and 2→3 migrations, review view, feedback, and overrides remain available.
 
 References [Android architecture recommendations](https://developer.android.com/topic/architecture/recommendations) and [Paging 3](https://developer.android.com/topic/libraries/architecture/paging/v3-overview).

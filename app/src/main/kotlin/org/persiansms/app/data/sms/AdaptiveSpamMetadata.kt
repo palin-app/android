@@ -1,0 +1,187 @@
+package org.persiansms.app.data.sms
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "adaptive_preferences")
+internal data class AdaptivePreferences(
+    @PrimaryKey val id: Int = 1,
+    val salt: String,
+    val version: Int,
+    val learning: Boolean = true,
+    val history: Boolean = true,
+    val indexedThrough: Long = 0,
+)
+
+@Entity(tableName = "adaptive_rules")
+internal data class AdaptiveRule(
+    @PrimaryKey val fingerprint: String,
+    val version: Int,
+    val reason: String,
+    val enabled: Boolean = true,
+)
+
+@Entity(tableName = "adaptive_feedback", indices = [Index(value = ["fingerprint", "smsId", "id"])])
+internal data class AdaptiveFeedback(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fingerprint: String,
+    val smsId: Long,
+    val sample: String,
+    val spam: Boolean,
+)
+
+@Entity(tableName = "adaptive_candidates", indices = [Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"])])
+internal data class AdaptiveCandidate(
+    @PrimaryKey val smsId: Long,
+    val fingerprint: String,
+    val pending: Boolean = true,
+)
+
+internal data class AdaptiveRuleSummary(
+    val fingerprint: String,
+    val reason: String,
+    val enabled: Boolean,
+    val positive: Int,
+    val negative: Int,
+) {
+    val filters: Boolean get() = enabled && positive >= 2 && negative == 0
+    val protects: Boolean get() = enabled && negative > 0
+}
+
+internal data class AdaptiveSpamState(
+    val learning: Boolean = true,
+    val history: Boolean = true,
+    val corrections: Int = 0,
+    val filtered: Int = 0,
+    val rules: List<AdaptiveRuleSummary> = emptyList(),
+    val canUndo: Boolean = false,
+)
+
+@Dao
+internal abstract class AdaptiveSpamDao {
+    @Query("SELECT * FROM adaptive_preferences WHERE id = 1")
+    abstract suspend fun preferences(): AdaptivePreferences?
+
+    @Query("SELECT * FROM adaptive_preferences WHERE id = 1")
+    abstract fun observePreferences(): Flow<AdaptivePreferences?>
+
+    @Upsert
+    abstract suspend fun savePreferences(preferences: AdaptivePreferences)
+
+    @Query("UPDATE adaptive_preferences SET indexedThrough = :through WHERE id = 1")
+    abstract suspend fun advanceIndex(through: Long)
+
+    @Query(RULE_SUMMARIES + " WHERE r.version = :version GROUP BY r.fingerprint ORDER BY r.fingerprint")
+    abstract fun observeRules(version: Int): Flow<List<AdaptiveRuleSummary>>
+
+    @Query(RULE_SUMMARIES + " WHERE r.version = :version AND r.fingerprint = :fingerprint GROUP BY r.fingerprint")
+    abstract suspend fun rule(fingerprint: String, version: Int): AdaptiveRuleSummary?
+
+    @Query("SELECT COUNT(*) FROM adaptive_rules")
+    abstract suspend fun ruleCount(): Int
+
+    @Query("SELECT fingerprint FROM adaptive_rules WHERE version = :version")
+    abstract suspend fun ruleKeys(version: Int): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addRule(rule: AdaptiveRule)
+
+    @Query("UPDATE adaptive_rules SET enabled = :enabled WHERE fingerprint = :fingerprint")
+    abstract suspend fun enableRule(fingerprint: String, enabled: Boolean)
+
+    @Query("DELETE FROM adaptive_rules WHERE fingerprint = :fingerprint")
+    abstract suspend fun removeRule(fingerprint: String)
+
+    @Query("DELETE FROM adaptive_rules")
+    abstract suspend fun clearRules()
+
+    @Query("SELECT COUNT(*) FROM adaptive_feedback")
+    abstract suspend fun feedbackCount(): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM adaptive_feedback)")
+    abstract fun observeUndo(): Flow<Boolean>
+
+    @Query("SELECT COUNT(*) FROM sms_feedback WHERE spam IS NOT NULL")
+    abstract fun observeCorrections(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM archive WHERE origin = 'learned'")
+    abstract fun observeFiltered(): Flow<Int>
+
+    @Query("SELECT * FROM adaptive_feedback ORDER BY id DESC LIMIT 1")
+    abstract suspend fun latestFeedback(): AdaptiveFeedback?
+
+    @Query("SELECT * FROM adaptive_feedback WHERE spam = 1 ORDER BY id LIMIT 1")
+    abstract suspend fun oldestPositive(): AdaptiveFeedback?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM adaptive_feedback WHERE fingerprint = :fingerprint)")
+    abstract suspend fun hasRuleFeedback(fingerprint: String): Boolean
+
+    @Query("SELECT * FROM adaptive_feedback WHERE fingerprint = :fingerprint AND smsId = :smsId ORDER BY id DESC LIMIT 1")
+    abstract suspend fun lastVote(fingerprint: String, smsId: Long): AdaptiveFeedback?
+
+    @Insert
+    abstract suspend fun addFeedback(feedback: AdaptiveFeedback)
+
+    @Query("DELETE FROM adaptive_feedback WHERE id = :id")
+    abstract suspend fun removeFeedback(id: Long)
+
+    @Query("DELETE FROM adaptive_feedback WHERE fingerprint = :fingerprint")
+    abstract suspend fun removeRuleFeedback(fingerprint: String)
+
+    @Query("DELETE FROM adaptive_feedback")
+    abstract suspend fun clearFeedback()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun index(candidates: List<AdaptiveCandidate>)
+
+    @Query("UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint")
+    abstract suspend fun recheck(fingerprint: String)
+
+    @Query("UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)")
+    abstract suspend fun recheckRules()
+
+    @Query("UPDATE adaptive_candidates SET pending = 1")
+    abstract suspend fun recheckIndex()
+
+    @Query("SELECT * FROM adaptive_candidates WHERE pending = 1 ORDER BY smsId LIMIT :limit")
+    abstract suspend fun pending(limit: Int): List<AdaptiveCandidate>
+
+    @Query("SELECT * FROM adaptive_candidates WHERE smsId = :smsId")
+    abstract suspend fun candidate(smsId: Long): AdaptiveCandidate?
+
+    @Query("UPDATE adaptive_candidates SET pending = 0 WHERE smsId IN (:ids)")
+    abstract suspend fun complete(ids: List<Long>)
+
+    @Query("DELETE FROM adaptive_candidates WHERE smsId IN (:ids)")
+    abstract suspend fun removeCandidates(ids: List<Long>)
+
+    @Query("SELECT smsId, archivedAt, smsDate, origin FROM archive WHERE smsId IN (:ids)")
+    abstract suspend fun archives(ids: List<Long>): List<ArchivedMessage>
+
+    @Query("UPDATE archive SET origin = :origin WHERE smsId = :smsId")
+    abstract suspend fun updateOrigin(smsId: Long, origin: String)
+
+    @Query("SELECT smsId FROM sms_feedback WHERE spam IS NOT NULL AND smsId IN (:ids)")
+    abstract suspend fun manuallyReviewed(ids: List<Long>): List<Long>
+
+    @Upsert
+    abstract suspend fun saveCorrections(corrections: List<SmsFeedback>)
+
+    companion object {
+        private const val RULE_SUMMARIES =
+            """SELECT r.fingerprint, r.reason, r.enabled,
+                COUNT(DISTINCT CASE WHEN f.spam = 1 THEN f.sample END) AS positive,
+                COUNT(DISTINCT CASE WHEN f.spam = 0 THEN f.sample END) AS negative
+                FROM adaptive_rules r LEFT JOIN adaptive_feedback f
+                ON f.fingerprint = r.fingerprint AND f.id = (
+                    SELECT MAX(v.id) FROM adaptive_feedback v WHERE v.fingerprint = f.fingerprint AND v.smsId = f.smsId
+                )"""
+    }
+}

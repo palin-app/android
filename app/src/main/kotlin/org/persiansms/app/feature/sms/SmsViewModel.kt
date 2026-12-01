@@ -138,6 +138,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 .catch { if (it is CancellationException) throw it }
                 .collect { scan -> mutableState.update { it.copy(spamScan = scan) } }
         }
+        viewModelScope.launch {
+            services.adaptiveSpam.state
+                .catch { if (it is CancellationException) throw it else alert(R.string.sms_storage_error) }
+                .collect { adaptive -> mutableState.update { it.copy(adaptiveSpam = adaptive) } }
+        }
         watchThreadReplies()
         observeThreadPreferences()
         viewModelScope.launch {
@@ -438,6 +443,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
             SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
+            is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
             is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
             SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
@@ -980,6 +986,29 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.sms_scan_failed)
+            }
+        }
+    }
+
+    private fun changeAdaptiveSpam(action: SmsAction.Adaptive) {
+        if (state.value.adaptiveSpamBusy) return
+        mutableState.update { it.copy(adaptiveSpamBusy = true) }
+        viewModelScope.launch {
+            try {
+                val adaptive = services.adaptiveSpam
+                when (action) {
+                    is SmsAction.Adaptive.Learning -> adaptive.setLearning(action.enabled)
+                    is SmsAction.Adaptive.History -> adaptive.setHistory(action.enabled)
+                    is SmsAction.Adaptive.EnableRule -> adaptive.setEnabled(action.key, action.enabled)
+                    is SmsAction.Adaptive.RemoveRule -> adaptive.remove(action.key)
+                    SmsAction.Adaptive.Undo -> adaptive.undo()
+                    SmsAction.Adaptive.Reset -> adaptive.reset()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_storage_error)
+            } finally {
+                mutableState.update { it.copy(adaptiveSpamBusy = false) }
             }
         }
     }

@@ -1,6 +1,7 @@
 package org.persiansms.app.data.sms
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -16,8 +17,20 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "archive", indices = [Index(value = ["smsDate", "smsId"])])
-internal data class ArchivedMessage(@PrimaryKey val smsId: Long, val archivedAt: Long, val smsDate: Long? = null)
+@Entity(tableName = "archive", indices = [Index(value = ["smsDate", "smsId"]), Index(value = ["origin"])])
+internal data class ArchivedMessage(
+    @PrimaryKey val smsId: Long,
+    val archivedAt: Long,
+    val smsDate: Long? = null,
+    @ColumnInfo(defaultValue = "'legacy'") val origin: String = LEGACY,
+) {
+    companion object {
+        const val LEGACY = "legacy"
+        const val BUILT_IN = "built_in"
+        const val LEARNED = "learned"
+        const val MANUAL = "manual"
+    }
+}
 
 internal data class ArchivedPosition(val smsId: Long, val smsDate: Long)
 
@@ -74,7 +87,7 @@ internal abstract class SmsMetadataDao {
     )
     abstract suspend fun notificationExcludedIds(ids: List<Long>): List<Long>
 
-    @Query("SELECT smsId, archivedAt, smsDate FROM archive WHERE smsDate IS NULL ORDER BY smsId LIMIT :limit")
+    @Query("SELECT smsId, archivedAt, smsDate, origin FROM archive WHERE smsDate IS NULL ORDER BY smsId LIMIT :limit")
     abstract suspend fun undatedArchive(limit: Int): List<ArchivedMessage>
 
     @androidx.room.Update(entity = ArchivedMessage::class)
@@ -117,7 +130,7 @@ internal abstract class SmsMetadataDao {
 
     @Query(
         """SELECT NOT EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
-            AND NOT EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id AND spam = 0)""",
+            AND NOT EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id AND spam IS NOT NULL)""",
     )
     abstract suspend fun canAutoArchive(id: Long): Boolean
 
@@ -132,10 +145,11 @@ internal abstract class SmsMetadataDao {
         receipt: IncomingReceipt,
         prediction: SmsClassification?,
         archivedAt: Long?,
+        origin: String,
     ): Boolean {
         if (prediction != null) saveClassification(prediction)
         if (archivedAt != null && canAutoArchive(receipt.smsId)) {
-            archive(ArchivedMessage(receipt.smsId, archivedAt, archivedAt))
+            archive(ArchivedMessage(receipt.smsId, archivedAt, archivedAt, origin))
         }
         rememberIncoming(receipt)
         return notificationExcludedIds(listOf(receipt.smsId)).isNotEmpty()
@@ -225,19 +239,24 @@ internal abstract class SmsMetadataDao {
         SmsFeedback::class,
         SmsArchiveOverride::class,
         SmsScan::class,
+        AdaptivePreferences::class,
+        AdaptiveRule::class,
+        AdaptiveFeedback::class,
+        AdaptiveCandidate::class,
     ],
     views = [SmsReview::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
     abstract fun metadata(): SmsMetadataDao
     abstract fun classifications(): ClassificationDao
+    abstract fun adaptiveSpam(): AdaptiveSpamDao
 
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -269,6 +288,32 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE archive ADD COLUMN smsDate INTEGER")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_archive_smsDate_smsId ON archive(smsDate, smsId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sms_classification_version_smsId ON sms_classification(version, smsId)")
+            }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE archive ADD COLUMN origin TEXT NOT NULL DEFAULT 'legacy'")
+                db.execSQL("CREATE INDEX index_archive_origin ON archive(origin)")
+                db.execSQL(
+                    """CREATE TABLE adaptive_preferences (id INTEGER NOT NULL PRIMARY KEY, salt TEXT NOT NULL,
+                        version INTEGER NOT NULL, learning INTEGER NOT NULL, history INTEGER NOT NULL, indexedThrough INTEGER NOT NULL)""",
+                )
+                db.execSQL(
+                    """CREATE TABLE adaptive_rules (fingerprint TEXT NOT NULL PRIMARY KEY, version INTEGER NOT NULL,
+                        reason TEXT NOT NULL, enabled INTEGER NOT NULL)""",
+                )
+                db.execSQL(
+                    """CREATE TABLE adaptive_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, fingerprint TEXT NOT NULL,
+                        smsId INTEGER NOT NULL, sample TEXT NOT NULL, spam INTEGER NOT NULL)""",
+                )
+                db.execSQL("CREATE INDEX index_adaptive_feedback_fingerprint_smsId_id ON adaptive_feedback(fingerprint, smsId, id)")
+                db.execSQL(
+                    """CREATE TABLE adaptive_candidates (smsId INTEGER NOT NULL PRIMARY KEY, fingerprint TEXT NOT NULL,
+                        pending INTEGER NOT NULL)""",
+                )
+                db.execSQL("CREATE INDEX index_adaptive_candidates_fingerprint ON adaptive_candidates(fingerprint)")
+                db.execSQL("CREATE INDEX index_adaptive_candidates_pending_smsId ON adaptive_candidates(pending, smsId)")
             }
         }
     }
