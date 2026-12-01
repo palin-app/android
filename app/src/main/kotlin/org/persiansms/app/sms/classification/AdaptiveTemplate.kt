@@ -22,6 +22,7 @@ internal data class AdaptiveTemplate(val key: String, val reason: Classification
 
         fun create(body: String, builtIn: ClassificationDecision, salt: String): AdaptiveTemplate? {
             if (body.length !in 24..ClassificationText.MAX_LENGTH || builtIn.protection.isNotEmpty() ||
+                ClassificationReason.TOPIC_BROADCAST in builtIn.reasons ||
                 builtIn.classification !in setOf(Classification.PROMOTION, Classification.UNKNOWN)
             ) return null
             val text = ClassificationText(body).marketingText

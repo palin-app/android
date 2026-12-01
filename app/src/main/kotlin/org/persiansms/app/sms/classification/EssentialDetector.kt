@@ -37,7 +37,12 @@ internal object EssentialDetector {
                 return Evidence(rule.reason, rule.signal, true)
             }
             val cue = rule.uncertain
-            if (uncertain == null && cue != null && clauses.any { clause -> cue.findAll(clause).any { isActual(clause, it) } }) {
+            if (uncertain == null && cue != null && clauses.any { clause ->
+                cue.findAll(clause).any {
+                    isActual(clause, it) &&
+                        !(rule.reason == ClassificationReason.FINANCIAL_TRANSACTION && isFundingInvitation(clause, it))
+                }
+            }) {
                 uncertain = Evidence(rule.reason, rule.signal, false)
             }
         }
@@ -74,5 +79,13 @@ internal object EssentialDetector {
             campaignSubject.containsMatchIn(before)
     }
 
+    private fun isFundingInvitation(clause: String, evidence: MatchResult): Boolean =
+        balanceCue.matches(evidence.value) &&
+            fundingInvitation.containsMatchIn(clause.drop(evidence.range.last + 1).take(CONDITION_DISTANCE))
+
     private const val CONDITION_DISTANCE = 72
+    private val balanceCue = Regex("""(?:مانده|موجودی) (?:حساب|کارت)(?: شما)?""")
+    private val fundingInvitation = Regex(
+        """^[^0-9.!؟؛;]{0,62} (?:را|رو) (?:افزایش (?:بده(?:ید)?|دهید)|شارژ کن(?:ید)?)""",
+    )
 }

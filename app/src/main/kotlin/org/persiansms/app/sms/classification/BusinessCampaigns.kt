@@ -67,9 +67,11 @@ internal object BusinessCampaigns {
     )
     private val exhibition = phrase("""نمایشگاه(?: ?های)? (?:بین ?المللی|تخصصی|صنعتی)|نمایشگاه|جشنواره صنایع دستی""")
     private val exhibitionBooth = phrase("""(?:غرفه|سالن) *(?:شماره *)?[0-9]{1,4}|ثبت ?نام بازدیدکنندگان""")
+    private val exhibitionSchedule = phrase("""ساعت *[0-9]{1,2}|محل دایمی نمایشگاه(?: ?ها(?:ی)?)?""")
     private val exhibitionInvitation = phrase(
         """(?:از )?غرفه (?:ما|شرکت)$NEAR(?:بازدید|دیدن) کن(?:ید|ین)?|بازدید از غرفه|""" +
-            """(?:رونمایی|معرفی) (?:از )?(?:محصولات|تجهیزات|خدمات) جدید|تخفیف نمایشگاهی|دعوت به بازدید""",
+            """(?:رونمایی|معرفی) (?:از )?(?:محصولات|تجهیزات|خدمات) جدید|تخفیف نمایشگاهی|دعوت به بازدید|""" +
+            """منتظر (?:دیدار )?شما هستیم|به غرفه$NEAR سر بزن(?:ید)?""",
     )
     private val phone = Regex("""(?<![0-9])$PHONE_NUMBER""")
 
@@ -77,7 +79,7 @@ internal object BusinessCampaigns {
         val text = message.marketingText
         val link = ClassificationText.LINK in text
         val contact = link || phone.containsMatchIn(text)
-        if ((contact || message.hasUnsubscribe) && exhibition.containsMatchIn(text) &&
+        if ((contact || message.hasUnsubscribe || exhibitionSchedule.containsMatchIn(text)) && exhibition.containsMatchIn(text) &&
             exhibitionBooth.containsMatchIn(text) && exhibitionInvitation.containsMatchIn(text)
         ) {
             return ClassificationReason.EVENT_INVITATION

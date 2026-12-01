@@ -9,7 +9,7 @@ internal object OutboundCampaigns {
     private const val NEAR = """[^.!؟؛;\n]{0,48}?"""
     private const val AMOUNT = CommercialTerms.MONEY
     private val catalogTerms = phrase(
-        """کف قیمت|کالابرگ|حراج|لیست (?:قیمت|تخفیف)|قیمت(?: ?های)? (?:عمده|استثنایی)|ایام فروش""",
+        """کف قیمت|کالا ?برگ|حراج|طوفان تخفیف(?:ات)?|لیست (?:قیمت|تخفیف)|قیمت(?: ?های)? (?:عمده|استثنایی)|ایام فروش""",
     )
     private val catalogPriceLine = Regex(
         """(?m)^[ \p{S}•]{0,8}[\p{sc=Arabic}][^\n]{1,39}? *(?:$AMOUNT *(?:تومن|تومان|ریال)?|""" +
@@ -17,6 +17,10 @@ internal object OutboundCampaigns {
     )
     private val shortDeadline = phrase("""[0-9]{1,2} *(?:روز|ساعت)(?: فرصت| مهلت)?|(?:مدت|زمان) محدود""")
     private val retailLocation = phrase("""تقاطع|بلوار|پلاک|پاساژ|طبقه|شعبه""")
+    private val marketBranch = phrase("""سوپر ?مارکت|هایپر ?مارکت|مارکت|فروشگاه زنجیره ?ای|شعب(?:ه| ?های)?""")
+    private val marketPeriod = phrase(
+        """[0-9]{1,2} *روز|فقط (?:امروز|فردا|تا|[0-9]{1,2} *(?:مهر|ابان|اذر|دی|بهمن|اسفند|شهریور))|کالا ?برگ""",
+    )
     private val contactAction = Regex(
         """(?<![0-9])(?:\+98|0098|0)[ -]?(?:[0-9][ -]?){5,9}[0-9](?![0-9])|""" +
             """(?<![\p{L}\p{N}])(?:ارسال|پیامک) *(?:عدد *)?[0-9]{1,4}(?![\p{L}\p{N}])""",
@@ -93,8 +97,8 @@ internal object OutboundCampaigns {
     )
     private val limitedBuyers = phrase("""(?:فقط|تنها) [0-9]{1,4} *نفر|ظرفیت محدود""")
     private val introductoryCloud = phrase(
-        """[0-9]{1,4} *گیگ(?:ا ?بایت)? *(?:فضای (?:ابری?|ذخیره ?سازی) رایگان|""" +
-            """فضای رایگان (?:ابری?|ذخیره ?سازی)|فضای (?:ابری?|ذخیره ?سازی) هدیه)""",
+        """[0-9]{1,4} *گیگ(?:ا ?بایت)? *(?:(?:فضای|حافظه) (?:ابری?|ذخیره ?سازی) رایگان|""" +
+            """(?:فضای|حافظه) رایگان (?:ابری?|ذخیره ?سازی)|(?:فضای|حافظه) (?:ابری?|ذخیره ?سازی) هدیه)""",
     )
     private val hostingGift = phrase(
         """[0-9]{1,4} *(?:ساعت|روز|ماه) (?:سرور|هاست|میزبانی)(?: ابری| اشتراکی| مجازی)? (?:هدیه|رایگان)""",
@@ -207,6 +211,9 @@ internal object OutboundCampaigns {
             footer && catalogTerms.containsMatchIn(text) &&
                 (shortDeadline.containsMatchIn(text) || retailLocation.containsMatchIn(text)) &&
                 catalogPriceLine.findAll(text).take(3).count() == 3 -> ClassificationReason.COMMERCIAL_LISTING
+            footer && marketBranch.containsMatchIn(text) && marketPeriod.containsMatchIn(text) &&
+                (retailLocation.containsMatchIn(text) || catalogTerms.containsMatchIn(text)) &&
+                catalogPriceLine.findAll(text).take(2).count() == 2 -> ClassificationReason.COMMERCIAL_LISTING
             footer && localService.containsMatchIn(text) &&
                 ((contactAction.containsMatchIn(text) && salesTerms.containsMatchIn(text)) ||
                     (link && convenience.containsMatchIn(text))) -> ClassificationReason.COMMERCIAL_LISTING

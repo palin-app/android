@@ -32,12 +32,12 @@ internal object BroadcastCampaigns {
     private val linkedPlanSelection = phrase("""(?:مشاهده و فعال ?سازی|خرید و فعال ?سازی|فعال ?سازی از طریق)""")
     private val planDuration = phrase("""[0-9]{1,3} *روزه|[0-9]{1,2} *ماهه""")
     private val telecomProduct = phrase(
-        """سیم ?کارت|شارژ (?:سیم ?کارت|اعتباری)|بسته(?: ?های)? (?:اینترنت|مکالمه|ترکیبی|دیتا)|""" +
+        """سیم ?کارت|شارژ (?:سیم ?کارت|اعتباری)|بسته(?: ?های)? (?:اینترنت|مکالمه|تماس|ترکیبی|دیتا|بی ?پایان|همه ?چیز تمام)|""" +
             """اینترنت (?:همراه|ثابت|خانگی|فیبر ?نوری|فیبر به خانه|adsl|vdsl|td[ -]?lte)|تلفن ثابت|ترابرد""",
     )
     private val telecomBenefit = phrase(
         """(?:تخفیف|هدیه) (?:خرید|ترابرد|وصل مجدد|نصب)|نصب رایگان|مودم (?:رایگان|اقساطی|قسطی)|""" +
-            """(?:اینترنت|مکالمه|شارژ) (?:رایگان|هدیه)|بسته(?: ?های)? (?:پیشنهادی|تشویقی|تخفیف ?دار|خوش ?امد(?:گویی)?)|""" +
+            """(?:اینترنت|مکالمه|شارژ) (?:رایگان|هدیه|بی ?پایان)|تماس به ?صرفه|بسته(?: ?های)? (?:پیشنهادی|تشویقی|تخفیف ?دار|خوش ?امد(?:گویی)?)|""" +
             """(?:بازگشت|عودت) (?:مبلغ|هزینه) شارژ|پیشنهاد(?: ?های|ات) (?:ویژه|اختصاصی)""",
     )
     private val telecomAction = phrase(
@@ -98,6 +98,10 @@ internal object BroadcastCampaigns {
             """(?:از )?اینجا (?:برش ?دار|بردار)(?:ید|ین)?|(?:هدیه|جایزه) (?:دارن|دارند|داریم)""",
     )
     private val gift = phrase("""هدیه(?: ?ای)?|جایزه""")
+    private val specialPlans = phrase("""بسته(?: ?های)? (?:مخصوص|اختصاصی|پیشنهادی|بی ?پایان)""")
+    private val planInvitation = phrase("""از بینشون انتخاب|(?:بسته|مخصوص خودت) (?:رو |را )?دیدی|انتخاب کن(?:ید)?|برای خرید بسته""")
+    private val numberAuction = phrase("""شرکت در حراج|حراج شماره(?: ?ها(?:ی)?)?|مزایده سیم ?کارت""")
+    private val catalogNumber = Regex("""(?m)^[ \p{S}•]{0,8}9[0-9]{2}(?: [0-9]{2,4}){2,4}[ ]*$""")
     private val anniversaryDiscount = phrase("""تخفیف(?: ?ها(?:ی)?)?|حراج|فروش ویژه""")
 
     fun isRingbackCatalog(text: String): Boolean {
@@ -121,6 +125,10 @@ internal object BroadcastCampaigns {
             (link || dialCode.containsMatchIn(text)) && telecomProduct.containsMatchIn(text) &&
                 telecomBenefit.containsMatchIn(text) && telecomAction.containsMatchIn(text) ->
                 ClassificationReason.PACKAGE_OFFER
+            link && specialPlans.containsMatchIn(text) && planInvitation.containsMatchIn(text) ->
+                ClassificationReason.PACKAGE_OFFER
+            link && numberAuction.containsMatchIn(text) && catalogNumber.findAll(text).take(3).count() == 3 ->
+                ClassificationReason.COMMERCIAL_LISTING
             footer && seasonalGreeting.containsMatchIn(text) && customerThanks.containsMatchIn(text) ->
                 ClassificationReason.BRAND_OUTREACH
             footer && link && anniversary.containsMatchIn(text) &&
