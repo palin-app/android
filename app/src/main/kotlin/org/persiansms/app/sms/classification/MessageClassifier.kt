@@ -113,7 +113,7 @@ internal data class ClassificationDecision(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 16
+    const val VERSION = 17
 
     override fun classify(body: String, sender: String): ClassificationDecision {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {

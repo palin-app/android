@@ -1,25 +1,39 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.CommercialTerms.PRICE
 
 internal object BroadcastCampaigns {
     private const val NEAR = """[^.!؟؛;\n]{0,54}?"""
     private const val LINK = ClassificationText.LINK
     private const val POINTER = CommercialTerms.LINK_POINTER
     private const val SOCIAL = """(?:اینستاگرام|تلگرام|شبکه ?های اجتماعی|کانال (?:رسمی|تلگرامی))"""
-    private val ringback = phrase("""(?:اوا(?:ی|های| های)? انتظار|اهنگ(?: های)? پیشواز)""")
+    private const val TRACK = """(?:اوا|نوا|اهنگ)(?:ی| ?های(?:ی)?)?"""
+    private val ringback = phrase(
+        """$TRACK (?:انتظار|پیشواز)|(?:سرویس|کد|اشتراک|خرید) پیشواز|پیشواز(?: ?های)? (?:همراه ?اول|ایرانسل|رایتل)""",
+    )
     private val selectTrack = phrase(
         """(?:ارسال|پیامک) (?:شماره|کد) *(?:اوا|اهنگ|پیشواز)|""" +
             """(?:کد|شماره) *(?:اوا|اهنگ)(?:ی مورد ?نظر)? (?:را )?به [0-9]{3,8} (?:بفرستید|ارسال کنید)|""" +
             """(?:ارسال|پیامک) (?:عدد|کد|شماره)[^.!؟؛;\n]{0,28}?به\s{0,6}[0-9]{3,8}|""" +
-            """(?:برای |جهت )?فعال ?سازی$NEAR[ :：،]*(?:ارسال|پیامک) (?:عدد|کد|شماره)""",
+            """(?:برای |جهت )?فعال ?سازی$NEAR[ :：،]*(?:ارسال|پیامک) (?:عدد|کد|شماره)|""" +
+            """(?:کد|شماره) (?:دلخواه|مورد نظر) (?:را|رو) (?:بفرست(?:ید)?|پیامک کن(?:ید)?|ارسال کن(?:ید)?)""",
     )
     val numberedTitle = Regex("""(?m)^[ \p{S}•]{0,8}[0-9]{1,5}[ .،,:\-)]{0,6}(?=[\p{sc=Arabic}])""")
     private val titleNumber = Regex("""(?m)^[^\n]{2,45}(?:[:=]|کد(?: اوا)?) *[0-9]{1,5} *$""")
-    private val salesHeading = phrase("""(?:برترین|محبوب ?ترین|پیشنهادی(?: ما)?|گلچین|جدیدترین) (?:اوا|اهنگ)(?:ی| ?ها(?:ی)?)?""")
+    private val salesHeading = phrase(
+        """(?:برترین|محبوب ?ترین|پرطرفدارترین|پیشنهادی(?: ما)?|گلچین|جدیدترین) $TRACK|""" +
+            """$TRACK (?:پر ?طرفدار|محبوب|برتر|پیشنهادی|منتخب|جدید)(?:ترین)?""",
+    )
+    private val trackPreview = phrase(
+        """(?:شنیدن|پخش|پیش ?شنوی|دانلود) $TRACK|$TRACK (?:مورد ?نظر|دلخواه)(?:ت|تان)? (?:را|رو) (?:انتخاب|فعال) کن(?:ید)?|""" +
+            """(?:انتخاب|خرید|فعالسازی|فعال ?سازی) $TRACK|پیشواز(?:ت|تان)? (?:را|رو) (?:عوض|فعال) کن(?:ید)?""",
+    )
+    private val trackAcquisition = phrase("""(?:فعال|نصب|انتخاب) کن(?:ید)?|رایگان|تخفیف|هدیه|پیشنهاد ویژه|خرید""")
     private val trackSubscription = phrase(
         """(?:هزینه|تعرفه|اشتراک) *[:=]? *[0-9]{1,6}(?:[.,٬][0-9]{3})?(?: هزار)? *(?:تومان|ریال)|""" +
-            """(?:هزینه|تعرفه) (?:ماهانه|هفتگی)|(?:تومان|ریال) در (?:ماه|هفته)""",
+            """(?:هزینه|تعرفه) (?:ماهانه|هفتگی)|(?:تومان|ریال) در (?:ماه|هفته)|""" +
+            """(?:ماهیانه|ماهانه|هفتگی) *$PRICE""",
     )
     private val packageHeading = phrase("""بسته(?: ?های?| ی)?""")
     private val dataAllowance = phrase("""[0-9]{1,5} *(?:گیگ(?:ابایت)?|مگابایت)(?:ی)?""")
@@ -110,9 +124,12 @@ internal object BroadcastCampaigns {
     private val anniversaryDiscount = phrase("""تخفیف(?: ?ها(?:ی)?)?|حراج|فروش ویژه""")
 
     fun isRingbackCatalog(text: String): Boolean {
-        if (!ringback.containsMatchIn(text) || !selectTrack.containsMatchIn(text)) return false
-        return numberedTitle.findAll(text).take(2).count() == 2 || titleNumber.findAll(text).take(2).count() == 2 ||
-            salesHeading.containsMatchIn(text) || trackSubscription.containsMatchIn(text)
+        val named = ringback.containsMatchIn(text)
+        val heading = salesHeading.containsMatchIn(text)
+        if ((!named && !heading) || !selectTrack.containsMatchIn(text)) return false
+        val catalog = numberedTitle.findAll(text).take(2).count() == 2 || titleNumber.findAll(text).take(2).count() == 2
+        if (named) return catalog || heading || trackSubscription.containsMatchIn(text)
+        return catalog && (trackSubscription.containsMatchIn(text) || trackPreview.containsMatchIn(text))
     }
 
     private fun isDataPlanCatalog(text: String): Boolean =
@@ -126,6 +143,12 @@ internal object BroadcastCampaigns {
         val link = ClassificationText.LINK in text
         val footer = message.hasUnsubscribe
         return when {
+            ringback.find(text)?.let { service ->
+                (link || footer || dialCode.containsMatchIn(text) || selectTrack.containsMatchIn(text)) &&
+                    (trackPreview.findAll(text).any { it.range != service.range } ||
+                        (trackSubscription.containsMatchIn(text) && trackAcquisition.findAll(text).any { !it.overlaps(service) }) ||
+                        (salesHeading.containsMatchIn(text) && trackAcquisition.containsMatchIn(text)))
+            } == true -> ClassificationReason.RECURRING_SERVICE_OFFER
             isDataPlanCatalog(text) -> ClassificationReason.PACKAGE_OFFER
             (link || dialCode.containsMatchIn(text)) && telecomProduct.containsMatchIn(text) &&
                 telecomBenefit.containsMatchIn(text) && telecomAction.containsMatchIn(text) ->

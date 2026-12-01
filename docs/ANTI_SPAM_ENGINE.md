@@ -94,3 +94,7 @@ Short sale notices can qualify when a festival or sale headline appears alongsid
 A monthly bill teaser with a fee-free credit pitch and an incentive can qualify when it omits identifying billing details. A generic numeric label attached to a shopping voucher can qualify when a discount, minimum purchase, content link, and opt-out corroborate the voucher. Explicit verification codes, security warnings, individual billing and appointment notices, and confirmed service events stay protected.
 
 After a rule upgrade, the app starts a new bounded scan when the previous scan was completed or running and the SMS and contacts permissions are available. An initial history scan or a scan paused by the user still requires a user action. Saved contacts and message-level decisions apply during the new scan.
+
+## Built-in rule version 17
+
+Ringback-tone catalogs can qualify from a popular or selected tone heading, multiple track codes, a short-code activation instruction, and a recurring fee or preview cue. Ads that name the ringback service can also qualify when they combine a subscription or selection pitch with a purchase, preview, or activation route. Classification applies to individual messages across operators. Confirmed activation, renewal, and cancellation notices retain service protection.
