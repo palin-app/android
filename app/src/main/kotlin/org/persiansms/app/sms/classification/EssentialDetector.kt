@@ -105,7 +105,8 @@ internal object EssentialDetector {
 
     private fun conditionalCredit(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
         val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
-        return conditionalRewardTail.containsMatchIn(after) &&
+        val before = clause.substring((evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0), evidence.range.first)
+        return (conditionalRewardTail.containsMatchIn(after) || conditionalRewardLead.containsMatchIn(before)) &&
             creditSubject.containsMatchIn(evidence.value) &&
             !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
             message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER
@@ -135,6 +136,10 @@ internal object EssentialDetector {
     private val conditionalRewardTail = Regex(
         """^ *[،,:]? *(?:فقط|تنها|مشروط به) *(?:(?:با|پس از|در صورت) +)?(?:انجام )?""" +
             """(?:اولین|نخستین|هر) (?:خرید|پرداخت|تراکنش)(?![\p{L}\p{N}])""",
+    )
+    private val conditionalRewardLead = Regex(
+        """(?:^|[،,]) *(?:در صورت|به شرط|با انجام|پس از|به ازای) """ +
+            """(?:انجام )?(?:اولین|نخستین|هر) (?:خرید|پرداخت|تراکنش) *[،,] *$""",
     )
     private val balanceCue = Regex("""(?:مانده|موجودی) (?:حساب|کارت)(?: شما)?""")
     private val numericBalance = Regex("""^ *(?:[:=،] *)?[+\-−]?[0-9]""")

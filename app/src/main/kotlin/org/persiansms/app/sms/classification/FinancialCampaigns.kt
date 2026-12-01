@@ -78,8 +78,9 @@ internal object FinancialCampaigns {
     ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(promise, qualifying, promiseDetail) ||
-            evidence.matches(promise, loanAction, loanTerms, WEB) ||
+        evidence.matches(promise, qualifying, promiseDetail) ->
+            ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE, explicit = true)
+        evidence.matches(promise, loanAction, loanTerms, WEB) ||
             evidence.matches(depositStyle, deadline, route = WEB) ||
             evidence.matches(payoff, claim, route = WEB) ||
             evidence.matches(payoff, deadline, route = WEB) ||

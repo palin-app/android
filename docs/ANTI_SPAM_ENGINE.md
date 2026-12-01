@@ -151,3 +151,15 @@ The runtime uses the existing contextual and adaptive paths. Exact and ordered-c
 Local corpus review used normalized variable slots and bounded token-shingle matching to find recurring families. Repeated messages were inspected for service or transaction evidence before applying changes to runtime rules. The previously disputed examples remain a separate evaluation set.
 
 Public wording references include [driver incentives](https://t.me/s/snappdrivers/11020), [credit and cashback offers](https://www.youtube.com/watch?v=_zuWMTHnSxU), [education promotions](https://t.me/s/faradars/6187), and [hosting campaigns](https://t.me/s/iranservercom?before=781).
+
+## Built-in rule version 22
+
+First-action rewards require a qualifying purchase, payment, charge, or sign-in plus a separate reward and application, storefront, or payment cue. Loyalty and referral rules require a separate redemption or acquisition action. Numeric replies can corroborate an educational offer when an enrollment or course-detail cue is present. A standalone number, verification prompt, or opt-out footer does not establish a campaign. The current score threshold and distinct-span requirements remain in place.
+
+Cart and product-view rules recognize colloquial possessives, recent browsing references, and a request to return and complete an unfinished cart. Linked discounts can also qualify through a separate acquisition action and deadline or sale frame. An existing order or payment update remains subject to the same essential-message protection.
+
+Purchase conditions immediately before a comma or after a credit claim can disambiguate a promotional credit if the financial campaign has independent corroboration. A completed transaction with structured banking fields or a reference retains priority. The route-free conditional reward path now reports a qualifying-purchase cue rather than a linked offer. Fraud warnings also recognize explicit phishing or fake-payment warnings paired with instructions to avoid sharing account details or sending money.
+
+The campaign rules feed existing adaptive matching and versioned history scans. Room storage, old fingerprints, single-sample activation, and manual override precedence are unchanged.
+
+Public wording references include [conditional charge and referral offers](https://t.me/s/irancell/1329), [return offers](https://t.me/s/irancell?after=3237), and [the distinction between service purchase and activation receipt](https://t.me/s/mcinews/1695).
