@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.persiansms.app.data.sms.AdaptiveCandidate
+import org.persiansms.app.data.sms.AdaptiveCandidateKeys
 import org.persiansms.app.data.sms.AdaptiveFeedback
 import org.persiansms.app.data.sms.AdaptivePreferences
 import org.persiansms.app.data.sms.AdaptiveRule
@@ -101,8 +102,8 @@ internal class AdaptiveSpamRepository(
     suspend fun undo() = change {
         dao.latestFeedback()?.let { vote ->
             dao.removeFeedback(vote.id)
-            if (!dao.hasRuleFeedback(vote.fingerprint)) dao.removeRule(vote.fingerprint)
             dao.recheck(vote.fingerprint)
+            if (!dao.hasRuleFeedback(vote.fingerprint)) dao.removeRule(vote.fingerprint)
         }
     }
 
@@ -129,10 +130,13 @@ internal class AdaptiveSpamRepository(
             }
         }
         for ((template, vote) in examples) {
-            val last = dao.lastVote(template.key, vote.smsId)
-            if (last != null && last.spam == vote.spam && last.sample == vote.sample) continue
             val existing = dao.rule(template.key, AdaptiveTemplate.VERSION)
-            if (existing == null && dao.ruleCount() >= MAX_RULES) continue
+            val key = if (existing == null && dao.ruleCount() >= MAX_RULES) {
+                if (spam) continue
+                matchingRules(template).firstOrNull { it.enabled }?.fingerprint ?: continue
+            } else template.key
+            val last = dao.lastVote(key, vote.smsId)
+            if (last != null && last.spam == vote.spam && last.sample == vote.sample) continue
             if (dao.feedbackCount() >= MAX_FEEDBACK) {
                 if (spam) continue
                 val oldest = dao.oldestPositive() ?: continue
@@ -140,9 +144,10 @@ internal class AdaptiveSpamRepository(
                 dao.recheck(oldest.fingerprint)
                 if (!dao.hasRuleFeedback(oldest.fingerprint)) dao.removeRule(oldest.fingerprint)
             }
-            dao.addRule(AdaptiveRule(template.key, AdaptiveTemplate.VERSION, template.reason.name))
-            dao.addFeedback(vote)
-            dao.recheck(template.key)
+            dao.addRule(AdaptiveRule(key, AdaptiveTemplate.VERSION, template.reason.name, contextKey = template.contextKey, contextIndexed = true))
+            if (template.contextKey != null) dao.saveRuleContext(key, template.contextKey)
+            dao.addFeedback(vote.copy(fingerprint = key))
+            dao.recheck(key)
         }
     }
 
@@ -157,11 +162,13 @@ internal class AdaptiveSpamRepository(
         val pattern = if (prefs != null && builtIn != null) {
             withContext(Dispatchers.Default) { template(body, builtIn, prefs.salt) }
         } else null
-        val rule = pattern?.let { dao.rule(it.key, AdaptiveTemplate.VERSION) }
-        val origin = builtIn?.let { archiveOrigin(it, rule) }
+        val rules = pattern?.let { matchingRules(it) }.orEmpty()
+        val origin = builtIn?.let { archiveOrigin(it, rules) }
         val shouldArchive = archiveAt != null && origin != null && contacts.savedNumbers()?.containsContact(sender) == false
         return database.withTransaction {
-            if (pattern != null) dao.index(listOf(AdaptiveCandidate(receipt.smsId, pattern.key, pending = false)))
+            if (pattern != null) {
+                dao.index(listOf(AdaptiveCandidate(receipt.smsId, pattern.key, pending = false, contextKey = pattern.contextKey)))
+            }
             metadata.completeIncoming(
                 receipt,
                 builtIn?.let { SmsClassification(receipt.smsId, it) },
@@ -174,31 +181,36 @@ internal class AdaptiveSpamRepository(
     suspend fun blocksBuiltIn(row: SmsMessageRow): Boolean {
         val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION } ?: return false
         val indexed = dao.candidate(row.id)
-        if (indexed != null) return dao.rule(indexed.fingerprint, AdaptiveTemplate.VERSION)?.protects == true
+        if (indexed?.contextKey != null) {
+            return dao.matchingRules(indexed.fingerprint, indexed.contextKey, AdaptiveTemplate.VERSION).any { it.protects }
+        }
         val pattern = withContext(Dispatchers.Default) {
             val base = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@withContext null
             template(row.body, base, prefs.salt)
         } ?: return false
-        return dao.rule(pattern.key, AdaptiveTemplate.VERSION)?.protects == true
+        return matchingRules(pattern).any { it.protects }
     }
 
     suspend fun processRequestedScan(ids: List<Long>, saved: Set<String>) {
         val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION } ?: return
         val keys = dao.ruleKeys(AdaptiveTemplate.VERSION).toHashSet()
         if (keys.isEmpty()) return
+        val contexts = dao.contextKeys(AdaptiveTemplate.VERSION).toHashSet()
         val candidates = buildCandidates(provider.incomingMessages(ids).values, prefs.salt)
         if (candidates.isEmpty()) return
-        dao.index(candidates.map { it.copy(pending = false) })
-        val matching = candidates.filter { it.fingerprint in keys }
+        indexCandidates(candidates)
+        val matching = candidates.filter { it.fingerprint in keys || it.contextKey?.let(contexts::contains) == true }
         if (matching.isNotEmpty()) reconsider(matching, saved, prefs.salt)
     }
 
     private suspend fun reclassifyHistory() {
-        if (!access.snapshot().let { it.read && it.contacts }) return
+        if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {
             classificationLock.withLock { database.withTransaction { preferences() } }
         }
+        upgradeRuleContexts(initial.salt)
+        if (!access.snapshot().let { it.read && it.contacts }) return
         if (!initial.history) return
         val upper = provider.latestIncomingId()
         while (true) {
@@ -229,11 +241,38 @@ internal class AdaptiveSpamRepository(
                 if (current?.history == true && current.salt == prefs.salt && current.indexedThrough == prefs.indexedThrough) {
                     if (candidates.isNotEmpty()) {
                         val keys = dao.ruleKeys(AdaptiveTemplate.VERSION).toHashSet()
-                        dao.index(candidates.map { it.copy(pending = it.fingerprint in keys) })
+                        val contexts = dao.contextKeys(AdaptiveTemplate.VERSION).toHashSet()
+                        indexCandidates(candidates)
+                        val matching = candidates.filter { it.fingerprint in keys || it.contextKey?.let(contexts::contains) == true }
+                        if (matching.isNotEmpty()) dao.recheckCandidates(matching.map(AdaptiveCandidate::smsId))
                     }
                     dao.advanceIndex(if (ids.size < BATCH) upper else ids.last())
                 }
             }
+        }
+    }
+
+    private suspend fun indexCandidates(candidates: List<AdaptiveCandidate>) {
+        dao.index(candidates.map { it.copy(pending = false) })
+        dao.updateCandidateKeys(candidates.map { AdaptiveCandidateKeys(it.smsId, it.fingerprint, it.contextKey) })
+    }
+
+    private suspend fun upgradeRuleContexts(salt: String) {
+        while (access.snapshot().read) {
+            val keys = dao.rulesWithoutContext(AdaptiveTemplate.VERSION, BATCH)
+            if (keys.isEmpty()) return
+            for (key in keys) {
+                currentCoroutineContext().ensureActive()
+                val rows = provider.incomingMessages(dao.exampleIds(key, CONTEXT_EXAMPLES)).values
+                val context = buildCandidates(rows, salt).firstOrNull { it.fingerprint == key && it.contextKey != null }?.contextKey
+                classificationLock.withLock {
+                    database.withTransaction {
+                        dao.saveRuleContext(key, context)
+                        dao.recheck(key)
+                    }
+                }
+            }
+            yield()
         }
     }
 
@@ -242,7 +281,7 @@ internal class AdaptiveSpamRepository(
             rows.mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
                 val base = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
-                template(row.body, base, salt)?.let { AdaptiveCandidate(row.id, it.key) }
+                template(row.body, base, salt)?.let { AdaptiveCandidate(row.id, it.key, contextKey = it.contextKey) }
             }
         }
 
@@ -266,16 +305,16 @@ internal class AdaptiveSpamRepository(
             if (missing.isNotEmpty()) dao.removeCandidates(missing)
             val now = System.currentTimeMillis()
             for ((row, base, pattern) in results) {
-                val rule = pattern?.let { dao.rule(it.key, AdaptiveTemplate.VERSION) }
-                val target = archiveOrigin(base, rule)
+                val rules = pattern?.let { matchingRules(it) }.orEmpty()
+                val target = archiveOrigin(base, rules)
                 val archive = archives[row.id]
                 val oldPattern = indexed[row.id]
-                if (oldPattern?.fingerprint != pattern?.key) {
+                if (oldPattern?.fingerprint != pattern?.key || oldPattern?.contextKey != pattern?.contextKey) {
                     dao.removeCandidates(listOf(row.id))
-                    if (pattern != null) dao.index(listOf(AdaptiveCandidate(row.id, pattern.key, pending = false)))
+                    if (pattern != null) dao.index(listOf(AdaptiveCandidate(row.id, pattern.key, pending = false, contextKey = pattern.contextKey)))
                 }
                 when {
-                    archive == null && target != null && rule?.filters == true && metadata.canAutoArchive(row.id) ->
+                    archive == null && target != null && rules.any { it.filters } && metadata.canAutoArchive(row.id) ->
                         metadata.archive(ArchivedMessage(row.id, now, row.date, target))
                     target == null && (archive?.origin == ArchivedMessage.LEARNED || archive?.origin == ArchivedMessage.BUILT_IN) ->
                         metadata.unarchive(listOf(row.id))
@@ -289,12 +328,15 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    private fun archiveOrigin(base: ClassificationDecision, rule: AdaptiveRuleSummary?): String? {
+    private suspend fun matchingRules(pattern: AdaptiveTemplate): List<AdaptiveRuleSummary> =
+        dao.matchingRules(pattern.key, pattern.contextKey, AdaptiveTemplate.VERSION)
+
+    private fun archiveOrigin(base: ClassificationDecision, rules: List<AdaptiveRuleSummary>): String? {
         if (base.protection.isNotEmpty()) return null
         return when {
-            rule?.protects == true -> null
+            rules.any { it.protects } -> null
             base.archive -> ArchivedMessage.BUILT_IN
-            base.classification == Classification.UNKNOWN && rule?.filters == true -> ArchivedMessage.LEARNED
+            base.classification == Classification.UNKNOWN && rules.any { it.filters } -> ArchivedMessage.LEARNED
             else -> null
         }
     }
@@ -326,6 +368,7 @@ internal class AdaptiveSpamRepository(
 
     private companion object {
         const val BATCH = 64
+        const val CONTEXT_EXAMPLES = 8
         const val MAX_RULES = 256
         const val MAX_FEEDBACK = 4096
     }

@@ -34,10 +34,11 @@
     <string name="sms_scan_close">بستن</string>
     <string name="sms_adaptive_title">فیلتر تطبیقی هرزنامه</string>
     <string name="sms_adaptive_learning">یادگیری از اصلاح‌ها</string>
-    <string name="sms_adaptive_learning_description">از تصمیم شما برای هر پیام، الگوهای مشابه را روی همین دستگاه یاد می‌گیرد.</string>
+    <string name="sms_adaptive_learning_description">یک تأیید هرزنامه می‌تواند تبلیغات بسیار مشابه را فیلتر کند. انتخاب «هرزنامه نیست» از پیام‌های بسیار مشابه محافظت می‌کند.</string>
     <string name="sms_adaptive_history">بررسی خودکار پیام‌های قدیمی</string>
     <string name="sms_adaptive_history_description">تغییر الگوها در پس‌زمینه روی پیام‌های مشابه اعمال می‌شود، بدون اعلان پیام جدید.</string>
     <string name="sms_adaptive_patterns">الگوهای یادگرفته‌شده: %1$s</string>
+    <string name="sms_adaptive_active_patterns">الگوهای فعال هرزنامه: %1$s</string>
     <string name="sms_adaptive_corrections">پیام‌های بررسی‌شده توسط شما: %1$s</string>
     <string name="sms_adaptive_filtered">پیام‌های منتقل‌شده با الگوهای یادگرفته‌شده: %1$s</string>
     <string name="sms_adaptive_undo">واگرد آخرین یادگیری</string>
@@ -52,8 +53,9 @@
     <string name="sms_adaptive_evidence">%1$s تأیید متفاوت هرزنامه · %2$s تأیید متفاوت هرزنامه نیست</string>
     <string name="sms_adaptive_disabled">غیرفعال</string>
     <string name="sms_adaptive_protecting">پیام‌های مشابه را در صندوق ورودی نگه می‌دارد</string>
+    <string name="sms_adaptive_conflicting">به‌خاطر بازخورد «هرزنامه نیست» برای پیام مشابه، فیلتر متوقف است</string>
     <string name="sms_adaptive_filtering">تبلیغات مشابه را فیلتر می‌کند</string>
-    <string name="sms_adaptive_collecting">منتظر تأیید بیشتر</string>
+    <string name="sms_adaptive_no_evidence">بازخورد فعالی ندارد</string>
     <string name="sms_adaptive_remove_pattern">حذف %1$s</string>
     <string name="sms_adaptive_remove">حذف الگو</string>
     <string name="sms_adaptive_reset">پاک‌کردن همهٔ الگوهای یادگرفته‌شده</string>

@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,9 @@ internal fun AdaptiveSpamDialog(
     onAction: (SmsAction) -> Unit,
 ) {
     var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
+    val protectedContexts = remember(state.rules) {
+        state.rules.filter { it.protects }.mapNotNull { it.contextKey }.toSet()
+    }
     val removal = pendingRemoval
     if (removal != null) {
         AlertDialog(
@@ -84,6 +88,8 @@ internal fun AdaptiveSpamDialog(
                 }
                 item("statistics") {
                     Text(stringResource(R.string.sms_adaptive_patterns, localizedNumber(state.rules.size)))
+                    val active = state.rules.count { it.filters && it.contextKey?.let(protectedContexts::contains) != true }
+                    Text(stringResource(R.string.sms_adaptive_active_patterns, localizedNumber(active)))
                     Text(stringResource(R.string.sms_adaptive_corrections, localizedNumber(state.corrections)))
                     Text(stringResource(R.string.sms_adaptive_filtered, localizedNumber(state.filtered)))
                     TextButton(enabled = state.canUndo && !busy, onClick = { onAction(SmsAction.Adaptive.Undo) }) {
@@ -121,8 +127,10 @@ internal fun AdaptiveSpamDialog(
                         when {
                             !rule.enabled -> R.string.sms_adaptive_disabled
                             rule.protects -> R.string.sms_adaptive_protecting
+                            rule.filters && rule.contextKey?.let(protectedContexts::contains) == true ->
+                                R.string.sms_adaptive_conflicting
                             rule.filters -> R.string.sms_adaptive_filtering
-                            else -> R.string.sms_adaptive_collecting
+                            else -> R.string.sms_adaptive_no_evidence
                         },
                     )
                     AdaptiveToggle(title, "$status\n$details", rule.enabled, !busy) {

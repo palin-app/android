@@ -20,12 +20,14 @@ internal data class AdaptivePreferences(
     val indexedThrough: Long = 0,
 )
 
-@Entity(tableName = "adaptive_rules")
+@Entity(tableName = "adaptive_rules", indices = [Index(value = ["contextKey"])])
 internal data class AdaptiveRule(
     @PrimaryKey val fingerprint: String,
     val version: Int,
     val reason: String,
     val enabled: Boolean = true,
+    val contextKey: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val contextIndexed: Boolean = false,
 )
 
 @Entity(tableName = "adaptive_feedback", indices = [Index(value = ["fingerprint", "smsId", "id"])])
@@ -37,12 +39,17 @@ internal data class AdaptiveFeedback(
     val spam: Boolean,
 )
 
-@Entity(tableName = "adaptive_candidates", indices = [Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"])])
+@Entity(tableName = "adaptive_candidates", indices = [
+    Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"]), Index(value = ["contextKey"]),
+])
 internal data class AdaptiveCandidate(
     @PrimaryKey val smsId: Long,
     val fingerprint: String,
     val pending: Boolean = true,
+    val contextKey: String? = null,
 )
+
+internal data class AdaptiveCandidateKeys(val smsId: Long, val fingerprint: String, val contextKey: String?)
 
 internal data class AdaptiveRuleSummary(
     val fingerprint: String,
@@ -50,8 +57,9 @@ internal data class AdaptiveRuleSummary(
     val enabled: Boolean,
     val positive: Int,
     val negative: Int,
+    val contextKey: String?,
 ) {
-    val filters: Boolean get() = enabled && positive >= 2 && negative == 0
+    val filters: Boolean get() = enabled && positive > 0 && negative == 0
     val protects: Boolean get() = enabled && negative > 0
 }
 
@@ -84,11 +92,28 @@ internal abstract class AdaptiveSpamDao {
     @Query(RULE_SUMMARIES + " WHERE r.version = :version AND r.fingerprint = :fingerprint GROUP BY r.fingerprint")
     abstract suspend fun rule(fingerprint: String, version: Int): AdaptiveRuleSummary?
 
+    @Query(
+        RULE_SUMMARIES + " WHERE r.version = :version AND (r.fingerprint = :fingerprint OR r.contextKey = :contextKey) GROUP BY r.fingerprint",
+    )
+    abstract suspend fun matchingRules(fingerprint: String, contextKey: String?, version: Int): List<AdaptiveRuleSummary>
+
     @Query("SELECT COUNT(*) FROM adaptive_rules")
     abstract suspend fun ruleCount(): Int
 
     @Query("SELECT fingerprint FROM adaptive_rules WHERE version = :version")
     abstract suspend fun ruleKeys(version: Int): List<String>
+
+    @Query("SELECT DISTINCT contextKey FROM adaptive_rules WHERE version = :version AND contextKey IS NOT NULL")
+    abstract suspend fun contextKeys(version: Int): List<String>
+
+    @Query("SELECT fingerprint FROM adaptive_rules WHERE version = :version AND contextIndexed = 0 ORDER BY fingerprint LIMIT :limit")
+    abstract suspend fun rulesWithoutContext(version: Int, limit: Int): List<String>
+
+    @Query("SELECT DISTINCT smsId FROM adaptive_feedback WHERE fingerprint = :fingerprint ORDER BY smsId DESC LIMIT :limit")
+    abstract suspend fun exampleIds(fingerprint: String, limit: Int): List<Long>
+
+    @Query("UPDATE adaptive_rules SET contextKey = :contextKey, contextIndexed = 1 WHERE fingerprint = :fingerprint AND contextKey IS NULL")
+    abstract suspend fun saveRuleContext(fingerprint: String, contextKey: String?)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun addRule(rule: AdaptiveRule)
@@ -141,11 +166,23 @@ internal abstract class AdaptiveSpamDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun index(candidates: List<AdaptiveCandidate>)
 
-    @Query("UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint")
+    @androidx.room.Update(entity = AdaptiveCandidate::class)
+    abstract suspend fun updateCandidateKeys(candidates: List<AdaptiveCandidateKeys>)
+
+    @Query(
+        """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint
+            OR contextKey = (SELECT contextKey FROM adaptive_rules WHERE fingerprint = :fingerprint)""",
+    )
     abstract suspend fun recheck(fingerprint: String)
 
-    @Query("UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)")
+    @Query(
+        """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)
+            OR contextKey IN (SELECT contextKey FROM adaptive_rules WHERE contextKey IS NOT NULL)""",
+    )
     abstract suspend fun recheckRules()
+
+    @Query("UPDATE adaptive_candidates SET pending = 1 WHERE smsId IN (:ids)")
+    abstract suspend fun recheckCandidates(ids: List<Long>)
 
     @Query("UPDATE adaptive_candidates SET pending = 1")
     abstract suspend fun recheckIndex()
@@ -176,7 +213,7 @@ internal abstract class AdaptiveSpamDao {
 
     companion object {
         private const val RULE_SUMMARIES =
-            """SELECT r.fingerprint, r.reason, r.enabled,
+            """SELECT r.fingerprint, r.reason, r.enabled, r.contextKey,
                 COUNT(DISTINCT CASE WHEN f.spam = 1 THEN f.sample END) AS positive,
                 COUNT(DISTINCT CASE WHEN f.spam = 0 THEN f.sample END) AS negative
                 FROM adaptive_rules r LEFT JOIN adaptive_feedback f

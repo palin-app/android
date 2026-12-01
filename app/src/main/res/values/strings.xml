@@ -34,10 +34,11 @@
     <string name="sms_scan_close">Close</string>
     <string name="sms_adaptive_title">Adaptive spam filtering</string>
     <string name="sms_adaptive_learning">Learn from corrections</string>
-    <string name="sms_adaptive_learning_description">Use your individual Spam and Not Spam decisions to learn similar patterns on this device.</string>
+    <string name="sms_adaptive_learning_description">One Spam decision can filter closely matching promotions. A Not Spam decision protects closely matching messages.</string>
     <string name="sms_adaptive_history">Review older messages automatically</string>
     <string name="sms_adaptive_history_description">Apply pattern changes to matching older messages in the background without new-message alerts.</string>
     <string name="sms_adaptive_patterns">Learned patterns: %1$s</string>
+    <string name="sms_adaptive_active_patterns">Active spam patterns: %1$s</string>
     <string name="sms_adaptive_corrections">Messages reviewed by you: %1$s</string>
     <string name="sms_adaptive_filtered">Messages in Spam because of learned patterns: %1$s</string>
     <string name="sms_adaptive_undo">Undo last learning change</string>
@@ -52,8 +53,9 @@
     <string name="sms_adaptive_evidence">%1$s distinct Spam confirmations · %2$s distinct Not Spam confirmations</string>
     <string name="sms_adaptive_disabled">Disabled</string>
     <string name="sms_adaptive_protecting">Keeps matching messages in Inbox</string>
+    <string name="sms_adaptive_conflicting">Paused by matching Not Spam feedback</string>
     <string name="sms_adaptive_filtering">Filters matching promotions</string>
-    <string name="sms_adaptive_collecting">Waiting for more confirmations</string>
+    <string name="sms_adaptive_no_evidence">No current feedback</string>
     <string name="sms_adaptive_remove_pattern">Remove %1$s</string>
     <string name="sms_adaptive_remove">Remove pattern</string>
     <string name="sms_adaptive_reset">Reset learned patterns</string>

@@ -245,7 +245,7 @@ internal abstract class SmsMetadataDao {
         AdaptiveCandidate::class,
     ],
     views = [SmsReview::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -256,7 +256,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -314,6 +314,21 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX index_adaptive_candidates_fingerprint ON adaptive_candidates(fingerprint)")
                 db.execSQL("CREATE INDEX index_adaptive_candidates_pending_smsId ON adaptive_candidates(pending, smsId)")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE adaptive_rules ADD COLUMN contextKey TEXT")
+                db.execSQL("ALTER TABLE adaptive_rules ADD COLUMN contextIndexed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX index_adaptive_rules_contextKey ON adaptive_rules(contextKey)")
+                db.execSQL("ALTER TABLE adaptive_candidates ADD COLUMN contextKey TEXT")
+                db.execSQL("CREATE INDEX index_adaptive_candidates_contextKey ON adaptive_candidates(contextKey)")
+                db.execSQL("UPDATE adaptive_preferences SET indexedThrough = 0")
+                db.execSQL(
+                    """UPDATE adaptive_candidates SET pending = 1
+                        WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)""",
+                )
             }
         }
     }

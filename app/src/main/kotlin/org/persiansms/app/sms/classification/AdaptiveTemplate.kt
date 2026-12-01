@@ -2,7 +2,7 @@ package org.persiansms.app.sms.classification
 
 import java.security.MessageDigest
 
-internal data class AdaptiveTemplate(val key: String, val reason: ClassificationReason) {
+internal data class AdaptiveTemplate(val key: String, val contextKey: String?, val reason: ClassificationReason) {
     companion object {
         const val VERSION = 1
         private val token = Regex("""[\p{L}\p{M}]{1,48}|[0-9]{1,16}|\ufffc""")
@@ -19,6 +19,29 @@ internal data class AdaptiveTemplate(val key: String, val reason: Classification
         private val months = """فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند"""
         private val calendarDay = ClassificationRules.phrase("""[0-9]{1,2} *(?:$months)""")
         private val placeholders = setOf("zzpricezz", "zzdatezz", "zzpercentzz", "zzcodezz", "#", ClassificationText.LINK.toString())
+        private val relativeDeadline = ClassificationRules.phrase(
+            """(?:تا|از|در) (?:امروز|امشب|فردا|پس ?فردا|شنبه|یک ?شنبه|دو ?شنبه|سه ?شنبه|چهار ?شنبه|پنج ?شنبه|جمعه)""" +
+                """(?: صبح| ظهر| عصر| شب)?""",
+        )
+        private val datedMonth = ClassificationRules.phrase("""[0-9]{1,2} *(?:$months)(?: [0-9]{4})?""")
+        private val compactPrice = ClassificationRules.phrase(CommercialTerms.VALUE)
+        private val groupedNumber = Regex("""(?<![0-9])[0-9]{1,3}(?:[.,،٬][0-9]{3}){1,4}(?![0-9])""")
+        private val filler = setOf("لطفا", "همین", "حالا", "اکنون", "مستقیما", "براحتی", "راحت", "را", "رو")
+        private val wordForms = mapOf(
+            "کنید" to "کن", "کنین" to "کن", "کنیدش" to "کن",
+            "بخرید" to "بخر", "بخرین" to "بخر",
+            "بگیرید" to "بگیر", "بگیرین" to "بگیر",
+            "ببینید" to "ببین", "ببینین" to "ببین",
+            "بفرستید" to "بفرست", "بفرستین" to "بفرست",
+        )
+        private val stablePhrases = listOf(
+            ClassificationRules.phrase("""ثبت ?نام""") to "ثبتنام",
+            ClassificationRules.phrase("""فعال ?سازی""") to "فعالسازی",
+            ClassificationRules.phrase("""نظر ?سنجی""") to "نظرسنجی",
+            ClassificationRules.phrase("""قرعه ?کشی""") to "قرعهکشی",
+            ClassificationRules.phrase("""ان ?لاین|اینترنتی""") to "انلاین",
+            ClassificationRules.phrase("""اقساطی|قسطی""") to "اقساطی",
+        )
 
         fun create(body: String, builtIn: ClassificationDecision, salt: String): AdaptiveTemplate? {
             if (body.length !in 24..ClassificationText.MAX_LENGTH || builtIn.protection.isNotEmpty() ||
@@ -36,7 +59,32 @@ internal data class AdaptiveTemplate(val key: String, val reason: Classification
             val masked = code.replace(dates) { "${it.groupValues[1]} zzcodezz" }
             val words = token.findAll(masked).take(129).map { if (it.value[0].isDigit()) "#" else it.value }.toList()
             if (words.size > 128 || words.filter { it.length >= 3 && it !in placeholders }.toSet().size < 6) return null
-            return AdaptiveTemplate(digest(salt, "template:$VERSION", words.joinToString(" ")), reason)
+            return AdaptiveTemplate(
+                digest(salt, "template:$VERSION", words.joinToString(" ")),
+                contextKey(text, salt),
+                reason,
+            )
+        }
+
+        private fun contextKey(text: String, salt: String): String? {
+            val relative = relativeDeadline.replace(text.replaceFirst(greeting, "")) {
+                "${it.value.substringBefore(' ')} zzdatezz"
+            }
+            val amounts = compactPrice.replace(percent.replace(relative, " zzpercentzz "), " zzpricezz ")
+            val dates = date.replace(datedMonth.replace(amounts, " zzdatezz "), " zzdatezz ")
+            val labels = code.replace(groupedNumber.replace(dates, " zznumberzz ")) { "${it.groupValues[1]} zzcodezz" }
+            val normalized = stablePhrases.fold(labels) { value, (pattern, replacement) -> pattern.replace(value, replacement) }
+            val words = token.findAll(normalized).take(129).mapNotNull { match ->
+                val value = match.value
+                when {
+                    value == ClassificationText.LINK.toString() || value in filler -> null
+                    value[0].isDigit() -> "zznumberzz"
+                    else -> wordForms[value] ?: value
+                }
+            }.toList()
+            val contextual = words.filter { it.length >= 3 && it !in placeholders && it != "zznumberzz" }.toSet()
+            if (contextual.size < 6) return null
+            return digest(salt, "context:1", words.joinToString(" "))
         }
 
         fun sample(body: String, salt: String): String {

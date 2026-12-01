@@ -86,7 +86,7 @@ internal class SmsServices private constructor(context: Context) {
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         observeSms.value = state.held && state.read
         observeContacts.value = state.read && state.contacts
-        if (state.read && state.contacts) adaptiveSpam.schedule()
+        if (state.read) adaptiveSpam.schedule()
     }
 
     suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
