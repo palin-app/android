@@ -72,6 +72,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -598,7 +599,9 @@ private fun MessageList(
     }
     var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
     val searching = showSearch || state.threadQuery.isNotEmpty()
+    val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
+        keyboard?.hide()
         showSearch = false
         onAction(SmsAction.Search(""))
     }
@@ -623,7 +626,13 @@ private fun MessageList(
         HorizontalDivider()
         if (state.access.read && searching && !state.threadDeleteMode) {
             val focus = remember { FocusRequester() }
-            MessageSearchField(state.threadQuery, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+            MessageSearchField(
+                state.threadQuery,
+                onAction,
+                filled = true,
+                modifier = Modifier.focusRequester(focus),
+                onClose = closeSearch,
+            )
             LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
         }
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
@@ -901,6 +910,7 @@ private fun MessageSearchField(
     onAction: (SmsAction) -> Unit,
     filled: Boolean = false,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     UnicodeTextField(
         value = query,
@@ -909,6 +919,9 @@ private fun MessageSearchField(
         modifier = modifier.fillMaxWidth(),
         kind = InputKind.Search,
         filled = filled,
+        trailingIcon = if (onClose == null) null else {
+            { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }
+        },
     )
 }
 
