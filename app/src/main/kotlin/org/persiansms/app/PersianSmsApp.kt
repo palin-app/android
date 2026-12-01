@@ -23,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.NavigationRail
@@ -51,6 +50,9 @@ import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.Motion
+import org.persiansms.app.design.ScreenLoading
+import org.persiansms.app.design.ScreenLoadingHost
+import org.persiansms.app.design.ScreenLoadingScope
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.protection.ProtectionAction
@@ -112,9 +114,9 @@ internal fun PersianSmsApp(
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        ScreenLoadingHost(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             when {
-                state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.loading -> ScreenLoading()
                 !state.settings.onboardingComplete -> OnboardingScreen(
                     smsRoleHeld = smsState.access.held,
                     smsRoleAvailable = smsState.access.roleReady && smsState.access.available,
@@ -217,47 +219,49 @@ private fun AppShell(
                         animationSpec = tween(Motion.ScreenFadeMillis),
                         label = "destination",
                     ) { destination ->
-                        scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
-                            Column(
-                                Modifier.fillMaxSize()
-                                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                    .padding(horizontal = Space.medium, vertical = Space.small),
-                            ) {
-                                if (destination !in mainDestinations) {
-                                    SmsIconButton(R.drawable.ic_back, R.string.sms_back, ::goBack)
-                                }
-                                when (destination) {
-                                    Destination.Inbox -> SmsInboxScreen(
-                                        state = smsState,
-                                        contacts = contacts,
-                                        inboxPages = inboxPages,
-                                        threadPages = threadPages,
-                                        menu = menu,
-                                        defaultTextScale = settings.messageTextScale,
-                                        onAction = onSmsAction,
-                                    )
-                                    Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
-                                    Destination.Archive -> SmsArchiveScreen(smsState, archivePages, onSmsAction)
-                                    Destination.Protection -> ProtectionScreen(
-                                        filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
-                                        canRead = smsState.access.read,
-                                        state = protectionState,
-                                        review = reviewPages,
-                                        onAction = onProtectionAction,
-                                    )
-                                    Destination.Settings -> SettingsScreen(settings, language, onAction) {
-                                        OutlinedButton(
-                                            onClick = { selected = Destination.Notifications },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-                                        ) {
-                                            Text(stringResource(R.string.notification_settings_title))
-                                        }
-                                        SmsSettings(smsState, onSmsAction)
+                        ScreenLoadingScope(enabled = destination == selected) {
+                            scrollStates.SaveableStateProvider(destination.name) {
+                                val scrollable = destination == Destination.Settings || destination == Destination.Notifications
+                                Column(
+                                    Modifier.fillMaxSize()
+                                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                        .padding(horizontal = Space.medium, vertical = Space.small),
+                                ) {
+                                    if (destination !in mainDestinations) {
+                                        SmsIconButton(R.drawable.ic_back, R.string.sms_back, ::goBack)
                                     }
-                                    Destination.Notifications -> NotificationSettingsScreen(
-                                        settings.notifications, smsState, onAction, onSmsAction,
-                                    )
+                                    when (destination) {
+                                        Destination.Inbox -> SmsInboxScreen(
+                                            state = smsState,
+                                            contacts = contacts,
+                                            inboxPages = inboxPages,
+                                            threadPages = threadPages,
+                                            menu = menu,
+                                            defaultTextScale = settings.messageTextScale,
+                                            onAction = onSmsAction,
+                                        )
+                                        Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
+                                        Destination.Archive -> SmsArchiveScreen(smsState, archivePages, onSmsAction)
+                                        Destination.Protection -> ProtectionScreen(
+                                            filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
+                                            canRead = smsState.access.read,
+                                            state = protectionState,
+                                            review = reviewPages,
+                                            onAction = onProtectionAction,
+                                        )
+                                        Destination.Settings -> SettingsScreen(settings, language, onAction) {
+                                            OutlinedButton(
+                                                onClick = { selected = Destination.Notifications },
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                                            ) {
+                                                Text(stringResource(R.string.notification_settings_title))
+                                            }
+                                            SmsSettings(smsState, onSmsAction)
+                                        }
+                                        Destination.Notifications -> NotificationSettingsScreen(
+                                            settings.notifications, smsState, onAction, onSmsAction,
+                                        )
+                                    }
                                 }
                             }
                         }

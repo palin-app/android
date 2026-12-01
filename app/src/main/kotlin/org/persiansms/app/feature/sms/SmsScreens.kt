@@ -41,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -116,6 +115,7 @@ import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
+import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.vazirmatn
@@ -153,6 +153,7 @@ internal fun SmsInboxScreen(
     ResetListOnChange(inboxScroll, "${state.inboxFilters}:${state.query}")
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
+    ScreenLoading(state.sending, label = R.string.sms_sending)
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val conversations = inboxPages.collectAsLazyPagingItems()
@@ -164,7 +165,7 @@ internal fun SmsInboxScreen(
                     outdated || state.query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
             )
             ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, onAction)
-            if (waitingForSearch) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoading() || state.inboxActionRunning))
             if (state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
             if (state.access.canSend && state.inboxSelection.isEmpty()) {
                 ExtendedFloatingActionButton(
@@ -253,7 +254,7 @@ private fun ConversationList(
         }
         when {
             waitingForSearch -> Unit
-            state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> item("inbox-loading", "loading") { LoadingRow() }
+            state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> Unit
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
             state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
                 when {
@@ -590,7 +591,7 @@ private fun MessageList(
                     null
                 } else {
                     val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                    match + if (messages.loadState.prepend is LoadState.NotLoading) 0 else 1
+                    match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
                 }
             }.filterNotNull().first()
             listState.scrollToItem(index)
@@ -607,6 +608,8 @@ private fun MessageList(
     }
     BackHandler(searching && !state.threadDeleteMode, onBack = closeSearch)
     BackHandler(state.threadDeleteMode) { onAction(SmsAction.ExitThreadDelete) }
+    val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
+    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.deletingMessages))
     val appearance = state.threadPreferences.appearance
     val scheme = MaterialTheme.colorScheme
     val conversationSurface = when (appearance) {
@@ -638,8 +641,8 @@ private fun MessageList(
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
-                messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id -> LoadingRow()
-                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> LoadingRow()
+                staleMessages -> Unit
+                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> Unit
                 messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
                 messages.itemCount == 0 -> Text(
                     stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
@@ -801,15 +804,7 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
             ) {
-                if (state.sending) {
-                    val label = stringResource(R.string.sms_sending)
-                    CircularProgressIndicator(
-                        Modifier.size(22.dp).clearAndSetSemantics { contentDescription = label },
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
-                }
+                Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
             }
         }
         if (!state.access.sims) {
@@ -865,6 +860,7 @@ internal fun SmsArchiveScreen(
     onAction: (SmsAction) -> Unit,
 ) {
     val archive = pages.collectAsLazyPagingItems()
+    ScreenLoading(state.access.read && archive.isLoading())
     val listState = rememberLazyListState()
     val textCache = remember(state.access.read) { SmsTextCache() }
     val clipboard = rememberMessageClipboard()
@@ -879,7 +875,7 @@ internal fun SmsArchiveScreen(
         }
         when {
             !state.access.read -> item(key = "archive-access", contentType = "access") { SmsAccessPanel(state, onAction) }
-            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Loading -> item("archive-loading", "loading") { LoadingRow() }
+            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Loading -> Unit
             archive.itemCount == 0 && archive.loadState.refresh is LoadState.Error -> item("archive-error", "error") { ErrorRow(archive::retry) }
             archive.itemCount == 0 -> item(key = "archive-empty", contentType = "empty") {
                 MessageEmptyState(
@@ -1041,6 +1037,7 @@ private fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat,
 
 @Composable
 private fun MediaList(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    ScreenLoading(state.media.any { it.state == "downloading" }, label = R.string.mms_downloading)
     var exportKey by rememberSaveable { mutableStateOf<String?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.wap.mms-message")) { uri ->
         val key = exportKey
@@ -1198,11 +1195,9 @@ private fun smsTime(timestamp: Long): String {
     }
 }
 
-@Composable
-private fun LoadingRow() {
-    Box(Modifier.fillMaxWidth().padding(Space.medium), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
-    }
+internal fun LazyPagingItems<*>.isLoading(): Boolean {
+    val loads = loadState
+    return loads.refresh is LoadState.Loading || loads.prepend is LoadState.Loading || loads.append is LoadState.Loading
 }
 
 internal fun LazyListScope.pagingBoundary(items: LazyPagingItems<*>, newer: Boolean) {
@@ -1211,7 +1206,7 @@ internal fun LazyListScope.pagingBoundary(items: LazyPagingItems<*>, newer: Bool
         item("refresh-retry", "retry") { ErrorRow(items::retry) }
     }
     when (if (newer) items.loadState.prepend else items.loadState.append) {
-        is LoadState.Loading -> item("$direction-loading", "loading") { LoadingRow() }
+        is LoadState.Loading -> Unit
         is LoadState.Error -> item("$direction-retry", "retry") {
             TextButton(onClick = items::retry) { Text(stringResource(R.string.sms_retry)) }
         }
@@ -1255,7 +1250,7 @@ private fun ObserveVisibleMessages(
             snapshotFlow {
                 val page = messages.itemSnapshotList.items
                 val atNewest = messages.loadState.prepend.endOfPaginationReached
-                val prependRow = if (messages.loadState.prepend is LoadState.NotLoading) 0 else 1
+                val prependRow = if (messages.loadState.prepend is LoadState.Error) 1 else 0
                 val retryRow = if (messages.loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
                 val layout = list.layoutInfo
                 val rows = layout.visibleItemsInfo.mapNotNull { item ->

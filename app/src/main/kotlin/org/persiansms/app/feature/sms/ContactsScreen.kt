@@ -2,7 +2,6 @@ package org.persiansms.app.feature.sms
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.PersianSearch
 import org.persiansms.app.design.InputKind
+import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsRecipient
@@ -92,9 +91,7 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                 Text(stringResource(R.string.sms_contacts_read_error))
                 TextButton(onClick = { onAction(SmsAction.Retry) }) { Text(stringResource(R.string.sms_retry)) }
             }
-            state.recipients == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            state.recipients == null -> ScreenLoading()
             else -> {
                 val visible = contacts.orEmpty()
                 if (contacts != null && visible.isEmpty()) {

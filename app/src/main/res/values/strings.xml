@@ -234,4 +234,5 @@
     <string name="sms_inbox_pinned_only">Pinned conversations only</string>
     <string name="sms_inbox_reset_filters">Reset filters</string>
     <string name="sms_inbox_filters_empty">No conversations match these filters.</string>
+    <string name="app_loading">Loading</string>
 </resources>

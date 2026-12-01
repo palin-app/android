@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -47,9 +46,11 @@ import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.PageHeading
+import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.feature.sms.ResetListOnChange
+import org.persiansms.app.feature.sms.isLoading
 import org.persiansms.app.feature.sms.pagingBoundary
 import org.persiansms.app.sms.Classification
 import org.persiansms.app.sms.ClassificationConfidence
@@ -65,6 +66,7 @@ internal fun ClassificationReviewScreen(
     onAction: (ProtectionAction) -> Unit,
 ) {
     val messages = review.collectAsLazyPagingItems()
+    ScreenLoading(messages.isLoading() || state.saving)
     val list = rememberLazyListState()
     var pendingArchive by remember { mutableStateOf<Set<Long>?>(null) }
     ResetListOnChange(list, state.filter.toString())
@@ -126,15 +128,11 @@ internal fun ClassificationReviewScreen(
                 }
             }
         }
-        if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading) {
-            item("review-loading", "loading") {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
-        } else if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error) {
+        if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error) {
             item("review-retry", "retry") {
                 TextButton(onClick = messages::retry) { Text(stringResource(R.string.sms_retry)) }
             }
-        } else if (messages.itemCount == 0) {
+        } else if (messages.itemCount == 0 && messages.loadState.refresh is LoadState.NotLoading) {
             item("review-empty", "empty") {
                 MessageEmptyState(
                     icon = R.drawable.ic_filter,

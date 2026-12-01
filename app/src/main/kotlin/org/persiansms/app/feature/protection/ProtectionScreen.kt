@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,6 +32,7 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.design.DetailRow
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.PageHeading
+import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.ReviewMessage
 import java.text.NumberFormat
@@ -61,6 +60,15 @@ internal fun ProtectionScreen(
             onAction(ProtectionAction.DismissNotice)
         }
     }
+    val scanning = canRead && state.scan?.status == ScanStatus.RUNNING
+    val scanned = state.totals?.sumOf { it.count }
+    val total = state.incoming
+    val progress = if (scanning && scanned != null && total != null && scanned < total) scanned.toFloat() / total else null
+    ScreenLoading(
+        visible = scanning || canRead && !state.reviewOpen && state.totals == null,
+        label = if (scanning) R.string.protection_scan_running else R.string.app_loading,
+        progress = progress,
+    )
     BackHandler(enabled = state.reviewOpen) { onAction(ProtectionAction.CloseReview) }
     Box(Modifier.fillMaxSize()) {
         if (canRead && state.reviewOpen) {
@@ -160,13 +168,6 @@ private fun ScanControls(state: ProtectionUiState, onAction: (ProtectionAction) 
             ScanStatus.FAILED -> R.string.protection_scan_failed
         }
         Text(stringResource(label))
-        if (scan.status == ScanStatus.RUNNING) {
-            if (scanned != null && total != null && scanned < total) {
-                LinearProgressIndicator(progress = { scanned.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-        }
         val seconds = scan.elapsedMillis / 1_000.0
         val rate = if (seconds > 0) reviewNumber(scan.processed / seconds) else stringResource(R.string.protection_rate_unavailable)
         Text(
@@ -207,11 +208,8 @@ private fun EvaluationSummary(state: ProtectionUiState, onAction: (ProtectionAct
         Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             Text(stringResource(R.string.protection_evaluation), style = MaterialTheme.typography.titleLarge)
             if (totals == null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                    CircularProgressIndicator()
-                    TextButton(onClick = { onAction(ProtectionAction.Refresh) }) {
-                        Text(stringResource(R.string.protection_refresh))
-                    }
+                TextButton(onClick = { onAction(ProtectionAction.Refresh) }) {
+                    Text(stringResource(R.string.protection_refresh))
                 }
             } else {
                 EvaluationRow(R.string.protection_reviewed, totals.sumOf { it.reviewed })

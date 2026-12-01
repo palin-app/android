@@ -234,4 +234,5 @@
     <string name="sms_inbox_pinned_only">فقط گفت‌وگوهای سنجاق‌شده</string>
     <string name="sms_inbox_reset_filters">بازنشانی فیلترها</string>
     <string name="sms_inbox_filters_empty">گفت‌وگویی مطابق این فیلترها پیدا نشد.</string>
+    <string name="app_loading">در حال بارگذاری</string>
 </resources>
