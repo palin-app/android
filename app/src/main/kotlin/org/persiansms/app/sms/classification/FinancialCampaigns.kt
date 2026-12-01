@@ -9,6 +9,7 @@ internal object FinancialCampaigns {
     private const val ASSET = """(?:طلا|نقره|سکه|رمز ?ارز|ارز دیجیتال)(?:ی)?"""
     private const val CREDIT = """(?:وام|تسهیلات|اعتبار (?:خرید|قسطی)|خرید (?:اعتباری|قسطی)|پرداخت قسطی)"""
     private const val CASH = CommercialTerms.VALUE
+    private const val LINK = ClassificationText.LINK
     private val payoff = Cue(phrase(
         """کشبک|(?:برگشت|بازگشت) (?:وجه|پول|مبلغ)|(?:مبلغ|درصدی از) (?:هر |اولین )?خرید[^.!؟؛;\n]{0,28} """ +
             """(?:بر ?می ?گرد(?:ه|د)|پس داده می ?شود)|""" +
@@ -76,6 +77,29 @@ internal object FinancialCampaigns {
         """بدون (?:پرداخت )?(?:کارمزد|کمیسیون)|کارمزد[^.!؟؛;\n]{0,32} صفر|هوشمندانه(?: تر)?|""" +
             """پس ?انداز مستمر|افزودن به دارایی|اضافه کردن[^.!؟؛;\n]{0,40} به دارایی|کم هزینه""",
     ), 2)
+    private val investmentProduct = Cue(phrase(
+        """صندوق (?:طلا|درامد ثابت|سهامی|سرمایه گذاری)|طلای اب ?شده|اوراق (?:بهادار|درامد ثابت)|""" +
+            """سرمایه گذاری (?:در|روی|انلاین)|معامله (?:انلاین|انی) (?:طلا|نقره|رمز ?ارز)""",
+    ), 3)
+    private val investmentAction = Cue(phrase(
+        """شروع (?:کنید|به سرمایه گذاری)|(?:سرمایه گذاری|معامله|خرید) کنید|""" +
+            """برای (?:سرمایه گذاری|معامله|شروع)|(?:خرید|معامله|سرمایه گذاری) *(?=[:：]|$LINK)|""" +
+            """واحد(?: ?های)? صندوق (?:بخرید|انتخاب کنید)|همین حالا بخرید|invest now""",
+    ), 3)
+    private val investmentTerms = Cue(phrase(
+        """سود (?:روز ?شمار|ثابت|تضمینی|سالانه)|بازدهی (?:بیشتر|سالانه|بالا)|بدون (?:ریسک|کارمزد|کمیسیون)|""" +
+            """کارمزد (?:صفر|کم)|با حداقل $CASH|از $CASH شروع|تضمین اصل سرمایه|نقدشوندگی (?:بالا|فوری)|""" +
+            """(?:سود|بازدهی) [0-9]{1,3} *درصد|[0-9]{1,3} *درصد (?:سود|بازدهی)""",
+    ), 2)
+    private val marketQuote = Cue(phrase(
+        """قیمت(?: (?:هر|امروز|لحظه ?ای|روز|یک|گرم|مثقال)){0,4} (?:طلای?|نقره|سکه)""" +
+            """[^.!؟؛;\n]{0,48}(?:به|از) $CASH(?: (?:رسید|گذشت|عبور کرد|شد))?""",
+    ), 4)
+    private val quoteAction = Cue(phrase(
+        """(?:خرید|معامله) (?:طلای?|نقره|سکه) (?:از|به صورت انلاین)|(?:خرید|معامله) (?:طلای?|نقره|سکه) *(?=[:：]|$LINK)|""" +
+            """(?:با|روی) (?:طلای?|نقره|سکه)[^.!؟؛;\n]{0,24} سرمایه گذاری کنید|""" +
+            """(?:طلای?|نقره|سکه) (?:را |رو )?(?:بخرید|معامله کنید)|دارایی(?:ت|تان|تون)? (?:را|رو) طلا کنید""",
+    ), 3)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(promise, qualifying, promiseDetail) ->
@@ -91,7 +115,9 @@ internal object FinancialCampaigns {
         evidence.matches(loan, loanAction, loanTerms, WEB) ->
             ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(assetReady, saveAction, route = WEB) ||
-            evidence.matches(asset, saveAction, savePitch, WEB) ->
+            evidence.matches(asset, saveAction, savePitch, WEB) ||
+            evidence.matches(investmentProduct, investmentAction, investmentTerms, WEB) ||
+            evidence.matches(marketQuote, quoteAction, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.LINKED_OFFER)
         else -> null
     }

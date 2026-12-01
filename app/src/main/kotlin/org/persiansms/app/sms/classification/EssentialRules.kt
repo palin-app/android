@@ -15,7 +15,9 @@ internal object EssentialRules {
     private const val EXPIRY = """(?:به پایان (?:رسید|می ?رسد)|رو به اتمام(?: است)?|منقضی (?:شد(?:ه)?|می ?شود|خواهد شد)|تاریخ (?:اتمام|انقضا)|اتمام اعتبار|پایان اعتبار)"""
     private const val AMOUNT = """[+\-−]? *(?:[0-9]{1,3}(?:[.,،٬ ][0-9]{3}){1,5}|[0-9]{1,16})(?:[.٫][0-9]{1,2})?(?![0-9])"""
     private const val FIELD = """(?: *[:=：] *| +)"""
-    private const val DATE_OR_TIME = """(?:[0-9]{1,4}[/.-][0-9]{1,2}[/.-][0-9]{1,4}|[0-9]{1,2}:[0-9]{2})"""
+    private const val DATE = """[0-9]{1,4}[/.-][0-9]{1,2}[/.-][0-9]{1,4}"""
+    private const val TIME = """[0-9]{1,2}:[0-9]{2}"""
+    private const val DATE_OR_TIME = """(?:$DATE|$TIME)"""
     private const val PLAN = """(?:بسته|اینترنت همراه|سرویس اینترنت)"""
     private const val PLAN_DETAIL = """(?: (?:اینترنت|مکالمه|فعلی|فعال|هدیه|ترکیبی|همراه)| [0-9]{1,5} *(?:روزه|ساعته|ماهه|گیگ(?:ابایت)?|مگ(?:ابایت)?)){0,5}"""
     private const val CREDIT_REQUEST = """(?:اعتبار|وام|تسهیلات|خرید(?: اقساطی| قسطی| اعتباری)?)"""
@@ -126,6 +128,10 @@ internal object EssentialRules {
         """(?:بسته|اینترنت|سیم ?کارت)[^.!؟؛;\n]{0,120}(?:برای شما|برای سیم ?کارت شما|روی خط شما) (?:فعال|تمدید) $COMPLETED""",
     )
     val mobileBalanceQuery = phrase("""(?:حجم|مانده|باقی ?مانده) اعتبار *[:=：] *${ClassificationRules.USSD}""")
+    val datedCallNotice = phrase(
+        """شما در تاریخ *[:=،]? *$DATE[ ،,]{1,5}(?:ساعت )?$TIME(?::[0-9]{2})?""" +
+            """[^.!؟؛;\n]{0,36}?[0-9]{1,3} تماس از (?:شماره )?\+?[0-9]{9,15}""",
+    )
 
     val notices = listOf(
         EssentialRule(

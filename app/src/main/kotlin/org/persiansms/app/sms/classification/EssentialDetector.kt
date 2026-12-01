@@ -76,6 +76,7 @@ internal object EssentialDetector {
 
     private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
         val text = message.lines
+        if (datedCallNotice.containsMatchIn(text) && message.hasSignInReward) return true
         if ("بسته" !in text && "اینترنت" !in text && "سیم" !in text) return false
         message.clauses.any { clause ->
             mobileState.findAll(clause).any { isActual(clause, it) } ||

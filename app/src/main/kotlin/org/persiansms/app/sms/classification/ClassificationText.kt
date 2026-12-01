@@ -28,10 +28,13 @@ internal class ClassificationText(body: String) {
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(campaignEvidence) }
+    val hasSignInReward by lazy(LazyThreadSafetyMode.NONE) { AcquisitionCampaigns.hasSignInReward(campaignEvidence) }
     val expandedCampaign by lazy(LazyThreadSafetyMode.NONE) {
         financialCampaign ?: RetailAndOutreachCampaigns.match(this, campaignEvidence)
             ?: MarketLifecycleCampaigns.match(campaignEvidence)
-            ?: AcquisitionCampaigns.match(campaignEvidence)
+            ?: AcquisitionCampaigns.match(this, campaignEvidence)
+            ?: StorefrontCampaigns.match(this, campaignEvidence)
+            ?: if (LINK in campaignText) DigitalDiscoveryCampaigns.match(campaignEvidence) else null
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }

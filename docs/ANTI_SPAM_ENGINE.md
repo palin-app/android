@@ -163,3 +163,11 @@ Purchase conditions immediately before a comma or after a credit claim can disam
 The campaign rules feed existing adaptive matching and versioned history scans. Room storage, old fingerprints, single-sample activation, and manual override precedence are unchanged.
 
 Public wording references include [conditional charge and referral offers](https://t.me/s/irancell/1329), [return offers](https://t.me/s/irancell?after=3237), and [the distinction between service purchase and activation receipt](https://t.me/s/mcinews/1695).
+
+## Built-in rule version 23
+
+Retail catalog and limited-stock offers require a shopping action and separate merchandise or sales terms. Return offers pair an unfinished cart or an invitation to come back with a concrete next purchase or redemption cue. Food delivery ads link a food-service subject to both an order action and a selling point. A distributed redemption code can corroborate an independently quantified discount.
+
+Streaming offers use separate access terms, viewing invitations, or vouchers. Software acquisition requires a distinct launch or trial benefit, while job-platform acquisition can qualify through explicit discovery of open roles. Course and recruitment matches require enrollment or application language and separate terms. Investment price headlines require a related purchase or investment invitation before a link can support the decision.
+
+First sign-in offers recognize quantified mobile rewards and platform-specific installation instructions. Paid referral offers require a separate reward amount or redemption action. Package catalogs require multiple priced plans alongside a selection pitch and an activation route. A dated call notice with a caller number takes service priority when a first sign-in reward accompanies it. The existing adaptive matching and manual override flow remain in use.

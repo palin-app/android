@@ -4,6 +4,7 @@ import org.persiansms.app.sms.classification.CampaignEvidence.Cue
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 
 internal object MarketLifecycleCampaigns {
     private val browsing = Cue(phrase(
@@ -110,6 +111,18 @@ internal object MarketLifecycleCampaigns {
     private val dialing = Cue(phrase(
         """کد (?:دستوری|زیر)|(?:را|رو) شمارهگیری (?:نمایید|کنید)|شمارهگیری""",
     ), 2)
+    private const val MOBILE_PLAN_PRICE = """[0-9]{1,4} *(?:گیگ(?:ابایت)?|مگ(?:ابایت)?)(?:ی)?(?: اینترنت)?[^.!؟؛;\n]{0,40} $VALUE"""
+    private val pricedPlans = Cue(phrase(
+        """$MOBILE_PLAN_PRICE[\s،,:;]{1,20}$MOBILE_PLAN_PRICE""",
+    ), 3)
+    private val planOffer = Cue(phrase(
+        """بسته (?:پیشنهاد(?:ی)?|منتخب|ویژه|اختصاصی)|بسته امروز|(?:ویژه|مخصوص) شما|""" +
+            """(?:پیشنهاد|انتخاب) (?:امروز|اختصاصی)|تنوع بسته""",
+    ), 3)
+    private val planAction = Cue(phrase(
+        """(?:کد|لینک) (?:خرید|فعالسازی)|(?:جهت|برای) (?:خرید|فعالسازی)|انتخاب بسته|""" +
+            """(?:خرید|فعالسازی) (?:بسته|از طریق)|مشاهده و فعالسازی|کد *[:：] *(?=${ClassificationRules.USSD})""",
+    ), 2)
     private val completedPlan = phrase(
         """(?:بسته|سرویس اینترنت)[^!?؟؛;]{0,155} (?:شما|تان)[^!?؟؛;]{0,100} به (?:پایان|اتمام) """ +
             """(?:رسید|رسیده)(?: است)?""",
@@ -126,6 +139,7 @@ internal object MarketLifecycleCampaigns {
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.PURCHASE_INCENTIVE)
         !completedPlan.containsMatchIn(evidence.text) &&
             (evidence.matches(telecom, telecomAction, telecomPitch, PURCHASE) ||
+                evidence.matches(pricedPlans, planOffer, planAction, PURCHASE) ||
                 evidence.matches(telecomCatalog, telecomEnrollment, dialing, PURCHASE)) ->
             ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         evidence.matches(referral, referralAction, reward) ->
