@@ -283,6 +283,15 @@ private fun ConversationList(
                     contentType = conversations.itemContentType { "conversation" },
                 ) { index ->
                     val conversation = conversations[index] ?: return@items
+                    val previous = if (index > 0) conversations.peek(index - 1) else null
+                    val next = if (index + 1 < conversations.itemCount) conversations.peek(index + 1) else null
+                    val sectionGap = previous != null && previous.pinned != conversation.pinned
+                    val startsSection = sectionGap || index == 0 && conversations.loadState.prepend.endOfPaginationReached
+                    val endsSection = if (next != null) {
+                        next.pinned != conversation.pinned
+                    } else {
+                        index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached
+                    }
                     val timestamp = conversation.latest.date
                     val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
                         calendar.timeInMillis = timestamp
@@ -294,8 +303,9 @@ private fun ConversationList(
                         contact = contactFor(conversation.latest.address, contacts, state.access.contacts),
                         textCache = textCache,
                         date = date,
-                        first = index == 0 && conversations.loadState.prepend.endOfPaginationReached,
-                        last = index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached,
+                        startsSection = startsSection,
+                        endsSection = endsSection,
+                        sectionGap = sectionGap,
                         state = state,
                         onAction = onAction,
                     )
@@ -425,8 +435,9 @@ private fun ConversationRow(
     contact: SmsContact?,
     textCache: SmsTextCache,
     date: String,
-    first: Boolean,
-    last: Boolean,
+    startsSection: Boolean,
+    endsSection: Boolean,
+    sectionGap: Boolean,
     state: SmsUiState,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -440,11 +451,13 @@ private fun ConversationRow(
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val preview = smsText(row.body, textCache, preview = true)
-    val top = if (first) 24.dp else 0.dp
-    val bottom = if (last) 24.dp else 0.dp
+    val top = if (startsSection) Space.gutter else 0.dp
+    val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape)
+        modifier = Modifier.fillMaxWidth()
+            .padding(top = if (sectionGap) Space.medium else 0.dp)
+            .clip(shape)
             .then(if (selecting) Modifier.semantics { selected = checked } else Modifier)
             .combinedClickable(
                 onLongClickLabel = stringResource(if (selecting) R.string.sms_inbox_select else R.string.sms_inbox_row_actions),
@@ -459,7 +472,11 @@ private fun ConversationRow(
                     else onAction(SmsAction.OpenThread(row, fromSearch = state.query.isNotBlank()))
                 },
             ),
-        color = if (checked) colors.secondaryContainer else colors.surfaceContainerLow,
+        color = when {
+            checked -> colors.secondaryContainer
+            conversation.pinned -> colors.surfaceContainer
+            else -> colors.surfaceContainerLow
+        },
         shape = shape,
     ) {
         Column {
@@ -475,12 +492,6 @@ private fun ConversationRow(
                 } else SmsAvatar(contact)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                        if (conversation.pinned) {
-                            Icon(
-                                painterResource(R.drawable.ic_pin), stringResource(R.string.sms_inbox_pinned),
-                                Modifier.align(Alignment.CenterVertically).size(16.dp), tint = colors.onSurfaceVariant,
-                            )
-                        }
                         if (muted) {
                             Icon(
                                 painterResource(R.drawable.ic_mute), stringResource(R.string.sms_inbox_muted),
@@ -509,29 +520,42 @@ private fun ConversationRow(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (conversation.unread > 0) {
-                            val number = localizedNumber(conversation.unread)
-                            val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
-                            Box(Modifier.weight(0.38f), contentAlignment = Alignment.CenterEnd) {
-                                Surface(
-                                    color = colors.tertiaryContainer,
-                                    contentColor = colors.onTertiaryContainer,
-                                    shape = CircleShape,
-                                ) {
-                                    Text(
-                                        number,
-                                        modifier = Modifier.clearAndSetSemantics { contentDescription = label }
-                                            .padding(horizontal = Space.small, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        textAlign = TextAlign.Center,
+                        if (conversation.unread > 0 || conversation.pinned) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                            ) {
+                                if (conversation.pinned) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_pin),
+                                        stringResource(R.string.sms_inbox_pinned),
+                                        modifier = Modifier.size(16.dp),
+                                        tint = colors.onSurfaceVariant,
                                     )
+                                }
+                                if (conversation.unread > 0) {
+                                    val number = localizedNumber(conversation.unread)
+                                    val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
+                                    Surface(
+                                        color = colors.tertiaryContainer,
+                                        contentColor = colors.onTertiaryContainer,
+                                        shape = CircleShape,
+                                    ) {
+                                        Text(
+                                            number,
+                                            modifier = Modifier.clearAndSetSemantics { contentDescription = label }
+                                                .padding(horizontal = Space.small, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            if (!last) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
+            if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
         InboxConversationMenu(conversation, state, menuOpen && !selecting, { menuOpen = false }, onAction)
     }
