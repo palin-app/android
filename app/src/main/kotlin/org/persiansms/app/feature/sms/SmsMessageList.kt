@@ -65,8 +65,10 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.LocalAppDateLocale
+import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.AuthenticationDetector
@@ -166,6 +168,7 @@ internal fun MessageList(
                 else -> {
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
+                    val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
                     if ((target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
@@ -188,6 +191,7 @@ internal fun MessageList(
                             val message = messages[index] ?: return@items
                             MessageBubble(
                                 message, thread.spam, onAction, clipboard, clockFormatter, textCache,
+                                incomingOnStart = incomingOnStart,
                                 textScale = state.threadPreferences.textScale ?: defaultTextScale,
                                 appearance = appearance,
                                 selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
@@ -251,6 +255,7 @@ private fun MessageBubble(
     clipboard: ClipboardManager?,
     clockFormatter: LocalizedDateFormat,
     textCache: SmsTextCache,
+    incomingOnStart: Boolean,
     textScale: Float = 1f,
     appearance: ThreadAppearance = ThreadAppearance.Default,
     selectedForAction: Boolean? = null,
@@ -261,28 +266,28 @@ private fun MessageBubble(
     var menu by remember(message.id) { mutableStateOf(false) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val leading = incoming
+    val alignToStart = incoming == incomingOnStart
     val colors = MaterialTheme.colorScheme
     val bubbleColor = when {
-        leading -> colors.surfaceContainerHigh
+        incoming -> colors.surfaceContainerHigh
         appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
         appearance == ThreadAppearance.Contrast -> colors.primary
         else -> colors.primaryContainer
     }
     val bubbleContent = when {
-        leading -> colors.onSurface
+        incoming -> colors.onSurface
         appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
         appearance == ThreadAppearance.Contrast -> colors.onPrimary
         else -> colors.onPrimaryContainer
     }
-    val linkColor = if (leading) colors.primary else bubbleContent
+    val linkColor = if (incoming) colors.primary else bubbleContent
     val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) linkColor else Color.Unspecified)
     val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
     Row(
         Modifier.fillMaxWidth().then(selection),
-        horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (alignToStart) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
         if (selectedForAction != null) Checkbox(
@@ -290,12 +295,12 @@ private fun MessageBubble(
             onCheckedChange = null,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
-        if (!leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        if (!alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
         Surface(
             modifier = Modifier.weight(0.74f, fill = false),
             color = bubbleColor,
             contentColor = bubbleContent,
-            shape = messageBubbleShape(leading),
+            shape = messageBubbleShape(alignToStart),
         ) {
             Box {
                 Column(
@@ -348,7 +353,7 @@ private fun MessageBubble(
                 }
             }
         }
-        if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        if (alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
     }
     if (confirmRetry && selectedForAction == null) {
         AlertDialog(
