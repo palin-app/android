@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -92,19 +93,18 @@ internal fun SmsMenu(items: List<SmsMenuItem>) {
 
 @Composable
 internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpty()) {
-    val shape = MaterialTheme.shapes.medium
     val photo = contact?.photo
     if (photo != null) {
         Image(
             photo.asImageBitmap(),
             contentDescription = null,
-            modifier = Modifier.size(44.dp).clip(shape),
+            modifier = Modifier.size(44.dp).clip(CircleShape),
             contentScale = ContentScale.Crop,
         )
     } else {
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = shape,
+            shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {

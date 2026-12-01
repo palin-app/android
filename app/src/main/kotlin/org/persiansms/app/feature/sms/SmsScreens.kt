@@ -486,8 +486,11 @@ private fun ConversationRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
             ) {
                 if (checked) {
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onSecondaryContainer)
+                    Box(
+                        Modifier.size(44.dp).background(colors.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
                     }
                 } else SmsAvatar(contact)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {

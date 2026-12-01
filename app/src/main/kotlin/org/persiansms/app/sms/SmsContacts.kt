@@ -3,6 +3,11 @@ package org.persiansms.app.sms
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.net.Uri
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -107,7 +112,7 @@ internal class SmsContacts(private val context: Context) {
             if (entry.name == null && entry.photoUri == null && entry.lookupUri == null) return@withContext null
             val photo = entry.photoUri?.let { value ->
                 try {
-                    resolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it) }
+                    resolver.openInputStream(Uri.parse(value))?.use { BitmapFactory.decodeStream(it)?.toCircularAvatar() }
                 } catch (_: IOException) {
                     null
                 }
@@ -122,6 +127,20 @@ internal class SmsContacts(private val context: Context) {
         } catch (_: IllegalArgumentException) {
             null
         }
+    }
+
+    private fun Bitmap.toCircularAvatar(): Bitmap {
+        val size = minOf(width, height)
+        val radius = size / 2f
+        val shader = BitmapShader(this, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        shader.setLocalMatrix(Matrix().apply {
+            setTranslate((size - width) / 2f, (size - height) / 2f)
+        })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader }
+        val avatar = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        avatar.density = density
+        Canvas(avatar).drawCircle(radius, radius, radius, paint)
+        return avatar
     }
 
     private fun lookup(address: String): ContactDetails {
