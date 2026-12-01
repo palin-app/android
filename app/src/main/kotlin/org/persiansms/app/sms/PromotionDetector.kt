@@ -12,11 +12,14 @@ internal object PromotionDetector {
 
     fun detect(message: ClassificationText, sender: String): Evidence {
         val text = message.marketingText
+        val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
+        CampaignTemplates.headline(text, message.hasUnsubscribe)?.let { reason ->
+            return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
+        }
         val offers = cues(PromotionRules.offers, text).filterNot { cue ->
             val end = cue.range.last + 1
             PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length)))
         }
-        val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
         if (offers.isEmpty()) return Evidence(false, footer)
 
         val supporting = cues(PromotionRules.supporting, text)
@@ -49,15 +52,19 @@ internal object PromotionDetector {
     }
 
     private fun corroboration(offer: Cue, supporting: List<Cue>): List<Cue> {
-        val conditional = offer.rule.reason == ClassificationReason.CONDITIONAL_REWARD
+        val requiredAction = when (offer.rule.reason) {
+            ClassificationReason.CONDITIONAL_REWARD -> ClassificationReason.QUALIFYING_PURCHASE
+            ClassificationReason.RECURRING_SERVICE_OFFER -> ClassificationReason.ACTIVATION_INSTRUCTIONS
+            else -> null
+        }
         val generalOffer = offer.rule.weight == PromotionRules.GENERAL_OFFER_WEIGHT
-        val available = supporting.filter(offer::near)
+        val available = supporting.filter { it.rule.reason != offer.rule.reason && offer.near(it) }
         val action = available.filter { cue ->
             cue.rule.part == PromotionPart.ACTION &&
-                (!conditional || cue.rule.reason == ClassificationReason.QUALIFYING_PURCHASE) &&
+                (requiredAction == null || cue.rule.reason == requiredAction) &&
                 (!generalOffer || cue.rule.reason != ClassificationReason.QUALIFYING_PURCHASE)
         }.maxByOrNull { it.rule.weight }
-        if ((conditional || generalOffer) && action == null) return emptyList()
+        if ((requiredAction != null || generalOffer) && action == null) return emptyList()
 
         val deadline = available.firstOrNull { it.rule.part == PromotionPart.DEADLINE && (action == null || it.near(action)) }
         val terms = available.firstOrNull {

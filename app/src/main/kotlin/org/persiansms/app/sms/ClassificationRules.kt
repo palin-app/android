@@ -1,6 +1,8 @@
 package org.persiansms.app.sms
 
 internal object ClassificationRules {
+    const val USSD = """[*＊#＃][0-9]{1,8}(?:\s*[*＊]\s*[0-9]{1,8}){0,7}\s*[#＃]"""
+
     val code = phrase("""[0-9]{4,8}""")
     val originalDigits = Regex("""(?<!\p{Nd})\p{Nd}{4,8}(?!\p{Nd})""")
     val explicitAuthentication = phrase(
@@ -13,6 +15,8 @@ internal object ClassificationRules {
             """to (?:sign in|log in|verify your (?:account|phone)|reset your password)""",
     )
     val genericAuthentication = phrase("""your(?: [a-z][a-z0-9&'-]{0,24}){0,3} code|کد شما|(?:kod|code)e? shoma""")
+    val activationCode = Regex("""کد ?فعال ?سازی|activation code""")
+    val dialingInstructions = Regex("""[ :=،]{0,8}(?:\n *){0,2}$USSD""")
     val codeLabel = Regex("""(?<![\p{L}\p{N}_])(?:code|کد)(?=\s*[:=])""")
     val forwardCodeLink = Regex(
         """[\s:=\-–—،,.\[\](){}<>«»#]*(?:(?:is(?: as follows)?|for you|شما(?:ست)?|عبارت است از|به شرح زیر است|است|می ?باشد)[\s:=\-–—،,.\[\](){}<>«»#]+){0,2}""",
@@ -42,7 +46,7 @@ internal object ClassificationRules {
     val amountPrefix = Regex("""[\p{Sc}%٪+]\s*$""")
     val amountSuffix = Regex("""[\p{Sc}%٪]""")
     val unrelatedNumberFormats = listOf(
-        Regex("""[*＊#＃](?:[0-9]+\s*[*＊]\s*)*[0-9]+\s*[#＃]"""),
+        Regex(USSD),
         Regex("""(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?(?![0-9])"""),
         Regex("""(?<![0-9])(?:[0-9]{1,4}\s*[/.\-]\s*){2}[0-9]{1,4}(?![0-9])"""),
         Regex("""(?<![0-9])(?:[0-9]{4}[-/.][0-9]{1,2}|[0-9]{1,2}[-/.][0-9]{4})(?![0-9])"""),

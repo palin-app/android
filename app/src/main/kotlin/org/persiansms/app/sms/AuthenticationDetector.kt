@@ -17,7 +17,9 @@ internal object AuthenticationDetector {
         }
 
         val text = message.lines
-        val explicitLabels = rules.explicitAuthentication.findAll(text).toList()
+        val explicitLabels = rules.explicitAuthentication.findAll(text).filterNot {
+            rules.activationCode.matches(it.value) && rules.dialingInstructions.matchAt(text, it.range.last + 1) != null
+        }.toList()
         val rawGenericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text)).toList()
         val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash
         if (!unclear && rawGenericLabels.isEmpty()) return null
