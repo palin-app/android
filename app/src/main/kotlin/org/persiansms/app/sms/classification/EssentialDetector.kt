@@ -36,6 +36,7 @@ internal object EssentialDetector {
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
+                            !(rule.signal == ProtectionSignal.FINANCIAL && conditionalCredit(message, clause, it)) &&
                             !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
                             !(rule.reason == ClassificationReason.BILLING_UPDATE &&
                                 CompactCampaigns.isBillTeaser(message, it.value))
@@ -76,7 +77,11 @@ internal object EssentialDetector {
     private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
         val text = message.lines
         if ("بسته" !in text && "اینترنت" !in text && "سیم" !in text) return false
-        message.clauses.any { clause -> mobileState.findAll(clause).any { isActual(clause, it) } } ||
+        message.clauses.any { clause ->
+            mobileState.findAll(clause).any { isActual(clause, it) } ||
+                datedMobileActivation.findAll(clause).any { isActual(clause, it) } ||
+                personalizedMobileExpiry.findAll(clause).any { isActual(clause, it) }
+        } ||
             ((mobileExpiryField.containsMatchIn(text) || mobileRenewalStatus.containsMatchIn(text)) &&
                 mobileUsage.containsMatchIn(text)) ||
             (mobileUsageWindow.containsMatchIn(text) && mobileUsageRate.containsMatchIn(text)) ||
@@ -98,6 +103,14 @@ internal object EssentialDetector {
         return !EssentialRules.conditions.containsMatchIn(before + evidence.value) && !followingCondition.containsMatchIn(after)
     }
 
+    private fun conditionalCredit(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
+        val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
+        return conditionalRewardTail.containsMatchIn(after) &&
+            creditSubject.containsMatchIn(evidence.value) &&
+            !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
+            message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER
+    }
+
     private fun isCampaignRenewal(clause: String, evidence: MatchResult): Boolean = with(EssentialRules) {
         val start = (evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0)
         val before = clause.substring(start, evidence.range.first)
@@ -117,6 +130,11 @@ internal object EssentialDetector {
     private val followingCondition = Regex(
         """^ +(?:تنها |فقط )?(?:در صورت(?:ی که)?|به شرط(?: اینکه)?|در ازای|به ازای|به محض|با انجام|پس از) """ +
             """(?:هر |اولین )?(?:خرید|ثبت ?نام|عضویت|تمدید|فعال ?سازی|پرداخت)(?![\p{L}\p{N}])""",
+    )
+    private val creditSubject = ClassificationRules.phrase("""پاداش|اعتبار|هدیه|کیف(?: ?پول)?""")
+    private val conditionalRewardTail = Regex(
+        """^ *[،,:]? *(?:فقط|تنها|مشروط به) *(?:(?:با|پس از|در صورت) +)?(?:انجام )?""" +
+            """(?:اولین|نخستین|هر) (?:خرید|پرداخت|تراکنش)(?![\p{L}\p{N}])""",
     )
     private val balanceCue = Regex("""(?:مانده|موجودی) (?:حساب|کارت)(?: شما)?""")
     private val numericBalance = Regex("""^ *(?:[:=،] *)?[+\-−]?[0-9]""")

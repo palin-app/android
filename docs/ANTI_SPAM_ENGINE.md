@@ -139,3 +139,15 @@ The nearby-evidence matcher retains the archive threshold of seven. A strong sub
 Authentication, structured banking fields, completed payments, security alerts, service confirmations, and personal notices retain priority. A bare balance mention can be treated as an offer only when the same clause immediately qualifies it and the cashback matcher independently corroborates the campaign. Recorded numeric balances and completed transactions retain their existing protection. Applicant-specific recruitment updates also get service protection.
 
 Version 20 uses the existing history scan and manual override flow. The confirmed new commercial families can supply an intent family to adaptive learning when the earlier context matcher did not recognize one. Existing exact keys, ordered context keys, protection checks, vote precedence, and sample limits continue to apply.
+
+## Built-in rule version 21
+
+The existing bounded evidence scorer now recognizes commercial lifecycle cues across more industries. Product browsing, a left cart, stock returning, and a price drop can support a retention decision. Trials, cross-brand offers, referral incentives, driver recruitment, and feature and milestone announcements each require additional independent terms or a clear invitation. Independent acquisition and benefit cues can qualify without a link. Body-level brand aliases are sector context only. Sender identifiers do not enter these decisions.
+
+Operator offers now recognize personalized package selection, an invitation to buy or activate through a dial code, conditional internet gifts, and opt-in recurring recharge. A dated activation or recipient-specific expiry of an existing package retains service protection, including when the same message advertises another product. A conditional reward headline needs corroboration from acquisition terms. The narrow exception for a purported completed credit requires immediate qualifying language and yields to structured banking fields or a transaction reference.
+
+The runtime uses the existing contextual and adaptive paths. Exact and ordered-context adaptive fingerprints retain their inputs. Public mobilization remains subject to specific solicitation and public context. Versioned historical review retains the existing provenance and manual override checks.
+
+Local corpus review used normalized variable slots and bounded token-shingle matching to find recurring families. Repeated messages were inspected for service or transaction evidence before applying changes to runtime rules. The previously disputed examples remain a separate evaluation set.
+
+Public wording references include [driver incentives](https://t.me/s/snappdrivers/11020), [credit and cashback offers](https://www.youtube.com/watch?v=_zuWMTHnSxU), [education promotions](https://t.me/s/faradars/6187), and [hosting campaigns](https://t.me/s/iranservercom?before=781).

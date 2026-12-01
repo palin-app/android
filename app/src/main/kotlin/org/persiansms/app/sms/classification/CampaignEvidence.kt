@@ -9,6 +9,16 @@ internal object CampaignText {
     private val shortToman = Regex("""(?<![\p{L}\p{N}])([0-9]{1,8}) *ت(?![\p{L}\p{N}])""")
     private val thousands = Regex("""(?<![0-9])[0-9]{1,3}(?:[,٬][0-9]{3}){1,4}(?![0-9])""")
     private val colloquial = listOf(
+        ClassificationRules.phrase("""سبد ?خرید(?: ?(?:م|ت|ش|مون|تون|شون|مان|تان|شان))?""") to "سبدخرید",
+        ClassificationRules.phrase("""پیشنهاد ?(?:مون|تون|شون)""") to "پیشنهاد",
+        ClassificationRules.phrase("""هدیه ?(?:مون|تون|شون)""") to "هدیه",
+        ClassificationRules.phrase("""(?:می[ -]?)?تونی (?:بگیری|دریافت کنی)|mitoni begiri""") to "می توانید دریافت کنید",
+        ClassificationRules.phrase("""(?:وقتشه|vaghteshe)""") to "وقتش رسیده",
+        ClassificationRules.phrase("""(?:ye|yek) sefaresh bede""") to "یه سفارش بده",
+        ClassificationRules.phrase("""(?:az dastesh nadeh?|faghat emshab)""") to "فرصت محدود",
+        ClassificationRules.phrase("""(?:kharid kon|kharid konid|shop now)""") to "خرید کنید",
+        ClassificationRules.phrase("""دیجی[.-]کالا""") to "دیجی کالا",
+        ClassificationRules.phrase("""اسنپ[.-]فود""") to "اسنپ فود",
         ClassificationRules.phrase("""فعالش (?:کن(?:ید|ین)?|کنین)|(?:faal|fa'al) kon(?:id|in)?""") to "فعالسازی کنید",
         ClassificationRules.phrase("""(?:کلیک|کلیك) (?:کنید|کنین|کن)|click here|click kon(?:id)?""") to "کلیک کنید",
         ClassificationRules.phrase("""شماره[ -]?گیری(?: کنید)?|dial now""") to "شمارهگیری",

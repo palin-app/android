@@ -111,6 +111,14 @@ internal object EssentialRules {
     val mobileRenewalStatus = phrase(
         """(?:این|همین) بسته(?: (?:اینترنت|مکالمه))? تمدید خودکار (?:ندارد|نخواهد شد|نمی شود|غیر ?فعال است)""",
     )
+    val personalizedMobileExpiry = phrase(
+        """$PLAN[^.!؟؛;\n]{0,90} (?:شما|تان)""" +
+            """(?:[ :،,][^.!؟؛;\n]{0,48}?)? (?:به پایان|به اتمام) (?:رسید|رسیده(?: است)?)""",
+    )
+    val datedMobileActivation = phrase(
+        """$PLAN$PLAN_DETAIL[^.!؟؛;\n]{0,60}(?:تا تاریخ|اعتبار تا) $DATE_OR_TIME""" +
+            """(?: +$DATE_OR_TIME)?[ :،,]{0,5}(?:فعال|تمدید) $COMPLETED""",
+    )
     val mobileActivation = phrase(
         """(?:بسته|اینترنت|سیم ?کارت)[^.!؟؛;\n]{0,120}(?:برای شما|برای سیم ?کارت شما|روی خط شما) (?:فعال|تمدید) $COMPLETED""",
     )

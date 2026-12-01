@@ -30,6 +30,7 @@ internal class ClassificationText(body: String) {
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(campaignEvidence) }
     val expandedCampaign by lazy(LazyThreadSafetyMode.NONE) {
         financialCampaign ?: RetailAndOutreachCampaigns.match(this, campaignEvidence)
+            ?: MarketLifecycleCampaigns.match(campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
