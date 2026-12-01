@@ -20,7 +20,7 @@ internal data class AdaptivePreferences(
     val indexedThrough: Long = 0,
 )
 
-@Entity(tableName = "adaptive_rules", indices = [Index(value = ["contextKey"])])
+@Entity(tableName = "adaptive_rules", indices = [Index(value = ["contextKey"]), Index(value = ["intentKey"])])
 internal data class AdaptiveRule(
     @PrimaryKey val fingerprint: String,
     val version: Int,
@@ -28,6 +28,8 @@ internal data class AdaptiveRule(
     val enabled: Boolean = true,
     val contextKey: String? = null,
     @androidx.room.ColumnInfo(defaultValue = "0") val contextIndexed: Boolean = false,
+    val intentKey: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val intentIndexed: Boolean = false,
 )
 
 @Entity(tableName = "adaptive_feedback", indices = [Index(value = ["fingerprint", "smsId", "id"])])
@@ -40,16 +42,23 @@ internal data class AdaptiveFeedback(
 )
 
 @Entity(tableName = "adaptive_candidates", indices = [
-    Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"]), Index(value = ["contextKey"]),
+    Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"]),
+    Index(value = ["contextKey"]), Index(value = ["intentKey"]),
 ])
 internal data class AdaptiveCandidate(
     @PrimaryKey val smsId: Long,
     val fingerprint: String,
     val pending: Boolean = true,
     val contextKey: String? = null,
+    val intentKey: String? = null,
 )
 
-internal data class AdaptiveCandidateKeys(val smsId: Long, val fingerprint: String, val contextKey: String?)
+internal data class AdaptiveCandidateKeys(
+    val smsId: Long,
+    val fingerprint: String,
+    val contextKey: String?,
+    val intentKey: String?,
+)
 
 internal data class AdaptiveRuleSummary(
     val fingerprint: String,
@@ -93,9 +102,16 @@ internal abstract class AdaptiveSpamDao {
     abstract suspend fun rule(fingerprint: String, version: Int): AdaptiveRuleSummary?
 
     @Query(
-        RULE_SUMMARIES + " WHERE r.version = :version AND (r.fingerprint = :fingerprint OR r.contextKey = :contextKey) GROUP BY r.fingerprint",
+        RULE_SUMMARIES + """ WHERE r.version = :version
+            AND (r.fingerprint = :fingerprint OR r.contextKey = :contextKey OR r.intentKey = :intentKey)
+            GROUP BY r.fingerprint""",
     )
-    abstract suspend fun matchingRules(fingerprint: String, contextKey: String?, version: Int): List<AdaptiveRuleSummary>
+    abstract suspend fun matchingRules(
+        fingerprint: String,
+        contextKey: String?,
+        intentKey: String?,
+        version: Int,
+    ): List<AdaptiveRuleSummary>
 
     @Query("SELECT COUNT(*) FROM adaptive_rules")
     abstract suspend fun ruleCount(): Int
@@ -106,14 +122,29 @@ internal abstract class AdaptiveSpamDao {
     @Query("SELECT DISTINCT contextKey FROM adaptive_rules WHERE version = :version AND contextKey IS NOT NULL")
     abstract suspend fun contextKeys(version: Int): List<String>
 
-    @Query("SELECT fingerprint FROM adaptive_rules WHERE version = :version AND contextIndexed = 0 ORDER BY fingerprint LIMIT :limit")
-    abstract suspend fun rulesWithoutContext(version: Int, limit: Int): List<String>
+    @Query("SELECT DISTINCT intentKey FROM adaptive_rules WHERE version = :version AND intentKey IS NOT NULL")
+    abstract suspend fun intentKeys(version: Int): List<String>
+
+    @Query(
+        """SELECT fingerprint FROM adaptive_rules WHERE version = :version
+            AND (contextIndexed = 0 OR intentIndexed = 0) ORDER BY fingerprint LIMIT :limit""",
+    )
+    abstract suspend fun rulesWithoutKeys(version: Int, limit: Int): List<String>
 
     @Query("SELECT DISTINCT smsId FROM adaptive_feedback WHERE fingerprint = :fingerprint ORDER BY smsId DESC LIMIT :limit")
     abstract suspend fun exampleIds(fingerprint: String, limit: Int): List<Long>
 
-    @Query("UPDATE adaptive_rules SET contextKey = :contextKey, contextIndexed = 1 WHERE fingerprint = :fingerprint AND contextKey IS NULL")
+    @Query(
+        """UPDATE adaptive_rules SET contextKey = COALESCE(contextKey, :contextKey), contextIndexed = 1
+            WHERE fingerprint = :fingerprint""",
+    )
     abstract suspend fun saveRuleContext(fingerprint: String, contextKey: String?)
+
+    @Query(
+        """UPDATE adaptive_rules SET intentKey = COALESCE(intentKey, :intentKey), intentIndexed = 1
+            WHERE fingerprint = :fingerprint""",
+    )
+    abstract suspend fun saveRuleIntent(fingerprint: String, intentKey: String?)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun addRule(rule: AdaptiveRule)
@@ -171,13 +202,15 @@ internal abstract class AdaptiveSpamDao {
 
     @Query(
         """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint
-            OR contextKey = (SELECT contextKey FROM adaptive_rules WHERE fingerprint = :fingerprint)""",
+            OR contextKey = (SELECT contextKey FROM adaptive_rules WHERE fingerprint = :fingerprint)
+            OR intentKey = (SELECT intentKey FROM adaptive_rules WHERE fingerprint = :fingerprint)""",
     )
     abstract suspend fun recheck(fingerprint: String)
 
     @Query(
         """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)
-            OR contextKey IN (SELECT contextKey FROM adaptive_rules WHERE contextKey IS NOT NULL)""",
+            OR contextKey IN (SELECT contextKey FROM adaptive_rules WHERE contextKey IS NOT NULL)
+            OR intentKey IN (SELECT intentKey FROM adaptive_rules WHERE intentKey IS NOT NULL)""",
     )
     abstract suspend fun recheckRules()
 

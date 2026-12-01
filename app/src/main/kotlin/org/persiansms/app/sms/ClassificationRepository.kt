@@ -166,11 +166,14 @@ internal class ClassificationRepository(
 
     private suspend fun archivePromotions(ids: List<Long>) {
         if (ids.isEmpty()) return
+        val metadata = database.metadata()
+        val protected = dao.protectedAutomaticArchives(ids, VERSION)
+        if (protected.isNotEmpty()) metadata.unarchive(protected)
         val saved = contacts.savedNumbers() ?: return
         adaptiveSpam.processRequestedScan(ids, saved)
         val candidates = dao.automaticArchiveCandidates(ids, VERSION)
         val archive = contactCheckedArchive(candidates, saved)
-        if (archive.isNotEmpty()) database.metadata().archiveAll(archive)
+        if (archive.isNotEmpty()) metadata.archiveAll(archive)
     }
 
     suspend fun restoreSavedContacts(saved: Set<String>) {
@@ -179,13 +182,16 @@ internal class ClassificationRepository(
         while (access.snapshot().let { it.read && it.contacts }) {
             currentCoroutineContext().ensureActive()
             val ids = classificationLock.withLock {
-                val batch = metadata.archiveIdsForReview(after, Long.MAX_VALUE, SCAN_BATCH)
-                if (batch.isNotEmpty()) {
-                    val matches = provider.messagesByIds(batch).values
-                        .filter { saved.containsContact(it.address) }
-                        .map(SmsMessageRow::id)
-                    if (matches.isNotEmpty()) metadata.unarchive(matches)
+                val batch = metadata.automaticArchiveIdsForContactReview(after, SCAN_BATCH)
+                val messages = provider.messagesByIds(batch).values.filter { saved.containsContact(it.address) }
+                val restore = withContext(Dispatchers.Default) {
+                    messages.mapNotNull { message ->
+                        currentCoroutineContext().ensureActive()
+                        val decision = OfflineMessageClassifier.classifyOrNull(message.body, message.address)
+                        message.id.takeUnless { decision?.archiveFromSavedContact == true }
+                    }
                 }
+                if (restore.isNotEmpty()) metadata.unarchive(restore)
                 batch
             }
             if (ids.size < SCAN_BATCH) break
@@ -197,8 +203,14 @@ internal class ClassificationRepository(
     private suspend fun contactCheckedArchive(ids: List<Long>, saved: Set<String>): List<ArchivedMessage> {
         if (ids.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
-        return provider.incomingMessages(ids).values.mapNotNull { message ->
-            if (saved.containsContact(message.address) || adaptiveSpam.blocksBuiltIn(message)) null
+        val messages = provider.incomingMessages(ids).values
+        val fromContacts = messages.filter { saved.containsContact(it.address) }.map(SmsMessageRow::id).toSet()
+        val explicit = if (fromContacts.isEmpty()) emptySet() else {
+            dao.predictions(fromContacts.toList()).filter(SmsClassification::archiveFromSavedContact)
+                .mapTo(HashSet(), SmsClassification::smsId)
+        }
+        return messages.mapNotNull { message ->
+            if ((message.id in fromContacts && message.id !in explicit) || adaptiveSpam.blocksBuiltIn(message)) null
             else ArchivedMessage(message.id, now, message.date, ArchivedMessage.BUILT_IN)
         }
     }

@@ -10,10 +10,14 @@ internal object PromotionDetector {
         }
     }
 
-    fun detect(message: ClassificationText, sender: String): Evidence {
+    fun detect(message: ClassificationText): Evidence {
+        fun archived(reasons: Set<ClassificationReason>): Evidence = Evidence(
+            true,
+            if (message.contextualPromotion?.explicit == true) reasons + ClassificationReason.EXPLICIT_SOLICITATION else reasons,
+        )
         val text = message.marketingText
         val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
-        if (TopicBroadcasts.matches(message)) return Evidence(true, setOf(ClassificationReason.TOPIC_BROADCAST))
+        if (TopicBroadcasts.matches(message)) return archived(setOf(ClassificationReason.TOPIC_BROADCAST))
         val template = CampaignTemplates.headline(text, message.hasUnsubscribe)
             ?: SeasonalCampaigns.match(message)
             ?: BroadcastCampaigns.match(message)
@@ -22,16 +26,13 @@ internal object PromotionDetector {
             ?: DigitalCampaigns.match(message)
             ?: CompactCampaigns.match(message)
         template?.let { reason ->
-            return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
+            return archived(footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }
         val offers = cues(PromotionRules.offers, text).filterNot { cue ->
             val end = cue.range.last + 1
             PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length)))
         }
-        if (offers.isEmpty()) return Evidence(false, footer)
-
-        val supporting = cues(PromotionRules.supporting, text)
-        val broadcast = message.hasUnsubscribe && CampaignTemplates.broadcastAddress(sender)
+        val supporting = if (offers.isEmpty()) emptyList() else cues(PromotionRules.supporting, text)
         for (offer in offers) {
             val linked = corroboration(offer, supporting)
             val textScore = offer.rule.weight + linked.sumOf { it.rule.weight }
@@ -42,18 +43,16 @@ internal object PromotionDetector {
             if (offer.rule.reason == ClassificationReason.SURVEY_INVITATION && !link) continue
             if (offer.rule.reason == ClassificationReason.PRODUCT_ANNOUNCEMENT && !link && !message.hasUnsubscribe) continue
             val campaign = CampaignTemplates.matches(fingerprint) && (link || message.hasUnsubscribe || linked.size > 1)
-            val context = campaign || broadcast || link
+            val context = campaign || link
             val score = textScore + if (context) PromotionRules.CONTEXT_WEIGHT else 0
             if (score >= PromotionRules.ARCHIVE_SCORE) {
-                return Evidence(
-                    true,
+                return archived(
                     buildSet {
                         add(offer.rule.reason)
                         linked.forEach { add(it.rule.reason) }
                         addAll(footer)
                         if (link) add(ClassificationReason.LINKED_OFFER)
                         if (campaign) add(ClassificationReason.CAMPAIGN_TEMPLATE)
-                        if (broadcast) add(ClassificationReason.BROADCAST_SENDER)
                     },
                 )
             }
@@ -65,8 +64,11 @@ internal object PromotionDetector {
                 val link = hasNearbyLink(text, listOf(discount, bonus))
                 if (!link && !message.hasUnsubscribe) continue
                 val reasons = footer + discount.rule.reason + bonus.rule.reason + ClassificationReason.CAMPAIGN_TEMPLATE
-                return Evidence(true, if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
+                return archived(if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
             }
+        }
+        message.contextualPromotion?.let { match ->
+            return archived(footer + match.reason + match.support + ClassificationReason.CONTEXTUAL_PROMOTION)
         }
         return Evidence(false, offers.mapTo(footer.toMutableSet()) { it.rule.reason })
     }

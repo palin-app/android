@@ -96,6 +96,8 @@ internal enum class ClassificationReason {
     EDUCATION_UPDATE,
     UTILITY_UPDATE,
     TOPIC_BROADCAST,
+    CONTEXTUAL_PROMOTION,
+    EXPLICIT_SOLICITATION,
 }
 
 internal data class ClassificationDecision(
@@ -110,10 +112,11 @@ internal data class ClassificationDecision(
             ClassificationConfidence.HIGH
         }
     val archive: Boolean get() = classification == Classification.PROMOTION && protection.isEmpty()
+    val archiveFromSavedContact: Boolean get() = archive && ClassificationReason.EXPLICIT_SOLICITATION in reasons
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 17
+    const val VERSION = 19
 
     override fun classify(body: String, sender: String): ClassificationDecision {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {
@@ -136,7 +139,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
                 essential.signal == ProtectionSignal.SECURITY -> Classification.ACCOUNT_SECURITY
                 essential.signal == ProtectionSignal.PERSONAL -> Classification.PERSONAL
                 else -> {
-                    val promotion = PromotionDetector.detect(message, sender)
+                    val promotion = PromotionDetector.detect(message)
                     if (promotion.archive) {
                         reasons += promotion.reasons
                         Classification.MIXED_SERVICE_PROMOTION
@@ -147,7 +150,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
             }
             return ClassificationDecision(classification, reasons, setOf(essential.signal))
         }
-        val promotion = PromotionDetector.detect(message, sender)
+        val promotion = PromotionDetector.detect(message)
         return ClassificationDecision(
             if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,
             promotion.reasons,

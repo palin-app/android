@@ -76,6 +76,13 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun archiveIdsForReview(after: Long, before: Long, limit: Int): List<Long>
 
     @Query(
+        """SELECT a.smsId FROM archive a WHERE a.smsId > :after AND a.origin IN ('built_in', 'learned')
+            AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)
+            ORDER BY a.smsId LIMIT :limit""",
+    )
+    abstract suspend fun automaticArchiveIdsForContactReview(after: Long, limit: Int): List<Long>
+
+    @Query(
         """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.archivedAt < :before
             AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
     )
@@ -245,7 +252,7 @@ internal abstract class SmsMetadataDao {
         AdaptiveCandidate::class,
     ],
     views = [SmsReview::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -256,7 +263,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -329,6 +336,17 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                     """UPDATE adaptive_candidates SET pending = 1
                         WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)""",
                 )
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE adaptive_rules ADD COLUMN intentKey TEXT")
+                db.execSQL("ALTER TABLE adaptive_rules ADD COLUMN intentIndexed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX index_adaptive_rules_intentKey ON adaptive_rules(intentKey)")
+                db.execSQL("ALTER TABLE adaptive_candidates ADD COLUMN intentKey TEXT")
+                db.execSQL("CREATE INDEX index_adaptive_candidates_intentKey ON adaptive_candidates(intentKey)")
+                db.execSQL("UPDATE adaptive_preferences SET indexedThrough = 0")
             }
         }
     }

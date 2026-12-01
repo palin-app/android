@@ -49,10 +49,6 @@ internal object CampaignTemplates {
         listOf(OFFER, TERMS, DEADLINE),
     )
 
-    private val serviceNumber = Regex("""(?:[0-9]{3,8}|[0-9]{12,18})""")
-    private val senderLabel = Regex("""[\p{L}\p{N}][\p{L}\p{N} ._-]{1,20}""")
-    private val senderSeparators = Regex("""[ .()-]""")
-
     fun matches(parts: List<PromotionPart>): Boolean = parts in fingerprints
 
     fun headline(text: String, hasUnsubscribe: Boolean): ClassificationReason? {
@@ -65,15 +61,5 @@ internal object CampaignTemplates {
             hasUnsubscribe && timedPrice.matches(headline) -> ClassificationReason.COMMERCIAL_LISTING
             else -> null
         }
-    }
-
-    fun broadcastAddress(sender: String): Boolean {
-        if (sender.length > 32) return false
-        val address = sender.trim()
-        val digits = senderSeparators.replace(address, "")
-        val local = digits.removePrefix("+").removePrefix("00")
-        val mobile = local.length == 12 && local.startsWith("989")
-        return (!mobile && serviceNumber.matches(digits)) ||
-            (address.any(Char::isLetter) && senderLabel.matches(address))
     }
 }

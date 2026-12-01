@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationConfidence
 import org.persiansms.app.sms.classification.ClassificationDecision
+import org.persiansms.app.sms.classification.ClassificationReason
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 
 @Entity(tableName = "sms_classification", indices = [Index(value = ["version", "smsId"])])
@@ -24,6 +25,10 @@ internal data class SmsClassification(
     @ColumnInfo(defaultValue = "''") val reasons: String,
     @ColumnInfo(defaultValue = "0") val protection: Int,
 ) {
+    val archiveFromSavedContact: Boolean
+        get() = classification == Classification.PROMOTION && protection == 0 &&
+            reasons.splitToSequence(',').any { it == ClassificationReason.EXPLICIT_SOLICITATION.name }
+
     constructor(id: Long, decision: ClassificationDecision) : this(
         id,
         decision.classification,
@@ -124,6 +129,14 @@ internal abstract class ClassificationDao {
             AND NOT EXISTS(SELECT 1 FROM sms_archive_override o WHERE o.smsId = r.smsId)""",
     )
     abstract suspend fun automaticArchiveCandidates(ids: List<Long>, version: Int): List<Long>
+
+    @Query(
+        """SELECT a.smsId FROM archive a JOIN sms_classification p ON p.smsId = a.smsId
+            WHERE a.smsId IN (:ids) AND a.origin IN ('built_in', 'learned')
+            AND p.version = :version AND p.protection != 0 AND p.confidence = 'HIGH'
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
+    )
+    abstract suspend fun protectedAutomaticArchives(ids: List<Long>, version: Int): List<Long>
 
     @Upsert
     protected abstract suspend fun savePredictions(rows: List<SmsClassification>)

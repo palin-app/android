@@ -2,7 +2,12 @@ package org.persiansms.app.sms.classification
 
 import java.security.MessageDigest
 
-internal data class AdaptiveTemplate(val key: String, val contextKey: String?, val reason: ClassificationReason) {
+internal data class AdaptiveTemplate(
+    val key: String,
+    val contextKey: String?,
+    val intentKey: String?,
+    val reason: ClassificationReason,
+) {
     companion object {
         const val VERSION = 1
         private val token = Regex("""[\p{L}\p{M}]{1,48}|[0-9]{1,16}|\ufffc""")
@@ -43,36 +48,58 @@ internal data class AdaptiveTemplate(val key: String, val contextKey: String?, v
             ClassificationRules.phrase("""اقساطی|قسطی""") to "اقساطی",
         )
 
+        private val intentFiller = filler + setOf(
+            "برای", "شما", "تان", "عزیز", "گرامی", "روی", "اگر", "جهت", "زیاد", "ویژه", "فقط",
+            "همراه", "بیشتر", "است", "این", "دارد", "شود", "خواهد", "کنید", "بخرید", "بگیرید",
+            "ببینید", "بزنید", "ارسال", "دریافت", "اکنون", "امروز", "امشب", "فردا", "عدد",
+            "zznumberzz", "تومان", "ریال",
+        )
+        private val genericIntent = setOf(
+            "تخفیف", "هدیه", "جایزه", "پاداش", "خرید", "فروش", "سفارش", "ثبتنام", "قیمت",
+            "رایگان", "کشبک", "پیشنهاد", "محصول", "کالا", "فرصت", "دیگر", "استفاده",
+        )
+        private val equivalentSubjects = mapOf(
+            "نیمبها" to "تخفیف", "ارزان" to "تخفیف", "رایگان" to "هدیه", "پاداش" to "هدیه",
+            "لباس" to "پوشاک", "پکیج" to "بسته", "محصول" to "کالا",
+        )
+
         fun create(body: String, builtIn: ClassificationDecision, salt: String): AdaptiveTemplate? {
             if (body.length !in 24..ClassificationText.MAX_LENGTH || builtIn.protection.isNotEmpty() ||
                 ClassificationReason.TOPIC_BROADCAST in builtIn.reasons ||
                 builtIn.classification !in setOf(Classification.PROMOTION, Classification.UNKNOWN)
             ) return null
-            val text = ClassificationText(body).marketingText
+            val message = ClassificationText(body)
+            val text = message.marketingText
+            val contextualReason = ContextualPromotions.adaptiveReason(message)
             val reason = if (builtIn.archive) {
                 builtIn.reasons.firstOrNull { it != ClassificationReason.UNSUBSCRIBE }
             } else {
-                PromotionDetector.adaptiveOffer(text)
+                PromotionDetector.adaptiveOffer(text) ?: contextualReason
             } ?: return null
             val amounts = percent.replace(price.replace(text.replaceFirst(greeting, ""), " zzpricezz "), " zzpercentzz ")
             val dates = date.replace(calendarDay.replace(amounts, " zzdatezz "), " zzdatezz ")
             val masked = code.replace(dates) { "${it.groupValues[1]} zzcodezz" }
             val words = token.findAll(masked).take(129).map { if (it.value[0].isDigit()) "#" else it.value }.toList()
             if (words.size > 128 || words.filter { it.length >= 3 && it !in placeholders }.toSet().size < 6) return null
+            val context = contextLabels(text)
             return AdaptiveTemplate(
                 digest(salt, "template:$VERSION", words.joinToString(" ")),
-                contextKey(text, salt),
+                contextKey(context, salt),
+                contextualReason?.let { intentKey(context, it, salt) },
                 reason,
             )
         }
 
-        private fun contextKey(text: String, salt: String): String? {
+        private fun contextLabels(text: String): String {
             val relative = relativeDeadline.replace(text.replaceFirst(greeting, "")) {
                 "${it.value.substringBefore(' ')} zzdatezz"
             }
             val amounts = compactPrice.replace(percent.replace(relative, " zzpercentzz "), " zzpricezz ")
             val dates = date.replace(datedMonth.replace(amounts, " zzdatezz "), " zzdatezz ")
-            val labels = code.replace(groupedNumber.replace(dates, " zznumberzz ")) { "${it.groupValues[1]} zzcodezz" }
+            return code.replace(groupedNumber.replace(dates, " zznumberzz ")) { "${it.groupValues[1]} zzcodezz" }
+        }
+
+        private fun contextKey(labels: String, salt: String): String? {
             val normalized = stablePhrases.fold(labels) { value, (pattern, replacement) -> pattern.replace(value, replacement) }
             val words = token.findAll(normalized).take(129).mapNotNull { match ->
                 val value = match.value
@@ -83,8 +110,19 @@ internal data class AdaptiveTemplate(val key: String, val contextKey: String?, v
                 }
             }.toList()
             val contextual = words.filter { it.length >= 3 && it !in placeholders && it != "zznumberzz" }.toSet()
-            if (contextual.size < 6) return null
+            if (words.size > 128 || contextual.size < 6) return null
             return digest(salt, "context:1", words.joinToString(" "))
+        }
+
+        private fun intentKey(labels: String, reason: ClassificationReason, salt: String): String? {
+            val words = token.findAll(PromotionLanguage.normalize(labels)).take(129).map { it.value }.toList()
+            if (words.size > 128) return null
+            val terms = words.asSequence()
+                .filter { it.length >= 3 && !it.first().isDigit() && it !in placeholders && it !in intentFiller }
+                .map { equivalentSubjects[it] ?: it }
+                .toSortedSet()
+            if (terms.count { it !in genericIntent } < 6) return null
+            return digest(salt, "intent:1", reason.name + " " + terms.joinToString(" "))
         }
 
         fun sample(body: String, salt: String): String {

@@ -1042,10 +1042,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { it.copy(threadActionRunning = true) }
         viewModelScope.launch {
             try {
-                val moved = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     services.changeMessageSpam(action.threadId, ids, spam = thread?.spam == false)
                 }
-                if (!moved) alert(spamContactProtectionMessage())
                 mutableState.update {
                     if (it.draft.key != snapshot.draft.key || action.id != null) it else
                         it.copy(threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false)

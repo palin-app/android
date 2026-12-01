@@ -127,10 +127,8 @@ internal class SmsServices private constructor(context: Context) {
         allMoved
     }
 
-    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
-        val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
+    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
         val now = System.currentTimeMillis()
-        var allMoved = true
         database.withTransaction {
             for (batch in ids.chunked(100)) {
                 val archived = metadata.archivedIds(batch).toHashSet()
@@ -139,12 +137,10 @@ internal class SmsServices private constructor(context: Context) {
                 }
                 if (rows.isEmpty()) continue
                 if (spam) {
-                    val eligible = rows.filterNot { saved.containsContact(it.address) }
-                    allMoved = allMoved && eligible.size == rows.size
-                    val eligibleIds = eligible.map(SmsMessageRow::id)
-                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
-                    adaptiveSpam.recordManual(eligibleIds, spam = true)
-                    adaptiveSpam.learnFrom(provider.incomingMessages(eligibleIds).values, spam = true)
+                    val moved = rows.map(SmsMessageRow::id)
+                    metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                    adaptiveSpam.recordManual(moved, spam = true)
+                    adaptiveSpam.learnFrom(provider.incomingMessages(moved).values, spam = true)
                 } else {
                     val restoredIds = rows.map(SmsMessageRow::id)
                     metadata.restore(restoredIds)
@@ -155,7 +151,6 @@ internal class SmsServices private constructor(context: Context) {
         }
         adaptiveSpam.schedule()
         if (spam) notifications.reconcile()
-        allMoved
     }
 
     suspend fun markRead(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {

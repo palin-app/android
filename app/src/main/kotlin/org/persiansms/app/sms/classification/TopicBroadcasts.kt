@@ -57,7 +57,9 @@ internal object TopicBroadcasts {
     )
     private val emergency = phrase(
         """(?:هشدار فوری|اخطار فوری|وضعیت اضطراری)[^.!؟؛;\n]{0,80}(?:تخلیه (?:کنید|فوری)|پناه بگیرید)|""" +
-            """(?:منطقه|ساختمان|محل) (?:را|رو) (?:فورا|هم ?اکنون) تخلیه کنید|از منطقه حادثه فاصله بگیرید""",
+            """(?:منطقه|ساختمان|محل) (?:را|رو) (?:فورا|هم ?اکنون) تخلیه کنید|از منطقه حادثه فاصله بگیرید|""" +
+            """(?:هشدار|اخطار) (?:سیل|سیلاب|زلزله|رانش زمین|نشت گاز)[^.!؟؛;\n]{0,80}(?:تخلیه|از تردد خودداری|پناه بگیرید)|""" +
+            """(?:emergency alert|evacuation order)[^.!?;\n]{0,72}(?:evacuate|shelter in place)""",
     )
     private val publicSubject = phrase(
         """راهپیمایی (?:روز قدس|[0-9]{1,2} بهمن)|روز (?:جهانی )?قدس|دهه (?:فجر|کرامت|محرم|ولایت)|""" +
@@ -82,9 +84,11 @@ internal object TopicBroadcasts {
     )
     private val devotionalAccess = phrase("""دسترسی به محتوا|قابلیت(?: ?های)? رایگان|کسب اطلاعات بیشتر|پخش زنده""")
 
+    fun isEmergency(text: String): Boolean = emergency.containsMatchIn(text)
+
     fun matches(message: ClassificationText): Boolean {
         val text = message.marketingText
-        if (emergency.containsMatchIn(text)) return false
+        if (isEmergency(text)) return false
         val armed = armedTopic.find(text)
         return (campaign.containsMatchIn(text) && campaignContext.containsMatchIn(text)) ||
             (religious.containsMatchIn(text) && religiousProgram.containsMatchIn(text) && eventSignals.containsMatchIn(text)) ||

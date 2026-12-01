@@ -164,7 +164,7 @@
     <string name="sms_move_selected_to_spam">Move selection to Spam</string>
     <string name="sms_restore_selected">Restore selection from Spam</string>
     <string name="sms_spam_error">Could not move the messages.</string>
-    <string name="sms_spam_contact_protected">Messages from saved contacts stay in your inbox.</string>
+    <string name="sms_spam_contact_protected">The conversation move kept messages from saved contacts in the inbox.</string>
     <string name="sms_spam_contacts_permission">Allow access to contacts before moving messages to spam.</string>
     <string name="sms_retry">Try again</string>
     <string name="sms_read_error">Could not load messages.</string>

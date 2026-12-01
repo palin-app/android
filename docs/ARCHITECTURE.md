@@ -20,6 +20,6 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 - `MmsInbox` uses Android's carrier APIs and stores staged and downloaded PDUs in private app storage. This implementation does not yet mirror full MMS conversations into the Telephony MMS provider. The MMS media screen is separate and attachment composition is currently hidden.
 - `SmsNotifications` reconciles bounded unread ranges and owns trusted callback intents. `AppEntryActivity` handles public launcher aliases and compose requests, while internal notification navigation goes directly to the private UI Activity.
 
-Room schema version 5 adds indexed adaptive context fingerprints with a non-destructive 4→5 migration. The earlier migrations, review view, learned votes, archive provenance, and explicit overrides remain available.
+Room schema version 6 adds indexed adaptive intent fingerprints with a non-destructive 5→6 migration. It keeps existing template and context fingerprints, learned votes, archive provenance, and explicit overrides. Candidate keys are refreshed in bounded batches. The 4→5 migration remains available for older installations.
 
 References [Android architecture recommendations](https://developer.android.com/topic/architecture/recommendations) and [Paging 3](https://developer.android.com/topic/libraries/architecture/paging/v3-overview).
