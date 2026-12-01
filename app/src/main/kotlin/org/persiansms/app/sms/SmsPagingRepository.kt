@@ -131,18 +131,22 @@ internal class SmsPagingRepository(
         excludedThreads: Collection<Long>,
         sim: Int?,
     ): Pair<List<SmsKey>, List<SmsMessageRow>> {
-        if (metadata.undatedArchive(1).isNotEmpty()) {
+        val hasUndated = readArchive { metadata.undatedArchive(1).isNotEmpty() } ?: return emptyList<SmsKey>() to emptyList()
+        if (hasUndated) {
             indexLegacyArchive()
             return messageBatch(boundary, newer, inclusive, limit, true, excludedThreads = excludedThreads, sim = sim)
         }
         return classificationLock.withLock {
-            val positions = if (newer) {
-                val cursor = boundary ?: SmsKey(Long.MIN_VALUE, Long.MIN_VALUE)
-                metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
-            } else {
-                val cursor = boundary ?: SmsKey(Long.MAX_VALUE, Long.MAX_VALUE)
-                metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
+            val positions = readArchive {
+                if (newer) {
+                    val cursor = boundary ?: SmsKey(Long.MIN_VALUE, Long.MIN_VALUE)
+                    metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
+                } else {
+                    val cursor = boundary ?: SmsKey(Long.MAX_VALUE, Long.MAX_VALUE)
+                    metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
+                }
             }
+            if (positions.isNullOrEmpty()) return@withLock emptyList<SmsKey>() to emptyList()
             val messages = provider.messagesByIds(positions.map(ArchivedPosition::smsId), sim)
             positions.map { it.key } to positions.mapNotNull { position ->
                 messages[position.smsId]?.takeUnless { it.threadId in excludedThreads }
@@ -166,8 +170,15 @@ internal class SmsPagingRepository(
 
     private suspend fun scopedMessages(rows: Collection<SmsMessageRow>, spam: Boolean): List<SmsMessageRow> {
         if (rows.isEmpty()) return emptyList()
-        val archived = metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet()
+        val archived = readArchive { metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet() }.orEmpty()
         return rows.filter { (it.id in archived) == spam }
+    }
+
+    private inline fun <T> readArchive(read: () -> T): T? = try {
+        read()
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
     }
 
     @Synchronized
@@ -297,7 +308,9 @@ internal class SmsPagingRepository(
         while (true) {
             val rows = classificationLock.withLock {
                 val batch = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH, includeOutgoing = true)
-                val archived = if (batch.isEmpty()) emptySet() else metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+                val archived = if (batch.isEmpty()) emptySet() else readArchive {
+                    metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+                }.orEmpty()
                 for (row in batch) {
                     if ((row.id in archived) == spam) counts[row.threadId] = counts.getOrDefault(row.threadId, 0) + 1
                 }

@@ -18,6 +18,20 @@
     <string name="inbox_empty_body">پیامک‌ها پس از دریافت اینجا نمایش داده می‌شوند.</string>
     <string name="spam_empty_title">هرزنامه‌ای وجود ندارد</string>
     <string name="spam_empty_body">پیام‌های پالایش‌شده و پیام‌هایی که به هرزنامه منتقل می‌کنید اینجا نمایش داده می‌شوند.</string>
+    <string name="sms_scan_title">بررسی پیامک‌های قدیمی</string>
+    <string name="sms_scan_description">پیامک‌های دریافتی بررسی می‌شوند و تبلیغات قطعی به هرزنامه منتقل می‌شوند.</string>
+    <string name="sms_scan_apply">بررسی و انتقال</string>
+    <string name="sms_scan_pause">توقف موقت</string>
+    <string name="sms_scan_resume">ادامه</string>
+    <string name="sms_scan_close">بستن</string>
+    <string name="sms_scan_running">در حال بررسی پیامک‌ها…</string>
+    <string name="sms_scan_paused">بررسی متوقف شد</string>
+    <string name="sms_scan_complete">بررسی تمام شد</string>
+    <string name="sms_scan_failed">بررسی کامل نشد.</string>
+    <plurals name="sms_scan_checked">
+        <item quantity="one">%1$s پیامک بررسی شد</item>
+        <item quantity="other">%1$s پیامک بررسی شد</item>
+    </plurals>
     <string name="settings_title">تنظیمات</string>
     <string name="language_title">زبان برنامه</string>
     <string name="language_persian">فارسی</string>

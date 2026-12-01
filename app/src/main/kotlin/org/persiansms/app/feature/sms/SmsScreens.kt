@@ -217,8 +217,16 @@ private fun ConversationList(
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var scanOpen by rememberSaveable { mutableStateOf(false) }
     val searching = searchOpen || query.isNotEmpty()
-    val inboxMenu = if (spam) emptyList() else menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
+    val inboxMenu = when {
+        !spam -> menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
+        state.access.read -> listOf(SmsMenuItem(R.string.sms_scan_title) { scanOpen = true })
+        else -> emptyList()
+    }
+    if (scanOpen && spam && state.access.read) {
+        SpamHistoryDialog(state.spamScan, onDismiss = { scanOpen = false }, onAction = onAction)
+    }
     val closeSearch = {
         searchOpen = false
         onAction(SmsAction.Search(""))

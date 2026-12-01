@@ -13,6 +13,7 @@ import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import android.util.AtomicFile
 import androidx.core.content.IntentCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,7 +61,7 @@ internal class SmsTransport(
             val saved = if (pending.exists() || File(pending.path + ".bak").exists()) {
                 readPending(pending)
             } else {
-                if (metadata.receivedSmsId(key) != null) return@withLock
+                if (receivedId(key) != null) return@withLock
                 writeAtomically(pending, encode(message))
                 message
             }
@@ -82,9 +83,9 @@ internal class SmsTransport(
             for (name in names) {
                 val file = File(pendingDirectory, name)
                 try {
-                    persist(readPending(file), AtomicFile(file))
+                    if (!persist(readPending(file), AtomicFile(file))) stored = false
                 } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    if (error is CancellationException) throw error
                     stored = false
                     notifications.problem()
                 }
@@ -169,28 +170,40 @@ internal class SmsTransport(
         metadata.finishOutgoingUpdate(id)
     }
 
-    private suspend fun persist(message: IncomingSms, journal: AtomicFile) {
-        classificationLock.withLock {
-            val id = metadata.receivedSmsId(message.key) ?: run {
-                val decision = try {
-                    classifier.classify(message.body)
-                } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    null
+    private suspend fun persist(message: IncomingSms, journal: AtomicFile): Boolean {
+        val complete = classificationLock.withLock {
+            val receiptId = receivedId(message.key)
+            val recoveredId = if (receiptId == null) provider.recoverIncoming(message) else null
+            val id = receiptId ?: recoveredId ?: provider.insertIncoming(message)
+            val excluded = try {
+                if (receiptId != null) {
+                    metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
+                } else {
+                    val decision = withContext(Dispatchers.Default) { classifier.classifyOrNull(message.body, message.address) }
+                    metadata.completeIncoming(
+                        IncomingReceipt(message.key, id),
+                        decision?.let { SmsClassification(id, it) },
+                        message.receivedAt.takeIf { decision?.archive == true && recoveredId == null },
+                    )
                 }
-                val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
-                metadata.completeIncoming(
-                    IncomingReceipt(message.key, id),
-                    decision?.let { SmsClassification(id, it) },
-                    message.receivedAt.takeIf { decision?.archive == true },
-                )
-                id
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
             }
-            if (metadata.notificationExcludedIds(listOf(id)).isEmpty()) {
+            if (excluded == false || (excluded == null && receiptId == null && recoveredId == null)) {
                 provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
             }
+            excluded != null
         }
-        journal.delete()
+        if (complete) journal.delete()
+        return complete
+    }
+
+    private suspend fun receivedId(key: String): Long? = try {
+        metadata.receivedSmsId(key)
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
     }
 
     private fun callback(id: Long, part: Int, delivery: Boolean): PendingIntent {

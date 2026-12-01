@@ -64,7 +64,12 @@ internal class ClassificationRepository(
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)
 
     fun observeScan() = combine(dao.observeScan(), scanFailure) { scan, failure ->
-        if (scan != null && failure != null && scan.status == ScanStatus.RUNNING) scan.copy(status = failure) else scan
+        val current = scan?.takeIf { it.version == VERSION }
+        if (current != null && failure != null && current.status == ScanStatus.RUNNING) {
+            current.copy(status = failure)
+        } else {
+            current
+        }
     }
     fun evaluationChanges() = database.invalidationTracker.createFlow("sms_classification", "sms_feedback")
     suspend fun evaluation() = dao.evaluation(VERSION)
@@ -91,7 +96,9 @@ internal class ClassificationRepository(
         commands.withLock {
             if (scanner?.isActive == true || !access.snapshot().read) return@withLock
             val previous = dao.scan()
-            if (recoverOnly && previous?.status != ScanStatus.RUNNING) return@withLock
+            if (recoverOnly && (previous == null || previous.version != VERSION || previous.status != ScanStatus.RUNNING)) {
+                return@withLock
+            }
             val scan = if (previous != null && previous.version == VERSION && previous.status in resumable) {
                 previous.copy(status = ScanStatus.RUNNING)
             } else {
@@ -110,7 +117,7 @@ internal class ClassificationRepository(
         commands.withLock {
             scanner?.cancelAndJoin()
             scanner = null
-            dao.scan()?.takeIf { it.status in resumable }?.let { dao.saveScan(it.copy(status = status)) }
+            dao.scan()?.takeIf { it.version == VERSION && it.status in resumable }?.let { dao.saveScan(it.copy(status = status)) }
             scanFailure.value = null
         }
     }
@@ -121,24 +128,30 @@ internal class ClassificationRepository(
             var started = SystemClock.elapsedRealtime()
             provider.scanIncomingIds(scan.lastId, scan.upperId, SCAN_BATCH) { ids ->
                 access.requireSmsRead()
-                scan = classificationLock.withLock {
-                    val cached = if (ids.isEmpty()) emptySet() else dao.classifiedIds(ids, VERSION).toHashSet()
-                    val messages = provider.incomingMessages(ids.filterNot(cached::contains))
-                    val predictions = withContext(Dispatchers.Default) {
-                        messages.values.map { message ->
-                            currentCoroutineContext().ensureActive()
-                            SmsClassification(message.id, OfflineMessageClassifier.classify(message.body))
-                        }
+                val cached = if (ids.isEmpty()) emptySet() else dao.classifiedIds(ids, VERSION).toHashSet()
+                val messages = provider.incomingMessages(ids.filterNot(cached::contains))
+                val predictions = withContext(Dispatchers.Default) {
+                    messages.values.mapNotNull { message ->
+                        currentCoroutineContext().ensureActive()
+                        OfflineMessageClassifier.classifyOrNull(message.body, message.address)
+                            ?.let { SmsClassification(message.id, it) }
                     }
-                    val finished = ids.size < SCAN_BATCH || ids.lastOrNull() == scan.upperId
-                    val checkpoint = scan.copy(
-                        lastId = if (finished) scan.upperId else ids.last(),
-                        status = if (finished) ScanStatus.COMPLETE else ScanStatus.RUNNING,
-                        processed = scan.processed + predictions.size,
-                        elapsedMillis = scan.elapsedMillis + SystemClock.elapsedRealtime() - started,
-                    )
-                    dao.saveBatch(checkpoint, scan.lastId, ids.filter { it in cached || it in messages }, predictions)
-                    checkpoint
+                }
+                val present = ids.filter { it in cached || it in messages }
+                val finished = ids.size < SCAN_BATCH || ids.lastOrNull() == scan.upperId
+                val checkpoint = scan.copy(
+                    lastId = if (finished) scan.upperId else ids.last(),
+                    status = if (finished) ScanStatus.COMPLETE else ScanStatus.RUNNING,
+                    processed = scan.processed + cached.size + predictions.size,
+                    elapsedMillis = scan.elapsedMillis + SystemClock.elapsedRealtime() - started,
+                )
+                classificationLock.withLock {
+                    access.requireSmsRead()
+                    database.withTransaction {
+                        dao.saveBatch(checkpoint, scan.lastId, present, predictions)
+                        archivePromotions(present)
+                    }
+                    scan = checkpoint
                 }
                 started = SystemClock.elapsedRealtime()
                 yield()
@@ -149,6 +162,16 @@ internal class ClassificationRepository(
             recordStoppedScan(scan, ScanStatus.PAUSED)
         } catch (_: Exception) {
             recordStoppedScan(scan, ScanStatus.FAILED)
+        }
+    }
+
+    private suspend fun archivePromotions(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val candidates = dao.automaticArchiveCandidates(ids, VERSION)
+        val dates = provider.datesByIds(candidates, incomingOnly = true)
+        if (dates.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            dao.archiveAll(dates.map { (id, date) -> ArchivedMessage(id, now, date) })
         }
     }
 

@@ -1,0 +1,58 @@
+package org.persiansms.app.feature.sms
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import org.persiansms.app.R
+import org.persiansms.app.data.sms.ScanStatus
+import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.Space
+
+@Composable
+internal fun SpamHistoryDialog(scan: SmsScan?, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
+    val running = scan?.status == ScanStatus.RUNNING
+    val control = when (scan?.status) {
+        ScanStatus.RUNNING -> R.string.sms_scan_pause
+        ScanStatus.PAUSED, ScanStatus.FAILED -> R.string.sms_scan_resume
+        else -> R.string.sms_scan_apply
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sms_scan_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                Text(stringResource(R.string.sms_scan_description))
+                if (scan != null) {
+                    val status = when (scan.status) {
+                        ScanStatus.RUNNING -> R.string.sms_scan_running
+                        ScanStatus.PAUSED, ScanStatus.CANCELLED -> R.string.sms_scan_paused
+                        ScanStatus.COMPLETE -> R.string.sms_scan_complete
+                        ScanStatus.FAILED -> R.string.sms_scan_failed
+                    }
+                    Text(stringResource(status))
+                    Text(pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)))
+                }
+                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) }) {
+                Text(stringResource(control))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_scan_close)) } },
+    )
+}

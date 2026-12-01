@@ -1,0 +1,235 @@
+package org.persiansms.app.sms
+
+import org.persiansms.app.sms.ClassificationRules.phrase
+
+internal data class EssentialRule(
+    val reason: ClassificationReason,
+    val signal: ProtectionSignal,
+    val confirmed: Regex,
+    val uncertain: Regex? = null,
+)
+
+internal object EssentialRules {
+    private const val NEAR = """[^\n]{0,54}?"""
+    private const val COMPLETED = """(?:با موفقیت )?(?:شد(?:ه(?: است)?)?|گردید|نشد(?:ه(?: است)?)?|نگردید)"""
+    private const val EXPIRY = """(?:به پایان (?:رسید|می ?رسد)|رو به اتمام(?: است)?|منقضی (?:شد(?:ه)?|می ?شود|خواهد شد)|تاریخ (?:اتمام|انقضا)|اتمام اعتبار|پایان اعتبار)"""
+    private const val AMOUNT = """[+\-−]? *(?:[0-9]{1,3}(?:[.,،٬ ][0-9]{3}){1,5}|[0-9]{1,16})(?:[.٫][0-9]{1,2})?(?![0-9])"""
+    private const val FIELD = """(?: *[:=：] *| +)"""
+
+    val conditions = phrase(
+        """(?:با|پس از|به ازای) (?:هر )?(?:خرید|ثبت ?نام|معرفی (?:دوست|دوستان))|""" +
+            """در صورت (?:خرید|ثبت ?نام|تمدید)|اگر (?:خرید|پرداخت|ثبت ?نام|تمدید|مبلغ|وجه)|""" +
+            """(?:if you|when you|once you) (?:buy|order|shop|pay|subscribe|sign up|renew)|(?:on|with) (?:every|your next) purchase""",
+    )
+    val bankingAmount = Regex(
+        """^(?:(?:مبلغ )?(?:واریز|برداشت|انتقال وجه|تراکنش|خرید(?: کارت(?:ی)?)?|پرداخت)|""" +
+            """(?:purchase|debit|credit|withdrawal|deposit) amount|(?:deposit|withdrawal|amount))$FIELD$AMOUNT""",
+    )
+    val bankingBalance = Regex(
+        """^(?:مانده|موجودی|باقی ?مانده|balance|available balance)""" +
+            """(?: (?:حساب|کارت|قابل برداشت|سپرده)(?: شما)?)?$FIELD$AMOUNT""",
+    )
+    val bankingAccount = Regex(
+        """^(?:(?:شماره )?(?:حساب|کارت|شبا|سپرده)|(?:bank )?account|card)""" +
+            """(?: (?:شما|منتهی به|ending(?: in)?))?[ :=.*#-]{0,12}[0-9]{2,20}(?![0-9])""",
+    )
+    val signedAmount = Regex("""^[+−-] *[0-9][0-9.,،٬ ]{1,24}(?: *(?:ریال|تومان|irr|irt))?$""")
+    val bankingReference = phrase(
+        """شماره (?:پیگیری|مرجع|پایانه|تراکنش)|شناسه (?:واریز|تراکنش)|transaction (?:id|reference)|reference (?:number|no)""",
+    )
+    val pendingTransfer = phrase(
+        """(?:مبلغ(?:ی)?|وجه|بازپرداخت|مبلغ استرداد)$NEAR (?:واریز|مسترد|بازگردانده|برگشت داده) (?:می ?شود|خواهد شد)|""" +
+            """(?:your refund|the amount) (?:is pending|will be refunded|will be credited to your (?:account|card))""",
+    )
+
+    val notices = listOf(
+        EssentialRule(
+            ClassificationReason.FINANCIAL_TRANSACTION,
+            ProtectionSignal.FINANCIAL,
+            phrase(
+                """(?:وجه|مبلغ(?:ی)?|تراکنش|کارت به کارت|انتقال وجه|پرداخت|رسید پرداخت)$NEAR """ +
+                    """(?:واریز|برداشت|کسر|منتقل|مسترد|استرداد|بازگردانده|برگشت داده|تسویه|تایید|ثبت|انجام) $COMPLETED|""" +
+                    """(?:به حساب|از حساب)(?: شما)?$NEAR (?:واریز|برداشت|کسر|مسترد|منتقل) $COMPLETED|""" +
+                    """(?:به حساب|از حساب)(?: شما)?$NEAR (?:نشست|پرید)|""" +
+                    """(?:تراکنش|پرداخت|خرید کارت(?:ی)?|برداشت وجه|انتقال وجه|کارت به کارت)(?: شما)? (?:موفق(?:یت امیز بود)?|ناموفق(?: بود)?)|""" +
+                    """(?:موجودی|مانده) (?:حساب|کارت)(?: شما)? (?:کافی نیست|کمتر از|به پایان رسید)|""" +
+                    """(?:deposit|withdrawal|transfer|payment|refund|card purchase) (?:was |has been )?""" +
+                    """(?:successful|confirmed|posted|completed|declined|failed|processed|received)|""" +
+                    """(?:debited from|credited to|refunded to) your (?:account|card)|insufficient (?:account balance|funds)""",
+            ),
+            phrase(
+                """(?:مانده|موجودی) (?:حساب|کارت)(?: شما)?|رسید (?:بانکی|تراکنش|انتقال وجه)|""" +
+                    """(?:مانده|موجودی) کیف پول(?: شما)?$FIELD$AMOUNT|""" +
+                    """(?:واریز|برداشت|مبلغ (?:تراکنش|انتقال وجه)) *[:=] *$AMOUNT|""" +
+                    """(?:برداشت از|واریز به) (?:حساب|کارت)(?: شما)?$FIELD[0-9]|bank (?:transfer|transaction) (?:id|receipt)|""" +
+                    """(?:your |available )?(?:account|card) balance *: *[0-9]|transaction (?:id|reference) *:""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.INSTALLMENT_UPDATE,
+            ProtectionSignal.FINANCIAL,
+            phrase(
+                """(?:قسط(?: شما| ها)?|اقساط(?: شما)?|مانده بدهی)$NEAR (?:پرداخت $COMPLETED|سررسید|معوق|موعد پرداخت|رسید پرداخت)|""" +
+                    """(?:سررسید|موعد پرداخت|یاداوری پرداخت) (?:قسط|اقساط)(?: (?:وام|تسهیلات|شما))?|""" +
+                    """(?:your (?:loan )?)?(?:installment|instalment)(?: payment)? (?:is |was )?(?:due|overdue|paid|received|confirmed)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.ACCOUNT_SECURITY_EVENT,
+            ProtectionSignal.SECURITY,
+            phrase(
+                """ورود (?:جدید|مشکوک|موفق|موفقیت امیز|ناموفق|غیر ?مجاز)(?: به حساب)?|""" +
+                    """تلاش (?:ناموفق|مشکوک) برای ورود|ورود به حساب(?: شما)?$NEAR (?:شناسایی|انجام|ثبت) $COMPLETED|""" +
+                    """(?:ورود|لاگین) از (?:دستگاه|مکان|مرورگر|ای پی)(?: جدید)?|دسترسی (?:مشکوک|غیر ?مجاز) به حساب|""" +
+                    """(?:رمز ?عبور|گذرواژه)(?: شما)?$NEAR (?:تغییر (?:کرد|یافت)|(?:تغییر داده|بازیابی|بازنشانی) $COMPLETED)|""" +
+                    """(?:درخواست|تایید) (?:تغییر|بازنشانی|بازیابی) (?:رمز(?: ?عبور)?|گذرواژه|حساب)(?: شما)?|""" +
+                    """(?:new|suspicious|successful|failed|unauthorized|unusual) (?:log[ -]?in|sign[ -]?in)|""" +
+                    """(?:log[ -]?in|sign[ -]?in) (?:attempt|detected|from|failed|successful|activity)|you (?:logged|signed) in|""" +
+                    """your (?:password|account) (?:was |has been )?(?:changed|reset|recovered)|""" +
+                    """(?:password reset (?:was )?requested|suspicious activity (?:on|in) (?:your )?account)""",
+            ),
+            phrase(
+                """در صورت عدم (?:تغییر رمز|تشخیص این ورود)|اگر (?:این ورود|شما (?:وارد|درخواست نکرده اید))|""" +
+                    """اگر شما نبودید|if (?:this was not|this wasn't|that wasn't) you""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.ORDER_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:سفارش(?:تان| تان| شما)?|مرسوله(?: پستی)?|بسته پستی|خرید شما)$NEAR """ +
+                    """(?:(?:ثبت|تایید|ارسال|لغو|تحویل(?: داده)?|دریافت) $COMPLETED|""" +
+                    """اماده (?:ارسال|تحویل)|در (?:راه|مسیر(?: ارسال)?|حال (?:ارسال|پردازش|بسته بندی))|تحویل پست)|""" +
+                    """(?:کد|شماره|شناسه|بارکد) (?:رهگیری|پیگیری|مرسوله|بارنامه)$FIELD[0-9]{5,24}|""" +
+                    """(?:your )?(?:order|shipment|parcel) (?:was |has been |is )?""" +
+                    """(?:confirmed|placed|shipped|dispatched|delivered|cancelled|canceled|out for delivery|on (?:its|the) way)|""" +
+                    """delivery (?:attempt|failed|scheduled|rescheduled)|tracking (?:number|id)$FIELD[a-z0-9-]{5,30}""",
+            ),
+            phrase(
+                """(?:شماره|شناسه) (?:سفارش|مرسوله)$FIELD[0-9]{3,24}|""" +
+                    """(?:وضعیت|پیگیری) (?:سفارش|مرسوله) (?:شما|تان)|سفارش(?:تان| تان| شما) (?:به شماره|به مقصد|به دست)|""" +
+                    """(?:سفارش شما|مرسوله شما)$NEAR (?:در تاریخ|تا ساعت) [0-9]{1,4}|""" +
+                    """^(?:سفارش(?:تان| تان| شما)|مرسوله شما) *[:：]?$|""" +
+                    """(?:order|shipment) (?:number|id)$FIELD[a-z0-9-]{4,30}""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.BILLING_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:قبض(?: (?:اب|برق|گاز|تلفن))?|صورت ?حساب|فاکتور)$NEAR """ +
+                    """(?:(?:صادر|ایجاد|پرداخت|ثبت) $COMPLETED|مبلغ قابل پرداخت|مهلت پرداخت|سررسید|پرداخت نشده)|""" +
+                    """شناسه (?:قبض|پرداخت)$FIELD[0-9]{6,24}|(?:مبلغ قابل پرداخت|بدهی قبض)$FIELD$AMOUNT|""" +
+                    """(?:invoice|bill) (?:is |was |has been )?(?:issued|paid|unpaid|overdue|due)|""" +
+                    """(?:invoice|billing) (?:number|id)$FIELD[a-z0-9-]{4,30}|payment (?:due|received|confirmed|failed)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.MOBILE_SERVICE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:بسته(?: های)? (?:اینترنت(?:ی)?|مکالمه|ترکیبی|فعال|رزرو)|بسته(?: تان|تان| شما)|اینترنت همراه|""" +
+                    """(?:حجم|ترافیک)(?: بسته| اینترنت)?|اعتبار (?:سیم ?کارت|بسته|شارژ)|شارژ سیم ?کارت)$NEAR """ +
+                    """(?:(?:فعال|خریداری|تمدید|رزرو) $COMPLETED|فعال (?:است|می ?باشد)|$EXPIRY|""" +
+                    """(?:باقی ?مانده|باقی ?ماند|باقی است)|کمتر از [0-9]{1,5} *(?:گیگابایت|مگابایت|درصد|تومان|ریال))|""" +
+                    """(?:حجم|ترافیک|اعتبار) باقی ?مانده(?: (?:اینترنت|بسته|سیم ?کارت))?$FIELD[0-9]|""" +
+                    """بسته (?:فعال|رزرو شده)$FIELD[0-9]|(?:mobile|internet|data) (?:package|bundle|plan|allowance) """ +
+                    """(?:is |was |has been )?(?:activated|renewed|expired|expires|expiring|runs out|remaining)|""" +
+                    """(?:mobile|data|airtime) balance (?:is )?(?:low|remaining|insufficient)""",
+            ),
+            phrase(
+                """(?:حجم|اعتبار) باقی ?مانده (?:بسته|اینترنت|سیم ?کارت)|""" +
+                    """(?:اتمام|انقضای|پایان اعتبار) (?:بسته|اینترنت) (?:شما|تان)|remaining (?:data|mobile allowance)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.HOSTING_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:هاست|میزبانی|دامنه|سرور)(?: (?:شما|تان))?$NEAR """ +
+                    """(?:$EXPIRY|(?:تمدید|تعلیق|فعال) $COMPLETED)|""" +
+                    """(?:your )?(?:hosting|domain|server) (?:is |was |has been )?(?:expires?|expired|expiring|renewed|suspended)|""" +
+                    """(?:انقضای|اتمام اعتبار|تاریخ انقضای) (?:هاست|دامنه|سرور) (?:شما|تان)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.ACCOUNT_STATUS,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:سرویس|اشتراک|عضویت|حساب(?: کاربری)?)(?:تان| (?:شما|تان|فعال))?$NEAR """ +
+                    """(?:(?:تمدید|فعال|غیر ?فعال|مسدود|رفع مسدودی|تعلیق|تایید|به روز ?رسانی|بسته|لغو) $COMPLETED|$EXPIRY)|""" +
+                    """(?:یاداوری (?:انقضا|تمدید)|پایان اعتبار) (?:سرویس|اشتراک|عضویت) (?:شما|تان)|""" +
+                    """your (?:account|service|subscription|membership) (?:is |was |has been )?""" +
+                    """(?:activated|deactivated|suspended|locked|unlocked|verified|updated|closed|cancelled|canceled|renewed|expired|expiring|expires)|""" +
+                    """your (?:subscription|membership|service) (?:ends|renews)(?: on| in)?""",
+            ),
+            phrase(
+                """(?:تاریخ|موعد) (?:تمدید|پایان|انقضای) (?:سرویس|اشتراک|عضویت)(?: (?:شما|تان))?|""" +
+                    """(?:اعتبار|وضعیت) (?:اشتراک|عضویت) شما$FIELD[0-9]|subscription (?:expiry|expiration|renewal) date""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.SUPPORT_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:تیکت|درخواست پشتیبانی|درخواست شما)$NEAR """ +
+                    """(?:پاسخ (?:داده|ثبت|ارسال) $COMPLETED|پاسخ جدید|در حال بررسی|(?:ثبت|بسته|حل) $COMPLETED)|""" +
+                    """(?:به تیکت|به درخواست شما)$NEAR پاسخ (?:داده|ارسال) $COMPLETED|""" +
+                    """(?:your )?(?:support ticket|support request) (?:was |has been )?(?:updated|resolved|closed|received|answered)""",
+            ),
+            phrase("""(?:شماره|شناسه) تیکت$FIELD[0-9]{3,20}|support ticket (?:id|number)$FIELD[0-9]{3,20}"""),
+        ),
+        EssentialRule(
+            ClassificationReason.PUBLIC_SERVICE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:ابلاغیه(?: الکترونیک(?:ی)?)?|دادخواست|اخطاریه|احضاریه|پرونده قضایی|جریمه رانندگی|اظهارنامه(?: مالیاتی)?)$NEAR """ +
+                    """(?:(?:صادر|ثبت|ارسال|ابلاغ|تایید|رد|دریافت) $COMPLETED|اماده مشاهده|چاپ شده|مهلت (?:اعتراض|پرداخت)|در حال بررسی)|""" +
+                    """(?:شماره|شناسه) (?:ابلاغیه|دادخواست|پرونده|پیگیری مالیاتی)$FIELD[0-9]{5,24}|""" +
+                    """(?:court notice|tax notice|government application|case filing) (?:was |has been )?(?:issued|approved|rejected|filed|received)""",
+            ),
+            phrase(
+                """(?:ابلاغیه|اخطاریه|اجراییه) (?:جدید|الکترونیک(?:ی)?)|(?:پیگیری|وضعیت) پرونده (?:شما|قضایی)|""" +
+                    """مهلت (?:تسلیم اظهارنامه|اعتراض به جریمه)|court (?:summons|hearing) (?:on|at)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.MEDICAL_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:نوبت(?: (?:ویزیت|شما))?|ویزیت شما|وقت معاینه|جواب ازمایش|نتیجه ازمایش|نسخه(?: الکترونیک(?:ی)?)?)$NEAR """ +
+                    """(?:(?:ثبت|تایید|رزرو|لغو|اماده|ارسال) $COMPLETED|اماده (?:دریافت|مشاهده)(?: است)?|""" +
+                    """به نام|ساعت [0-9]{1,2}:[0-9]{2})|یاداوری نوبت (?:شما|ویزیت)|""" +
+                    """(?:your )?(?:appointment|visit|prescription|(?:lab |test )?results?) (?:is |was |has been )?""" +
+                    """(?:confirmed|cancelled|canceled|booked|scheduled|ready|rescheduled)""",
+            ),
+            phrase(
+                """نوبت شما (?:در تاریخ|روز|ساعت|با دکتر)|(?:کد|شماره) (?:نسخه|پیگیری نوبت)$FIELD[0-9]{3,24}|""" +
+                    """(?:your appointment|appointment reminder) (?:on|at|with)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.INSURANCE_UPDATE,
+            ProtectionSignal.SERVICE,
+            phrase(
+                """(?:بیمه ?نامه(?: (?:شما|تان))?|پرونده خسارت|گزارش خسارت|حق بیمه شما)$NEAR """ +
+                    """(?:(?:صادر|ثبت|تمدید|تایید|پرداخت|واریز|رد) $COMPLETED|$EXPIRY|مهلت پرداخت)|""" +
+                    """(?:شماره|شناسه) (?:بیمه ?نامه|پرونده خسارت)$FIELD[0-9]{5,24}|""" +
+                    """(?:your )?(?:insurance policy|insurance claim) (?:was |has been |is )?""" +
+                    """(?:issued|approved|rejected|filed|received|renewed|expires?|expired)""",
+            ),
+        ),
+        EssentialRule(
+            ClassificationReason.PERSONAL_CONVERSATION,
+            ProtectionSignal.PERSONAL,
+            phrase(
+                """(?:برام|برات|بهت|بهم)$NEAR (?:بفرست|فرستادم|بگو|گفتم|میام|بیا|بگیرم|بخری|خریدم)|""" +
+                    """(?:بفرست|بگو|بگیر|خریدم|خریدی|فرستادم|گفتم) (?:برام|برات|بهت|بهم)|""" +
+                    """(?:بیا|میام|میای) (?:خونه|پیشم|پیشت)|(?:کجایی|رسیدی|خونه ای)(?: عزیزم)?|""" +
+                    """(?:زنگ بزن|تماس بگیر) (?:بهم|به من|وقتی|هر وقت)|خرید(?:م|ی) رو$NEAR (?:کردم|کردی|بگیر)|""" +
+                    """(?:can|could) you$NEAR (?:for me|for us|tell me|let me know)|let me know (?:once|when) you|""" +
+                    """(?:salam|salaam)$NEAR (?:kojayi|kojaei|mersi|miam|biam)""",
+            ),
+        ),
+    )
+}

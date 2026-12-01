@@ -18,6 +18,20 @@
     <string name="inbox_empty_body">Messages will appear here as they arrive.</string>
     <string name="spam_empty_title">No spam messages</string>
     <string name="spam_empty_body">Filtered messages and messages you move to Spam appear here.</string>
+    <string name="sms_scan_title">Scan message history</string>
+    <string name="sms_scan_description">Scan received messages and move clear promotions to Spam.</string>
+    <string name="sms_scan_apply">Scan and move</string>
+    <string name="sms_scan_pause">Pause</string>
+    <string name="sms_scan_resume">Resume</string>
+    <string name="sms_scan_close">Close</string>
+    <string name="sms_scan_running">Scanning messages…</string>
+    <string name="sms_scan_paused">Scan paused</string>
+    <string name="sms_scan_complete">Scan complete</string>
+    <string name="sms_scan_failed">Could not complete the scan.</string>
+    <plurals name="sms_scan_checked">
+        <item quantity="one">%1$s message checked</item>
+        <item quantity="other">%1$s messages checked</item>
+    </plurals>
     <string name="settings_title">Settings</string>
     <string name="language_title">App language</string>
     <string name="language_persian">فارسی</string>

@@ -21,6 +21,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.text.BidiFormatter
 import androidx.core.text.TextDirectionHeuristicsCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.MainActivity
@@ -73,7 +74,7 @@ internal class SmsNotifications(
         }
         val firstId = current?.firstId?.coerceAtMost(message.id) ?: message.id
         val lastId = current?.lastId?.coerceAtLeast(message.id) ?: message.id
-        val unread = unread(message.threadId, firstId, lastId)
+        val unread = unread(message.threadId, firstId, lastId, fallbackId = message.id)
         if (unread.isEmpty()) return@withLock
         val posted = postConversation(message.threadId, unread, loadOptions(), alert = message.id in unread)
         if (posted) {
@@ -139,15 +140,22 @@ internal class SmsNotifications(
         manager.cancel("mms-$key", ID)
     }
 
-    private suspend fun unread(threadId: Long, firstId: Long, lastId: Long): List<Long> = buildList {
+    private suspend fun unread(threadId: Long, firstId: Long, lastId: Long, fallbackId: Long? = null): List<Long> {
+        val ids = ArrayList<Long>()
         var after = firstId - 1
         do {
             val batch = provider.unreadWindow(listOf(threadId), null, after, 100, lastId).map(UnreadSms::id)
             if (batch.isEmpty()) break
-            val excluded = metadata.notificationExcludedIds(batch).toSet()
-            batch.filterTo(this) { it !in excluded }
+            val excluded = try {
+                metadata.notificationExcludedIds(batch).toSet()
+            } catch (error: Exception) {
+                if (error is CancellationException || fallbackId == null) throw error
+                return listOf(fallbackId)
+            }
+            batch.filterTo(ids) { it !in excluded }
             after = batch.last()
         } while (after < lastId && batch.size == 100)
+        return ids
     }
 
     private suspend fun postConversation(threadId: Long, unread: List<Long>, options: NotificationSettings, alert: Boolean): Boolean {

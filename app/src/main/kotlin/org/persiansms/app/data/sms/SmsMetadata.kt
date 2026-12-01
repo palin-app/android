@@ -126,12 +126,13 @@ internal abstract class SmsMetadataDao {
         receipt: IncomingReceipt,
         prediction: SmsClassification?,
         archivedAt: Long?,
-    ) {
+    ): Boolean {
         if (prediction != null) saveClassification(prediction)
         if (archivedAt != null && canAutoArchive(receipt.smsId)) {
             archive(ArchivedMessage(receipt.smsId, archivedAt, archivedAt))
         }
         rememberIncoming(receipt)
+        return notificationExcludedIds(listOf(receipt.smsId)).isNotEmpty()
     }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

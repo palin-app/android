@@ -2,21 +2,82 @@ package org.persiansms.app.sms
 
 import org.persiansms.app.data.PersianSearch
 
-internal class ClassificationText(private val body: String) {
-    private val normalized = body.lineSequence().joinToString("\n") {
-        PersianSearch.normalize(ClassificationRules.bidiControls.replace(it, ""))
-            .replace('أ', 'ا').replace('إ', 'ا').replace('ٱ', 'ا').replace('ۀ', 'ه')
+internal class ClassificationText(body: String) {
+    private val normalized = body.lineSequence().joinToString("\n", transform = ::normalizeLine)
+    private val withLinkSlots = url.replace(normalized, " $LINK ")
+    private val withoutFooter = UnsubscribeRules.strip(withLinkSlots)
+    val hasUnsubscribe = withLinkSlots != withoutFooter
+    val lines = withoutFooter.replace(LINK, ' ')
+    val clauses by lazy(LazyThreadSafetyMode.NONE) {
+        separators.split(lines).mapNotNull { it.trim().takeIf(String::isNotEmpty) }
     }
-    private val withoutUrls = ClassificationRules.url.replace(normalized, " ")
-    val hasUnsubscribeFooter = ClassificationRules.unsubscribe.containsMatchIn(withoutUrls)
-    val lines = ClassificationRules.unsubscribe.replace(withoutUrls, " ")
-    val text = lines.replace(ClassificationRules.spaces, " ").trim()
+    val marketingText by lazy(LazyThreadSafetyMode.NONE) {
+        val compact = repeatedPunctuation.replace(withoutFooter) { it.groupValues[1] }
+        splitKeywords.replace(compact) { match -> match.value.filter(Char::isLetter) }
+    }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
-    fun hasRetrieverHash(): Boolean = body.lineSequence().map { it.trim() }.lastOrNull {
-        it.isNotEmpty() && !ClassificationRules.unsubscribe.matches(PersianSearch.normalize(it))
-    }?.let { hash ->
-        ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
+    val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
+        val hash = body.lineSequence().map { it.trim() }.lastOrNull {
+            it.isNotEmpty() && !UnsubscribeRules.isFooter(normalizeLine(it))
+        }
+        hash != null && ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
             (hasRetrieverPrefix || hash.any { it.isDigit() || it == '+' || it == '/' } ||
                 (hash.count(Char::isUpperCase) >= 2 && hash.any(Char::isLowerCase)))
-    } == true
+    }
+
+    companion object {
+        const val MAX_LENGTH = 16_384
+        const val LINK = '\ufffc'
+
+        private val invisibles = Regex("""[\p{Cf}\u034f\ufe00-\ufe0f&&[^\u200c]]""")
+        private val url = Regex(
+            """(?<![\p{L}\p{N}@])(?:(?:https?://|www\.)[^\s<>؟؛،!]+|""" +
+                """(?:[a-z0-9][a-z0-9-]{0,62}\.){1,6}(?:[a-z]{2,24}|ایران)(?![\p{L}\p{N}])(?:[/:?#][^\s<>؟؛،!]*)?)""",
+        )
+        private val separators = Regex("""[\n!?؟؛;…]+|(?<![0-9])\.+|\.+(?![0-9])""")
+        private val repeatedPunctuation = Regex("""([.!?؟،؛*_•])\1+""")
+        private val splitKeywords = ClassificationRules.phrase(
+            listOf("تخفیف", "جشنواره", "حراج", "هدیه", "رایگان", "اقساطی", "takhfif", "discount")
+                .joinToString("|") { word ->
+                    word.toList().joinToString("""[ \p{P}*•]{0,2}""") { Regex.escape(it.toString()) }
+                },
+        )
+
+        private fun normalizeLine(line: String): String =
+            PersianSearch.normalize(invisibles.replace(line.replace('\u200b', ' '), ""))
+                .replace('آ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('ٱ', 'ا')
+                .replace('ۀ', 'ه').replace('ة', 'ه').replace('ئ', 'ی')
+    }
+}
+
+private object UnsubscribeRules {
+    private const val GAP = """[\s:=\-–—،؛./|_(){}\[\]*#ـ]{0,8}"""
+    private const val CANCEL = """لغو(?: +(?:ارسال|دریافت|عضویت|اشتراک|پیامک(?: ها)?|تبلیغات)){0,4}"""
+    private const val SEND = """(?:با )?(?:ارسال|فرستادن|پیامک کردن)(?: +عدد)?"""
+    private val eleven = ClassificationRules.phrase(
+        """(?:برای )?$CANCEL$GAP(?:(?:$SEND|عدد)$GAP)?11(?: +را (?:ارسال کنید|بفرستید))?|""" +
+            """11$GAP""" + """لغو|(?:ارسال عدد|ارسال|عدد)$GAP(?:11)(?: +را (?:ارسال کنید|بفرستید))?(?: +برای (?:لغو|انصراف))?|""" +
+            """(?:unsubscribe|opt[ -]?out|stop)(?: code)?$GAP(?:by (?:sending|texting) )?11|""" +
+            """(?:send|text|reply(?: with)?) +11 +to +(?:unsubscribe|opt[ -]?out|stop)""",
+    )
+    private val instructions = ClassificationRules.phrase(
+        """(?:برای )?عدم دریافت (?:این )?پیامک(?: ها)?|""" +
+            """برای (?:لغو(?: (?:دریافت|ارسال|عضویت|اشتراک|پیامک)){0,3}|انصراف)[^.!؟;\n]{0,32}""" +
+            """(?:ارسال|بفرستید|پیامک کنید)[^.!؟;\n]{0,16}(?:[0-9]{1,6}|stop)|""" +
+            """(?:reply|text|send) +(?>stop|unsubscribe) +to +(?:unsubscribe|opt[ -]?out|stop)""",
+    )
+    private val standAlone = Regex(
+        """(?m)^[ \t*#\[(-]{0,6}(?:$CANCEL|انصراف|unsubscribe|opt[ -]?out)""" +
+            """(?:[ :=–—\-._،]{0,6}[0-9]{1,6})?[ \t*#\])!.،؛\-]{0,8}$""",
+    )
+
+    fun strip(text: String): String = replace(
+        instructions,
+        replace(eleven, replace(standAlone, text)),
+    )
+
+    fun isFooter(line: String): Boolean = line.isNotBlank() && strip(line).isBlank()
+
+    private fun replace(pattern: Regex, text: String): String =
+        pattern.replace(text) { match -> if ('\n' in match.value) "\n" else " " }
 }

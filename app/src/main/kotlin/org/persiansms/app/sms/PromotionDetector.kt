@@ -1,0 +1,80 @@
+package org.persiansms.app.sms
+
+internal object PromotionDetector {
+    data class Evidence(val archive: Boolean, val reasons: Set<ClassificationReason>)
+
+    private data class Cue(val rule: PromotionRule, val range: IntRange) {
+        fun near(other: Cue): Boolean {
+            val distance = maxOf(range.first - other.range.last, other.range.first - range.last)
+            return distance in 1..PromotionRules.CONTEXT_DISTANCE
+        }
+    }
+
+    fun detect(message: ClassificationText, sender: String): Evidence {
+        val text = message.marketingText
+        val offers = cues(PromotionRules.offers, text).filterNot { cue ->
+            val end = cue.range.last + 1
+            PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length)))
+        }
+        val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
+        if (offers.isEmpty()) return Evidence(false, footer)
+
+        val supporting = cues(PromotionRules.supporting, text)
+        val broadcast = message.hasUnsubscribe && CampaignTemplates.broadcastAddress(sender)
+        for (offer in offers) {
+            val linked = corroboration(offer, supporting)
+            val textScore = offer.rule.weight + linked.sumOf { it.rule.weight }
+            if (textScore < PromotionRules.MIN_TEXT_SCORE) continue
+
+            val fingerprint = (linked + offer).sortedBy { it.range.first }.map { it.rule.part }
+            val link = hasNearbyLink(text, linked + offer)
+            val campaign = CampaignTemplates.matches(fingerprint) && (link || message.hasUnsubscribe || linked.size > 1)
+            val context = campaign || broadcast || link
+            val score = textScore + if (context) PromotionRules.CONTEXT_WEIGHT else 0
+            if (score >= PromotionRules.ARCHIVE_SCORE) {
+                return Evidence(
+                    true,
+                    buildSet {
+                        add(offer.rule.reason)
+                        linked.forEach { add(it.rule.reason) }
+                        addAll(footer)
+                        if (link) add(ClassificationReason.LINKED_OFFER)
+                        if (campaign) add(ClassificationReason.CAMPAIGN_TEMPLATE)
+                        if (broadcast) add(ClassificationReason.BROADCAST_SENDER)
+                    },
+                )
+            }
+        }
+        return Evidence(false, offers.mapTo(footer.toMutableSet()) { it.rule.reason })
+    }
+
+    private fun corroboration(offer: Cue, supporting: List<Cue>): List<Cue> {
+        val conditional = offer.rule.reason == ClassificationReason.CONDITIONAL_REWARD
+        val generalOffer = offer.rule.weight == PromotionRules.GENERAL_OFFER_WEIGHT
+        val available = supporting.filter(offer::near)
+        val action = available.firstOrNull { cue ->
+            cue.rule.part == PromotionPart.ACTION &&
+                (!conditional || cue.rule.reason == ClassificationReason.QUALIFYING_PURCHASE) &&
+                (!generalOffer || cue.rule.reason != ClassificationReason.QUALIFYING_PURCHASE)
+        }
+        if ((conditional || generalOffer) && action == null) return emptyList()
+
+        val deadline = available.firstOrNull { it.rule.part == PromotionPart.DEADLINE && (action == null || it.near(action)) }
+        val terms = available.firstOrNull {
+            it.rule.part == PromotionPart.TERMS && (action == null || it.near(action)) && (deadline == null || it.near(deadline))
+        }
+        return listOfNotNull(action, deadline, terms)
+    }
+
+    private fun hasNearbyLink(text: String, cues: List<Cue>): Boolean {
+        val start = (cues.minOf { it.range.first } - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)
+        val end = (cues.maxOf { it.range.last } + PromotionRules.CONTEXT_DISTANCE).coerceAtMost(text.lastIndex)
+        return text.indexOf(ClassificationText.LINK, start) in start..end
+    }
+
+    private fun cues(rules: List<PromotionRule>, text: String): List<Cue> = buildList {
+        for (rule in rules) {
+            rule.pattern.findAll(text).take(PromotionRules.MATCH_LIMIT).forEach { add(Cue(rule, it.range)) }
+        }
+    }
+}

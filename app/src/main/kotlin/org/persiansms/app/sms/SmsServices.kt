@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flatMapLatest
@@ -40,7 +41,9 @@ internal class SmsServices private constructor(context: Context) {
     val blockedNumbers = SmsBlockedNumbers(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
-    private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false).map { Unit }
+    private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
+        .catch { if (it is CancellationException) throw it }
+        .map { Unit }
     val messageChanges = merge(providerChanges, archiveChanges)
     val paging = SmsPagingRepository(
         provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,

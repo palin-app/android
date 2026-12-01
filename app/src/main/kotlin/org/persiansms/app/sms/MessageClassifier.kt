@@ -1,8 +1,18 @@
 package org.persiansms.app.sms
 
+import kotlin.coroutines.cancellation.CancellationException
+
 internal fun interface MessageClassifier {
-    fun classify(body: String): ClassificationDecision
+    fun classify(body: String, sender: String): ClassificationDecision
 }
+
+internal fun MessageClassifier.classifyOrNull(body: String, sender: String): ClassificationDecision? =
+    try {
+        classify(body, sender)
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
+    }
 
 internal enum class Classification {
     UNKNOWN,
@@ -23,6 +33,7 @@ internal enum class ProtectionSignal(val mask: Int) {
     FINANCIAL(2),
     SECURITY(4),
     SERVICE(8),
+    PERSONAL(16),
 }
 
 internal enum class ClassificationReason {
@@ -48,6 +59,21 @@ internal enum class ClassificationReason {
     LIMITED_TIME,
     PURCHASE_ACTION,
     UNSUBSCRIBE_11,
+    INSTALLMENT_UPDATE,
+    MEDICAL_UPDATE,
+    INSURANCE_UPDATE,
+    PERSONAL_CONVERSATION,
+    CONDITIONAL_REWARD,
+    REFERRAL,
+    FINANCING_OFFER,
+    COMMERCIAL_LISTING,
+    REGISTRATION_OFFER,
+    QUALIFYING_PURCHASE,
+    COMMERCIAL_TERMS,
+    UNSUBSCRIBE,
+    LINKED_OFFER,
+    CAMPAIGN_TEMPLATE,
+    BROADCAST_SENDER,
 }
 
 internal data class ClassificationDecision(
@@ -56,7 +82,7 @@ internal data class ClassificationDecision(
     val protection: Set<ProtectionSignal> = emptySet(),
 ) {
     val confidence: ClassificationConfidence
-        get() = if (protection.isNotEmpty() || classification == Classification.UNKNOWN || classification == Classification.POSSIBLE_AUTHENTICATION) {
+        get() = if (classification == Classification.UNKNOWN || classification == Classification.POSSIBLE_AUTHENTICATION) {
             ClassificationConfidence.LIMITED
         } else {
             ClassificationConfidence.HIGH
@@ -65,35 +91,44 @@ internal data class ClassificationDecision(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 2
+    const val VERSION = 3
 
-    override fun classify(body: String): ClassificationDecision {
+    override fun classify(body: String, sender: String): ClassificationDecision {
+        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {
+            return ClassificationDecision(Classification.UNKNOWN)
+        }
         val message = ClassificationText(body)
         AuthenticationDetector.detect(message)?.let {
             return ClassificationDecision(
                 if (it.code != null) Classification.AUTHENTICATION else Classification.POSSIBLE_AUTHENTICATION,
                 setOf(it.reason),
+                setOf(ProtectionSignal.AUTHENTICATION),
             )
         }
-        if (FinancialDetector.matches(message.text)) {
-            return ClassificationDecision(Classification.FINANCIAL, setOf(ClassificationReason.FINANCIAL_TRANSACTION))
-        }
-        if (AccountSecurityDetector.matches(message.text)) {
-            return ClassificationDecision(Classification.ACCOUNT_SECURITY, setOf(ClassificationReason.ACCOUNT_SECURITY_EVENT))
-        }
-        val service = ServiceDetector.detect(message.text)
-        val promotion = PromotionDetector.detect(message)
-        if (service.isNotEmpty()) {
-            return if (promotion.hasAdvertising) {
-                ClassificationDecision(Classification.MIXED_SERVICE_PROMOTION, service + promotion.reasons)
-            } else {
-                ClassificationDecision(Classification.SERVICE, service)
+        val essential = EssentialDetector.detect(message)
+        if (essential != null) {
+            var reasons = setOf(essential.reason)
+            val classification = when {
+                !essential.confirmed -> Classification.UNKNOWN
+                essential.signal == ProtectionSignal.FINANCIAL -> Classification.FINANCIAL
+                essential.signal == ProtectionSignal.SECURITY -> Classification.ACCOUNT_SECURITY
+                essential.signal == ProtectionSignal.PERSONAL -> Classification.PERSONAL
+                else -> {
+                    val promotion = PromotionDetector.detect(message, sender)
+                    if (promotion.archive) {
+                        reasons += promotion.reasons
+                        Classification.MIXED_SERVICE_PROMOTION
+                    } else {
+                        Classification.SERVICE
+                    }
+                }
             }
+            return ClassificationDecision(classification, reasons, setOf(essential.signal))
         }
+        val promotion = PromotionDetector.detect(message, sender)
         return ClassificationDecision(
-            if (promotion.highConfidence) Classification.PROMOTION else Classification.UNKNOWN,
+            if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,
             promotion.reasons,
-            reviewProtectionSignals(message),
         )
     }
 }

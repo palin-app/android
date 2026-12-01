@@ -4,6 +4,7 @@ import org.persiansms.app.data.PersianSearch
 
 internal object AuthenticationDetector {
     fun codeForCopy(body: String): String? {
+        if (body.length > ClassificationText.MAX_LENGTH) return null
         val code = detect(ClassificationText(body))?.code ?: return null
         return ClassificationRules.originalDigits.findAll(body)
             .firstOrNull { PersianSearch.normalize(it.value) == code }?.value ?: code
@@ -16,10 +17,14 @@ internal object AuthenticationDetector {
         }
 
         val text = message.lines
-        val numbers = rules.code.findAll(text).toList()
-        if (numbers.isEmpty()) return null
-        val foreignLabels = rules.otherCodeLabel.findAll(text).toList()
         val explicitLabels = rules.explicitAuthentication.findAll(text).toList()
+        val rawGenericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text)).toList()
+        val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash
+        if (!unclear && rawGenericLabels.isEmpty()) return null
+        val numbers = rules.code.findAll(text).take(MAX_CODE_CANDIDATES + 1).toList()
+        if (numbers.isEmpty()) return unresolved(unclear)
+        if (numbers.size > MAX_CODE_CANDIDATES) return unresolved(true)
+        val foreignLabels = rules.otherCodeLabel.findAll(text).toList()
         val excluded = rules.unrelatedNumberFormats.flatMap { it.findAll(text).toList() }
         val candidates = numbers.filterNot { number ->
             excluded.any { it.overlaps(number) } ||
@@ -35,30 +40,31 @@ internal object AuthenticationDetector {
                     }
                 }
         }
-        if (candidates.isEmpty()) return null
+        if (candidates.isEmpty()) return unresolved(unclear)
 
         val explicitCodes = candidates.filter { number ->
             explicitLabels.any { label -> linked(text, label, number) || nearExplicitLabel(text, label, number) }
         }
         if (explicitCodes.isNotEmpty()) return resolve(explicitCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
 
-        val genericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text))
-            .filter { label -> foreignLabels.none { it.overlaps(label) } }
-            .toList()
+        val genericLabels = rawGenericLabels.filter { label -> foreignLabels.none { it.overlaps(label) } }
         val genericCodes = candidates.filter { number ->
             genericLabels.any { linked(text, it, number) } && !hasCommercialPurpose(text, number)
         }
         if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
 
-        if (message.hasRetrieverHash()) {
+        if (message.hasRetrieverHash) {
             val retrieverCodes = candidates.filter { number ->
                 !hasCommercialPurpose(text, number) && (isCodeLine(text, number) ||
                     (message.hasRetrieverPrefix && candidates.size == 1 && text.hasHashAfter(number)))
             }
             if (retrieverCodes.isNotEmpty()) return resolve(retrieverCodes, ClassificationReason.SMS_RETRIEVER_FORMAT)
         }
-        return if (explicitLabels.isNotEmpty()) Match(ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE) else null
+        return unresolved(unclear)
     }
+
+    private fun unresolved(unclear: Boolean): Match? =
+        if (unclear) Match(ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE) else null
 
     private fun linked(text: String, label: MatchResult, number: MatchResult): Boolean =
         followsLabel(text, label, number) ||
@@ -81,8 +87,10 @@ internal object AuthenticationDetector {
 
     private fun hasNumericUnit(text: String, number: MatchResult): Boolean {
         val rules = ClassificationRules
-        val before = text.substring(lineStart(text, number), number.range.first).trimEnd()
-        val after = text.substring(number.range.last + 1, lineEnd(text, number)).trimStart()
+        val start = maxOf(lineStart(text, number), number.range.first - MAX_CODE_GAP)
+        val end = minOf(lineEnd(text, number), number.range.last + MAX_CODE_GAP + 1)
+        val before = text.substring(start, number.range.first).trimEnd()
+        val after = text.substring(number.range.last + 1, end).trimStart()
         return rules.amountPrefix.containsMatchIn(before) ||
             rules.amountSuffix.matchAt(after, 0) != null || rules.numericUnit.matchAt(after, 0) != null
     }
@@ -114,6 +122,7 @@ internal object AuthenticationDetector {
     internal class Match(val reason: ClassificationReason, val code: String? = null)
 
     private const val MAX_CODE_GAP = 48
+    private const val MAX_CODE_CANDIDATES = 32
 }
 
 internal fun MatchResult.overlaps(other: MatchResult): Boolean =

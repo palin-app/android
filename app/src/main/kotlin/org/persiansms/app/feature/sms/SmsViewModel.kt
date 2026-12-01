@@ -39,6 +39,8 @@ import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.data.sms.MmsRecord
+import org.persiansms.app.data.sms.ScanStatus
+import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.sms.MMS_RETRY_AFTER_MILLIS
 import org.persiansms.app.sms.MmsPreview
 import org.persiansms.app.sms.SmsDelivery
@@ -105,6 +107,7 @@ internal data class SmsUiState(
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
     val spamQuery: String = "",
+    val spamScan: SmsScan? = null,
     val sending: Boolean = false,
     val sendSimOptions: List<SmsSim> = emptyList(),
     val notice: Int? = null,
@@ -179,6 +182,8 @@ internal sealed interface SmsAction {
     data object DismissInboxDelete : SmsAction
     data class MessagesVisible(val threadId: Long, val rows: List<VisibleSms>) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
+    data object ScanSpamHistory : SmsAction
+    data object PauseSpamHistory : SmsAction
     data class PickMmsImage(val uri: Uri) : SmsAction
     data object RemoveMmsImage : SmsAction
     data class PreviewMms(val key: String) : SmsAction
@@ -266,6 +271,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     init {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
+        viewModelScope.launch {
+            services.classification.observeScan()
+                .catch { if (it is CancellationException) throw it }
+                .collect { scan -> mutableState.update { it.copy(spamScan = scan) } }
+        }
         watchThreadReplies()
         observeThreadPreferences()
         viewModelScope.launch {
@@ -559,6 +569,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.DismissInboxDelete -> mutableState.update { it.copy(inboxDelete = emptyList()) }
             is SmsAction.MessagesVisible -> markVisible(action)
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
+            SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
+            SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
             is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
             SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
             is SmsAction.RetryFailedSms -> {
@@ -1093,6 +1105,18 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun renewDraftKey(snapshot: SmsUiState) {
         mutableState.update {
             if (it.draft.key == snapshot.draft.key) it.copy(draft = it.draft.copy(key = UUID.randomUUID().toString())) else it
+        }
+    }
+
+    private fun changeSpamScan(pause: Boolean) {
+        if (!state.value.access.read) return
+        viewModelScope.launch {
+            try {
+                if (pause) services.classification.stop(ScanStatus.PAUSED) else services.classification.start()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_scan_failed)
+            }
         }
     }
 
