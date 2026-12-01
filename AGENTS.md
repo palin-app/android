@@ -33,7 +33,7 @@
 - Do not capture screenshots, render Compose previews, or perform automated visual inspections.
 - Do not run lint or comprehensive validation after every change. Do not repeatedly build APKs for verification.
 - Generate release APKs only when explicitly requested.
-- The developer tests the application manually using the running Android Emulator. Let the existing development watcher handle automatic builds and deployment.
+- Run `pnpm dev` at the end of every implementation to build, install, and launch the debug app. The developer tests the application manually using the running Android Emulator.
 - Fix reported compilation errors and runtime issues when necessary.
 - Reserve comprehensive testing, linting, security audits, performance benchmarks, and release verification for the final development phase or an explicit request. The rules requiring an explicit request for lint and release APKs still apply.
 
