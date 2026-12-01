@@ -1,0 +1,21 @@
+name: Spam classification
+description: Report a missed promotion or a message that should stay in Inbox.
+body:
+  - type: textarea
+    attributes:
+      label: Fabricated example
+      description: Recreate the language and structure with invented names, URLs, accounts, and codes.
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Expected destination
+      options:
+        - Inbox
+        - Spam
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Context
+      description: Include the app revision, observed destination, and whether the sender was saved in Contacts.

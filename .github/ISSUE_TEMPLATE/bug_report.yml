@@ -1,0 +1,19 @@
+name: Bug report
+description: Report a reproducible behavior problem using sanitized details.
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Describe the steps, the observed behavior, and what you expected.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: App revision and Android version
+      description: Include the commit or app version and Android API level.
+  - type: checkboxes
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed real messages, phone numbers, OTPs, and other private data.
+          required: true

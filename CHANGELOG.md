@@ -1,0 +1,9 @@
+# Changelog
+
+## Unreleased
+
+- Isolate the offline classifier and split SMS presentation and MMS screens into focused files.
+- Restrict public intents to the launcher and validated compose requests. Keep notification navigation private.
+- Bound SMS and MMS input sizes and validate callback paths and attachment sources.
+- Use a checksum-verified Gradle distribution and Wrapper JAR and make the existing pnpm workflow portable.
+- Document contribution, privacy, development, and security procedures.

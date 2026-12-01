@@ -1,0 +1,25 @@
+# Development
+
+- Install the Android SDK with Android Platform 37.2 and the current platform-tools for your device. Configure `ANDROID_HOME` or a local, ignored `local.properties`.
+- Use JDK 17 for app compilation. Gradle's separate daemon JVM version is declared in `gradle/gradle-daemon-jvm.properties`. Configure a compatible JDK 25 installation or allow Gradle to obtain the pinned daemon toolchain.
+- Install a Node.js version supported by the pnpm release pinned in `package.json` and make pnpm available on PATH. The `dev`, `install`, and `screenshot` commands also use the Android CLI. The `logs` command uses `adb`.
+- Run `pnpm install --frozen-lockfile` for the JavaScript tools. Gradle resolves Android dependencies from Google Maven, Maven Central, and the Gradle Plugin Portal using the committed version catalog and lockfiles.
+
+| Command | Result |
+| --- | --- |
+| `pnpm dev` | Assemble, install, and launch the debug app on a selected Android target |
+| `pnpm build` | Assemble a debug APK |
+| `pnpm install` | Install JavaScript dependencies through the package manager |
+| `pnpm run install` | Assemble and install the debug APK on Android |
+| `pnpm release` | Assemble a minimized, unsigned release APK |
+| `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
+
+On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name comes from `config/branding.properties`; `org.persiansms.app` is the stable application ID.
+
+## Release and signing
+
+Run release verification under a separate, explicit authorization. Validate the merged manifest and variant restrictions, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Keep the default SMS role disabled in release until transport and durable storage have been verified and the developer authorizes the policy change.
+
+The local release APK is unsigned at `app/build/outputs/apk/release/app-release-unsigned.apk`. Use the intended existing release signing identity if one has been established. With Android SDK tools, align the APK before signing with `apksigner`, and verify it after signing. Supply signing credentials outside the repository. Keep signing keys, password files, and signed artifacts private.
+
+References [Android CLI](https://developer.android.com/cli), [Android signing](https://developer.android.com/studio/publish/app-signing), and [Gradle Wrapper checksums](https://gradle.org/release-checksums/).
