@@ -31,6 +31,21 @@ internal object BroadcastCampaigns {
     )
     private val linkedPlanSelection = phrase("""(?:مشاهده و فعال ?سازی|خرید و فعال ?سازی|فعال ?سازی از طریق)""")
     private val planDuration = phrase("""[0-9]{1,3} *روزه|[0-9]{1,2} *ماهه""")
+    private val telecomProduct = phrase(
+        """سیم ?کارت|شارژ (?:سیم ?کارت|اعتباری)|بسته(?: ?های)? (?:اینترنت|مکالمه|ترکیبی|دیتا)|""" +
+            """اینترنت (?:همراه|ثابت|خانگی|فیبر ?نوری|فیبر به خانه|adsl|vdsl|td[ -]?lte)|تلفن ثابت|ترابرد""",
+    )
+    private val telecomBenefit = phrase(
+        """(?:تخفیف|هدیه) (?:خرید|ترابرد|وصل مجدد|نصب)|نصب رایگان|مودم (?:رایگان|اقساطی|قسطی)|""" +
+            """(?:اینترنت|مکالمه|شارژ) (?:رایگان|هدیه)|بسته(?: ?های)? (?:پیشنهادی|تشویقی|تخفیف ?دار|خوش ?امد(?:گویی)?)|""" +
+            """(?:بازگشت|عودت) (?:مبلغ|هزینه) شارژ|پیشنهاد(?: ?های|ات) (?:ویژه|اختصاصی)""",
+    )
+    private val telecomAction = phrase(
+        """(?:درخواست|ثبت درخواست|ثبت ?نام|خرید) (?:سیم ?کارت|اینترنت|بسته|فیبر ?نوری|ترابرد)|""" +
+            """(?:خرید|فعال ?سازی|ترابرد|وصل) کن(?:ید|ین)?|فعال کن(?:ید|ین)?|""" +
+            """(?:هدیه|بسته)(?: ?ات| ?تان| (?:خود|شما))?(?: را| رو)? بگیر(?:ید|ین)?|""" +
+            """(?:شماره ?گیری|کد دستوری)|(?:از طریق|در) (?:اپ|برنامه|اپلیکیشن)""",
+    )
     private val seasonalGreeting = phrase(
         """(?:نوروز|سال نو|یلدا|عید)(?:تان| شما| باستانی)? (?:مبارک|پیروز|خجسته)|""" +
             """(?:نوروز|سال نو|یلدا)(?: را)? (?:به شما )?تبریک می ?گوییم""",
@@ -75,9 +90,15 @@ internal object BroadcastCampaigns {
         """(?:تماس|هدیه) بگیر(?:ید)?|شرکت کن(?:ید|ی)?|شانست(?:ان)? (?:را|رو) امتحان کن(?:ید)?|""" +
             """(?:مسابقه|بازی|نتیجه(?: ?های)? بازی)$NEAR پیش ?بینی کن(?:ید)?|هم تماس بگیرید|تماس(?: ?تان)? را پاسخ دهید""",
     )
-    private val anniversary = phrase("""(?:تولد|سالگرد) (?:ما|[\p{L}\p{M}]{2,18})|به مناسبت$NEAR(?:تولد|سالگرد)""")
-    private val giftInvitation = phrase("""(?:روش(?: ?های)?|برای) دریافت هدیه|(?:هدیه|جایزه) بگیر(?:ید)?|پیشنهاد(?: ?های|ات) ویژه""")
+    private val anniversary = phrase(
+        """(?:تولد|سالگرد) (?:[0-9]{1,3} *سالگی|ما|[\p{L}\p{M}]{2,18})|به مناسبت$NEAR(?:تولد|سالگرد)""",
+    )
+    private val giftInvitation = phrase(
+        """(?:روش(?: ?های)?|برای) دریافت هدیه|(?:هدیه|جایزه) بگیر(?:ید|ین)?|پیشنهاد(?: ?های|ات) ویژه|""" +
+            """(?:از )?اینجا (?:برش ?دار|بردار)(?:ید|ین)?|(?:هدیه|جایزه) (?:دارن|دارند|داریم)""",
+    )
     private val gift = phrase("""هدیه(?: ?ای)?|جایزه""")
+    private val anniversaryDiscount = phrase("""تخفیف(?: ?ها(?:ی)?)?|حراج|فروش ویژه""")
 
     fun isRingbackCatalog(text: String): Boolean {
         if (!ringback.containsMatchIn(text) || !selectTrack.containsMatchIn(text)) return false
@@ -97,10 +118,14 @@ internal object BroadcastCampaigns {
         val footer = message.hasUnsubscribe
         return when {
             isDataPlanCatalog(text) -> ClassificationReason.PACKAGE_OFFER
+            (link || dialCode.containsMatchIn(text)) && telecomProduct.containsMatchIn(text) &&
+                telecomBenefit.containsMatchIn(text) && telecomAction.containsMatchIn(text) ->
+                ClassificationReason.PACKAGE_OFFER
             footer && seasonalGreeting.containsMatchIn(text) && customerThanks.containsMatchIn(text) ->
                 ClassificationReason.BRAND_OUTREACH
-            footer && link && anniversary.containsMatchIn(text) && gift.containsMatchIn(text) &&
-                giftInvitation.containsMatchIn(text) -> ClassificationReason.LOYALTY_REWARD
+            footer && link && anniversary.containsMatchIn(text) &&
+                (anniversaryDiscount.containsMatchIn(text) ||
+                    (gift.containsMatchIn(text) && giftInvitation.containsMatchIn(text))) -> ClassificationReason.LOYALTY_REWARD
             footer && link && checkout.containsMatchIn(text) && checkoutInvitation.containsMatchIn(text) ->
                 ClassificationReason.CHECKOUT_REMINDER
             footer && link && social.containsMatchIn(text) && socialInvitation.containsMatchIn(text) ->

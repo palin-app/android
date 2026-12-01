@@ -28,7 +28,10 @@ internal object EssentialDetector {
                     rule.confirmed.containsMatchIn(clause) &&
                         !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
                 } else {
-                    rule.confirmed.findAll(clause).any { isActual(clause, it) }
+                    rule.confirmed.findAll(clause).any {
+                        isActual(clause, it) &&
+                            !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it))
+                    }
                 }
             }) {
                 return Evidence(rule.reason, rule.signal, true)
@@ -62,6 +65,13 @@ internal object EssentialDetector {
         val start = (evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0)
         val before = clause.substring(start, evidence.range.first).substringAfterLast('،').substringAfterLast(',')
         return !EssentialRules.conditions.containsMatchIn(before + evidence.value)
+    }
+
+    private fun isCampaignRenewal(clause: String, evidence: MatchResult): Boolean = with(EssentialRules) {
+        val start = (evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0)
+        val before = clause.substring(start, evidence.range.first)
+        hostingRenewal.containsMatchIn(evidence.value) && !personalHosting.containsMatchIn(evidence.value) &&
+            campaignSubject.containsMatchIn(before)
     }
 
     private const val CONDITION_DISTANCE = 72

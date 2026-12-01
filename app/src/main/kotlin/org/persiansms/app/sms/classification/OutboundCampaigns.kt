@@ -1,6 +1,8 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.CommercialTerms.PERCENT
+import org.persiansms.app.sms.classification.CommercialTerms.PRICE
 import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 
 internal object OutboundCampaigns {
@@ -43,12 +45,25 @@ internal object OutboundCampaigns {
     )
     private val purchaseInvitation = phrase(
         """(?:رزرو|خرید|اجاره|تهیه|تمدید) (?:کن(?:ید|ین)?|از|با)|""" +
-            """(?:مشاهده و رزرو|رزرو و پرداخت|اجاره قسطی)|(?:بخر|بگیر)(?:ید|ین)?|ثبت سفارش""",
+            """(?:مشاهده و رزرو|رزرو و پرداخت|اجاره قسطی)|(?:بخر|بگیر)(?:ید|ین)?|ثبت سفارش|""" +
+            """(?:سر بزن|انتخاب کن|سفر کن|مشاهده کن|خودت ببین)(?:ید|ین)?""",
     )
     private val travel = phrase("""(?:رزرو|اجاره)$NEAR(?:اقامتگاه|هتل|ویلا|کلبه|سفر)|اقامتگاه|ویلا|بوم ?گردی""")
     private val travelPitch = phrase(
         """قیمت(?: ?های)? (?:بهتر|عالی|مناسب)|تخفیف|قسطی|اقساطی|محبوب ?ترین|مورد علاقه|""" +
             """پشتیبانی [0-9]{1,2} ساعته|رزرو و پرداخت|مشاهده و رزرو""",
+    )
+    private val rideService = phrase(
+        """تاکسی ?(?:اینترنتی|ان ?لاین)|(?:سفر|سرویس)(?: ?ها(?:ی)?)? (?:درون ?شهری|بین ?شهری|شهری)|""" +
+            """درخواست (?:خودرو|تاکسی|سفر)""",
+    )
+    private val rideBenefits = phrase(
+        """ارزان|اقتصادی|کم ?هزینه|قیمت مناسب|بدون هزینه رزرو|سفر اول رایگان|سرویس شبانه ?روزی""",
+    )
+    private val rideDiscount = phrase(
+        """تخفیف(?: ?ها(?:ی)?)?[^.!؟؛;]{0,80}(?:تا سقف *$VALUE|کد تخفیف)|""" +
+            """(?:سفر|مسیر)(?: ?ها(?:ی)?)? (?:اول|بعدی|بعدت|بعدتان)$NEAR(?:$PERCENT|تا سقف *$VALUE)|""" +
+            """(?:یک|[0-9]{1,2}) سفر *$PERCENT""",
     )
     private val storefront = phrase(
         """(?:محصولات|دسته ?بندی) (?:فصل(?:ی)?|پاییزی|بهاری|تابستانی|زمستانی|جدید|عطر(?: ?ها(?:ی)?)?|محصولات)|""" +
@@ -58,6 +73,11 @@ internal object OutboundCampaigns {
         """(?:سر بزن(?:ید)?|تحویل (?:فوری|درب? منزل)|(?:هزینه|روش) ارسال|ارسال رایگان)|""" +
             """کانال (?:بله|روبیکا|تلگرام|ایتا|رسمی|فروشگاه)|انتخاب(?:ی)? تازه""",
     )
+    private val seasonalProducts = phrase(
+        """(?:مجموعه|کلکسیون)(?: ?ای| ?های)? (?:از )?(?:بهترین |جدیدترین |جدید )?(?:عطر(?: ?ها(?:ی)?)?|پوشاک|لباس|کفش|محصولات|رایحه ?ها)|""" +
+            """(?:عطر|رایحه|لباس|پوشاک)(?: ?ها(?:ی)?)? (?:گرم|خنک|تابستانی|پاییزی|زمستانی|بهاری)""",
+    )
+    private val shoppingSeason = phrase("""بهار|تابستان|پاییز|زمستان|یلدا|نوروز|پایان فصل""")
     private val discountDirectory = phrase("""(?:انواع|فهرست|لیست) تخفیف(?:ات| ?های)?""")
     private val fixedDiscount = phrase("""تخفیف *[:=]? *${CommercialTerms.PRICE}|${CommercialTerms.PRICE} تخفیف""")
     private val browse = phrase("""(?:جهت|برای) اطلاع از|به لینک زیر مراجعه (?:کنید|نمایید)|مشاهده(?: از طریق)?""")
@@ -73,13 +93,28 @@ internal object OutboundCampaigns {
     )
     private val limitedBuyers = phrase("""(?:فقط|تنها) [0-9]{1,4} *نفر|ظرفیت محدود""")
     private val introductoryCloud = phrase(
-        """[0-9]{1,4} *گیگ(?:ابایت)? فضای (?:ابری?|ذخیره ?سازی) رایگان""",
+        """[0-9]{1,4} *گیگ(?:ا ?بایت)? *(?:فضای (?:ابری?|ذخیره ?سازی) رایگان|""" +
+            """فضای رایگان (?:ابری?|ذخیره ?سازی)|فضای (?:ابری?|ذخیره ?سازی) هدیه)""",
+    )
+    private val hostingGift = phrase(
+        """[0-9]{1,4} *(?:ساعت|روز|ماه) (?:سرور|هاست|میزبانی)(?: ابری| اشتراکی| مجازی)? (?:هدیه|رایگان)""",
     )
     private val subscriptionPlan = phrase(
-        """(?:[0-9]{1,2}|یک|دو|سه) *ماهه (?:اختصاصی|ویژه)|اشتراک(?: ?های)? (?:اختصاصی|ویژه|پرو)""",
+        """(?:[0-9]{1,2}|یک|دو|سه) *ماهه (?:اختصاصی|ویژه)|اشتراک(?: ?های)? (?:اختصاصی|ویژه|پرو)|""" +
+            """[0-9]{1,2} *ماه$NEAR (?:اختصاصی|ویژه|پریمیوم|پرمیوم|پرمیام)""",
     )
+    private val installmentPrice = phrase("""[0-9]{1,2} *قسط(?:ه|ی)?[ :،]*(?:\n *){0,2}$PRICE""")
+    private val immediateDeadline = phrase("""فقط تا|فقط امشب|(?:تا پایان|تا اخر) (?:روز|امشب|هفته)|فرصت محدود""")
     private val medicine = phrase("""(?:داروی|امپول) (?:کاهش وزن|لاغری)|محصول(?: ?های)? لاغری""")
     private val pharmacyPurchase = phrase("""خرید از|سفارش دارو""")
+    private val medicalBooking = phrase(
+        """(?:نوبت (?:و مشاوره (?:ان ?لاین|اینترنتی) (?:پزشکی|درمانی)|پزشک(?:ی|ت|تان)?|ویزیت)|""" +
+            """ویزیت (?:ان ?لاین|اینترنتی)|مشاوره (?:پزشکی|درمانی))""",
+    )
+    private val firstAppointment = phrase(
+        """(?:نوبت|ویزیت|مشاوره)$NEAR(?:بگیر(?:ید|ین)?|رزرو کن(?:ید|ین)?|رزرو ان ?لاین|ثبت کن(?:ید|ین)?)|""" +
+            """نوبت و مشاوره (?:ان ?لاین|اینترنتی) (?:پزشکی|درمانی)""",
+    )
     private val phoneInsurance = phrase("""بیمه$NEAR سرقت (?:گوشی|موبایل)|سرقت (?:گوشی|موبایل)$NEAR بیمه""")
     private val insurancePitch = phrase("""بیمه کن(?:ید)?|بیمه$NEAR قسطی|(?:ماهی|ماهانه)$NEAR(?:تومان|تومن)""")
     private val featureRelease = phrase(
@@ -108,6 +143,11 @@ internal object OutboundCampaigns {
     private val courseRecommendations = phrase(
         """(?:دوره|کارگاه)(?: ?های)? (?:مخصوص|پیشنهادی)|چند دوره$NEAR پیشنهاد داده|(?:مشاهده|تهیه) دوره(?: ?ها)?""",
     )
+    private val careerTraining = phrase("""دوره(?: ?های)?|بوت ?کمپ|کارگاه(?: ?های)?|وبینار""")
+    private val careerBenefit = phrase("""مسیر شغلی|اینده شغلی|تغییر شغل|ورود به بازار کار|فرصت استخدام|امادگی مصاحبه""")
+    private val careerInvitation = phrase(
+        """(?:تصمیم|بهره) بگیر(?:ید|ین)?|(?:مسیر|مهارت)$NEAR (?:انتخاب|شروع) کن(?:ید|ین)?|دوره (?:را|رو) شروع کن(?:ید)?""",
+    )
     private val courseProspecting = phrase(
         """(?:بر اساس|براساس) علاقه|(?:مخصوص|پیشنهادی برای) خودت""",
     )
@@ -115,6 +155,12 @@ internal object OutboundCampaigns {
     private val sampleSubmission = phrase("""نمونه (?:ویدیو|تدریس|درس)$NEAR ارسال (?:کنید|نمایید)""")
     private val survey = phrase("""نظر ?سنجی|پرسش ?نامه""")
     private val surveyAction = phrase("""(?:این بار )?شما بگویید|نظر(?:تان| شما) را (?:بگویید|ثبت کنید)|(?:پاسخ|تکمیل)""")
+    private val rewardedSurvey = phrase(
+        """(?:با |برای )?شرکت در (?:این |یک )?(?:نظر ?سنجی|پرسش ?نامه)|تکمیل (?:این )?(?:نظر ?سنجی|پرسش ?نامه)""",
+    )
+    private val surveyIncentive = phrase(
+        """کد ?تخفیف|هدیه(?: ?ای)? بگیر(?:ید)?|دریافت (?:هدیه|جایزه|اعتبار)|شانس (?:برد|قرعه ?کشی)""",
+    )
     private val event = phrase(
         """پنل (?:سرمایه گذاری|تخصصی)|نمایشگاه|اجرای (?:زنده|موسیقی)|روی صحنه|""" +
             """المپیک (?:فناوری|رباتیک)|المپیاد (?:فناوری|رباتیک)""",
@@ -125,6 +171,28 @@ internal object OutboundCampaigns {
     private val publicProgram = phrase(
         """(?:استیج|سن|صحنه) اصلی|با (?:حضور|هنرمندی)|(?:از|در) شبکه (?:[0-9]{1,2}|یک|دو|سه|چهار)|""" +
             """(?:اجرای|برنامه) هنرمندان|پای تلویزیون""",
+    )
+    private val ticketedShow = phrase(
+        """ت[یئ]?اتر|کنسرت|سیرک|نمایش (?:عروسکی|موزیکال|کودک|صحنه ?ای)|اکران (?:ویژه|فیلم)|برنامه زنده""",
+    )
+    private val ticketBooking = phrase(
+        """(?:رزرو|تهیه|خرید) (?:کن(?:ید|ین)?|بلیت|بلیط|صندلی)|(?:بلیت|بلیط) (?:بخر(?:ید|ین)?|بگیر(?:ید|ین)?)""",
+    )
+    private val collateralLoan = phrase(
+        """(?:با|به) (?:پشتوانه|ضمانت|وثیقه) (?:طلا(?:ت|تان|ی)?|سکه|شمش|دارایی دیجیتال)|وام (?:با|روی) (?:طلا|سکه|شمش)""",
+    )
+    private val loanInvitation = phrase("""وام بگیر(?:ید|ین)?|(?:دریافت|درخواست) (?:وام|تسهیلات)|ثبت درخواست (?:وام|اعتبار)""")
+    private val collateralTerms = phrase("""بدون (?:چک|ضامن|سفته)|تا *$VALUE""")
+    private val digitalAsset = phrase(
+        """بیت ?کوین|اتریوم|ریپل|تتر|دوج ?کوین|سولانا|رمز ?ارز(?: ?ها)?|ارز دیجیتال""",
+    )
+    private val marketPitch = phrase(
+        """(?:بهترین|بالاترین|پایین ?ترین) (?:قیمت|نرخ)|(?:زیر|کمتر از) قیمت بازار|""" +
+            """(?:کمیسیون|کارمزد) صفر|بدون (?:پرداخت )?(?:کارمزد|کمیسیون)""",
+    )
+    private val exchange = phrase("""صرافی (?:ارز(?:های)? دیجیتال|ان ?لاین)|(?:معامله|خرید و فروش) رمز ?ارز""")
+    private val marketAction = phrase(
+        """بخر(?:ید|ین)?|خرید کن(?:ید|ین)?|خودت(?:ان)? ببین(?:ید|ین)?|قیمت(?: ?ها)? (?:را|رو) از دست نده(?:ید|ین)?""",
     )
     private val referralReward = phrase(
         """(?:برای|به ازای|با) (?:حداقل )?(?:هر|یک|[0-9]{1,3}) دعوت موفق|دعوت کن(?:ید)? و هدیه بگیر(?:ید)?""",
@@ -149,8 +217,13 @@ internal object OutboundCampaigns {
                 (link || commercialAmount.containsMatchIn(text)) -> ClassificationReason.FINANCING_OFFER
             link && travel.containsMatchIn(text) && travelPitch.containsMatchIn(text) &&
                 (footer || purchaseInvitation.containsMatchIn(text)) -> ClassificationReason.TRAVEL_OFFER
+            link && ((rideService.containsMatchIn(text) && rideBenefits.containsMatchIn(text) &&
+                (footer || purchaseInvitation.containsMatchIn(text))) ||
+                (footer && rideDiscount.containsMatchIn(text))) -> ClassificationReason.TRAVEL_OFFER
             footer && link && storefront.containsMatchIn(text) && storefrontPitch.containsMatchIn(text) ->
                 ClassificationReason.COMMERCIAL_LISTING
+            footer && link && seasonalProducts.containsMatchIn(text) && shoppingSeason.containsMatchIn(text) &&
+                purchaseInvitation.containsMatchIn(text) -> ClassificationReason.COMMERCIAL_LISTING
             footer && link && (fixedDiscount.containsMatchIn(text) ||
                 (discountDirectory.containsMatchIn(text) && browse.containsMatchIn(text))) ->
                 ClassificationReason.DISCOUNT
@@ -158,11 +231,16 @@ internal object OutboundCampaigns {
                 ((link && (footer || purchaseInvitation.containsMatchIn(text))) ||
                     (footer && contactAction.containsMatchIn(text))) -> ClassificationReason.COMMERCIAL_LISTING
             link && introductoryCloud.containsMatchIn(text) -> ClassificationReason.PRODUCT_ANNOUNCEMENT
+            link && hostingGift.containsMatchIn(text) -> ClassificationReason.PURCHASE_INCENTIVE
             footer && link && hostingSale.containsMatchIn(text) && limitedBuyers.containsMatchIn(text) ->
                 ClassificationReason.DISCOUNT
-            footer && link && subscriptionPlan.containsMatchIn(text) && commercialAmount.containsMatchIn(text) &&
-                shortDeadline.containsMatchIn(text) -> ClassificationReason.SUBSCRIPTION_OFFER
+            link && subscriptionPlan.containsMatchIn(text) &&
+                ((footer && commercialAmount.containsMatchIn(text) && shortDeadline.containsMatchIn(text)) ||
+                    (installmentPrice.containsMatchIn(text) && immediateDeadline.containsMatchIn(text))) ->
+                ClassificationReason.SUBSCRIPTION_OFFER
             footer && link && medicine.containsMatchIn(text) && pharmacyPurchase.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            footer && link && medicalBooking.containsMatchIn(text) && firstAppointment.containsMatchIn(text) ->
                 ClassificationReason.COMMERCIAL_LISTING
             contactAction.containsMatchIn(text) && insurancePitch.containsMatchIn(text) &&
                 phoneInsurance.containsMatchIn(text) -> ClassificationReason.COMMERCIAL_LISTING
@@ -176,12 +254,26 @@ internal object OutboundCampaigns {
                 ClassificationReason.BRAND_OUTREACH
             footer && link && (courseRecommendations.containsMatchIn(text) || enrollment.containsMatchIn(text)) &&
                 courseProspecting.containsMatchIn(text) -> ClassificationReason.REGISTRATION_OFFER
+            footer && link && careerTraining.containsMatchIn(text) && careerBenefit.containsMatchIn(text) &&
+                (careerInvitation.containsMatchIn(text) || purchaseInvitation.containsMatchIn(text)) ->
+                ClassificationReason.REGISTRATION_OFFER
             footer && link && courseAuthorInvite.containsMatchIn(text) && sampleSubmission.containsMatchIn(text) ->
                 ClassificationReason.PARTNER_PROGRAM
             footer && link && survey.containsMatchIn(text) && surveyAction.containsMatchIn(text) ->
                 ClassificationReason.SURVEY_INVITATION
+            link && rewardedSurvey.containsMatchIn(text) && surveyIncentive.containsMatchIn(text) ->
+                ClassificationReason.SURVEY_INVITATION
             (footer || link) && event.containsMatchIn(text) && eventSchedule.containsMatchIn(text) &&
                 publicProgram.containsMatchIn(text) -> ClassificationReason.EVENT_INVITATION
+            link && ticketedShow.containsMatchIn(text) && ticketBooking.containsMatchIn(text) ->
+                ClassificationReason.EVENT_INVITATION
+            link && collateralLoan.containsMatchIn(text) && loanInvitation.containsMatchIn(text) &&
+                collateralTerms.containsMatchIn(text) -> ClassificationReason.FINANCING_OFFER
+            link && marketPitch.containsMatchIn(text) && digitalAsset.containsMatchIn(text) &&
+                ((footer && marketAction.containsMatchIn(text)) ||
+                    (exchange.containsMatchIn(text) &&
+                        digitalAsset.findAll(text).map { it.value }.distinct().take(2).count() == 2)) ->
+                ClassificationReason.INVESTMENT_OFFER
             link && referralReward.containsMatchIn(text) && reward.containsMatchIn(text) ->
                 ClassificationReason.REFERRAL
             else -> null

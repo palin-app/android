@@ -25,3 +25,18 @@ The outbound campaign rules combine an offer or broadcast purpose with independe
 | A financing offer with a product, terms, and an application link | A bill or a security notice, even when it contains a link |
 
 The historical scan recalculates predictions from earlier rule versions while continuing to honor saved contacts and manual overrides.
+
+## Rule version 11
+
+The campaign matcher now recognizes short offers for rides, career training, tickets, initial medical booking, hosting and storage, installment subscriptions, seasonal retail, collateral-backed loans, and asset trading. It combines sector terms with independent sales cues such as pricing, an incentive, or an acquisition action. Business rules apply the same approach to trades, retail, hospitality, real estate, insurance, recruiting, and business services. Telecom rules look for an acquisition or activation message with a product, benefit, and link or dial code. No sender or brand list is required.
+
+| Fabricated promotion | Similar message that stays visible |
+| --- | --- |
+| Internet taxi service promising affordable intercity rides with a booking link | A confirmed ride or assigned driver |
+| Online consultation offered through a booking link and subscription footer | A scheduled medical appointment reminder |
+| Three installment payments for a yearly subscription with a tonight-only deadline | A reminder that an existing installment is due |
+| A cloud hosting campaign extended with free server time | A notice confirming renewal of the user's server |
+| A link promoting commission-free asset purchases | A notice that the user's wallet deposit address changed |
+| Fiber installation offered at a discount with a signup link | A network outage or a notice about an existing line |
+
+Research references: [Persian SMS corpus study](https://zenodo.org/records/7832188), [advertising SMS examples by Inboxino](https://inboxino.com/sample-text-of-advertising-sms/), [home and professional services examples by Sanjagh](https://sanjaghapp.com/blog/article/%DB%B3%DB%B0-%D9%85%D8%AA%D9%86-%D8%AA%D8%A8%D9%84%DB%8C%D8%BA%D8%A7%D8%AA%DB%8C-%D8%A8%D8%B1%D8%A7%DB%8C-%D9%85%D8%B4%D8%A7%D8%BA%D9%84-%D8%AE%D8%AF%D9%85%D8%A7%D8%AA%DB%8C), and [ticketing SMS examples by Farapayamak](https://farapayamak.ir/news/cinema-theater-concert-marketing/).

@@ -16,6 +16,7 @@ internal object PromotionDetector {
         val template = CampaignTemplates.headline(text, message.hasUnsubscribe)
             ?: BroadcastCampaigns.match(message)
             ?: OutboundCampaigns.match(message)
+            ?: BusinessCampaigns.match(message)
         template?.let { reason ->
             return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }

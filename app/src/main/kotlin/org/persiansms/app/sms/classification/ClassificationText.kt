@@ -45,7 +45,7 @@ internal class ClassificationText(body: String) {
             """(?<=[a-z0-9])(?=\p{sc=Arabic})|(?<=\p{sc=Arabic})(?=[a-z0-9])""",
         )
         private val splitKeywords = ClassificationRules.phrase(
-            listOf("تخفیف", "جشنواره", "حراج", "هدیه", "رایگان", "اقساطی", "takhfif", "discount")
+            listOf("تخفیف", "جشنواره", "حراج", "هدیه", "رایگان", "اقساطی", "قسطی", "جایزه", "کمپین", "takhfif", "discount")
                 .joinToString("|") { word ->
                     word.toList().joinToString("""[ \p{P}*•]{0,2}""") { Regex.escape(it.toString()) }
                 },
