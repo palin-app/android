@@ -98,6 +98,7 @@
     <string name="sms_thread_block_description">Android will block incoming calls and text messages from this number.</string>
     <string name="sms_thread_action_error">Could not complete the action.</string>
     <string name="sms_back">Back</string>
+    <string name="sms_scroll_to_top">Back to top</string>
     <string name="sms_thread_empty">There are no visible messages in this conversation.</string>
     <string name="sms_recipient">Phone number</string>
     <string name="sms_body_label">Write a message</string>

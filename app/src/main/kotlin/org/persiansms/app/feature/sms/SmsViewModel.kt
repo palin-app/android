@@ -107,6 +107,8 @@ internal data class SmsUiState(
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
     val spamQuery: String = "",
+    val inboxStartRequest: Int = 0,
+    val spamStartRequest: Int = 0,
     val spamScan: SmsScan? = null,
     val sending: Boolean = false,
     val sendSimOptions: List<SmsSim> = emptyList(),
@@ -170,6 +172,7 @@ internal sealed interface SmsAction {
     data object ConfirmThreadDelete : SmsAction
     data object ThreadSettingsUnavailable : SmsAction
     data class Search(val query: String) : SmsAction
+    data class JumpToConversationStart(val spam: Boolean) : SmsAction
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
@@ -222,6 +225,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
                 InboxOptions(
                     if (spam) state.spamQuery else state.query, state.access.contacts, state.inboxFilters, it.pinned,
+                    if (spam) state.spamStartRequest else state.inboxStartRequest,
                 )
             }
         },
@@ -419,6 +423,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun onAction(action: SmsAction) {
         when (action) {
+            is SmsAction.JumpToConversationStart -> mutableState.update {
+                if (action.spam) it.copy(spamStartRequest = it.spamStartRequest + 1)
+                else it.copy(inboxStartRequest = it.inboxStartRequest + 1)
+            }
             SmsAction.Write -> if (mutableState.value.access.canSend) show(SmsRoute.Composer(), SmsDraft())
             is SmsAction.WriteTo -> if (mutableState.value.access.canSend) {
                 show(SmsRoute.Composer(), SmsDraft(address = action.number), external = true)
@@ -1224,6 +1232,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val contacts: Boolean,
         val filters: InboxFilters,
         val pinned: Set<Long>,
+        val startRequest: Int,
     )
     private data class ThreadOptions(
         val id: Long,

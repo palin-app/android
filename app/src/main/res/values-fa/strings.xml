@@ -98,6 +98,7 @@
     <string name="sms_thread_block_description">اندروید تماس‌ها و پیامک‌های ورودی این شماره را مسدود می‌کند.</string>
     <string name="sms_thread_action_error">انجام این کار ممکن نشد.</string>
     <string name="sms_back">بازگشت</string>
+    <string name="sms_scroll_to_top">بازگشت به بالای فهرست</string>
     <string name="sms_thread_empty">هیچ پیام قابل‌نمایشی در این گفت‌وگو نیست.</string>
     <string name="sms_recipient">شمارهٔ گیرنده</string>
     <string name="sms_body_label">متن پیام</string>
