@@ -108,8 +108,8 @@ internal class SmsNotifications(
         val legacy = manager.activeNotifications.mapNotNull { it.tag?.removePrefix("sms-")?.toLongOrNull() }
         if (legacy.isNotEmpty()) {
             val unread = provider.incomingMessages(legacy).filterValues { !it.read }
-            val archived = metadata.archivedIds(legacy).toSet()
-            legacy.filter { it !in unread || it in archived }.forEach { manager.cancel("sms-$it", ID) }
+            val excluded = legacy.chunked(100).flatMap { metadata.notificationExcludedIds(it) }.toSet()
+            legacy.filter { it !in unread || it in excluded }.forEach { manager.cancel("sms-$it", ID) }
         }
         updateSummary(count)
     }
@@ -144,8 +144,8 @@ internal class SmsNotifications(
         do {
             val batch = provider.unreadWindow(listOf(threadId), null, after, 100, lastId).map(UnreadSms::id)
             if (batch.isEmpty()) break
-            val archived = metadata.archivedIds(batch).toSet()
-            batch.filterTo(this) { it !in archived }
+            val excluded = metadata.notificationExcludedIds(batch).toSet()
+            batch.filterTo(this) { it !in excluded }
             after = batch.last()
         } while (after < lastId && batch.size == 100)
     }
@@ -200,8 +200,8 @@ internal class SmsNotifications(
             .setSilent(!alert)
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
-            if (options.sound) builder.setSound(sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-            if (options.vibration) builder.setVibrate(VIBRATION)
+            if (alert && options.sound) builder.setSound(sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            if (alert && options.vibration) builder.setVibrate(VIBRATION)
         }
         builder.extras.putLong(FIRST_ID, unread.first())
         builder.extras.putLong(LAST_ID, unread.last())

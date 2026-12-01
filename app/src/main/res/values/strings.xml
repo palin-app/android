@@ -1,9 +1,8 @@
 <resources>
     <string name="app_locale">en</string>
-    <string name="tab_inbox">Chats</string>
+    <string name="tab_inbox">Conversations</string>
     <string name="tab_contacts">Contacts</string>
-    <string name="tab_archive">Archive</string>
-    <string name="tab_protection">Protection</string>
+    <string name="tab_spam">Spam</string>
     <string name="tab_settings">Settings</string>
     <string name="inbox_title">Conversations</string>
     <string name="sms_more_options">More options</string>
@@ -17,20 +16,8 @@
     <string name="sms_contacts_read_error">Could not load contacts.</string>
     <string name="inbox_empty_title">Your inbox is empty</string>
     <string name="inbox_empty_body">Messages will appear here as they arrive.</string>
-    <string name="archive_title">SMS archive</string>
-    <string name="archive_subtitle">Messages you keep for later</string>
-    <string name="archive_empty_title">Your archive is empty</string>
-    <string name="archive_empty_body">Messages you archive will appear here.</string>
-    <string name="protection_title">SMS protection</string>
-    <string name="protection_subtitle">Offline filtering for incoming SMS</string>
-    <string name="protection_status">SMS filtering is inactive</string>
-    <string name="protection_status_description">Filtering works when this is your default SMS app and it has permission to receive and read messages.</string>
-    <string name="protection_status_active">SMS filtering is active</string>
-    <string name="protection_status_active_description">Clear promotions go to the archive without a notification. You can restore them at any time.</string>
-    <string name="protection_rules">Filtering rules</string>
-    <string name="protection_rules_description">Authentication, financial, security, service, and unclear messages still receive normal notifications.</string>
-    <string name="protection_senders">Senders</string>
-    <string name="protection_senders_description">Each message is assessed by its content, even when a sender also sends promotions.</string>
+    <string name="spam_empty_title">No spam messages</string>
+    <string name="spam_empty_body">Filtered messages and messages you move to Spam appear here.</string>
     <string name="settings_title">Settings</string>
     <string name="language_title">App language</string>
     <string name="language_persian">فارسی</string>
@@ -121,9 +108,11 @@
     <string name="sms_clip_label">Message text</string>
     <string name="sms_copy_message">Copy text</string>
     <string name="sms_copy_otp">Copy verification code</string>
-    <string name="sms_archive_message">Archive message</string>
-    <string name="sms_restore_message">Restore message</string>
-    <string name="sms_archive_error">Could not update the archive.</string>
+    <string name="sms_move_to_spam">Move to Spam</string>
+    <string name="sms_not_spam">Not spam</string>
+    <string name="sms_move_selected_to_spam">Move selection to Spam</string>
+    <string name="sms_restore_selected">Restore selection from Spam</string>
+    <string name="sms_spam_error">Could not move the messages.</string>
     <string name="sms_retry">Try again</string>
     <string name="sms_read_error">Could not load messages.</string>
     <string name="sms_storage_error">A message operation was interrupted. Open the app to check its status.</string>
@@ -183,7 +172,7 @@
     <string name="sms_inbox_unpin">Unpin conversation</string>
     <string name="sms_inbox_pinned">Pinned</string>
     <string name="sms_inbox_muted">Muted</string>
-    <string name="sms_inbox_archive">Archive conversation</string>
+    <string name="sms_move_conversation_to_spam">Move conversation to Spam</string>
     <string name="sms_inbox_delete">Delete conversation</string>
     <string name="sms_inbox_delete_confirm_button">Delete</string>
     <plurals name="sms_inbox_selected">
@@ -191,8 +180,8 @@
         <item quantity="other">%1$s conversations selected</item>
     </plurals>
     <plurals name="sms_inbox_delete_confirm">
-        <item quantity="one">Permanently delete all SMS messages in the selected conversation?</item>
-        <item quantity="other">Permanently delete all SMS messages in the %1$s selected conversations?</item>
+        <item quantity="one">Permanently delete the Inbox messages in the selected conversation?</item>
+        <item quantity="other">Permanently delete the Inbox messages in the %1$s selected conversations?</item>
     </plurals>
     <string name="sms_thread_options">Conversation options</string>
     <string name="sms_thread_sound">Notification sound</string>
@@ -203,7 +192,6 @@
     <string name="sms_thread_category_none">No category</string>
     <string name="sms_thread_category_new">New category name</string>
     <string name="sms_thread_category_invalid">Enter a category name.</string>
-    <string name="sms_thread_all_categories">All categories</string>
     <string name="sms_thread_customization">Customize conversation</string>
     <string name="sms_thread_appearance_default">App theme</string>
     <string name="sms_thread_appearance_calm">Soft tones</string>
@@ -214,7 +202,7 @@
     <string name="sms_thread_sending_sim">SIM for sending</string>
     <string name="sms_thread_sim_auto">Automatic SIM</string>
     <string name="sms_thread_delete_messages">Delete messages</string>
-    <string name="sms_thread_select_messages">Select messages to delete</string>
+    <string name="sms_thread_select_messages">Select messages</string>
     <plurals name="sms_thread_selected_messages">
         <item quantity="one">%1$s message selected</item>
         <item quantity="other">%1$s messages selected</item>

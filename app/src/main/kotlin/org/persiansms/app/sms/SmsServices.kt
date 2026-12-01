@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
+import org.persiansms.app.data.sms.ArchivedPosition
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SmsServices private constructor(context: Context) {
@@ -40,14 +41,17 @@ internal class SmsServices private constructor(context: Context) {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false).map { Unit }
-    val paging = SmsPagingRepository(provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background)
+    val messageChanges = merge(providerChanges, archiveChanges)
+    val paging = SmsPagingRepository(
+        provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
+    )
     val classification = ClassificationRepository(database, access, provider, classificationLock, background, providerChanges)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
 
     init {
         background.launch {
-            observeSms.flatMapLatest { if (it) merge(providerChanges, archiveChanges) else flowOf(Unit) }
+            observeSms.flatMapLatest { if (it) messageChanges else flowOf(Unit) }
                 .conflate().collect {
                 try {
                     notifications.reconcile()
@@ -62,18 +66,96 @@ internal class SmsServices private constructor(context: Context) {
         observeSms.value = state.held && state.read
     }
 
-    suspend fun archiveThreads(threads: Set<Long>) = classificationLock.withLock {
-        val through = provider.latestSmsId()
+    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
+        provider.threadReplyContext(threadId, metadata::archivedIds)
+    }
+
+    suspend fun singleThreadSim(threadId: Long): Int? =
+        provider.singleThreadSim(threadId, metadata::archivedIds)
+
+    suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean) = classificationLock.withLock {
         val now = System.currentTimeMillis()
         database.withTransaction {
-            for (chunk in threads.chunked(100)) {
-                var after = 0L
-                do {
-                    val positions = provider.threadPositions(chunk, after, through, 100)
-                    if (positions.isEmpty()) break
+            forEachThreadBatch(threads, inSpam = !spam) { positions ->
+                if (spam) {
                     metadata.archiveAll(positions.map { ArchivedMessage(it.smsId, now, it.smsDate) })
-                    after = positions.last().smsId
-                } while (positions.size == 100 && after < through)
+                } else {
+                    metadata.restore(positions.map(ArchivedPosition::smsId))
+                }
+            }
+        }
+        if (spam) notifications.reconcile()
+    }
+
+    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            for (batch in ids.chunked(100)) {
+                val archived = metadata.archivedIds(batch).toHashSet()
+                val rows = provider.messagesByIds(batch).values.filter {
+                    it.threadId == threadId && (it.id in archived) != spam
+                }
+                if (rows.isEmpty()) continue
+                if (spam) {
+                    metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date) })
+                } else {
+                    metadata.restore(rows.map(SmsMessageRow::id))
+                }
+            }
+        }
+        if (spam) notifications.reconcile()
+    }
+
+    suspend fun markRead(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
+        for (batch in ids.chunked(100)) {
+            val archived = metadata.archivedIds(batch).toHashSet()
+            provider.markRead(threadId, batch.filter { (it in archived) == spam }.toSet())
+        }
+    }
+
+    suspend fun markInboxThreadsRead(threads: Set<Long>) = classificationLock.withLock {
+        val through = provider.latestSmsId()
+        for (threadsBatch in threads.chunked(100)) {
+            var after = 0L
+            while (after < through) {
+                val batch = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true)
+                    .map(UnreadSms::id)
+                if (batch.isEmpty()) break
+                val archived = metadata.archivedIds(batch).toHashSet()
+                provider.markRead(batch.filterNot(archived::contains))
+                if (batch.size < 100) break
+                after = batch.last()
+            }
+        }
+    }
+
+    suspend fun deleteInboxThreads(threads: Set<Long>) = classificationLock.withLock {
+        forEachThreadBatch(threads, inSpam = false) { provider.deleteMessages(it.map(ArchivedPosition::smsId)) }
+    }
+
+    suspend fun deleteInboxMessages(threadId: Long, ids: Set<Long>) = classificationLock.withLock {
+        for (batch in ids.chunked(100)) {
+            val archived = metadata.archivedIds(batch).toHashSet()
+            provider.deleteMessages(threadId, batch.filterNot(archived::contains).toSet())
+        }
+    }
+
+    private suspend fun forEachThreadBatch(
+        threads: Set<Long>,
+        inSpam: Boolean,
+        consume: suspend (List<ArchivedPosition>) -> Unit,
+    ) {
+        val through = provider.latestSmsId()
+        for (chunk in threads.chunked(100)) {
+            var after = 0L
+            while (after < through) {
+                val positions = provider.threadPositions(chunk, after, through, 100)
+                if (positions.isEmpty()) break
+                val archived = metadata.archivedIds(positions.map(ArchivedPosition::smsId)).toHashSet()
+                val scoped = positions.filter { (it.smsId in archived) == inSpam }
+                if (scoped.isNotEmpty()) consume(scoped)
+                if (positions.size < 100) break
+                after = positions.last().smsId
             }
         }
     }

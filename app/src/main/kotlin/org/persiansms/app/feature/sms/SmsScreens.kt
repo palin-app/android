@@ -144,34 +144,42 @@ internal fun SmsInboxScreen(
     menu: List<SmsMenuItem>,
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
+    spam: Boolean = false,
 ) {
+    val route = state.route.takeIf {
+        when (it) {
+            is SmsRoute.Thread -> it.spam == spam
+            else -> !spam
+        }
+    } ?: SmsRoute.Inbox
+    val query = if (spam) state.spamQuery else state.query
     val inboxScroll = rememberLazyListState()
     val textCache = remember(state.access.read) { SmsTextCache() }
-    val threadId = when (val route = state.route) {
+    val threadId = when (route) {
         is SmsRoute.Thread -> route.id
         is SmsRoute.Composer -> route.parent?.id
         else -> null
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
-    ResetListOnChange(inboxScroll, "${state.inboxFilters}:${state.query}")
+    ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query")
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
-    BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
-    ScreenLoading(state.sending, label = R.string.sms_sending)
-    ScreenLoading(state.preparingMms, label = R.string.mms_preparing_image)
-    when (val route = state.route) {
+    BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
+    ScreenLoading(!spam && state.sending, label = R.string.sms_sending)
+    ScreenLoading(!spam && state.preparingMms, label = R.string.mms_preparing_image)
+    when (route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val conversations = inboxPages.collectAsLazyPagingItems()
             val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
-                it.searchQuery != state.query || it.filters != state.inboxFilters
+                it.searchQuery != query || it.filters != state.inboxFilters
             } == true
             val waitingForSearch = state.access.read && (
                 state.inboxPreferences == null || !state.simsLoaded ||
-                    outdated || state.query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
+                    outdated || query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
             )
-            ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, onAction)
+            ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, onAction)
             ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoading() || state.inboxActionRunning))
-            if (state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-            if (state.access.canSend && state.inboxSelection.isEmpty()) {
+            if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
+            if (!spam && state.access.canSend && state.inboxSelection.isEmpty()) {
                 FloatingActionButton(
                     onClick = { onAction(SmsAction.Write) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
@@ -204,11 +212,13 @@ private fun ConversationList(
     listState: LazyListState,
     textCache: SmsTextCache,
     waitingForSearch: Boolean,
+    spam: Boolean,
+    query: String,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    val searching = searchOpen || state.query.isNotEmpty()
-    val inboxMenu = menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
+    val searching = searchOpen || query.isNotEmpty()
+    val inboxMenu = if (spam) emptyList() else menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
     val closeSearch = {
         searchOpen = false
         onAction(SmsAction.Search(""))
@@ -225,17 +235,17 @@ private fun ConversationList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(bottom = if (state.access.canSend && !selecting) 88.dp else Space.medium),
+        contentPadding = PaddingValues(bottom = if (!spam && state.access.canSend && !selecting) 88.dp else Space.medium),
     ) {
         item(key = "inbox-heading", contentType = "heading") {
             Column(
                 Modifier.fillMaxWidth().padding(bottom = Space.medium),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
-                SmsMasthead(R.string.inbox_title) {
-                    if (!state.access.read) SmsMenu(inboxMenu)
+                SmsMasthead(if (spam) R.string.tab_spam else R.string.inbox_title) {
+                    if (!state.access.read && inboxMenu.isNotEmpty()) SmsMenu(inboxMenu)
                 }
-                if (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty()) {
+                if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
                     SmsAccessPanel(state, onAction)
                 }
             }
@@ -243,12 +253,13 @@ private fun ConversationList(
         if (state.access.read) {
             stickyHeader(key = "inbox-controls", contentType = "controls") {
                 if (selecting) {
-                    InboxSelectionToolbar(state, onAction)
+                    InboxSelectionToolbar(state, spam, onAction)
                 } else {
                     InboxToolbar(
                         state = state,
                         menu = inboxMenu,
                         searching = searching,
+                        query = query,
                         focusSearch = searchOpen,
                         onSearch = { if (searching) closeSearch() else searchOpen = true },
                         onAction = onAction,
@@ -262,7 +273,7 @@ private fun ConversationList(
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
             state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
                 when {
-                    state.query.isNotBlank() -> MessageEmptyState(
+                    query.isNotBlank() -> MessageEmptyState(
                         icon = R.drawable.ic_search,
                         title = stringResource(R.string.sms_no_matches),
                         description = stringResource(R.string.sms_search_hint),
@@ -273,9 +284,9 @@ private fun ConversationList(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> MessageEmptyState(
-                        icon = R.drawable.ic_inbox,
-                        title = stringResource(R.string.inbox_empty_title),
-                        description = stringResource(R.string.inbox_empty_body),
+                        icon = if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
+                        title = stringResource(if (spam) R.string.spam_empty_title else R.string.inbox_empty_title),
+                        description = stringResource(if (spam) R.string.spam_empty_body else R.string.inbox_empty_body),
                     )
                 }
             }
@@ -311,6 +322,7 @@ private fun ConversationList(
                         endsSection = endsSection,
                         sectionGap = sectionGap,
                         state = state,
+                        spam = spam,
                         onAction = onAction,
                     )
                 }
@@ -325,6 +337,7 @@ private fun InboxToolbar(
     state: SmsUiState,
     menu: List<SmsMenuItem>,
     searching: Boolean,
+    query: String,
     focusSearch: Boolean,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
@@ -350,9 +363,6 @@ private fun InboxToolbar(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    state.inboxFilters.category?.let {
-                        Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
                 }
                 InboxFilterMenu(state, onAction)
                 SmsIconButton(
@@ -360,12 +370,12 @@ private fun InboxToolbar(
                     if (searching) R.string.sms_close_search else R.string.sms_search,
                     onSearch,
                 )
-                SmsMenu(menu)
+                if (menu.isNotEmpty()) SmsMenu(menu)
             }
         }
         if (searching) {
             val focus = remember { FocusRequester() }
-            MessageSearchField(state.query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+            MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
             LaunchedEffect(focusSearch) {
                 if (focusSearch) focus.requestFocus()
             }
@@ -443,6 +453,7 @@ private fun ConversationRow(
     endsSection: Boolean,
     sectionGap: Boolean,
     state: SmsUiState,
+    spam: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     val row = conversation.latest
@@ -467,13 +478,13 @@ private fun ConversationRow(
                 onLongClickLabel = stringResource(if (selecting) R.string.sms_inbox_select else R.string.sms_inbox_row_actions),
                 onLongClick = {
                     if (selecting) toggle() else {
-                        onAction(SmsAction.LoadInboxBlockStatus(target))
+                        if (!spam) onAction(SmsAction.LoadInboxBlockStatus(target))
                         menuOpen = true
                     }
                 },
                 onClick = {
                     if (selecting) toggle()
-                    else onAction(SmsAction.OpenThread(row, fromSearch = state.query.isNotBlank()))
+                    else onAction(SmsAction.OpenThread(row, fromSearch = conversation.searchQuery.isNotBlank(), spam = spam))
                 },
             ),
         color = when {
@@ -564,7 +575,7 @@ private fun ConversationRow(
             }
             if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
-        InboxConversationMenu(conversation, state, menuOpen && !selecting, { menuOpen = false }, onAction)
+        InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
     }
 }
 
@@ -637,10 +648,10 @@ private fun MessageList(
         showSearch = false
         onAction(SmsAction.Search(""))
     }
-    BackHandler(searching && !state.threadDeleteMode, onBack = closeSearch)
-    BackHandler(state.threadDeleteMode) { onAction(SmsAction.ExitThreadDelete) }
+    BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
+    BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
-    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.deletingMessages))
+    ScreenLoading(state.access.read && (staleMessages || messages.isLoading() || state.threadActionRunning))
     val appearance = state.threadPreferences.appearance
     val scheme = MaterialTheme.colorScheme
     val conversationSurface = when (appearance) {
@@ -649,15 +660,15 @@ private fun MessageList(
         ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        if (state.threadDeleteMode) {
-            ThreadDeleteBar(state, onAction)
+        if (state.threadSelectionMode) {
+            ThreadSelectionBar(state, thread, onAction)
         } else {
             ThreadHeader(
                 thread, contact, state, searching, defaultTextScale,
                 { if (searching) closeSearch() else showSearch = true }, onAction,
             )
         }
-        if (state.access.read && searching && !state.threadDeleteMode) {
+        if (state.access.read && searching && !state.threadSelectionMode) {
             val focus = remember { FocusRequester() }
             MessageSearchField(
                 state.threadQuery,
@@ -675,14 +686,20 @@ private fun MessageList(
                 messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> Unit
                 messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
                 messages.itemCount == 0 -> Text(
-                    stringResource(if (state.threadQuery.isBlank()) R.string.sms_thread_empty else R.string.sms_no_matches),
+                    stringResource(
+                        when {
+                            state.threadQuery.isNotBlank() -> R.string.sms_no_matches
+                            thread.spam -> R.string.spam_empty_title
+                            else -> R.string.sms_thread_empty
+                        },
+                    ),
                     modifier = Modifier.padding(Space.medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
-                    if ((target == null || positioned) && !state.threadDeleteMode) {
+                    if ((target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
                     LazyColumn(
@@ -703,10 +720,11 @@ private fun MessageList(
                         ) { index ->
                             val message = messages[index] ?: return@items
                             MessageBubble(
-                                message, archived = false, onAction, clipboard, clockFormatter, textCache,
+                                message, thread.spam, onAction, clipboard, clockFormatter, textCache,
                                 textScale = state.threadPreferences.textScale ?: defaultTextScale,
                                 appearance = appearance,
-                                selectedForDeletion = if (state.threadDeleteMode) message.id in state.threadDeleteIds else null,
+                                selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
+                                spamActionEnabled = !state.threadActionRunning,
                             )
                         }
                         pagingBoundary(messages, newer = false)
@@ -717,7 +735,7 @@ private fun MessageList(
                 }
             }
         }
-        if (state.access.canSend && state.threadReplyAllowed == true && !state.threadDeleteMode) {
+        if (!thread.spam && state.access.canSend && state.threadReplyAllowed == true && !state.threadSelectionMode) {
             ComposeControls(state, onAction, editRecipient = false)
         }
     }
@@ -914,53 +932,6 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
 }
 
 @Composable
-internal fun SmsArchiveScreen(
-    state: SmsUiState,
-    pages: Flow<PagingData<SmsMessageRow>>,
-    onAction: (SmsAction) -> Unit,
-) {
-    val archive = pages.collectAsLazyPagingItems()
-    ScreenLoading(state.access.read && archive.isLoading())
-    val listState = rememberLazyListState()
-    val textCache = remember(state.access.read) { SmsTextCache() }
-    val clipboard = rememberMessageClipboard()
-    val clockFormatter = rememberMessageClock(includeDate = true)
-    ResetListOnChange(listState, state.archiveQuery)
-    LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        item(key = "archive-heading", contentType = "heading") {
-            PageHeading(stringResource(R.string.archive_title), stringResource(R.string.archive_subtitle))
-        }
-        if (state.access.read) {
-            item(key = "archive-search", contentType = "search") { MessageSearchField(state.archiveQuery, onAction) }
-        }
-        when {
-            !state.access.read -> item(key = "archive-access", contentType = "access") { SmsAccessPanel(state, onAction) }
-            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Loading -> Unit
-            archive.itemCount == 0 && archive.loadState.refresh is LoadState.Error -> item("archive-error", "error") { ErrorRow(archive::retry) }
-            archive.itemCount == 0 -> item(key = "archive-empty", contentType = "empty") {
-                MessageEmptyState(
-                    icon = R.drawable.ic_archive,
-                    title = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_title else R.string.sms_no_matches),
-                    description = stringResource(if (state.archiveQuery.isBlank()) R.string.archive_empty_body else R.string.sms_search_hint),
-                )
-            }
-            else -> {
-                pagingBoundary(archive, newer = true)
-                items(
-                    archive.itemCount,
-                    key = archive.itemKey(SmsMessageRow::id),
-                    contentType = archive.itemContentType { "archive-message" },
-                ) { index ->
-                    val message = archive[index] ?: return@items
-                    MessageBubble(message, archived = true, onAction, clipboard, clockFormatter, textCache)
-                }
-                pagingBoundary(archive, newer = false)
-            }
-        }
-    }
-}
-
-@Composable
 private fun MessageSearchField(
     query: String,
     onAction: (SmsAction) -> Unit,
@@ -984,21 +955,22 @@ private fun MessageSearchField(
 @Composable
 private fun MessageBubble(
     message: SmsMessageRow,
-    archived: Boolean,
+    spam: Boolean,
     onAction: (SmsAction) -> Unit,
     clipboard: ClipboardManager?,
     clockFormatter: LocalizedDateFormat,
     textCache: SmsTextCache,
     textScale: Float = 1f,
     appearance: ThreadAppearance = ThreadAppearance.Default,
-    selectedForDeletion: Boolean? = null,
+    selectedForAction: Boolean? = null,
+    spamActionEnabled: Boolean = true,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf(false) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val leading = incoming || archived
+    val leading = incoming
     val colors = MaterialTheme.colorScheme
     val bubbleColor = when {
         leading -> colors.surfaceContainerHigh
@@ -1013,8 +985,8 @@ private fun MessageBubble(
         else -> colors.onPrimaryContainer
     }
     val linkColor = if (leading) colors.primary else bubbleContent
-    val body = smsText(message.body, textCache, linkColor = if (selectedForDeletion == null) linkColor else Color.Unspecified)
-    val selection = if (selectedForDeletion == null) Modifier else Modifier.selectable(selectedForDeletion) {
+    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) linkColor else Color.Unspecified)
+    val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
     Row(
@@ -1022,8 +994,8 @@ private fun MessageBubble(
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (selectedForDeletion != null) Checkbox(
-            checked = selectedForDeletion,
+        if (selectedForAction != null) Checkbox(
+            checked = selectedForAction,
             onCheckedChange = null,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
@@ -1041,14 +1013,13 @@ private fun MessageBubble(
         ) {
             Box {
                 Column(
-                    (if (selectedForDeletion == null) Modifier.combinedClickable(
+                    (if (selectedForAction == null) Modifier.combinedClickable(
                         onLongClickLabel = actions,
                         onLongClick = { menu = true },
                         onClick = { menu = true },
                     ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
                     verticalArrangement = Arrangement.spacedBy(Space.tiny),
                 ) {
-                    if (archived) SmsIdentity(null, message.address)
                     val style = MaterialTheme.typography.bodyLarge
                     Text(
                         body,
@@ -1056,8 +1027,8 @@ private fun MessageBubble(
                         textAlign = TextAlign.Start,
                     )
                 }
-                DropdownMenu(expanded = menu && selectedForDeletion == null, onDismissRequest = { menu = false }) {
-                    if (!archived && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
+                DropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
+                    if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_resend)) },
                             onClick = {
@@ -1082,15 +1053,23 @@ private fun MessageBubble(
                         }
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(if (archived) R.string.sms_restore_message else R.string.sms_archive_message)) },
-                        onClick = { menu = false; onAction(SmsAction.Archive(message.id, message.date, !archived)) },
+                        text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },
+                        leadingIcon = { Icon(painterResource(if (spam) R.drawable.ic_inbox else R.drawable.ic_spam), null) },
+                        enabled = spamActionEnabled,
+                        onClick = { menu = false; onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id)) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sms_thread_select_messages)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_select), null) },
+                        enabled = spamActionEnabled,
+                        onClick = { menu = false; onAction(SmsAction.SelectThreadMessage(message.threadId, message.id)) },
                     )
                 }
             }
         }
         if (leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
     }
-    if (confirmRetry && selectedForDeletion == null) {
+    if (confirmRetry && selectedForAction == null) {
         AlertDialog(
             onDismissRequest = { confirmRetry = false },
             title = { Text(stringResource(R.string.sms_resend)) },
@@ -1306,10 +1285,10 @@ private fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
 }
 
 @Composable
-private fun rememberMessageClock(includeDate: Boolean = false): LocalizedDateFormat {
+private fun rememberMessageClock(): LocalizedDateFormat {
     val context = LocalContext.current
     val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
-    return rememberSmsDateFormatter(if (includeDate) "yMd$clock" else clock)
+    return rememberSmsDateFormatter(clock)
 }
 
 @Composable

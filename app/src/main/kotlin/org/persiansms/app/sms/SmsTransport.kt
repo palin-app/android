@@ -170,19 +170,25 @@ internal class SmsTransport(
     }
 
     private suspend fun persist(message: IncomingSms, journal: AtomicFile) {
-        val id = metadata.receivedSmsId(message.key) ?: classificationLock.withLock {
-            val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
-            val decision = classifier.classify(message.body)
-            val archiveAt = message.receivedAt.takeIf { decision.archive }
-            metadata.completeIncoming(
-                IncomingReceipt(message.key, id),
-                SmsClassification(id, decision),
-                archiveAt,
-            )
-            id
-        }
-        if (metadata.archivedIds(listOf(id)).isEmpty()) {
-            provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+        classificationLock.withLock {
+            val id = metadata.receivedSmsId(message.key) ?: run {
+                val decision = try {
+                    classifier.classify(message.body)
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    null
+                }
+                val id = provider.recoverIncoming(message) ?: provider.insertIncoming(message)
+                metadata.completeIncoming(
+                    IncomingReceipt(message.key, id),
+                    decision?.let { SmsClassification(id, it) },
+                    message.receivedAt.takeIf { decision?.archive == true },
+                )
+                id
+            }
+            if (metadata.notificationExcludedIds(listOf(id)).isEmpty()) {
+                provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+            }
         }
         journal.delete()
     }

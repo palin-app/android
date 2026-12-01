@@ -44,6 +44,7 @@ internal fun simLabel(sim: SmsSim): String {
 internal fun InboxConversationMenu(
     conversation: SmsConversation,
     state: SmsUiState,
+    spam: Boolean,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onAction: (SmsAction) -> Unit,
@@ -56,14 +57,18 @@ internal fun InboxConversationMenu(
             onDismiss()
             onAction(SmsAction.ApplyInboxOperation(it, target))
         }
-        InboxOperationItem(if (conversation.unread > 0) InboxOperation.Read else InboxOperation.Unread, state, apply)
-        InboxOperationItem(if (conversation.pinned) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
-        InboxOperationItem(if (muted) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
-        InboxOperationItem(InboxOperation.Archive, state, apply)
-        InboxOperationItem(
-            if (blocked == true) InboxOperation.Unblock else InboxOperation.Block,
-            state, apply, enabled = blocked != null,
-        )
+        if (!spam) {
+            InboxOperationItem(if (conversation.unread > 0) InboxOperation.Read else InboxOperation.Unread, state, apply)
+            InboxOperationItem(if (conversation.pinned) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
+            InboxOperationItem(if (muted) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
+        }
+        InboxOperationItem(if (spam) InboxOperation.NotSpam else InboxOperation.MoveToSpam, state, apply)
+        if (!spam) {
+            InboxOperationItem(
+                if (blocked == true) InboxOperation.Unblock else InboxOperation.Block,
+                state, apply, enabled = blocked != null,
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.sms_inbox_select)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_select), contentDescription = null) },
@@ -73,13 +78,15 @@ internal fun InboxConversationMenu(
                 onAction(SmsAction.SelectInboxThread(target))
             },
         )
-        HorizontalDivider()
-        InboxOperationItem(InboxOperation.Delete, state, apply)
+        if (!spam) {
+            HorizontalDivider()
+            InboxOperationItem(InboxOperation.Delete, state, apply)
+        }
     }
 }
 
 @Composable
-internal fun InboxSelectionToolbar(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (SmsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val count = state.inboxSelection.size
     val ids = state.inboxSelection.keys
@@ -98,23 +105,30 @@ internal fun InboxSelectionToolbar(state: SmsUiState, onAction: (SmsAction) -> U
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                SmsIconButton(R.drawable.ic_archive, R.string.sms_inbox_archive, { apply(InboxOperation.Archive) }, !state.inboxActionRunning)
                 SmsIconButton(
-                    R.drawable.ic_delete, R.string.sms_inbox_delete, { apply(InboxOperation.Delete) },
-                    state.access.held && !state.inboxActionRunning,
+                    if (spam) R.drawable.ic_inbox else R.drawable.ic_spam,
+                    if (spam) R.string.sms_restore_selected else R.string.sms_move_selected_to_spam,
+                    { apply(if (spam) InboxOperation.NotSpam else InboxOperation.MoveToSpam) },
+                    !state.inboxActionRunning,
                 )
-                Box {
-                    SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
-                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                        InboxOperationItem(InboxOperation.Read, state, apply)
-                        InboxOperationItem(InboxOperation.Unread, state, apply)
-                        val pinned = state.inboxPreferences?.pinned.orEmpty()
-                        val muted = state.inboxPreferences?.muted.orEmpty()
-                        InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
-                        InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
-                        val canBlock = state.inboxSelection.values.all { smsDestination(it.address) != null }
-                        InboxOperationItem(InboxOperation.Block, state, apply, canBlock)
-                        InboxOperationItem(InboxOperation.Unblock, state, apply, canBlock)
+                if (!spam) {
+                    SmsIconButton(
+                        R.drawable.ic_delete, R.string.sms_inbox_delete, { apply(InboxOperation.Delete) },
+                        state.access.held && !state.inboxActionRunning,
+                    )
+                    Box {
+                        SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
+                        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                            InboxOperationItem(InboxOperation.Read, state, apply)
+                            InboxOperationItem(InboxOperation.Unread, state, apply)
+                            val pinned = state.inboxPreferences?.pinned.orEmpty()
+                            val muted = state.inboxPreferences?.muted.orEmpty()
+                            InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
+                            InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
+                            val canBlock = state.inboxSelection.values.all { smsDestination(it.address) != null }
+                            InboxOperationItem(InboxOperation.Block, state, apply, canBlock)
+                            InboxOperationItem(InboxOperation.Unblock, state, apply, canBlock)
+                        }
                     }
                 }
             }
@@ -136,7 +150,8 @@ private fun InboxOperationItem(
         InboxOperation.Unpin -> R.string.sms_inbox_unpin to R.drawable.ic_pin
         InboxOperation.Mute -> R.string.sms_mute_thread to R.drawable.ic_mute
         InboxOperation.Unmute -> R.string.sms_unmute_thread to R.drawable.ic_bell
-        InboxOperation.Archive -> R.string.sms_inbox_archive to R.drawable.ic_archive
+        InboxOperation.MoveToSpam -> R.string.sms_move_conversation_to_spam to R.drawable.ic_spam
+        InboxOperation.NotSpam -> R.string.sms_not_spam to R.drawable.ic_inbox
         InboxOperation.Block -> R.string.sms_thread_block to R.drawable.ic_block
         InboxOperation.Unblock -> R.string.sms_thread_unblock to R.drawable.ic_block
         InboxOperation.Delete -> R.string.sms_inbox_delete to R.drawable.ic_delete

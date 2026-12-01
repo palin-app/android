@@ -241,7 +241,9 @@ internal class ClassificationRepository(
         val now = System.currentTimeMillis()
         database.withTransaction {
             ids.chunked(REVIEW_BATCH).sumOf { chunk ->
-                val rows = dao.reviewRows(chunk, VERSION).filter(SmsReview::canArchive)
+                val rows = dao.reviewRows(chunk, VERSION).filter {
+                    it.canArchive && database.metadata().canAutoArchive(it.smsId)
+                }
                 if (rows.isEmpty()) {
                     0
                 } else {

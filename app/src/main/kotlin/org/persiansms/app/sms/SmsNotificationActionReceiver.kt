@@ -27,6 +27,7 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                     COPY -> if (path.size == 2) {
                         val message = path[1].toLongOrNull()?.let(services.provider::get)
                         if (message?.threadId != threadId || message.delivery != SmsDelivery.Received) return@launch
+                        if (services.metadata.notificationExcludedIds(listOf(message.id)).isNotEmpty()) return@launch
                         val code = AuthenticationDetector.codeForCopy(message.body) ?: return@launch
                         context.getSystemService(ClipboardManager::class.java)
                             ?.copySensitive(services.notifications.localizedContext().getString(R.string.sms_copy_otp), code)
@@ -35,10 +36,11 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                         val firstId = path.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 } ?: return@launch
                         val lastId = path.getOrNull(2)?.toLongOrNull()?.takeIf { it >= firstId } ?: return@launch
                         if (intent.action == REPLY) {
+                            if (services.metadata.notificationExcludedIds(listOf(lastId)).isNotEmpty()) return@launch
                             val requestKey = path.getOrNull(3) ?: return@launch
                             val body = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_TEXT)?.toString()
                                 ?.takeIf(String::isNotBlank) ?: return@launch
-                            val recipient = services.provider.threadReplyContext(threadId) ?: return@launch
+                            val recipient = services.threadReplyContext(threadId) ?: return@launch
                             if (recipient.incomingBody?.let(::declaresNoSmsReplies) == true) {
                                 services.notifications.replyFailed(threadId)
                                 services.notifications.reconcile(refresh = true)

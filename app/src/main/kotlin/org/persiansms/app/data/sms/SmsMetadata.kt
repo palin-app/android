@@ -59,6 +59,12 @@ internal abstract class SmsMetadataDao {
     @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun archivedIds(ids: List<Long>): List<Long>
 
+    @Query(
+        """SELECT smsId FROM archive WHERE smsId IN (:ids)
+            UNION SELECT smsId FROM sms_archive_override WHERE smsId IN (:ids)""",
+    )
+    abstract suspend fun notificationExcludedIds(ids: List<Long>): List<Long>
+
     @Query("SELECT smsId, archivedAt, smsDate FROM archive WHERE smsDate IS NULL ORDER BY smsId LIMIT :limit")
     abstract suspend fun undatedArchive(limit: Int): List<ArchivedMessage>
 
@@ -74,10 +80,10 @@ internal abstract class SmsMetadataDao {
 
     @Query(
         """SELECT smsId, smsDate FROM archive
-            WHERE smsDate >= :date AND (smsDate > :date OR smsId > :id)
+            WHERE smsDate >= :date AND (smsDate > :date OR smsId > :id OR (:inclusive AND smsId = :id))
             ORDER BY smsDate, smsId LIMIT :limit""",
     )
-    abstract suspend fun newerArchive(date: Long, id: Long, limit: Int): List<ArchivedPosition>
+    abstract suspend fun newerArchive(date: Long, id: Long, inclusive: Boolean, limit: Int): List<ArchivedPosition>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun archive(row: ArchivedMessage)
@@ -85,16 +91,16 @@ internal abstract class SmsMetadataDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun archiveAll(rows: List<ArchivedMessage>)
 
-    @Query("DELETE FROM archive WHERE smsId = :id")
-    protected abstract suspend fun unarchive(id: Long)
+    @Query("DELETE FROM archive WHERE smsId IN (:ids)")
+    protected abstract suspend fun unarchive(ids: List<Long>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun rememberRestored(row: SmsArchiveOverride)
+    protected abstract suspend fun rememberRestored(rows: List<SmsArchiveOverride>)
 
     @Transaction
-    open suspend fun restore(id: Long) {
-        rememberRestored(SmsArchiveOverride(id))
-        unarchive(id)
+    open suspend fun restore(ids: List<Long>) {
+        rememberRestored(ids.map(::SmsArchiveOverride))
+        unarchive(ids)
     }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -118,10 +124,10 @@ internal abstract class SmsMetadataDao {
     @Transaction
     open suspend fun completeIncoming(
         receipt: IncomingReceipt,
-        prediction: SmsClassification,
+        prediction: SmsClassification?,
         archivedAt: Long?,
     ) {
-        saveClassification(prediction)
+        if (prediction != null) saveClassification(prediction)
         if (archivedAt != null && canAutoArchive(receipt.smsId)) {
             archive(ArchivedMessage(receipt.smsId, archivedAt, archivedAt))
         }

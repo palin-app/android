@@ -2,8 +2,7 @@
     <string name="app_locale">fa</string>
     <string name="tab_inbox">گفت‌وگوها</string>
     <string name="tab_contacts">مخاطبان</string>
-    <string name="tab_archive">بایگانی</string>
-    <string name="tab_protection">محافظت</string>
+    <string name="tab_spam">هرزنامه</string>
     <string name="tab_settings">تنظیمات</string>
     <string name="inbox_title">گفت‌وگوها</string>
     <string name="sms_more_options">گزینه‌های بیشتر</string>
@@ -17,20 +16,8 @@
     <string name="sms_contacts_read_error">خواندن مخاطبان انجام نشد.</string>
     <string name="inbox_empty_title">صندوق پیامک خالی است</string>
     <string name="inbox_empty_body">پیامک‌ها پس از دریافت اینجا نمایش داده می‌شوند.</string>
-    <string name="archive_title">بایگانی پیامک</string>
-    <string name="archive_subtitle">پیام‌هایی که برای بعد نگه می‌دارید</string>
-    <string name="archive_empty_title">بایگانی خالی است</string>
-    <string name="archive_empty_body">پیامک‌هایی که بایگانی می‌کنید اینجا نمایش داده می‌شوند.</string>
-    <string name="protection_title">محافظت از پیامک‌ها</string>
-    <string name="protection_subtitle">پالایش آفلاین پیامک‌های دریافتی</string>
-    <string name="protection_status">پالایش پیامک غیرفعال است</string>
-    <string name="protection_status_description">پالایش زمانی فعال است که این برنامه پیام‌رسان پیش‌فرض باشد و اجازهٔ دریافت و خواندن پیامک را داشته باشد.</string>
-    <string name="protection_status_active">پالایش پیامک فعال است</string>
-    <string name="protection_status_active_description">تبلیغات مشخص بدون اعلان به بایگانی می‌روند. هر زمان می‌توانید آن‌ها را بازگردانید.</string>
-    <string name="protection_rules">قواعد پالایش</string>
-    <string name="protection_rules_description">اعلان پیام‌های احراز هویت، مالی، امنیتی، خدماتی و نامطمئن طبق روال عادی نمایش داده می‌شود.</string>
-    <string name="protection_senders">فرستنده‌ها</string>
-    <string name="protection_senders_description">هر پیام بر اساس محتوای خودش بررسی می‌شود، حتی اگر فرستنده پیام تبلیغاتی هم بفرستد.</string>
+    <string name="spam_empty_title">هرزنامه‌ای وجود ندارد</string>
+    <string name="spam_empty_body">پیام‌های پالایش‌شده و پیام‌هایی که به هرزنامه منتقل می‌کنید اینجا نمایش داده می‌شوند.</string>
     <string name="settings_title">تنظیمات</string>
     <string name="language_title">زبان برنامه</string>
     <string name="language_persian">فارسی</string>
@@ -121,9 +108,11 @@
     <string name="sms_clip_label">متن پیام</string>
     <string name="sms_copy_message">کپی متن</string>
     <string name="sms_copy_otp">کپی کد تأیید</string>
-    <string name="sms_archive_message">بایگانی پیام</string>
-    <string name="sms_restore_message">بازگرداندن پیام</string>
-    <string name="sms_archive_error">به‌روزرسانی بایگانی انجام نشد.</string>
+    <string name="sms_move_to_spam">انتقال به هرزنامه</string>
+    <string name="sms_not_spam">هرزنامه نیست</string>
+    <string name="sms_move_selected_to_spam">انتقال موارد انتخاب‌شده به هرزنامه</string>
+    <string name="sms_restore_selected">بازگرداندن موارد انتخاب‌شده از هرزنامه</string>
+    <string name="sms_spam_error">جابه‌جایی پیام‌ها انجام نشد.</string>
     <string name="sms_retry">تلاش دوباره</string>
     <string name="sms_read_error">خواندن پیام‌ها انجام نشد.</string>
     <string name="sms_storage_error">پردازش یکی از پیام‌ها کامل نشد. برای بررسی وضعیت، برنامه را باز کنید.</string>
@@ -183,7 +172,7 @@
     <string name="sms_inbox_unpin">برداشتن سنجاق گفت‌وگو</string>
     <string name="sms_inbox_pinned">سنجاق‌شده</string>
     <string name="sms_inbox_muted">بی‌صدا</string>
-    <string name="sms_inbox_archive">بایگانی گفت‌وگو</string>
+    <string name="sms_move_conversation_to_spam">انتقال گفت‌وگو به هرزنامه</string>
     <string name="sms_inbox_delete">حذف گفت‌وگو</string>
     <string name="sms_inbox_delete_confirm_button">حذف</string>
     <plurals name="sms_inbox_selected">
@@ -191,8 +180,8 @@
         <item quantity="other">%1$s گفت‌وگو انتخاب شده</item>
     </plurals>
     <plurals name="sms_inbox_delete_confirm">
-        <item quantity="one">همهٔ پیامک‌های گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
-        <item quantity="other">همهٔ پیامک‌های %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
+        <item quantity="one">پیامک‌های صندوق ورودی در گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
+        <item quantity="other">پیامک‌های صندوق ورودی در %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
     <string name="sms_thread_options">گزینه‌های گفت‌وگو</string>
     <string name="sms_thread_sound">صدای اعلان</string>
@@ -203,7 +192,6 @@
     <string name="sms_thread_category_none">بدون دسته‌بندی</string>
     <string name="sms_thread_category_new">نام دستهٔ تازه</string>
     <string name="sms_thread_category_invalid">نام دسته را وارد کنید.</string>
-    <string name="sms_thread_all_categories">همهٔ دسته‌ها</string>
     <string name="sms_thread_customization">شخصی‌سازی گفت‌وگو</string>
     <string name="sms_thread_appearance_default">پوستهٔ برنامه</string>
     <string name="sms_thread_appearance_calm">رنگ‌های ملایم</string>
@@ -214,7 +202,7 @@
     <string name="sms_thread_sending_sim">سیم‌کارت ارسال</string>
     <string name="sms_thread_sim_auto">سیم‌کارت خودکار</string>
     <string name="sms_thread_delete_messages">حذف پیام‌ها</string>
-    <string name="sms_thread_select_messages">پیام‌ها را برای حذف انتخاب کنید</string>
+    <string name="sms_thread_select_messages">انتخاب پیام‌ها</string>
     <plurals name="sms_thread_selected_messages">
         <item quantity="one">%1$s پیام انتخاب شده</item>
         <item quantity="other">%1$s پیام انتخاب شده</item>

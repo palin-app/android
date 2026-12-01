@@ -17,10 +17,8 @@ import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.design.Space
-import org.persiansms.app.feature.sms.SmsArchiveScreen
+import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.SmsUiState
-import org.persiansms.app.feature.protection.ProtectionScreen
-import org.persiansms.app.feature.protection.ProtectionUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 
 @Preview(widthDp = 393, heightDp = 800)
@@ -45,22 +43,17 @@ private fun InboxPreview() {
 
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
-private fun ArchiveDarkPreview() {
+private fun SpamDarkPreview() {
     PreviewPage(ThemeMode.Dark, scroll = false) {
-        SmsArchiveScreen(SmsUiState(), pages = flowOf(PagingData.empty()), onAction = {})
-    }
-}
-
-@Preview(widthDp = 393, heightDp = 800)
-@Composable
-private fun ProtectionPreview() {
-    PreviewPage(ThemeMode.Light, scroll = false) {
-        ProtectionScreen(
-            filteringActive = true,
-            canRead = true,
-            state = ProtectionUiState(),
-            review = flowOf(PagingData.empty()),
+        SmsInboxScreen(
+            state = SmsUiState(),
+            contacts = null,
+            inboxPages = flowOf(PagingData.empty()),
+            threadPages = flowOf(PagingData.empty()),
+            menu = emptyList(),
+            defaultTextScale = it.messageTextScale,
             onAction = {},
+            spam = true,
         )
     }
 }

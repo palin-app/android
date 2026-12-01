@@ -218,9 +218,9 @@ internal class SmsProvider(context: Context) {
         })
     }
 
-    suspend fun singleThreadSim(threadId: Long): Int? {
+    suspend fun singleThreadSim(threadId: Long, spamIds: suspend (List<Long>) -> List<Long>): Int? {
         val context = currentCoroutineContext()
-        val projection = arrayOf(Columns.SUBSCRIPTION_ID)
+        val projection = arrayOf(BaseColumns._ID, Columns.SUBSCRIPTION_ID)
         val where = "${Columns.THREAD_ID}=? AND ${Columns.SUBSCRIPTION_ID}>=0 AND ${Columns.TYPE} IN (?,?,?)"
         val args = arrayOf(
             threadId.toString(),
@@ -229,11 +229,19 @@ internal class SmsProvider(context: Context) {
             Columns.MESSAGE_TYPE_OUTBOX.toString(),
         )
         return checkNotNull(resolver.query(Sms.CONTENT_URI, projection, where, args, null)).use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            val subscription = cursor.getInt(0)
-            while (cursor.moveToNext()) {
+            var subscription: Int? = null
+            while (true) {
                 context.ensureActive()
-                if (cursor.getInt(0) != subscription) return@use null
+                val rows = buildList {
+                    while (size < 100 && cursor.moveToNext()) add(cursor.getLong(0) to cursor.getInt(1))
+                }
+                if (rows.isEmpty()) break
+                val spam = spamIds(rows.map { it.first }).toHashSet()
+                for ((id, sim) in rows) {
+                    if (id in spam) continue
+                    if (subscription != null && subscription != sim) return@use null
+                    subscription = sim
+                }
             }
             subscription
         }
@@ -244,31 +252,41 @@ internal class SmsProvider(context: Context) {
         "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
     ) { it.getString(0) }.firstOrNull()
 
-    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? {
-        val context = queryWindow(
-            arrayOf(Columns.ADDRESS, Columns.TYPE, Columns.BODY, Columns.SUBSCRIPTION_ID),
-            "${Columns.THREAD_ID}=? AND (${Columns.TYPE}=? OR (${Columns.TYPE}=? AND ${Columns.STATUS}=?))",
-            listOf(
-                threadId.toString(),
-                Columns.MESSAGE_TYPE_INBOX.toString(),
-                Columns.MESSAGE_TYPE_SENT.toString(),
-                Columns.STATUS_COMPLETE.toString(),
-            ),
-            "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1,
-        ) { cursor ->
-            val incoming = cursor.getInt(1) == Columns.MESSAGE_TYPE_INBOX
-            SmsReplyContext(
-                address = cursor.getString(0).orEmpty(),
-                incomingBody = if (incoming) cursor.getString(2).orEmpty() else null,
-                incomingSubscriptionId = if (incoming) cursor.subscriptionId(3) else null,
-            )
-        }.firstOrNull() ?: return null
-        if (context.incomingBody != null) return context
-        val incomingSubscriptionId = queryWindow(
-            arrayOf(Columns.SUBSCRIPTION_ID), "${Columns.THREAD_ID}=?", listOf(threadId.toString()),
-            "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", 1, uri = Sms.Inbox.CONTENT_URI,
-        ) { it.subscriptionId(0) }.firstOrNull()
-        return context.copy(incomingSubscriptionId = incomingSubscriptionId)
+    suspend fun threadReplyContext(threadId: Long, spamIds: suspend (List<Long>) -> List<Long>): SmsReplyContext? {
+        suspend fun latest(types: String): SmsReplyContext? {
+            val batchSize = 96
+            var before: SmsKey? = null
+            while (true) {
+                val boundary = before
+                val seek = if (boundary == null) "" else
+                    " AND (${Columns.DATE}<? OR (${Columns.DATE}=? AND ${BaseColumns._ID}<?))"
+                val args = listOf(threadId.toString()) + if (boundary == null) emptyList() else
+                    listOf(boundary.date.toString(), boundary.date.toString(), boundary.id.toString())
+                val rows = queryWindow(
+                    arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS, Columns.TYPE, Columns.BODY, Columns.SUBSCRIPTION_ID),
+                    "${Columns.THREAD_ID}=? AND $types$seek", args,
+                    "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", batchSize,
+                ) { cursor ->
+                    val incoming = cursor.getInt(3) == Columns.MESSAGE_TYPE_INBOX
+                    SmsKey(cursor.getLong(1), cursor.getLong(0)) to SmsReplyContext(
+                        address = cursor.getString(2).orEmpty(),
+                        incomingBody = if (incoming) cursor.getString(4).orEmpty() else null,
+                        incomingSubscriptionId = if (incoming) cursor.subscriptionId(5) else null,
+                    )
+                }
+                if (rows.isEmpty()) return null
+                val spam = spamIds(rows.map { it.first.id }).toHashSet()
+                rows.firstOrNull { it.first.id !in spam }?.let { return it.second }
+                if (rows.size < batchSize) return null
+                before = rows.last().first
+            }
+        }
+        val inbox = "${Columns.TYPE}=${Columns.MESSAGE_TYPE_INBOX}"
+        val delivered = "${Columns.TYPE}=${Columns.MESSAGE_TYPE_SENT} AND ${Columns.STATUS}=${Columns.STATUS_COMPLETE}"
+        val context = latest("($inbox OR ($delivered))")
+            ?: return latest("1=1")?.let { SmsReplyContext(it.address, null, null) }
+        return if (context.incomingBody != null) context else
+            context.copy(incomingSubscriptionId = latest(inbox)?.incomingSubscriptionId)
     }
 
     private fun Cursor.subscriptionId(index: Int): Int? = if (isNull(index)) null else getInt(index).takeIf { it >= 0 }
@@ -281,9 +299,9 @@ internal class SmsProvider(context: Context) {
         }
     }
 
-    fun markThreadsRead(ids: Set<Long>) {
+    fun markRead(ids: List<Long>) {
         for (chunk in ids.chunked(100)) {
-            val where = "${Columns.READ}=0 AND ${inClause(Columns.THREAD_ID, chunk.size)}"
+            val where = "${Columns.READ}=0 AND ${inClause(BaseColumns._ID, chunk.size)}"
             resolver.update(Sms.CONTENT_URI, readValues(true), where, chunk.map(Long::toString).toTypedArray())
         }
     }
@@ -304,9 +322,9 @@ internal class SmsProvider(context: Context) {
         }
     }
 
-    fun deleteThreads(ids: Set<Long>) {
+    fun deleteMessages(ids: List<Long>) {
         for (chunk in ids.chunked(100)) {
-            resolver.delete(Sms.CONTENT_URI, inClause(Columns.THREAD_ID, chunk.size), chunk.map(Long::toString).toTypedArray())
+            resolver.delete(Sms.CONTENT_URI, inClause(BaseColumns._ID, chunk.size), chunk.map(Long::toString).toTypedArray())
         }
     }
 
@@ -362,21 +380,29 @@ internal class SmsProvider(context: Context) {
 
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 
-    suspend fun messagesByIds(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.CONTENT_URI)
+    suspend fun messagesByIds(ids: List<Long>, subscriptionId: Int? = null): Map<Long, SmsMessageRow> =
+        messagesByIds(ids, Sms.CONTENT_URI, subscriptionId)
 
-    private suspend fun messagesByIds(ids: List<Long>, uri: Uri): Map<Long, SmsMessageRow> =
-        rowsByIds(ids, projection, uri) { it.toMessage() }.associateBy(SmsMessageRow::id)
+    private suspend fun messagesByIds(ids: List<Long>, uri: Uri, subscriptionId: Int? = null): Map<Long, SmsMessageRow> =
+        rowsByIds(ids, projection, uri, subscriptionId) { it.toMessage() }.associateBy(SmsMessageRow::id)
 
     suspend fun datesByIds(ids: List<Long>, incomingOnly: Boolean = false): Map<Long, Long> =
         rowsByIds(ids, arrayOf(BaseColumns._ID, Columns.DATE), if (incomingOnly) Sms.Inbox.CONTENT_URI else Sms.CONTENT_URI) {
             it.getLong(0) to it.getLong(1)
         }.toMap()
 
-    private suspend fun <T> rowsByIds(ids: List<Long>, columns: Array<String>, uri: Uri, read: (Cursor) -> T): List<T> {
+    private suspend fun <T> rowsByIds(
+        ids: List<Long>,
+        columns: Array<String>,
+        uri: Uri,
+        subscriptionId: Int? = null,
+        read: (Cursor) -> T,
+    ): List<T> {
         if (ids.isEmpty()) return emptyList()
+        val sim = if (subscriptionId == null) "" else " AND ${Columns.SUBSCRIPTION_ID}=?"
         return queryWindow(
-            columns, "${BaseColumns._ID} IN (${ids.joinToString(",") { "?" }})",
-            ids.map(Long::toString), "${BaseColumns._ID} ASC", ids.size, uri, read = read,
+            columns, inClause(BaseColumns._ID, ids.size) + sim,
+            ids.map(Long::toString) + listOfNotNull(subscriptionId?.toString()), "${BaseColumns._ID} ASC", ids.size, uri, read = read,
         )
     }
 

@@ -58,6 +58,32 @@ internal fun ThreadHeader(
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    if (thread.spam) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+        ) {
+            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
+            SmsAvatar(contact)
+            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
+            if (state.access.read) {
+                SmsMenu(
+                    listOf(
+                        SmsMenuItem(if (searching) R.string.sms_close_search else R.string.sms_search, R.drawable.ic_search, onSearch),
+                        SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
+                            onAction(SmsAction.StartThreadSelection)
+                        },
+                        SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
+                            val target = InboxTarget(thread.id, thread.address, 0)
+                            onAction(SmsAction.ApplyInboxOperation(InboxOperation.NotSpam, target))
+                        },
+                    ),
+                )
+            }
+        }
+        return
+    }
     val number = remember(thread.address) { smsDestination(thread.address) }
     val incomingSimSlot = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }?.slot
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }

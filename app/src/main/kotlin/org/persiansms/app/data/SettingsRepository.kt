@@ -60,10 +60,9 @@ internal data class InboxFilters(
     val sim: Int? = null,
     val order: InboxOrder = InboxOrder.Newest,
     val read: InboxReadFilter = InboxReadFilter.All,
-    val category: String? = null,
     val pinnedOnly: Boolean = false,
 ) {
-    val hasRestrictions: Boolean get() = sim != null || read != InboxReadFilter.All || category != null || pinnedOnly
+    val hasRestrictions: Boolean get() = sim != null || read != InboxReadFilter.All || pinnedOnly
 }
 
 internal data class InboxPreferences(
@@ -96,7 +95,6 @@ private val threadCategoriesKey = stringPreferencesKey("thread_categories")
 private val inboxSimKey = intPreferencesKey("inbox_sim")
 private val inboxOrderKey = stringPreferencesKey("inbox_order")
 private val inboxReadKey = stringPreferencesKey("inbox_read_filter")
-private val inboxCategoryKey = stringPreferencesKey("inbox_category_filter")
 private val inboxPinnedOnlyKey = booleanPreferencesKey("inbox_pinned_only")
 private val pinnedThreadsKey = stringSetPreferencesKey("inbox_pinned_threads")
 private val mutedThreadsKey = stringSetPreferencesKey("notification_muted_threads")
@@ -111,7 +109,6 @@ internal class SettingsRepository(context: Context) {
                 sim = it[inboxSimKey],
                 order = InboxOrder.entries.firstOrNull { order -> order.name == it[inboxOrderKey] } ?: InboxOrder.Newest,
                 read = InboxReadFilter.entries.firstOrNull { read -> read.name == it[inboxReadKey] } ?: InboxReadFilter.All,
-                category = it[inboxCategoryKey],
                 pinnedOnly = it[inboxPinnedOnlyKey] ?: false,
             ),
             pinned = it[pinnedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
@@ -127,7 +124,6 @@ internal class SettingsRepository(context: Context) {
     suspend fun setInboxFilters(filters: InboxFilters) {
         store.edit {
             if (filters.sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = filters.sim
-            if (filters.category == null) it.remove(inboxCategoryKey) else it[inboxCategoryKey] = filters.category
             it[inboxOrderKey] = filters.order.name
             it[inboxReadKey] = filters.read.name
             it[inboxPinnedOnlyKey] = filters.pinnedOnly

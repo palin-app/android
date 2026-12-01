@@ -27,7 +27,6 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
-import org.persiansms.app.feature.protection.ProtectionViewModel
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsViewModel
@@ -44,11 +43,6 @@ class MainActivity : AppCompatActivity() {
     private val sms by viewModels<SmsViewModel> {
         viewModelFactory {
             initializer { SmsViewModel(SmsServices.get(applicationContext)) }
-        }
-    }
-    private val protection by viewModels<ProtectionViewModel> {
-        viewModelFactory {
-            initializer { ProtectionViewModel(SmsServices.get(applicationContext).classification) }
         }
     }
     private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -78,7 +72,6 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
-            val protectionState by protection.state.collectAsStateWithLifecycle()
             LaunchedEffect(state.language, state.loading) {
                 if (!state.loading) withContext(Dispatchers.IO) {
                     updateLauncherLanguage(applicationContext, state.language)
@@ -106,12 +99,10 @@ class MainActivity : AppCompatActivity() {
                     smsState = smsState,
                     inboxPages = sms.conversations,
                     threadPages = sms.messages,
-                    archivePages = sms.archive,
+                    spamPages = sms.spamConversations,
+                    spamThreadPages = sms.spamMessages,
                     onSmsAction = ::onSmsAction,
                     contacts = sms.contacts,
-                    protectionState = protectionState,
-                    reviewPages = protection.review,
-                    onProtectionAction = protection::onAction,
                 )
             }
         }
@@ -121,7 +112,13 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         model.refreshLanguage()
         sms.setForeground(true)
-        protection.resumeInterruptedScan()
+        lifecycleScope.launch {
+            try {
+                services.classification.start(recoverOnly = true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
+        }
     }
 
     override fun onPause() {

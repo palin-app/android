@@ -145,12 +145,10 @@ internal fun ThreadOptionsButton(
                             R.drawable.ic_thread_appearance, R.string.sms_thread_customization,
                             stringResource(profile.appearance.label()),
                         ) { panel = ThreadPanel.Appearance }
-                        if (state.access.held) {
-                            HorizontalDivider()
-                            ThreadOptionRow(R.drawable.ic_delete, R.string.sms_thread_delete_messages, destructive = true) {
-                                close()
-                                onAction(SmsAction.StartThreadDelete)
-                            }
+                        HorizontalDivider()
+                        ThreadOptionRow(R.drawable.ic_select, R.string.sms_thread_select_messages) {
+                            close()
+                            onAction(SmsAction.StartThreadSelection)
                         }
                     }
                 }
@@ -229,20 +227,18 @@ private fun ThreadOptionRow(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     detail: String? = null,
-    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (destructive) colors.error else colors.onSurface
     Row(
         Modifier.fillMaxWidth().heightIn(min = Space.touch).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.medium, vertical = Space.compact),
         horizontalArrangement = Arrangement.spacedBy(Space.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = if (destructive) colors.error else colors.primary)
+        Icon(painterResource(icon), contentDescription = null, tint = colors.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-            Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = tint)
+            Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
@@ -360,11 +356,11 @@ private fun ThreadAppearance.label(): Int = when (this) {
 }
 
 @Composable
-internal fun ThreadDeleteBar(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    val count = state.threadDeleteIds.size
+internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAction: (SmsAction) -> Unit) {
+    val count = state.selectedMessageIds.size
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.fillMaxWidth().padding(end = Space.tiny), verticalAlignment = Alignment.CenterVertically) {
-            SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ExitThreadDelete) }, !state.deletingMessages)
+            SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ExitThreadSelection) }, !state.threadActionRunning)
             Text(
                 if (count == 0) stringResource(R.string.sms_thread_select_messages)
                 else pluralStringResource(R.plurals.sms_thread_selected_messages, count, localizedNumber(count)),
@@ -372,9 +368,16 @@ internal fun ThreadDeleteBar(state: SmsUiState, onAction: (SmsAction) -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
             )
             SmsIconButton(
-                R.drawable.ic_delete, R.string.sms_thread_delete_messages,
-                { onAction(SmsAction.RequestThreadDelete) }, count > 0 && !state.deletingMessages,
+                if (thread.spam) R.drawable.ic_inbox else R.drawable.ic_spam,
+                if (thread.spam) R.string.sms_restore_selected else R.string.sms_move_selected_to_spam,
+                { onAction(SmsAction.ChangeMessageSpam(thread.id)) }, count > 0 && !state.threadActionRunning,
             )
+            if (!thread.spam && state.access.held) {
+                SmsIconButton(
+                    R.drawable.ic_delete, R.string.sms_thread_delete_messages,
+                    { onAction(SmsAction.RequestThreadDelete) }, count > 0 && !state.threadActionRunning,
+                )
+            }
         }
     }
     if (state.threadDeleteConfirm) {

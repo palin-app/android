@@ -55,13 +55,9 @@ import org.persiansms.app.design.ScreenLoadingHost
 import org.persiansms.app.design.ScreenLoadingScope
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
-import org.persiansms.app.feature.protection.ProtectionAction
-import org.persiansms.app.feature.protection.ProtectionScreen
-import org.persiansms.app.feature.protection.ProtectionUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
-import org.persiansms.app.feature.sms.SmsArchiveScreen
 import org.persiansms.app.feature.sms.SmsContactsScreen
 import org.persiansms.app.feature.sms.SmsIconButton
 import org.persiansms.app.feature.sms.SmsInboxScreen
@@ -73,7 +69,6 @@ import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.ReviewMessage
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -81,8 +76,7 @@ import kotlinx.coroutines.flow.flowOf
 private enum class Destination(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
-    Archive(R.string.tab_archive, R.drawable.ic_archive),
-    Protection(R.string.tab_protection, R.drawable.ic_shield),
+    Spam(R.string.tab_spam, R.drawable.ic_spam),
     Settings(R.string.tab_settings, R.drawable.ic_settings),
     Notifications(R.string.notification_settings_title, R.drawable.ic_settings),
 }
@@ -96,12 +90,10 @@ internal fun PersianSmsApp(
     smsState: SmsUiState = SmsUiState(),
     inboxPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
     threadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
-    archivePages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
+    spamPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
+    spamThreadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,
-    protectionState: ProtectionUiState = ProtectionUiState(),
-    reviewPages: Flow<PagingData<ReviewMessage>> = flowOf(PagingData.empty()),
-    onProtectionAction: (ProtectionAction) -> Unit = {},
 ) {
     val snackbars = remember { SnackbarHostState() }
     val notice = (state.notice ?: smsState.notice)?.let { stringResource(it) }
@@ -130,12 +122,10 @@ internal fun PersianSmsApp(
                     smsState = smsState,
                     inboxPages = inboxPages,
                     threadPages = threadPages,
-                    archivePages = archivePages,
+                    spamPages = spamPages,
+                    spamThreadPages = spamThreadPages,
                     onSmsAction = onSmsAction,
                     contacts = contacts,
-                    protectionState = protectionState,
-                    reviewPages = reviewPages,
-                    onProtectionAction = onProtectionAction,
                 )
             }
             SnackbarHost(
@@ -154,12 +144,10 @@ private fun AppShell(
     smsState: SmsUiState,
     inboxPages: Flow<PagingData<SmsConversation>>,
     threadPages: Flow<PagingData<SmsMessageRow>>,
-    archivePages: Flow<PagingData<SmsMessageRow>>,
+    spamPages: Flow<PagingData<SmsConversation>>,
+    spamThreadPages: Flow<PagingData<SmsMessageRow>>,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
-    protectionState: ProtectionUiState,
-    reviewPages: Flow<PagingData<ReviewMessage>>,
-    onProtectionAction: (ProtectionAction) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
@@ -186,22 +174,18 @@ private fun AppShell(
             SmsAction.SurfaceShown(
                 when (selected) {
                     Destination.Inbox -> SmsSurface.Inbox
-                    Destination.Archive -> SmsSurface.Archive
+                    Destination.Spam -> SmsSurface.Spam
                     Destination.Contacts -> SmsSurface.Contacts
                     else -> SmsSurface.Other
                 },
             ),
         )
     }
-    LaunchedEffect(selected, smsState.access.read) {
-        onProtectionAction(ProtectionAction.Visible(selected == Destination.Protection && smsState.access.read))
-    }
-
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
         val primary = selected in mainDestinations && (selected != Destination.Inbox || smsState.route == SmsRoute.Inbox)
         val menu = Destination.entries.filter { it !in mainDestinations && it != Destination.Notifications }.map { destination ->
-            SmsMenuItem(destination.title) {
+            SmsMenuItem(destination.title, destination.icon.takeIf { destination == Destination.Spam }) {
                 returnTo = selected
                 selected = destination
             }
@@ -227,28 +211,22 @@ private fun AppShell(
                                         .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                         .padding(horizontal = Space.medium, vertical = Space.small),
                                 ) {
-                                    if (destination !in mainDestinations) {
+                                    val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
+                                    if (destination !in mainDestinations && !(destination == Destination.Spam && spamThread)) {
                                         SmsIconButton(R.drawable.ic_back, R.string.sms_back, ::goBack)
                                     }
                                     when (destination) {
-                                        Destination.Inbox -> SmsInboxScreen(
+                                        Destination.Inbox, Destination.Spam -> SmsInboxScreen(
                                             state = smsState,
                                             contacts = contacts,
-                                            inboxPages = inboxPages,
-                                            threadPages = threadPages,
+                                            inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
+                                            threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
                                             menu = menu,
                                             defaultTextScale = settings.messageTextScale,
                                             onAction = onSmsAction,
+                                            spam = destination == Destination.Spam,
                                         )
                                         Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
-                                        Destination.Archive -> SmsArchiveScreen(smsState, archivePages, onSmsAction)
-                                        Destination.Protection -> ProtectionScreen(
-                                            filteringActive = smsState.access.held && smsState.access.read && smsState.access.receive,
-                                            canRead = smsState.access.read,
-                                            state = protectionState,
-                                            review = reviewPages,
-                                            onAction = onProtectionAction,
-                                        )
                                         Destination.Settings -> SettingsScreen(settings, language, onAction) {
                                             OutlinedButton(
                                                 onClick = { selected = Destination.Notifications },

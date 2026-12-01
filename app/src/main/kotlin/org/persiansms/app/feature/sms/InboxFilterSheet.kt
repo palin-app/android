@@ -29,7 +29,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,12 +41,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import java.text.Collator
 import org.persiansms.app.R
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
-import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 
 @Composable
@@ -82,12 +79,8 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
     var sim by rememberSaveable { mutableStateOf(state.inboxPreferences?.filters?.sim) }
     var order by rememberSaveable { mutableStateOf(applied.order) }
     var read by rememberSaveable { mutableStateOf(applied.read) }
-    var category by rememberSaveable { mutableStateOf(applied.category) }
     var pinnedOnly by rememberSaveable { mutableStateOf(applied.pinnedOnly) }
-    val draft = InboxFilters(sim, order, read, category, pinnedOnly)
-    val categoryNames = state.inboxPreferences?.categories.orEmpty()
-    val locale = LocalAppLocale.current
-    val categories = remember(categoryNames, locale) { categoryNames.values.distinct().sortedWith(Collator.getInstance(locale)) }
+    val draft = InboxFilters(sim, order, read, pinnedOnly)
     val colors = MaterialTheme.colorScheme
 
     ModalBottomSheet(
@@ -130,14 +123,6 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                     FilterChoice(stringResource(R.string.sms_filter_unread), read == InboxReadFilter.Unread) { read = InboxReadFilter.Unread }
                     FilterChoice(stringResource(R.string.sms_inbox_read_only), read == InboxReadFilter.Read) { read = InboxReadFilter.Read }
                 }
-                if (categories.isNotEmpty()) {
-                    FilterGroup(R.string.sms_thread_category) {
-                        FilterChoice(stringResource(R.string.sms_thread_all_categories), category !in categories) { category = null }
-                        categories.forEach { name ->
-                            FilterChoice(name, category == name) { category = name }
-                        }
-                    }
-                }
                 Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Space.touch).toggleable(
@@ -167,7 +152,6 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                         sim = null
                         order = InboxOrder.Newest
                         read = InboxReadFilter.All
-                        category = null
                         pinnedOnly = false
                     },
                     enabled = draft != InboxFilters(),
