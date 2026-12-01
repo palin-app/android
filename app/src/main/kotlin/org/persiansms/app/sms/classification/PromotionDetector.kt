@@ -20,6 +20,7 @@ internal object PromotionDetector {
             ?: OutboundCampaigns.match(message)
             ?: BusinessCampaigns.match(message)
             ?: DigitalCampaigns.match(message)
+            ?: CompactCampaigns.match(message)
         template?.let { reason ->
             return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }

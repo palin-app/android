@@ -54,10 +54,14 @@ internal class ClassificationRepository(
 
     suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
         commands.withLock {
-            if (scanner?.isActive == true || !access.snapshot().read) return@withLock
+            val permission = access.snapshot()
+            if (scanner?.isActive == true || !permission.read) return@withLock
             val previous = dao.scan()
-            if (recoverOnly && (previous == null || previous.version != VERSION || previous.status != ScanStatus.RUNNING)) {
-                return@withLock
+            if (recoverOnly) {
+                val interrupted = previous?.version == VERSION && previous.status == ScanStatus.RUNNING
+                val upgrade = permission.contacts && previous != null && previous.version < VERSION &&
+                    (previous.status == ScanStatus.COMPLETE || previous.status == ScanStatus.RUNNING)
+                if (!interrupted && !upgrade) return@withLock
             }
             val scan = if (previous != null && previous.version == VERSION && previous.status in resumable) {
                 previous.copy(status = ScanStatus.RUNNING)

@@ -52,23 +52,31 @@ internal object OutboundCampaigns {
             """(?:مشاهده و رزرو|رزرو و پرداخت|اجاره قسطی)|(?:بخر|بگیر)(?:ید|ین)?|ثبت سفارش|""" +
             """(?:سر بزن|انتخاب کن|سفر کن|مشاهده کن|خودت ببین)(?:ید|ین)?""",
     )
-    private val travel = phrase("""(?:رزرو|اجاره)$NEAR(?:اقامتگاه|هتل|ویلا|کلبه|سفر)|اقامتگاه|ویلا|بوم ?گردی""")
+    private val travel = phrase(
+        """(?:رزرو|اجاره)$NEAR(?:اقامتگاه|هتل|ویلا|کلبه|سفر|تور|گشت|بلیت)|اقامتگاه|ویلا|بوم ?گردی|گردشگری|""" +
+            """تور(?: ?های)? (?:مسافرتی|گردشگری|یک ?روزه|لحظه اخری)""",
+    )
     private val travelPitch = phrase(
         """قیمت(?: ?های)? (?:بهتر|عالی|مناسب)|تخفیف|قسطی|اقساطی|محبوب ?ترین|مورد علاقه|""" +
-            """پشتیبانی [0-9]{1,2} ساعته|رزرو و پرداخت|مشاهده و رزرو""",
+            """پشتیبانی [0-9]{1,2} ساعته|رزرو و پرداخت|مشاهده و رزرو|رزرو فوری|سفر اقتصادی|تور لحظه اخری|پرداخت مرحله ای""",
     )
     private val rideService = phrase(
         """تاکسی ?(?:اینترنتی|ان ?لاین)|(?:سفر|سرویس)(?: ?ها(?:ی)?)? (?:درون ?شهری|بین ?شهری|شهری)|""" +
-            """درخواست (?:خودرو|تاکسی|سفر)""",
+            """درخواست (?:خودرو|تاکسی|سفر)|سفر (?:اول|اشتراکی)|همسفر|باهمسفر""",
     )
     private val rideBenefits = phrase(
-        """ارزان|اقتصادی|کم ?هزینه|قیمت مناسب|بدون هزینه رزرو|سفر اول رایگان|سرویس شبانه ?روزی""",
+        """ارزان|اقتصادی|کم ?هزینه|قیمت مناسب|بدون هزینه رزرو|سفر$NEAR رایگان(?:ه)?|رایگان سفر|تخفیف سفر اول|""" +
+            """سرویس شبانه ?روزی|کاهش هزینه(?: ?های)? رفت و امد""",
     )
     private val rideDiscount = phrase(
         """تخفیف(?: ?ها(?:ی)?)?[^.!؟؛;]{0,80}(?:تا سقف *$VALUE|کد تخفیف)|""" +
             """(?:سفر|مسیر)(?: ?ها(?:ی)?)? (?:اول|بعدی|بعدت|بعدتان)$NEAR(?:$PERCENT|تا سقف *$VALUE)|""" +
             """(?:یک|[0-9]{1,2}) سفر *$PERCENT""",
     )
+    private val rideTrial = phrase(
+        """رایگان$NEAR (?:سفر برو|بگیر(?:ید)?|امتحان کن(?:ید)?)|(?:کد|کوپن) *[:：] *[a-z][a-z0-9_-]{2,20}""",
+    )
+    private val freeRideInvitation = phrase("""رایگان[،, ]+$NEAR(?:تاکسی|تپسی|اسنپ) بگیر(?:ید)?|رایگان سفر برو""")
     private val storefront = phrase(
         """(?:محصولات|دسته ?بندی) (?:فصل(?:ی)?|پاییزی|بهاری|تابستانی|زمستانی|جدید|عطر(?: ?ها(?:ی)?)?|محصولات)|""" +
             """(?:ثبت|ارسال) سفارش(?:ات| ?ها(?:ت|ی)?)?|(?:فروشگاه اینترنتی|سایت)$NEAR در دسترس (?:است|قرار گرفت)""",
@@ -159,6 +167,7 @@ internal object OutboundCampaigns {
     private val sampleSubmission = phrase("""نمونه (?:ویدیو|تدریس|درس)$NEAR ارسال (?:کنید|نمایید)""")
     private val survey = phrase("""نظر ?سنجی|پرسش ?نامه""")
     private val surveyAction = phrase("""(?:این بار )?شما بگویید|نظر(?:تان| شما) را (?:بگویید|ثبت کنید)|(?:پاسخ|تکمیل)""")
+    private val publicSurvey = phrase("""(?:نظر ?سنجی|پرسش ?نامه)(?: کوتاه| عمومی| سالانه)?[^.!؟؛;]{0,60}?\s{1,3}شرکت کن(?:ید)?""")
     private val rewardedSurvey = phrase(
         """(?:با |برای )?شرکت در (?:این |یک )?(?:نظر ?سنجی|پرسش ?نامه)|تکمیل (?:این )?(?:نظر ?سنجی|پرسش ?نامه)""",
     )
@@ -225,7 +234,8 @@ internal object OutboundCampaigns {
             link && travel.containsMatchIn(text) && travelPitch.containsMatchIn(text) &&
                 (footer || purchaseInvitation.containsMatchIn(text)) -> ClassificationReason.TRAVEL_OFFER
             link && ((rideService.containsMatchIn(text) && rideBenefits.containsMatchIn(text) &&
-                (footer || purchaseInvitation.containsMatchIn(text))) ||
+                (footer || purchaseInvitation.containsMatchIn(text) || rideTrial.containsMatchIn(text))) ||
+                (rideTrial.containsMatchIn(text) && freeRideInvitation.containsMatchIn(text)) ||
                 (footer && rideDiscount.containsMatchIn(text))) -> ClassificationReason.TRAVEL_OFFER
             footer && link && storefront.containsMatchIn(text) && storefrontPitch.containsMatchIn(text) ->
                 ClassificationReason.COMMERCIAL_LISTING
@@ -268,6 +278,7 @@ internal object OutboundCampaigns {
                 ClassificationReason.PARTNER_PROGRAM
             footer && link && survey.containsMatchIn(text) && surveyAction.containsMatchIn(text) ->
                 ClassificationReason.SURVEY_INVITATION
+            link && publicSurvey.containsMatchIn(text) -> ClassificationReason.SURVEY_INVITATION
             link && rewardedSurvey.containsMatchIn(text) && surveyIncentive.containsMatchIn(text) ->
                 ClassificationReason.SURVEY_INVITATION
             (footer || link) && event.containsMatchIn(text) && eventSchedule.containsMatchIn(text) &&

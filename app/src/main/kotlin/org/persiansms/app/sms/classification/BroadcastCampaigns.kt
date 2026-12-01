@@ -30,7 +30,9 @@ internal object BroadcastCampaigns {
             """(?:کد دستوری|شماره ?گیری) (?:برای |جهت )?(?:خرید|فعال ?سازی)""",
     )
     private val linkedPlanSelection = phrase("""(?:مشاهده و فعال ?سازی|خرید و فعال ?سازی|فعال ?سازی از طریق)""")
-    private val planDuration = phrase("""[0-9]{1,3} *روزه|[0-9]{1,2} *ماهه""")
+    private val planDuration = phrase("""[0-9]{1,3} *روزه|(?:[0-9]{1,2}|یک|دو|سه|شش|دوازده) *ماهه""")
+    private val pricedPlan = phrase(CommercialTerms.PRICE)
+    private val appPurchase = phrase("""خرید از (?:اپ|برنامه|اپلیکیشن)|خرید با کد دستوری|خرید با شماره ?گیری""")
     private val telecomProduct = phrase(
         """سیم ?کارت|شارژ (?:سیم ?کارت|اعتباری)|بسته(?: ?های)? (?:اینترنت|مکالمه|تماس|ترکیبی|دیتا|بی ?پایان|همه ?چیز تمام)|""" +
             """اینترنت (?:همراه|ثابت|خانگی|فیبر ?نوری|فیبر به خانه|adsl|vdsl|td[ -]?lte)|تلفن ثابت|ترابرد""",
@@ -133,6 +135,9 @@ internal object BroadcastCampaigns {
             (link || dialCode.containsMatchIn(text)) && dataAllowance.containsMatchIn(text) &&
                 planDuration.containsMatchIn(text) && planPrice.containsMatchIn(text) &&
                 (planSelection.containsMatchIn(text) || telecomAction.containsMatchIn(text)) ->
+                ClassificationReason.PACKAGE_OFFER
+            footer && dialCode.containsMatchIn(text) && dataAllowance.containsMatchIn(text) &&
+                planDuration.containsMatchIn(text) && pricedPlan.containsMatchIn(text) && appPurchase.containsMatchIn(text) ->
                 ClassificationReason.PACKAGE_OFFER
             link && numberAuction.containsMatchIn(text) && catalogNumber.findAll(text).take(3).count() == 3 ->
                 ClassificationReason.COMMERCIAL_LISTING

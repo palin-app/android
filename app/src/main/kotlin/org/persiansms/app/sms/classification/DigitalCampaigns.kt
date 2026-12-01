@@ -39,8 +39,8 @@ internal object DigitalCampaigns {
     )
     private val tech = phrase(
         """(?:ای ?پی|ip)(?:[ -]?(?:static|ثابت))|static[ -]?ip|ادرس ثابت اینترنتی|vps|سرور(?: ?های)? (?:ابری|مجازی)|""" +
-            """فضای ذخیره ?سازی|(?:قالب|افزونه) (?:سایت|وردپرس|فروشگاهی)|ورد ?پرس|وب ?سرویس|توسعه سایت|ساخت سایت|""" +
-            """فروشگاه ?ساز|رپورتاژ(?: اگهی)?|بک ?لینک|(?:قسطی|اقساطی) ?ساز|گیت پرداخت|درگاه(?: ?های)? (?:اقساطی|پرداخت)|""" +
+            """فضای ذخیره ?سازی|(?:قالب|افزونه) (?:سایت|وردپرس|فروشگاهی)|ورد ?پرس|وب ?سرویس|(?:توسعه|ساخت|طراحی) (?:وب ?)?سایت|""" +
+            """فروشگاه ?ساز|رپورتاژ(?: اگهی)?|بک ?لینک|لینک ?سازی|(?:قسطی|اقساطی) ?ساز|گیت پرداخت|درگاه(?: ?های)? (?:اقساطی|پرداخت)|""" +
             """پلتفرم (?:تحلیل|ارتباط|خرید)|نرم ?افزار(?: ?های)? (?:سازمانی|حسابداری|اتوماسیون)""",
     )
     private val techBenefit = phrase(
@@ -52,6 +52,9 @@ internal object DigitalCampaigns {
             """ترافیک رایگان|امکان تبدیل به|مشاهده(?: از طریق)?""",
     )
     private val techFeature = phrase("""dns|waf|ipv[46]|rebuild|ترافیک رایگان|پهنای باند اختصاصی""")
+    private val techLaunch = phrase("""(?:به پنل|به ابزارها|به امکانات)$NEAR اضافه شد|(?:امکان|قابلیت) جدید$NEAR فعال شد""")
+    private val techLaunchBenefit = phrase("""تقویت (?:رپورتاژ|لینک)|جایگاه بهتر|نتایج موتور(?: ?های)? جستجو|از رقبا پیشی بگیر(?:ید)?""")
+    private val weekdayPitch = phrase("""(?:شنبه|یک ?شنبه|دو ?شنبه|سه ?شنبه|چهار ?شنبه|پنج ?شنبه|جمعه)(?: ?ها)?$NEAR (?:می ?چسبه|ویژه|اختصاصی)""")
     private val app = phrase("""اپلیکیشن|سوپر ?اپ(?:لیکیشن)?|برنامه (?:موزیک|موسیقی|پیام ?رسان)""")
     private val appLaunch = phrase(
         """لینک (?:مستقیم )?(?:نصب|دانلود)|(?:اپلیکیشن|نسخه) جدید|اپدیت کن(?:ید)?|به ?روز ?رسانی به اخرین نسخه|""" +
@@ -185,6 +188,8 @@ internal object DigitalCampaigns {
             link && jobs.containsMatchIn(text) && jobDigest.containsMatchIn(text) -> ClassificationReason.REGISTRATION_OFFER
             link && tech.containsMatchIn(text) &&
                 ((techBenefit.containsMatchIn(text) && techAction.containsMatchIn(text)) ||
+                    (techLaunch.containsMatchIn(text) && techLaunchBenefit.containsMatchIn(text)) ||
+                    weekdayPitch.containsMatchIn(text) ||
                     techFeature.findAll(text).map { it.value }.distinct().take(2).count() == 2) ->
                 ClassificationReason.PRODUCT_ANNOUNCEMENT
             link && app.containsMatchIn(text) && appLaunch.containsMatchIn(text) && (footer || appPitch.containsMatchIn(text)) ->

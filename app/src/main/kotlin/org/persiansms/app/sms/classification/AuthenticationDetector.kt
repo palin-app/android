@@ -51,7 +51,8 @@ internal object AuthenticationDetector {
 
         val genericLabels = rawGenericLabels.filter { label -> foreignLabels.none { it.overlaps(label) } }
         val genericCodes = candidates.filter { number ->
-            genericLabels.any { linked(text, it, number) } && !hasCommercialPurpose(text, number)
+            genericLabels.any { linked(text, it, number) } && !hasCommercialPurpose(text, number) &&
+                !CompactCampaigns.isPurchaseVoucher(message, number)
         }
         if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
 

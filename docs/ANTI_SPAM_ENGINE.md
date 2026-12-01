@@ -86,3 +86,11 @@ Sources: [Iranian cultural practices documented by UNESCO](https://ich.unesco.or
 Three local phrase lists expand coverage of occasions and retail campaigns, Persian and English advertising language, and public religious, political, election, and conflict broadcasts. Matching uses normalized phrases within the bounded message text. An occasion phrase can support an independent offer with a contact or participation route. The general commercial fallback also requires an independent call to action or deadline. Public broadcast vocabulary supports a separate topic and public outreach cue.
 
 The phrase lists contain 2,065 input entries, including overlapping spellings and repeated phrases. A dictionary hit, place name, brand, or opt-out marker alone cannot trigger a move. Protection for authentication, essential services, saved contacts, and manual decisions still applies.
+
+## Built-in rule version 16
+
+Short sale notices can qualify when a festival or sale headline appears alongside prices, discount values, or a call to order. The rules handle split-line vouchers, dental and medical offers with quotes or reply instructions, subsidized grocery promotions, wholesale electronics, web services, tourism and ride offers, live webinar invitations, and scheduled media and public broadcasts. The detection combinations work across senders and brands.
+
+A monthly bill teaser with a fee-free credit pitch and an incentive can qualify when it omits identifying billing details. A generic numeric label attached to a shopping voucher can qualify when a discount, minimum purchase, content link, and opt-out corroborate the voucher. Explicit verification codes, security warnings, individual billing and appointment notices, and confirmed service events stay protected.
+
+After a rule upgrade, the app starts a new bounded scan when the previous scan was completed or running and the SMS and contacts permissions are available. An initial history scan or a scan paused by the user still requires a user action. Saved contacts and message-level decisions apply during the new scan.

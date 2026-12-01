@@ -21,16 +21,21 @@ internal object EssentialDetector {
         if (hasBankingFields(clauses)) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
         }
+        if (EssentialRules.publicFraud.containsMatchIn(message.lines) && EssentialRules.fraudPrevention.containsMatchIn(message.lines)) {
+            return Evidence(ClassificationReason.ACCOUNT_SECURITY_EVENT, ProtectionSignal.SECURITY, true)
+        }
         var uncertain: Evidence? = null
         for (rule in EssentialRules.notices) {
             if (clauses.any { clause ->
                 if (rule.signal == ProtectionSignal.PERSONAL) {
-                    rule.confirmed.containsMatchIn(clause) &&
+                    rule.confirmed.findAll(clause).any { it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message) } &&
                         !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
-                            !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it))
+                            !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
+                            !(rule.reason == ClassificationReason.BILLING_UPDATE &&
+                                CompactCampaigns.isBillTeaser(message, it.value))
                     }
                 }
             }) {
