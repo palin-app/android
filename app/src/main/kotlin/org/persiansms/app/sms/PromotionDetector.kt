@@ -52,11 +52,11 @@ internal object PromotionDetector {
         val conditional = offer.rule.reason == ClassificationReason.CONDITIONAL_REWARD
         val generalOffer = offer.rule.weight == PromotionRules.GENERAL_OFFER_WEIGHT
         val available = supporting.filter(offer::near)
-        val action = available.firstOrNull { cue ->
+        val action = available.filter { cue ->
             cue.rule.part == PromotionPart.ACTION &&
                 (!conditional || cue.rule.reason == ClassificationReason.QUALIFYING_PURCHASE) &&
                 (!generalOffer || cue.rule.reason != ClassificationReason.QUALIFYING_PURCHASE)
-        }
+        }.maxByOrNull { it.rule.weight }
         if ((conditional || generalOffer) && action == null) return emptyList()
 
         val deadline = available.firstOrNull { it.rule.part == PromotionPart.DEADLINE && (action == null || it.near(action)) }

@@ -148,6 +148,8 @@ internal object EssentialRules {
                 """(?:قبض(?: (?:اب|برق|گاز|تلفن))?|صورت ?حساب|فاکتور)$NEAR """ +
                     """(?:(?:صادر|ایجاد|پرداخت|ثبت) $COMPLETED|مبلغ قابل پرداخت|مهلت پرداخت|سررسید|پرداخت نشده)|""" +
                     """شناسه (?:قبض|پرداخت)$FIELD[0-9]{6,24}|(?:مبلغ قابل پرداخت|بدهی قبض)$FIELD$AMOUNT|""" +
+                    """(?:بدهی|قبض|صورت ?حساب) (?:میان دوره|پایان دوره)(?: (?:خط|شماره|سیم ?کارت) شما)?""" +
+                    """$NEAR(?:مبلغ$FIELD$AMOUNT|$AMOUNT *(?:ریال|تومان))|""" +
                     """(?:invoice|bill) (?:is |was |has been )?(?:issued|paid|unpaid|overdue|due)|""" +
                     """(?:invoice|billing) (?:number|id)$FIELD[a-z0-9-]{4,30}|payment (?:due|received|confirmed|failed)""",
             ),
@@ -160,8 +162,12 @@ internal object EssentialRules {
                     """(?:حجم|ترافیک)(?: بسته| اینترنت)?|اعتبار (?:سیم ?کارت|بسته|شارژ)|شارژ سیم ?کارت)$NEAR """ +
                     """(?:(?:فعال|خریداری|تمدید|رزرو) $COMPLETED|فعال (?:است|می ?باشد)|$EXPIRY|""" +
                     """(?:باقی ?مانده|باقی ?ماند|باقی است)|کمتر از [0-9]{1,5} *(?:گیگابایت|مگابایت|درصد|تومان|ریال))|""" +
-                    """(?:حجم|ترافیک|اعتبار) باقی ?مانده(?: (?:اینترنت|بسته|سیم ?کارت))?$FIELD[0-9]|""" +
-                    """بسته (?:فعال|رزرو شده)$FIELD[0-9]|(?:mobile|internet|data) (?:package|bundle|plan|allowance) """ +
+                    """(?:حجم|ترافیک|اعتبار) باقی ?مانده(?: (?:اینترنت|بسته|سیم ?کارت))?$FIELD$AMOUNT|""" +
+                    """بسته (?:فعال|رزرو شده)$FIELD$AMOUNT|""" +
+                    """(?:سیم ?کارت|خط) (?:شما|تان)$NEAR (?:یک ?طرفه|دو ?طرفه|قطع|وصل|شارژ|مسدود|رفع مسدودی) $COMPLETED|""" +
+                    """خرید شارژ (?:برای |پس از درخواست )?(?:شما|سیم ?کارت شما)$NEAR (?:موفق بود|(?:ثبت|انجام|تایید) $COMPLETED)|""" +
+                    """تمدید خودکار (?:بسته|سرویس) (?:شما|تان)$NEAR (?:لغو|غیر ?فعال) $COMPLETED|""" +
+                    """(?:mobile|internet|data) (?:package|bundle|plan|allowance) """ +
                     """(?:is |was |has been )?(?:activated|renewed|expired|expires|expiring|runs out|remaining)|""" +
                     """(?:mobile|data|airtime) balance (?:is )?(?:low|remaining|insufficient)""",
             ),
@@ -187,6 +193,7 @@ internal object EssentialRules {
                 """(?:سرویس|اشتراک|عضویت|حساب(?: کاربری)?)(?:تان| (?:شما|تان|فعال))?$NEAR """ +
                     """(?:(?:تمدید|فعال|غیر ?فعال|مسدود|رفع مسدودی|تعلیق|تایید|به روز ?رسانی|بسته|لغو) $COMPLETED|$EXPIRY)|""" +
                     """(?:یاداوری (?:انقضا|تمدید)|پایان اعتبار) (?:سرویس|اشتراک|عضویت) (?:شما|تان)|""" +
+                    """همکاری در فروش (?:برای شما|(?:برای )?(?:حساب(?: کاربری)?|پنل) شما)$NEAR (?:فعال|غیر ?فعال) $COMPLETED|""" +
                     """your (?:account|service|subscription|membership) (?:is |was |has been )?""" +
                     """(?:activated|deactivated|suspended|locked|unlocked|verified|updated|closed|cancelled|canceled|renewed|expired|expiring|expires)|""" +
                     """your (?:subscription|membership|service) (?:ends|renews)(?: on| in)?""",

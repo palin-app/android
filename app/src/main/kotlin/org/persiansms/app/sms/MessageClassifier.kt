@@ -74,6 +74,7 @@ internal enum class ClassificationReason {
     LINKED_OFFER,
     CAMPAIGN_TEMPLATE,
     BROADCAST_SENDER,
+    PARTNER_PROGRAM,
 }
 
 internal data class ClassificationDecision(
@@ -91,7 +92,7 @@ internal data class ClassificationDecision(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 5
+    const val VERSION = 6
 
     override fun classify(body: String, sender: String): ClassificationDecision {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) {
