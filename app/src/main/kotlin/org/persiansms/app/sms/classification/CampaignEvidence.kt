@@ -5,7 +5,9 @@ internal object CampaignText {
     private val bullets = Regex("""[•●▪▫◦]+""")
     private val horizontalSpace = Regex("""[\p{Zs}\t]+""")
     private val percentFirst = Regex("""(?<![0-9])[%٪] *([0-9]{1,3}(?:[.٫,][0-9]{1,2})?)(?![0-9])""")
-    private val percentLast = Regex("""(?<![0-9])([0-9]{1,3}(?:[.٫,][0-9]{1,2})?) *(?:[%٪]|درصد(?:ی)?)(?![\p{L}\p{N}])""")
+    private val percentLast = Regex(
+        """(?<![0-9/])([0-9]{1,3}(?:[.٫,/][0-9]{1,2})?) *(?:[%٪](?![0-9])|درصد(?:ی)?(?![\p{L}\p{N}]))""",
+    )
     private val shortToman = Regex("""(?<![\p{L}\p{N}])([0-9]{1,8}) *ت(?![\p{L}\p{N}])""")
     private val thousands = Regex("""(?<![0-9])[0-9]{1,3}(?: ?[,٬] ?[0-9]{3}){1,4}(?![0-9])""")
     private val persianHashtagSeparator = Regex("""(?<=\p{sc=Arabic})_+(?=\p{sc=Arabic})""")
@@ -44,7 +46,10 @@ internal object CampaignText {
         val spacedTags = persianHashtagSeparator.replace(text, " ")
         val separated = horizontalSpace.replace(separators.replace(bullets.replace(spacedTags, "\n"), " "), " ")
         val numerals = thousands.replace(separated) { it.value.filter(Char::isDigit) }
-        val withTrailingPercent = percentLast.replace(numerals) { "${it.groupValues[1]} درصد" }
+        val withTrailingPercent = percentLast.replace(numerals) {
+            val separator = if (numerals.getOrNull(it.range.last + 1)?.isLetter() == true) " " else ""
+            it.groupValues[1].replace('/', '.') + " درصد" + separator
+        }
         val percentages = percentFirst.replace(withTrailingPercent) { "${it.groupValues[1]} درصد" }
         val amounts = shortToman.replace(percentages) { "${it.groupValues[1]} تومان" }
         return colloquial.fold(amounts) { value, (pattern, replacement) -> pattern.replace(value, replacement) }

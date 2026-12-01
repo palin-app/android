@@ -30,6 +30,17 @@ internal class ClassificationText(body: String) {
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(this, campaignEvidence) }
+    val hasConditionalTradingCredit by lazy(LazyThreadSafetyMode.NONE) {
+        LINK in textWithLinks && !EssentialRules.bankingReference.containsMatchIn(lines) &&
+            TradingOutreach.hasConditionalCredit(campaignEvidence)
+    }
+    val hasBalanceTransferReward by lazy(LazyThreadSafetyMode.NONE) {
+        LINK in textWithLinks && !EssentialRules.bankingReference.containsMatchIn(lines) &&
+            TradingOutreach.hasBalanceTransferReward(campaignEvidence)
+    }
+    val hasGiftCampaign by lazy(LazyThreadSafetyMode.NONE) {
+        "هدیه" in lines && OperatorCampaigns.hasGiftCampaign(campaignEvidence)
+    }
     val hasBalanceGrowthOffer by lazy(LazyThreadSafetyMode.NONE) {
         LINK in textWithLinks && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
     }
@@ -50,7 +61,22 @@ internal class ClassificationText(body: String) {
                 LINK in campaignText -> DigitalDiscoveryCampaigns.match(campaignEvidence)
                 else -> null
             }
-            ?: if (EssentialRules.datedCallNotice.containsMatchIn(lines)) null else LifecycleOffers.match(campaignEvidence)
+            ?: (if (EssentialRules.datedCallNotice.containsMatchIn(lines)) null else LifecycleOffers.match(campaignEvidence))
+            ?: structuredCampaign()
+    }
+
+    private fun structuredCampaign(): ContextualPromotions.Match? = when {
+        hasConditionalTradingCredit -> ContextualPromotions.Match(
+            ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE,
+        )
+        hasBalanceTransferReward -> ContextualPromotions.Match(
+            ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD,
+        )
+        else -> TradingOutreach.match(campaignEvidence)
+            ?: InstitutionalCampaigns.match(campaignEvidence)
+            ?: OfferMechanics.match(campaignEvidence)
+            ?: ServiceMarketing.match(campaignEvidence)
+            ?: OperatorCampaigns.match(this, campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
@@ -128,7 +154,7 @@ private object UnsubscribeRules {
     )
     private val standAlone = Regex(
         """(?m)^[ \t*#\[(-]{0,6}(?:$CANCEL|انصراف|unsubscribe|opt[ -]?out)""" +
-            """(?:[ :=–—\-._،]{0,6}[0-9]{1,6})?[ \t*#\])!.،؛\-]{0,8}$""",
+            """(?:[ :=–—\-._،|]{0,6}[0-9]{1,6})?[ \t*#\])!.،؛|\-]{0,8}$""",
     )
 
     fun strip(text: String): String = replace(

@@ -1,0 +1,121 @@
+package org.persiansms.app.sms.classification
+
+import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
+
+internal object TradingOutreach {
+    private const val GAP = """[^.!؟؛;\n]{0,48}"""
+    private const val TOKEN = """(?:توکن|کوین|رمز ?ارز|ارز دیجیتال|تتر|بیت ?کوین|bitcoin|usdt|[a-z][a-z0-9]{1,9})"""
+    private const val DESTINATION = """(?:حساب|کیف ?پول)(?: کاربری)?(?: شما|تان|ت)?"""
+    private const val COMPLETED = """(?:واریز|اضافه|افزوده|شارژ) +(?:شد(?:ه است)?|گردید)"""
+    private val creditedToken = Cue(phrase(
+        """[0-9]{1,16} *(?:(?:هزار|میلیون|میلیارد) +)?$TOKEN$GAP به $DESTINATION$GAP $COMPLETED|""" +
+            """[0-9]{1,16} *(?:میلیون|میلیارد) +(?!تومان |ریال )\p{sc=Arabic}{2,16}(?: \p{sc=Arabic}{2,16}){0,2}""" +
+            """ +به $DESTINATION +$COMPLETED""",
+    ), 4)
+    private val creditedMoney = Cue(phrase(
+        """[0-9]{1,12} *(?:(?:هزار|میلیون|میلیارد) +)?(?:تومان|ریال) +به $DESTINATION +$COMPLETED""",
+    ), 4)
+    private val qualify = Cue(phrase(
+        """(?:با|پس از|به شرط|با انجام|به ازای|برای) (?:انجام )?(?:اولین|نخستین) (?:معامله|ترید|خرید)|""" +
+            """(?:هر|به ازای هر|بابت هر|با هر) (?:دعوت|معرفی)(?: موفق| دوست)?|""" +
+            """(?:با|با هر|پس از|به ازای) (?:دعوت|معرفی)(?: از)? دوست(?:ان|انت)?|دعوت (?:از )?دوستان معامله ?گر|""" +
+            """(?:دوستان معامله ?گر|دوست(?:ان)?(?:ت|تان|تون)?) (?:خود |خودت )?(?:را|رو) دعوت (?:کنید|کن)""",
+    ), 3)
+    private val tradeReferral = Cue(phrase(
+        """دوستان معامله ?گر|دعوت از (?:معامله ?گران|تریدرها)|(?:معرفی|دعوت) به صرافی|""" +
+            """صرافی (?:ارز ?دیجیتال|رمز ?ارز)""",
+    ), 3)
+    private val payout = Cue(phrase(
+        """هدیه(?: شما|تان| برای شما)? فعال (?:می ?شود|می ?گردد|خواهد شد)|""" +
+            """(?:هدیه|پاداش) (?:بگیرید|دریافت کنید|دارد)|به (?:پاداش|هدیه) تبدیل (?:می ?شود|خواهد شد)|""" +
+            """(?:برای شرکت|شرکت در)(?: لیگ)? [«"]?سود دو نفره|شروع دعوت|برنده (?:هدیه|پاداش)""",
+    ), 2)
+    private val finance = Cue(phrase(
+        """معامله(?: گران| گر| ای| های)?|حساب معاملاتی|بروکر|فارکس|صرافی(?: های)?|ترید|اسپرد|""" +
+            """لوریج|تتر|اهرم|forex|broker|trading|لات معاملاتی""",
+    ), 3)
+    private val bonus = Cue(phrase(
+        """(?:بونوس|بونس|پاداش) (?:قابل ضرر|معاملاتی|واریز|ثبتنام)|(?:دریافت|فعالسازی) (?:بونوس|بونس)|""" +
+            """[0-9]{1,6} *(?:دلار|درصد) (?:بونوس|بونس|bonus)|(?:بونوس|بونس|bonus) [0-9]{1,6}|اعتبار معاملاتی|دلار ارزان""",
+    ), 4)
+    private val bonusTerms = Cue(phrase(
+        """(?:فقط|تنها) تا|فرصت (?:محدود|برای استفاده)|تا [0-9]{1,2} روز|[0-9]{1,2} روز فرصت|""" +
+            """بدون کارمزد|ویژه (?:کاربران|معامله گران)|با هر (?:واریز|معامله)|سالگرد|جشنواره""",
+    ), 3)
+    private val method = Cue(phrase(
+        """(?:واریز و برداشت|شارژ حساب) ریالی|(?:امکان|روش|راه) (?:جدید )?(?:واریز مستقیم|پرداخت ریالی)|""" +
+            """(?:واریز|برداشت) ریالی از طریق|شارژ کیف پول از طریق|واریز مستقیم|بازگشت کامل معاملات|رتبه (?:یک|اول) حجم معاملات""",
+    ), 4)
+    private val acquire = Cue(phrase(
+        """اطلاعات بیشتر|راهنمای (?:واریز|شارژ|معامله)|بیشتر بدانید|(?:شروع|اغاز) (?:معامله|ترید)|""" +
+            """مشاهده (?:راهنما|جزییات)|ثبتنام|معامله کنید|دریافت (?:بونوس|بونس|اعتبار)|[0-9]{1,2} روز فرصت|""" +
+            """(?:کیف پول|حساب معاملاتی)[^.!؟؛;\n]{0,38} شارژ کنید""",
+    ), 3)
+    private val depositPitch = Cue(phrase(
+        """به راحتی|در کمتر از (?:چند|[0-9]{1,2}) دقیقه|از طریق (?:صرافی همکار|حساب بانکی)|بدون کارمزد""",
+    ), 2)
+    private val marketReturn = Cue(phrase("""بازگشت کامل معاملات|بازگشایی کامل بازار معاملات"""), 4)
+    private val marketRank = Cue(phrase("""رتبه (?:یک|اول) (?:حجم معاملات|بازار رمزارز)|بیشترین حجم معاملات"""), 3)
+    private val projectTerms = Cue(phrase(
+        """پیش ?بینی(?: [0-9]{1,3} درصد)? سود|پرداخت سود هر (?:[0-9]{1,2}|سه|شش|چند) ماه|""" +
+            """گزارش (?:ارزیابی و )?اعتبارسنجی (?:پروژه|طرح)""",
+    ), 3)
+    private val projectParticipation = Cue(phrase(
+        """(?:با|برای|جهت) مشارکت در (?:این )?(?:طرح|پروژه)|(?:اغاز|شروع) سرمایه گذاری در (?:پروژه|طرح)|""" +
+            """برای سرمایه گذاری اقدام کنید""",
+    ), 3)
+    private val investment = Cue(phrase(
+        """صندوق(?: های)? (?:سرمایه گذاری|درامد ثابت|طلا)|(?:سکو(?:ی|های)?|پروژه|فرصت|اپلیکیشن) (?:جدید )?سرمایه گذاری|""" +
+            """تامین مالی جمعی|(?:نماد|مستندات|گزارش اعتبارسنجی) (?:پروژه|طرح)|عرضه طرح|مشارکت در (?:این )?(?:طرح|پروژه)|""" +
+            """فرصت(?: های)? (?:جدید )?سرمایه گذاری|طرح درامد ثابت|پروژه[^.!؟؛;\n]{0,42} (?:بر |به )?روی سکو""",
+    ), 4)
+    private val yield = Cue(phrase(
+        """(?:سود|بازدهی) (?:موثر ?سالیانه|موثر ?سالانه|روزشمار|روز شمار|سالانه|سالیانه|""" +
+            """[0-9]{1,3}(?:[.٫/,][0-9]{1,2})? درصد(?: ?(?:موثر ?سالیانه|موثر ?سالانه|روز ?شمار))?)|""" +
+            """پیش ?بینی سود|تقسیم سود دوره ?ای|پرداخت سود هر (?:[0-9]{1,2}|سه|شش|چند) ماه""",
+    ), 3)
+    private val invite = Cue(phrase(
+        """(?:برای|جهت) (?:سرمایه گذاری|مشارکت|مشاهده)|سرمایه گذاری (?:کنید|اغاز شد|شروع شد)|مشارکت کنید|""" +
+            """دانلود(?: اپلیکیشن)?|دریافت پیامک[»" ]{0,5} را فعال کنید|(?:مشاهده|مطالعه|دریافت) (?:جزییات|مستندات|طرح|گزارش)|""" +
+            """(?:طرح|پروژه)(?: جدید)? روی سکو قرار گرفت|مستندات (?:این )?طرح|از فرصت(?: های)? (?:جدید )?سرمایه گذاری""",
+    ), 3)
+    private val invitationContext = Cue(phrase(
+        """(?:اپلیکیشن|سکو|صندوق) [«"]?[\p{L}]{2,20}|تا تکمیل ظرفیت|شروع سرمایه گذاری|ثبتنام سرمایه گذاری|""" +
+            """پروژه جدید|مبلغ هدف|ظرفیت سرمایه گذاری""",
+    ), 2)
+    private val completedCredit = phrase(
+        """(?:به $DESTINATION$GAP $COMPLETED)|(?:$COMPLETED به $DESTINATION)""",
+    )
+    private val transferInvitation = Cue(phrase(
+        """با انتقال (?:مبلغی از |بخشی از )?(?:مانده|موجودی) حساب (?:بانکی|روزمره)""",
+    ), 4)
+    private val sweepstakes = Cue(phrase("""کد شانس|شانس (?:شما|خود را) برای برنده شدن|در قرعهکشی شرکت"""), 3)
+    private val transferReward = Cue(phrase(
+        """(?:جایزه|هدیه) نقدی|(?:سکه|امتیاز)(?: های)? بیشتری (?:بگیرید|جمع کنید)|(?:چند|[0-9]{1,7}) نفر برنده""",
+    ), 2)
+
+    fun hasConditionalCredit(evidence: CampaignEvidence): Boolean =
+        evidence.matches(creditedToken, qualify, payout, WEB) ||
+            evidence.matches(creditedMoney, tradeReferral, payout, WEB)
+
+    fun isTokenCredit(value: String): Boolean = completedCredit.containsMatchIn(value)
+
+    fun hasBalanceTransferReward(evidence: CampaignEvidence): Boolean =
+        evidence.matches(transferInvitation, sweepstakes, transferReward, WEB)
+
+    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(bonus, finance, route = WEB) || evidence.matches(bonus, bonusTerms) ||
+            evidence.matches(method, finance, acquire, WEB) || evidence.matches(method, depositPitch, acquire, WEB) ||
+            evidence.matches(marketReturn, marketRank, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(investment, yield, route = WEB) || evidence.matches(investment, yield, invite) ||
+            evidence.matches(investment, invite, route = WEB) || evidence.matches(yield, invite, invitationContext, WEB) ||
+            evidence.matches(projectTerms, investment, projectParticipation) ->
+            ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(tradeReferral, qualify, payout, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.REFERRAL, ClassificationReason.CONDITIONAL_REWARD)
+        else -> null
+    }
+}

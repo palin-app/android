@@ -37,6 +37,9 @@ internal object EssentialDetector {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
                             !(rule.signal == ProtectionSignal.FINANCIAL && conditionalCredit(message, clause, it)) &&
+                            !(rule.reason == ClassificationReason.MOBILE_SERVICE &&
+                                OperatorCampaigns.isUndatedGiftActivation(clause, it) && message.hasGiftCampaign &&
+                                !EssentialRules.mobileUsage.containsMatchIn(message.lines)) &&
                             !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
                             !(rule.reason == ClassificationReason.ACCOUNT_STATUS && isPromotionalRenewal(message, it)) &&
                             !(rule.reason == ClassificationReason.BILLING_UPDATE &&
@@ -67,7 +70,8 @@ internal object EssentialDetector {
                 val after = clause.substring(transfer.range.last + 1).take(CONDITION_DISTANCE)
                 !EssentialRules.conditions.containsMatchIn(context) &&
                     !(followingCondition.containsMatchIn(after) &&
-                        message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER)
+                        message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER) &&
+                    !(TradingOutreach.isTokenCredit(transfer.value) && message.hasConditionalTradingCredit)
             }
         }) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, false)
@@ -78,6 +82,7 @@ internal object EssentialDetector {
     private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
         val text = message.lines
         if (datedCallNotice.containsMatchIn(text) && message.hasSignInReward) return true
+        if (completedNetworkSelection.containsMatchIn(text)) return true
         if ("بسته" !in text && "اینترنت" !in text && "سیم" !in text) return false
         message.clauses.any { clause ->
             mobileState.findAll(clause).any { isActual(clause, it) } ||
@@ -106,6 +111,7 @@ internal object EssentialDetector {
     }
 
     private fun conditionalCredit(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
+        if (TradingOutreach.isTokenCredit(evidence.value) && message.hasConditionalTradingCredit) return true
         val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
         val before = clause.substring((evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0), evidence.range.first)
         return (conditionalRewardTail.containsMatchIn(after) || conditionalRewardLead.containsMatchIn(before)) &&
@@ -126,6 +132,8 @@ internal object EssentialDetector {
         val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
         if (fundingInvitation.containsMatchIn(after)) return true
         if (numericBalance.containsMatchIn(after)) return false
+        val before = clause.substring((evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0), evidence.range.first)
+        if (transferInvitationLead.containsMatchIn(before) && message.hasBalanceTransferReward) return true
         return (promotionalBalance.containsMatchIn(after) &&
             message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER) ||
             (balanceConversion.containsMatchIn(after) && !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
@@ -158,6 +166,7 @@ internal object EssentialDetector {
     private val fundingInvitation = Regex(
         """^[^0-9.!؟؛;]{0,62} (?:را|رو) (?:افزایش (?:بده(?:ید)?|دهید)|شارژ کن(?:ید)?)""",
     )
+    private val transferInvitationLead = Regex("""(?:^|[ ،,])با انتقال (?:مبلغی از |بخشی از )?$""")
     private val balanceConversion = Regex(
         """^ *[،,:-]? *(?:می ?تواند|می ?تونه|می ?شود|میشه|(?:را|رو) تبدیل (?:کنید|کن))""" +
             """(?=$|[ ،,])""",
