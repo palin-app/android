@@ -53,8 +53,11 @@ internal class SmsPagingRepository(
             }
         }.map { page -> page.map { row -> row.message } }
 
-    fun inbox(query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean, pinned: Set<Long>) =
+    fun inbox(
+        query: String, showContacts: Boolean, sim: Int?, unreadOnly: Boolean, pinned: Set<Long>, categoryThreads: Set<Long>?,
+    ) =
         seekPages(changes) {
+            val eligiblePins = if (categoryThreads == null) pinned else pinned intersect categoryThreads
             val search = MessageSearch(query, showContacts, checkContactNames = true)
             val heads = LruCache<Long, SmsKey>(256)
             val unread = LruCache<Long, Int>(256)
@@ -68,13 +71,13 @@ internal class SmsPagingRepository(
                         val regularBoundary = boundary?.takeUnless(InboxKey::pinned)?.message
                         if (newer && boundary == null) return@withLock emptyList()
                         val regular = if (newer && regularBoundary != null) {
-                            conversationWindow(search, heads, unread, sim, unreadOnly, pinned, regularBoundary, true, false, limit)
+                            conversationWindow(search, heads, unread, sim, unreadOnly, eligiblePins, categoryThreads, regularBoundary, true, false, limit)
                         } else {
                             emptyList()
                         }
                         if (regular.size == limit) return@withLock regular
                         val pins = if (newer || regularBoundary == null) {
-                            val rows = pinnedRows ?: pinnedConversations(search, sim, unreadOnly, pinned).also { pinnedRows = it }
+                            val rows = pinnedRows ?: pinnedConversations(search, sim, unreadOnly, eligiblePins).also { pinnedRows = it }
                             val pinBoundary = boundary?.takeIf(InboxKey::pinned)?.message
                             val ordered = if (newer) rows.asReversed() else rows
                             ordered.asSequence().filter {
@@ -88,7 +91,7 @@ internal class SmsPagingRepository(
                         if (newer) return@withLock regular + pins
                         if (pins.size == limit) return@withLock pins
                         pins + conversationWindow(
-                            search, heads, unread, sim, unreadOnly, pinned, regularBoundary, false, inclusive, limit - pins.size,
+                            search, heads, unread, sim, unreadOnly, eligiblePins, categoryThreads, regularBoundary, false, inclusive, limit - pins.size,
                         )
                     }
                 }
@@ -223,6 +226,7 @@ internal class SmsPagingRepository(
         sim: Int?,
         unreadOnly: Boolean,
         pinned: Set<Long>,
+        categoryThreads: Set<Long>?,
         boundary: SmsKey?,
         newer: Boolean,
         inclusive: Boolean,
@@ -234,6 +238,8 @@ internal class SmsPagingRepository(
         val excluded = LinkedHashSet<Long>()
         val scanSize = if (search.isEmpty) PROVIDER_BATCH else INBOX_SEARCH_BATCH
         val excludedPins = pinned.takeIf { it.size <= 200 }.orEmpty()
+        if (categoryThreads?.isEmpty() == true) return emptyList()
+        val categoryInQuery = categoryThreads?.takeIf { it.size <= 200 }.orEmpty()
         if (!newer && boundary != null) {
             heads.snapshot().forEach { (thread, head) ->
                 if (head.date > boundary.date || head.date == boundary.date &&
@@ -246,9 +252,10 @@ internal class SmsPagingRepository(
         while (result.size < limit) {
             val rows = provider.messageWindow(
                 cursor, newer, include, scanSize,
-                excludedThreads = excluded + excludedPins, subscriptionId = sim,
+                threadIds = categoryInQuery, excludedThreads = excluded + excludedPins, subscriptionId = sim,
             )
-            val candidates = withoutArchive(search.filter(rows.filter { it.threadId > 0 && it.threadId !in pinned }))
+            val eligible = rows.filter { it.threadId > 0 && it.threadId !in pinned && (categoryThreads == null || it.threadId in categoryThreads) }
+            val candidates = withoutArchive(search.filter(eligible))
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
             if (cursor == null) {
                 for (row in candidates) {

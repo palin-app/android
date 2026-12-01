@@ -120,8 +120,6 @@
     <string name="sms_send_error">ارسال کامل نشد. پیش از تلاش دوباره، وضعیت گفت‌وگو را بررسی کنید.</string>
     <string name="sms_attachment_unsupported">ارسال پیوست در این نسخه در دسترس نیست. متن در صفحهٔ نوشتن پیام باقی مانده است.</string>
     <string name="sms_message_actions">گزینه‌های پیام</string>
-    <string name="sms_increase_text_size">بزرگ‌تر کردن متن پیام‌ها</string>
-    <string name="sms_decrease_text_size">کوچک‌تر کردن متن پیام‌ها</string>
     <string name="sms_clip_label">متن پیام</string>
     <string name="sms_copy_message">کپی متن</string>
     <string name="sms_copy_otp">کپی کد تأیید</string>
@@ -199,5 +197,35 @@
     <plurals name="sms_inbox_delete_confirm">
         <item quantity="one">همهٔ پیامک‌های گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
         <item quantity="other">همهٔ پیامک‌های %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
+    </plurals>
+    <string name="sms_thread_options">گزینه‌های گفت‌وگو</string>
+    <string name="sms_thread_sound">صدای اعلان</string>
+    <string name="sms_thread_sound_default">صدای پیش‌فرض</string>
+    <string name="sms_thread_sound_custom">صدای اختصاصی</string>
+    <string name="sms_thread_notification_channel">پیام‌های %1$s</string>
+    <string name="sms_thread_category">دسته‌بندی</string>
+    <string name="sms_thread_category_none">بدون دسته‌بندی</string>
+    <string name="sms_thread_category_new">نام دستهٔ تازه</string>
+    <string name="sms_thread_category_invalid">نام دسته را وارد کنید.</string>
+    <string name="sms_thread_all_categories">همهٔ دسته‌ها</string>
+    <string name="sms_thread_category_filter_active">فیلتر گفت‌وگوها، %1$s انتخاب شده</string>
+    <string name="sms_thread_customization">شخصی‌سازی گفت‌وگو</string>
+    <string name="sms_thread_appearance_default">پوستهٔ برنامه</string>
+    <string name="sms_thread_appearance_calm">رنگ‌های ملایم</string>
+    <string name="sms_thread_appearance_contrast">کنتراست زیاد</string>
+    <string name="sms_thread_text_scale">اندازهٔ متن پیام (%1$s)</string>
+    <string name="sms_thread_reset_text">اندازهٔ پیش‌فرض متن</string>
+    <string name="sms_thread_apply">اعمال</string>
+    <string name="sms_thread_sending_sim">سیم‌کارت ارسال</string>
+    <string name="sms_thread_sim_auto">سیم‌کارت خودکار</string>
+    <string name="sms_thread_delete_messages">حذف پیام‌ها</string>
+    <string name="sms_thread_select_messages">پیام‌ها را برای حذف انتخاب کنید</string>
+    <plurals name="sms_thread_selected_messages">
+        <item quantity="one">%1$s پیام انتخاب شده</item>
+        <item quantity="other">%1$s پیام انتخاب شده</item>
+    </plurals>
+    <plurals name="sms_thread_delete_confirm">
+        <item quantity="one">پیام انتخاب‌شده برای همیشه حذف شود؟</item>
+        <item quantity="other">%1$s پیام انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
 </resources>

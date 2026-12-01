@@ -35,10 +35,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,10 +54,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -107,6 +107,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
@@ -136,8 +137,7 @@ internal fun SmsInboxScreen(
     inboxPages: Flow<PagingData<SmsConversation>>,
     threadPages: Flow<PagingData<SmsMessageRow>>,
     menu: List<SmsMenuItem>,
-    initialTextScale: Float,
-    onTextScaleChange: (Float) -> Unit,
+    defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
     val inboxScroll = rememberLazyListState()
@@ -148,9 +148,8 @@ internal fun SmsInboxScreen(
         else -> null
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
-    ResetListOnChange(inboxScroll, "${state.unreadOnly}:${state.inboxSim}:${state.query}")
+    ResetListOnChange(inboxScroll, "${state.unreadOnly}:${state.inboxSim}:${state.activeCategory}:${state.query}")
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
-    val textScale = rememberSaveable { mutableFloatStateOf(initialTextScale) }
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
@@ -181,7 +180,7 @@ internal fun SmsInboxScreen(
         is SmsRoute.Thread -> key(route.id) {
             MessageList(
                 state, route, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
-                textCache, textScale, onTextScaleChange, onAction,
+                textCache, defaultTextScale, onAction,
             )
         }
         is SmsRoute.Composer -> Composer(state, onAction)
@@ -326,13 +325,16 @@ private fun InboxToolbar(
                 Modifier.padding(start = Space.small, end = Space.tiny),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).padding(start = Space.tiny)) {
+                Column(Modifier.weight(1f).padding(start = Space.tiny)) {
                     state.sims.firstOrNull { it.id == state.inboxSim }?.let {
                         Text(
                             stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    state.activeCategory?.let {
+                        Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 InboxFilterMenu(state, onAction)
@@ -398,7 +400,7 @@ private fun smsText(
                             start = end
                         }
                         val linked = SpannableString(body)
-                        if (Linkify.addLinks(linked, Linkify.WEB_URLS)) {
+                        if (linkColor != Color.Unspecified && Linkify.addLinks(linked, Linkify.WEB_URLS)) {
                             val styles = TextLinkStyles(
                                 style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                             )
@@ -572,8 +574,7 @@ private fun MessageList(
     listState: LazyListState,
     contacts: SmsContacts?,
     textCache: SmsTextCache,
-    textScale: MutableFloatState,
-    onTextScaleChange: (Float) -> Unit,
+    defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
@@ -600,12 +601,31 @@ private fun MessageList(
         showSearch = false
         onAction(SmsAction.Search(""))
     }
-    BackHandler(searching, onBack = closeSearch)
+    BackHandler(searching && !state.threadDeleteMode, onBack = closeSearch)
+    BackHandler(state.threadDeleteMode) { onAction(SmsAction.ExitThreadDelete) }
+    val appearance = state.threadPreferences.appearance
+    val scheme = MaterialTheme.colorScheme
+    val conversationSurface = when (appearance) {
+        ThreadAppearance.Default -> Modifier
+        ThreadAppearance.Calm -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerLow)
+        ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        ThreadHeader(thread, contact, state, searching, { if (searching) closeSearch() else showSearch = true }, onAction)
+        if (state.threadDeleteMode) {
+            ThreadDeleteBar(state, onAction)
+        } else {
+            ThreadHeader(
+                thread, contact, state, searching, defaultTextScale,
+                { if (searching) closeSearch() else showSearch = true }, onAction,
+            )
+        }
         HorizontalDivider()
-        if (state.access.read && searching) MessageSearchField(state.threadQuery, onAction, filled = true)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (state.access.read && searching && !state.threadDeleteMode) {
+            val focus = remember { FocusRequester() }
+            MessageSearchField(state.threadQuery, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+            LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
                 messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id -> LoadingRow()
@@ -626,15 +646,18 @@ private fun MessageList(
                         else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale)
                     }
                     val clockFormatter = rememberMessageClock()
-                    if (target == null || positioned) {
+                    if ((target == null || positioned) && !state.threadDeleteMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().messageTextZoom(textScale, onTextScaleChange),
+                        modifier = Modifier.fillMaxSize(),
                         state = listState,
                         reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(Space.compact),
-                        contentPadding = PaddingValues(vertical = Space.small),
+                        contentPadding = PaddingValues(
+                            horizontal = if (appearance == ThreadAppearance.Default) 0.dp else Space.small,
+                            vertical = Space.small,
+                        ),
                     ) {
                         pagingBoundary(messages, newer = true)
                         items(
@@ -664,7 +687,9 @@ private fun MessageList(
                                 }
                                 MessageBubble(
                                     message, archived = false, onAction, clipboard, clockFormatter, textCache,
-                                    textScale = textScale.floatValue,
+                                    textScale = state.threadPreferences.textScale ?: defaultTextScale,
+                                    appearance = appearance,
+                                    selectedForDeletion = if (state.threadDeleteMode) message.id in state.threadDeleteIds else null,
                                 )
                             }
                         }
@@ -673,7 +698,7 @@ private fun MessageList(
                 }
             }
         }
-        if (state.access.canSend && state.threadReplyAllowed == true) {
+        if (state.access.canSend && state.threadReplyAllowed == true && !state.threadDeleteMode) {
             ComposeControls(state, onAction, editRecipient = false)
         }
     }
@@ -886,6 +911,8 @@ private fun MessageBubble(
     clockFormatter: LocalizedDateFormat,
     textCache: SmsTextCache,
     textScale: Float = 1f,
+    appearance: ThreadAppearance = ThreadAppearance.Default,
+    selectedForDeletion: Boolean? = null,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
@@ -893,18 +920,38 @@ private fun MessageBubble(
     val incoming = message.delivery == SmsDelivery.Received
     val leading = incoming || archived
     val colors = MaterialTheme.colorScheme
-    val linkColor = if (leading) colors.primary else colors.onPrimaryContainer
-    val body = smsText(message.body, textCache, linkColor = linkColor)
+    val bubbleColor = when {
+        leading -> colors.surfaceContainerHigh
+        appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
+        appearance == ThreadAppearance.Contrast -> colors.primary
+        else -> colors.primaryContainer
+    }
+    val bubbleContent = when {
+        leading -> colors.onSurface
+        appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
+        appearance == ThreadAppearance.Contrast -> colors.onPrimary
+        else -> colors.onPrimaryContainer
+    }
+    val linkColor = if (leading) colors.primary else bubbleContent
+    val body = smsText(message.body, textCache, linkColor = if (selectedForDeletion == null) linkColor else Color.Unspecified)
+    val selection = if (selectedForDeletion == null) Modifier else Modifier.selectable(selectedForDeletion) {
+        onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
+    }
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().then(selection),
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (leading) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
+        if (selectedForDeletion != null) Checkbox(
+            checked = selectedForDeletion,
+            onCheckedChange = null,
+            modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
+        )
         if (!leading) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
         Surface(
             modifier = Modifier.weight(0.74f, fill = false),
-            color = if (leading) colors.surfaceContainerHigh else colors.primaryContainer,
-            contentColor = if (leading) colors.onSurface else colors.onPrimaryContainer,
+            color = bubbleColor,
+            contentColor = bubbleContent,
             shape = RoundedCornerShape(
                 topStart = 20.dp,
                 topEnd = 20.dp,
@@ -914,11 +961,11 @@ private fun MessageBubble(
         ) {
             Box {
                 Column(
-                    Modifier.combinedClickable(
+                    (if (selectedForDeletion == null) Modifier.combinedClickable(
                         onLongClickLabel = actions,
                         onLongClick = { menu = true },
                         onClick = { menu = true },
-                    ).padding(horizontal = Space.medium, vertical = Space.compact),
+                    ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
                     verticalArrangement = Arrangement.spacedBy(Space.tiny),
                 ) {
                     if (archived) SmsIdentity(null, message.address)
@@ -929,7 +976,7 @@ private fun MessageBubble(
                         textAlign = TextAlign.Start,
                     )
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenu(expanded = menu && selectedForDeletion == null, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.sms_copy_message)) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },

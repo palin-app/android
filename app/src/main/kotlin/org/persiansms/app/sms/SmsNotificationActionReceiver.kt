@@ -44,8 +44,9 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                                 services.notifications.reconcile(refresh = true)
                                 return@launch
                             }
-                            val preferredSim = recipient.incomingSubscriptionId
-                                ?.takeIf { services.access.resolveSim(it) != null }
+                            val configured = services.settings.loadThreadPreferences(threadId).sendingSim
+                            val preferredSim = configured?.takeIf { services.access.resolveSim(it) != null }
+                                ?: recipient.incomingSubscriptionId?.takeIf { services.access.resolveSim(it) != null }
                             val sent = services.transport.send(recipient.address, body, preferredSim, REPLY_KEY + requestKey)
                             if (sent.delivery == SmsDelivery.Failed || sent.delivery == SmsDelivery.DeliveryFailed) {
                                 services.notifications.replyFailed(threadId)

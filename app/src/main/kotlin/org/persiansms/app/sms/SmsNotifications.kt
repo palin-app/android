@@ -151,9 +151,16 @@ internal class SmsNotifications(
             .sortedWith(compareBy(SmsMessageRow::date, SmsMessageRow::id))
         val latest = messages.lastOrNull() ?: return false
         val localized = localizedContext()
-        val channel = channel(options, localized)
+        val baseChannel = channel(options, localized)
+        val sound = if (options.sound) loadConversationSound(threadId) else null
         val tag = "$THREAD_PREFIX$threadId"
-        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channel).importance == NotificationManager.IMPORTANCE_NONE) {
+        val channel = if (Build.VERSION.SDK_INT >= 26 && sound != null) {
+            conversationSoundChannel(baseChannel, threadId, latest.address, sound, localized)
+        } else baseChannel
+        if (Build.VERSION.SDK_INT >= 26 &&
+            (manager.getNotificationChannel(baseChannel).importance == NotificationManager.IMPORTANCE_NONE ||
+                manager.getNotificationChannel(channel).importance == NotificationManager.IMPORTANCE_NONE)
+        ) {
             manager.cancel(tag, ID)
             return false
         }
@@ -189,7 +196,7 @@ internal class SmsNotifications(
             .setSilent(!alert)
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
-            if (options.sound) builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            if (options.sound) builder.setSound(sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             if (options.vibration) builder.setVibrate(VIBRATION)
         }
         builder.extras.putLong(FIRST_ID, unread.first())
@@ -338,6 +345,28 @@ internal class SmsNotifications(
             manager.createNotificationChannel(channel)
         }
         return id
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private fun conversationSoundChannel(base: String, threadId: Long, address: String, sound: Uri, localized: Context): String {
+        val standard = manager.getNotificationChannel(base) ?: return base
+        if (standard.sound == null || standard.importance == NotificationManager.IMPORTANCE_NONE) return base
+        val soundId = fingerprint(listOf(sound.toString().toByteArray())).take(16)
+        val id = "${base}_thread_${threadId}_$soundId"
+        val name = localized.getString(R.string.sms_thread_notification_channel, address)
+        val channel = NotificationChannel(id, name, standard.importance)
+        channel.setSound(sound, standard.audioAttributes)
+        standard.vibrationPattern?.let { channel.vibrationPattern = it }
+        channel.enableVibration(standard.shouldVibrate())
+        channel.setShowBadge(standard.canShowBadge())
+        manager.createNotificationChannel(channel)
+        return id
+    }
+
+    private suspend fun loadConversationSound(threadId: Long): Uri? = try {
+        settings.loadThreadPreferences(threadId).sound
+    } catch (_: IOException) {
+        null
     }
 
     private fun legacyChannel(localized: Context) {

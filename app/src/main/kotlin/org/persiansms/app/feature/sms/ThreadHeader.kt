@@ -54,6 +54,7 @@ internal fun ThreadHeader(
     contact: SmsContact?,
     state: SmsUiState,
     searching: Boolean,
+    defaultScale: Float,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -97,11 +98,7 @@ internal fun ThreadHeader(
             )
         }
         if (state.access.read) {
-            SmsIconButton(
-                if (searching) R.drawable.ic_close else R.drawable.ic_search,
-                if (searching) R.string.sms_close_search else R.string.sms_search,
-                onSearch,
-            )
+            ThreadOptionsButton(thread.id, state, defaultScale, searching, onSearch, onAction)
         }
     }
     if (!expanded) return

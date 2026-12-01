@@ -120,8 +120,6 @@
     <string name="sms_send_error">Could not complete sending. Check the conversation before trying again.</string>
     <string name="sms_attachment_unsupported">Attachments cannot be sent in this version. The text is available in the composer.</string>
     <string name="sms_message_actions">Message actions</string>
-    <string name="sms_increase_text_size">Increase message text size</string>
-    <string name="sms_decrease_text_size">Decrease message text size</string>
     <string name="sms_clip_label">Message text</string>
     <string name="sms_copy_message">Copy text</string>
     <string name="sms_copy_otp">Copy verification code</string>
@@ -199,5 +197,35 @@
     <plurals name="sms_inbox_delete_confirm">
         <item quantity="one">Permanently delete all SMS messages in the selected conversation?</item>
         <item quantity="other">Permanently delete all SMS messages in the %1$s selected conversations?</item>
+    </plurals>
+    <string name="sms_thread_options">Conversation options</string>
+    <string name="sms_thread_sound">Notification sound</string>
+    <string name="sms_thread_sound_default">Default sound</string>
+    <string name="sms_thread_sound_custom">Custom sound</string>
+    <string name="sms_thread_notification_channel">Messages from %1$s</string>
+    <string name="sms_thread_category">Category</string>
+    <string name="sms_thread_category_none">No category</string>
+    <string name="sms_thread_category_new">New category name</string>
+    <string name="sms_thread_category_invalid">Enter a category name.</string>
+    <string name="sms_thread_all_categories">All categories</string>
+    <string name="sms_thread_category_filter_active">Filter conversations, %1$s selected</string>
+    <string name="sms_thread_customization">Customize conversation</string>
+    <string name="sms_thread_appearance_default">App theme</string>
+    <string name="sms_thread_appearance_calm">Soft tones</string>
+    <string name="sms_thread_appearance_contrast">Strong contrast</string>
+    <string name="sms_thread_text_scale">Message text size (%1$s)</string>
+    <string name="sms_thread_reset_text">Use default text size</string>
+    <string name="sms_thread_apply">Apply</string>
+    <string name="sms_thread_sending_sim">SIM for sending</string>
+    <string name="sms_thread_sim_auto">Automatic SIM</string>
+    <string name="sms_thread_delete_messages">Delete messages</string>
+    <string name="sms_thread_select_messages">Select messages to delete</string>
+    <plurals name="sms_thread_selected_messages">
+        <item quantity="one">%1$s message selected</item>
+        <item quantity="other">%1$s messages selected</item>
+    </plurals>
+    <plurals name="sms_thread_delete_confirm">
+        <item quantity="one">Permanently delete the selected message?</item>
+        <item quantity="other">Permanently delete the %1$s selected messages?</item>
     </plurals>
 </resources>

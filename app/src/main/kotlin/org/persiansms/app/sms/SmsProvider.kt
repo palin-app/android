@@ -292,6 +292,17 @@ internal class SmsProvider(context: Context) {
         resolver.update(Sms.CONTENT_URI, readValues(false), where, arrayOf(threadId.toString(), messageId.toString()))
     }
 
+    fun deleteMessages(threadId: Long, ids: Set<Long>) {
+        for (chunk in ids.chunked(100)) {
+            val arguments = listOf(threadId.toString()) + chunk.map(Long::toString)
+            resolver.delete(
+                Sms.CONTENT_URI,
+                "${Columns.THREAD_ID}=? AND ${inClause(BaseColumns._ID, chunk.size)}",
+                arguments.toTypedArray(),
+            )
+        }
+    }
+
     fun deleteThreads(ids: Set<Long>) {
         for (chunk in ids.chunked(100)) {
             resolver.delete(Sms.CONTENT_URI, inClause(Columns.THREAD_ID, chunk.size), chunk.map(Long::toString).toTypedArray())

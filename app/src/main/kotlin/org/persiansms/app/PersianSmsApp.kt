@@ -234,8 +234,7 @@ private fun AppShell(
                                         inboxPages = inboxPages,
                                         threadPages = threadPages,
                                         menu = menu,
-                                        initialTextScale = settings.messageTextScale,
-                                        onTextScaleChange = { onAction(AppAction.SetMessageTextScale(it)) },
+                                        defaultTextScale = settings.messageTextScale,
                                         onAction = onSmsAction,
                                     )
                                     Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)

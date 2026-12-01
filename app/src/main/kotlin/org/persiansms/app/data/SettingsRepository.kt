@@ -1,6 +1,7 @@
 package org.persiansms.app.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -12,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import org.json.JSONObject
 
 internal enum class ThemeMode(val key: String) {
     System("system"),
@@ -46,6 +48,16 @@ internal data class InboxPreferences(
     val sim: Int? = null,
     val pinned: Set<Long> = emptySet(),
     val muted: Set<Long> = emptySet(),
+    val categories: Map<Long, String> = emptyMap(),
+)
+
+internal enum class ThreadAppearance { Default, Calm, Contrast }
+
+internal data class ThreadPreferences(
+    val appearance: ThreadAppearance = ThreadAppearance.Default,
+    val textScale: Float? = null,
+    val sound: Uri? = null,
+    val sendingSim: Int? = null,
 )
 
 internal val messageTextScaleRange = 0.875f..2f
@@ -56,6 +68,7 @@ private val themeKey = stringPreferencesKey("theme_mode")
 private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
+private val threadCategoriesKey = stringPreferencesKey("thread_categories")
 private val inboxSimKey = intPreferencesKey("inbox_sim")
 private val pinnedThreadsKey = stringSetPreferencesKey("inbox_pinned_threads")
 private val mutedThreadsKey = stringSetPreferencesKey("notification_muted_threads")
@@ -69,6 +82,11 @@ internal class SettingsRepository(context: Context) {
             sim = it[inboxSimKey],
             pinned = it[pinnedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             muted = it[mutedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
+            categories = it[threadCategoriesKey].asJson().let { categories ->
+                categories.keys().asSequence().mapNotNull { key ->
+                    key.toLongOrNull()?.let { id -> id to categories.optString(key) }
+                }.toMap()
+            },
         )
     }.distinctUntilChanged()
 
@@ -80,11 +98,62 @@ internal class SettingsRepository(context: Context) {
         store.edit { it.updateThreads(pinnedThreadsKey, ids, pinned) }
     }
 
+    fun threadPreferences(id: Long) = store.data.map { it[profileKey(id)].toThreadPreferences() }.distinctUntilChanged()
+
+    suspend fun loadThreadPreferences(id: Long): ThreadPreferences = threadPreferences(id).first()
+
+    suspend fun updateThreadPreferences(id: Long, transform: (ThreadPreferences) -> ThreadPreferences) {
+        val key = profileKey(id)
+        store.edit { preferences ->
+            val profile = transform(preferences[key].toThreadPreferences())
+            if (profile == ThreadPreferences()) preferences.remove(key)
+            else preferences[key] = JSONObject()
+                .put("appearance", profile.appearance.name)
+                .put("scale", profile.textScale?.toDouble())
+                .put("sound", profile.sound?.toString())
+                .put("sim", profile.sendingSim)
+                .toString()
+        }
+    }
+
+    suspend fun setThreadCategory(id: Long, value: String?) {
+        store.edit {
+            val categories = it[threadCategoriesKey].asJson()
+            if (value == null) categories.remove(id.toString()) else categories.put(id.toString(), value)
+            it[threadCategoriesKey] = categories.toString()
+        }
+    }
+
     suspend fun forgetThreads(ids: Set<Long>) {
         store.edit {
             it.updateThreads(pinnedThreadsKey, ids, false)
             it.updateThreads(mutedThreadsKey, ids, false)
+            val categories = it[threadCategoriesKey].asJson()
+            ids.forEach { id ->
+                it.remove(profileKey(id))
+                categories.remove(id.toString())
+            }
+            it[threadCategoriesKey] = categories.toString()
         }
+    }
+
+    private fun profileKey(id: Long) = stringPreferencesKey("thread_profile_$id")
+
+    private fun String?.asJson(): JSONObject = if (this == null) JSONObject() else try {
+        JSONObject(this)
+    } catch (_: org.json.JSONException) {
+        JSONObject()
+    }
+
+    private fun String?.toThreadPreferences(): ThreadPreferences {
+        val json = asJson()
+        return ThreadPreferences(
+            appearance = ThreadAppearance.entries.firstOrNull { it.name == json.optString("appearance") }
+                ?: ThreadAppearance.Default,
+            textScale = json.optDouble("scale").toFloat().takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange),
+            sound = json.optString("sound").takeIf(String::isNotEmpty)?.let(Uri::parse),
+            sendingSim = json.optInt("sim", -1).takeIf { it >= 0 },
+        )
     }
 
     suspend fun load(): AppSettings = store.data.first().toSettings()
@@ -100,9 +169,6 @@ internal class SettingsRepository(context: Context) {
 
     suspend fun markLanguageInitialized(): AppSettings =
         store.edit { it[languageInitializedKey] = true }.toSettings()
-
-    suspend fun setMessageTextScale(scale: Float): AppSettings =
-        store.edit { it[messageTextScaleKey] = scale.coerceIn(messageTextScaleRange) }.toSettings()
 
     suspend fun setNotificationOption(option: NotificationOption, enabled: Boolean): AppSettings =
         store.edit { it[option.key] = enabled }.toSettings()

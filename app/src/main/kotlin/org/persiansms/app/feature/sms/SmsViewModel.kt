@@ -32,6 +32,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.InboxPreferences
+import org.persiansms.app.data.PersianSearch
+import org.persiansms.app.data.ThreadAppearance
+import org.persiansms.app.data.ThreadPreferences
+import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.sms.SmsAccess
@@ -86,6 +90,12 @@ internal data class SmsUiState(
     val threadBlocked: Boolean? = null,
     val threadBlockUpdating: Boolean = false,
     val threadMuted: Boolean? = null,
+    val threadPreferences: ThreadPreferences = ThreadPreferences(),
+    val threadDeleteMode: Boolean = false,
+    val threadDeleteIds: Set<Long> = emptySet(),
+    val threadDeleteConfirm: Boolean = false,
+    val deletingMessages: Boolean = false,
+    val categoryFilter: String? = null,
     val notificationsEnabled: Boolean = false,
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
@@ -95,6 +105,7 @@ internal data class SmsUiState(
     val notice: Int? = null,
     val openInbox: Long = 0,
 ) {
+    val activeCategory: String? get() = categoryFilter?.takeIf { it in inboxPreferences?.categories.orEmpty().values }
     val inboxSim: Int? get() = inboxPreferences?.sim?.takeIf { id -> sims.any { it.id == id } }
 }
 
@@ -132,6 +143,19 @@ internal sealed interface SmsAction {
     data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction
     data class SetThreadBlocked(val blocked: Boolean) : SmsAction
     data class SetThreadMuted(val muted: Boolean) : SmsAction
+    data object ToggleThreadPin : SmsAction
+    data class SetThreadSound(val threadId: Long, val sound: Uri?) : SmsAction
+    data class SetThreadSim(val id: Int?) : SmsAction
+    data class SetThreadCategory(val category: String?) : SmsAction
+    data class SetThreadAppearance(val appearance: ThreadAppearance, val scale: Float?) : SmsAction
+    data class FilterInboxCategory(val category: String?) : SmsAction
+    data object StartThreadDelete : SmsAction
+    data object ExitThreadDelete : SmsAction
+    data class SelectThreadMessage(val threadId: Long, val id: Long) : SmsAction
+    data object RequestThreadDelete : SmsAction
+    data object DismissThreadDelete : SmsAction
+    data object ConfirmThreadDelete : SmsAction
+    data object ThreadSettingsUnavailable : SmsAction
     data class Search(val query: String) : SmsAction
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
@@ -167,12 +191,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val conversations: Flow<PagingData<SmsConversation>> = pages(
         options = { state ->
             state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
-                InboxOptions(state.query, state.access.contacts, state.inboxSim, state.unreadOnly, it.pinned)
+                val category = state.activeCategory
+                InboxOptions(
+                    state.query, state.access.contacts, state.inboxSim, state.unreadOnly, it.pinned,
+                    category?.let { name -> it.categories.filterValues { it == name }.keys },
+                )
             }
         },
         query = InboxOptions::query,
         clearPendingResults = true,
-    ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly, it.pinned) }
+    ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly, it.pinned, it.categoryThreads) }
 
     val archive: Flow<PagingData<SmsMessageRow>> = pages(
         options = { Pair(it.archiveQuery, it.access.contacts) },
@@ -222,6 +250,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     init {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
+        observeThreadPreferences()
         viewModelScope.launch {
             services.settings.inboxPreferences
                 .catch {
@@ -291,6 +320,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
                 inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
                 inboxDelete = current.inboxDelete.takeIf { access.read && access.held }.orEmpty(),
+                threadDeleteMode = current.threadDeleteMode && access.read && access.held,
+                threadDeleteIds = current.threadDeleteIds.takeIf { access.read && access.held }.orEmpty(),
+                threadDeleteConfirm = current.threadDeleteConfirm && access.read && access.held,
                 notificationsEnabled = services.notifications.enabled(),
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
                 threadIncomingSubscriptionId = current.threadIncomingSubscriptionId.takeIf { access.read },
@@ -364,6 +396,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.Media -> show(SmsRoute.Media, SmsDraft())
             SmsAction.Back -> {
                 val current = mutableState.value
+                if (current.threadDeleteMode) {
+                    onAction(SmsAction.ExitThreadDelete)
+                    return
+                }
                 if (!current.sending) {
                     val parent = (current.route as? SmsRoute.Composer)?.parent
                     show(parent ?: SmsRoute.Inbox, SmsDraft(address = parent?.address.orEmpty()))
@@ -388,6 +424,64 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.ShowThreadDetails -> refreshThreadBlock()
             is SmsAction.SetThreadBlocked -> setThreadBlocked(action.blocked)
             is SmsAction.SetThreadMuted -> setThreadMuted(action.muted)
+            SmsAction.ToggleThreadPin -> {
+                val thread = state.value.route as? SmsRoute.Thread ?: return
+                val pinned = thread.id in state.value.inboxPreferences?.pinned.orEmpty()
+                saveThreadSetting(thread.id) { services.settings.setThreadsPinned(setOf(thread.id), !pinned) }
+            }
+            is SmsAction.SetThreadSound -> {
+                val thread = state.value.route as? SmsRoute.Thread ?: return
+                if (action.threadId == thread.id) saveThreadSetting(thread.id) {
+                    val sound = action.sound?.takeIf { it.scheme == "content" || it.scheme == "android.resource" }
+                    services.settings.updateThreadPreferences(thread.id) { it.copy(sound = sound) }
+                    withContext(Dispatchers.IO) { services.notifications.reconcile(refresh = true) }
+                }
+            }
+            is SmsAction.SetThreadSim -> {
+                val thread = state.value.route as? SmsRoute.Thread ?: return
+                if (action.id == null || state.value.sims.any { it.id == action.id }) saveThreadSetting(thread.id) {
+                    services.settings.updateThreadPreferences(thread.id) { it.copy(sendingSim = action.id) }
+                }
+            }
+            is SmsAction.SetThreadCategory -> {
+                val thread = state.value.route as? SmsRoute.Thread ?: return
+                val cleaned = action.category?.trim()?.take(40)?.takeIf(String::isNotBlank)
+                val normalized = cleaned?.let { PersianSearch.normalize(it) }
+                if (cleaned != null && normalized.isNullOrBlank()) {
+                    alert(R.string.sms_thread_category_invalid)
+                    return
+                }
+                val existing = state.value.inboxPreferences?.categories.orEmpty().values.firstOrNull {
+                    PersianSearch.normalize(it) == normalized
+                }
+                saveThreadSetting(thread.id) { services.settings.setThreadCategory(thread.id, existing ?: cleaned) }
+            }
+            is SmsAction.SetThreadAppearance -> {
+                val thread = state.value.route as? SmsRoute.Thread ?: return
+                val scale = action.scale?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange)
+                saveThreadSetting(thread.id) {
+                    services.settings.updateThreadPreferences(thread.id) {
+                        it.copy(appearance = action.appearance, textScale = scale)
+                    }
+                }
+            }
+            is SmsAction.FilterInboxCategory -> mutableState.update { it.copy(categoryFilter = action.category) }
+            SmsAction.StartThreadDelete -> if (state.value.access.held && state.value.access.read) {
+                mutableState.update { it.copy(threadDeleteMode = true) }
+            }
+            SmsAction.ExitThreadDelete -> if (!state.value.deletingMessages) {
+                mutableState.update { it.copy(threadDeleteMode = false, threadDeleteIds = emptySet(), threadDeleteConfirm = false) }
+            }
+            is SmsAction.SelectThreadMessage -> mutableState.update {
+                if (!it.threadDeleteMode || it.deletingMessages || (it.route as? SmsRoute.Thread)?.id != action.threadId) it
+                else it.copy(threadDeleteIds = if (action.id in it.threadDeleteIds) it.threadDeleteIds - action.id else it.threadDeleteIds + action.id)
+            }
+            SmsAction.RequestThreadDelete -> if (state.value.threadDeleteIds.isNotEmpty() && !state.value.deletingMessages) {
+                mutableState.update { it.copy(threadDeleteConfirm = true) }
+            }
+            SmsAction.DismissThreadDelete -> mutableState.update { it.copy(threadDeleteConfirm = false) }
+            SmsAction.ConfirmThreadDelete -> deleteThreadMessages()
+            SmsAction.ThreadSettingsUnavailable -> alert(R.string.sms_thread_action_error)
             is SmsAction.Search -> {
                 mutableState.update {
                     when {
@@ -467,6 +561,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             it.copy(
                 route = route, draft = draft, sendSimOptions = emptyList(),
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
+                threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
+                threadDeleteMode = false, threadDeleteIds = emptySet(), threadDeleteConfirm = false,
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
                 threadBlockUpdating = sameThread && it.threadBlockUpdating,
                 threadMuted = it.threadMuted.takeIf { nextThread != null && nextThread.id == previousThread?.id },
@@ -608,6 +704,57 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { if (it.sending) it else it.copy(draft = update(it.draft)) }
     }
 
+    private fun saveThreadSetting(threadId: Long, write: suspend () -> Unit) {
+        if (!state.value.access.read) return
+        viewModelScope.launch {
+            try {
+                write()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                if ((state.value.route as? SmsRoute.Thread)?.id == threadId) alert(R.string.settings_write_error)
+            }
+        }
+    }
+
+    private fun observeThreadPreferences() = viewModelScope.launch {
+        state.map { (it.route as? SmsRoute.Thread)?.id?.takeIf { _ -> it.access.read } }
+            .distinctUntilChanged().collectLatest { id ->
+                if (id == null) return@collectLatest
+                services.settings.threadPreferences(id).catch {
+                    if (it is CancellationException) throw it
+                    alert(R.string.settings_read_error)
+                }.collect { profile ->
+                    mutableState.update { current ->
+                        if ((current.route as? SmsRoute.Thread)?.id == id) current.copy(threadPreferences = profile) else current
+                    }
+                }
+            }
+    }
+
+    private fun deleteThreadMessages() {
+        val snapshot = state.value
+        val thread = snapshot.route as? SmsRoute.Thread ?: return
+        if (!snapshot.access.held || !snapshot.access.read || !snapshot.threadDeleteConfirm ||
+            snapshot.threadDeleteIds.isEmpty() || snapshot.deletingMessages
+        ) return
+        mutableState.update { it.copy(deletingMessages = true, threadDeleteConfirm = false) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    services.provider.deleteMessages(thread.id, snapshot.threadDeleteIds)
+                    if (services.provider.threadAddress(thread.id) == null) services.settings.forgetThreads(setOf(thread.id))
+                    services.notifications.reconcile()
+                }
+                mutableState.update { it.copy(threadDeleteMode = false, threadDeleteIds = emptySet()) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_thread_action_error)
+            } finally {
+                mutableState.update { it.copy(deletingMessages = false) }
+            }
+        }
+    }
+
     private fun setThreadMuted(muted: Boolean) {
         val thread = state.value.route as? SmsRoute.Thread ?: return
         viewModelScope.launch {
@@ -693,8 +840,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             is SmsRoute.Composer -> route.parent
                             else -> null
                         }
-                        val preferred = thread?.let { services.provider.singleThreadSim(it.id) }
-                        sims.firstOrNull { it.id == preferred }
+                        val preferred = thread?.let { services.settings.loadThreadPreferences(it.id).sendingSim }
+                        sims.firstOrNull { it.id == preferred } ?: thread?.let {
+                            val previous = services.provider.singleThreadSim(it.id)
+                            sims.firstOrNull { sim -> sim.id == previous }
+                        }
                     }
                 }
                 val current = state.value
@@ -818,6 +968,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val sim: Int?,
         val unreadOnly: Boolean,
         val pinned: Set<Long>,
+        val categoryThreads: Set<Long>?,
     )
     private data class ThreadOptions(
         val id: Long,
