@@ -26,17 +26,29 @@ function gradle(...tasks) {
   run(wrapper, tasks);
 }
 
+function android(...args) {
+  const serial = process.env.ANDROID_SERIAL;
+  if (serial) {
+    if (!/^[a-zA-Z0-9._:[\]-]+$/.test(serial)) {
+      console.error("ANDROID_SERIAL must be an ADB device serial.");
+      process.exit(1);
+    }
+    args.push(`--device=${serial}`);
+  }
+  run("android", args);
+}
+
 switch (process.argv[2]) {
   case "dev":
     gradle(":app:assembleDebug");
-    run("android", ["run", `--apks=${debugApk}`]);
+    android("run", `--apks=${debugApk}`);
     break;
   case "build":
     gradle(":app:assembleDebug");
     break;
   case "install":
     gradle(":app:assembleDebug");
-    run("android", ["install", `--apks=${debugApk}`]);
+    android("install", `--apks=${debugApk}`);
     break;
   case "release":
     gradle(":app:assembleRelease");
@@ -65,7 +77,7 @@ switch (process.argv[2]) {
   }
   case "screenshot":
     mkdirSync(new URL("../artifacts", import.meta.url), { recursive: true });
-    run("android", ["screen", "capture", "-o", "artifacts/persiansms.png"]);
+    android("screen", "capture", "-o", "artifacts/persiansms.png");
     break;
   case "clean":
     gradle(":app:clean");

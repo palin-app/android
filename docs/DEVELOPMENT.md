@@ -7,7 +7,7 @@
 
 | Command | Result |
 | --- | --- |
-| `pnpm dev` | Assemble, install, and launch the debug app on a selected Android target |
+| `pnpm dev` | Assemble, install, and launch the debug app. Set `ANDROID_SERIAL` to select an ADB target when multiple devices are connected. |
 | `pnpm build` | Assemble a debug APK |
 | `pnpm install` | Install JavaScript dependencies through the package manager |
 | `pnpm run install` | Assemble and install the debug APK on Android |
