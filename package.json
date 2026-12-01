@@ -5,16 +5,16 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.6.0",
   "scripts": {
-    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 dev",
-    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 build",
-    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 release",
-    "install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 install",
-    "lint": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 lint",
-    "format": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 format",
-    "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 check",
-    "logs": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 logs",
-    "screenshot": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 screenshot",
-    "clean": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android.ps1 clean"
+    "dev": "node scripts/android.mjs dev",
+    "build": "node scripts/android.mjs build",
+    "release": "node scripts/android.mjs release",
+    "install": "node scripts/android.mjs install",
+    "lint": "node scripts/android.mjs lint",
+    "format": "node scripts/android.mjs format",
+    "check": "node scripts/android.mjs check",
+    "logs": "node scripts/android.mjs logs",
+    "screenshot": "node scripts/android.mjs screenshot",
+    "clean": "node scripts/android.mjs clean"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9"

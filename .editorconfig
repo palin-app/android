@@ -11,8 +11,11 @@ indent_size = 4
 [*.{kt,kts}]
 ktlint_code_style = android_studio
 
-[*.{json,yaml,yml}]
+[*.{json,yaml,yml,mjs}]
 indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
 
 [*.bat]
 end_of_line = crlf
