@@ -812,9 +812,10 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 },
             )
         }
-        val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) onAction(SmsAction.PickMmsImage(uri))
-        }
+        // Re-enable this image picker and its MMS attachment button only when the user asks.
+        // val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        //     if (uri != null) onAction(SmsAction.PickMmsImage(uri))
+        // }
         if (draft.image != null) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -831,17 +832,18 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
             horizontalArrangement = Arrangement.spacedBy(Space.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SmsIconButton(
-                R.drawable.ic_attach_image, R.string.mms_attach_image,
-                {
-                    try {
-                        pickImage.launch("image/*")
-                    } catch (_: ActivityNotFoundException) {
-                        onAction(SmsAction.ThreadSettingsUnavailable)
-                    }
-                },
-                enabled = !state.sending && !state.preparingMms,
-            )
+            // Re-enable only when the user asks to show the MMS attachment button again.
+            // SmsIconButton(
+            //     R.drawable.ic_attach_image, R.string.mms_attach_image,
+            //     {
+            //         try {
+            //             pickImage.launch("image/*")
+            //         } catch (_: ActivityNotFoundException) {
+            //             onAction(SmsAction.ThreadSettingsUnavailable)
+            //         }
+            //     },
+            //     enabled = !state.sending && !state.preparingMms,
+            // )
             UnicodeTextField(
                 value = draft.body,
                 onValueChange = { onAction(SmsAction.EditBody(it)) },
