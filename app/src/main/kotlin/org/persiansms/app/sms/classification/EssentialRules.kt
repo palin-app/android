@@ -291,7 +291,9 @@ internal object EssentialRules {
             ClassificationReason.SUPPORT_UPDATE,
             ProtectionSignal.SERVICE,
             phrase(
-                """(?:تیکت|درخواست پشتیبانی|درخواست شما)$NEAR """ +
+                """(?:رزومه|درخواست (?:استخدام|همکاری)) (?:شما|تان)$NEAR """ +
+                    """(?:(?:دریافت|ثبت|تایید|رد|بررسی) $COMPLETED|در حال بررسی است)|""" +
+                    """(?:تیکت|درخواست پشتیبانی|درخواست شما)$NEAR """ +
                     """(?:پاسخ (?:داده|ثبت|ارسال) $COMPLETED|پاسخ جدید|در حال بررسی|(?:ثبت|بسته|حل) $COMPLETED)|""" +
                     """(?:به تیکت|به درخواست شما)$NEAR پاسخ (?:داده|ارسال) $COMPLETED|""" +
                     """(?:your )?(?:support ticket|support request) (?:was |has been )?(?:updated|resolved|closed|received|answered)""",

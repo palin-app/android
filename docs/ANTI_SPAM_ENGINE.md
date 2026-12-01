@@ -120,3 +120,22 @@ An explicit solicitation supported by separate textual cues can qualify for auto
 ### Adaptive intent fingerprint 1
 
 An additional salted key combines a corroborated commercial purpose with at least six distinct substantive words. It disregards the order of those words, filler, grouped amounts, percentages, dates, links and codes, and folds selected close lexical forms. Generic promotion terms alone do not reach the minimum. The existing exact and ordered-context keys remain available. Historical reindexing derives the additional key from available feedback examples and leaves older keys in place when examples are missing. Storage limits and veto precedence are unchanged.
+
+## Built-in rule version 20
+
+The additional campaign matchers use a separate normalized view for Persian and Arabic spelling, colloquial calls to action, emoji separators, grouped amounts, shorthand tomans, and percentages. The original body and existing protection and fingerprint inputs retain their existing formats. URL hosts are transient matching context for content links. Host identity, sender identity, URL paths, and opt-out footers do not establish promotional intent.
+
+| Family | Required corroboration |
+| --- | --- |
+| Retail price lists | Distinct priced product entries plus a commercial or deadline frame. A branch or discount cue with a delivery marker can support a compact catalogue. |
+| Landing-page guides | A help or FAQ heading alongside a commercial subject and a separate invitation to read, enroll, or activate through a content link. |
+| Wallet, cashback, credit, and asset campaigns | A monetary pitch plus a qualifying purchase, activation, application, fee term, or deadline, with a content link. A signed credit styled as a deposit can qualify when paired with a deadline and a linked offer. |
+| Operator offers | A data bundle or ringback product, a purchase or activation invitation, and a distinct offer term, with a content link or dial code. The earlier track-code catalogue matcher still applies. |
+| Media, courses, channels, apps, recruiting, and rewards | An offer or public outreach subject plus distinct enrollment, viewing, application, or participation cues. The required campaign frame or incentive depends on the family. |
+| Public, ceremonial, and donation calls | A campaign subject, a distinct participation or donation request, and evidence of public distribution or an event schedule. |
+
+The nearby-evidence matcher retains the archive threshold of seven. A strong subject scores four and a separate action scores three. A medium subject scores three and requires an additional independent term worth two. Supporting spans do not overlap and are evaluated within the existing context-distance bound. A content link or dial code is a routing prerequisite for some families.
+
+Authentication, structured banking fields, completed payments, security alerts, service confirmations, and personal notices retain priority. A bare balance mention can be treated as an offer only when the same clause immediately qualifies it and the cashback matcher independently corroborates the campaign. Recorded numeric balances and completed transactions retain their existing protection. Applicant-specific recruitment updates also get service protection.
+
+Version 20 uses the existing history scan and manual override flow. The confirmed new commercial families can supply an intent family to adaptive learning when the earlier context matcher did not recognize one. Existing exact keys, ordered context keys, protection checks, vote precedence, and sample limits continue to apply.

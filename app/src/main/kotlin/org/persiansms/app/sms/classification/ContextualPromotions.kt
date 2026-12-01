@@ -149,7 +149,7 @@ internal object ContextualPromotions {
         if (hasRoute && (near(text, purchase, price, deadline) || near(text, purchase, price, request) ||
                 near(text, orderRoute, price, price))
         ) return Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
-        return null
+        return message.expandedCampaign
     }
 
     fun adaptiveReason(message: ClassificationText): ClassificationReason? {
@@ -161,7 +161,7 @@ internal object ContextualPromotions {
             near(text, retention, purchase) -> ClassificationReason.CHECKOUT_REMINDER
             near(text, benefit, purchase) || near(text, benefit, condition) -> ClassificationReason.PURCHASE_INCENTIVE
             near(text, retail, purchase) -> ClassificationReason.COMMERCIAL_LISTING
-            else -> null
+            else -> message.expandedCampaign?.reason?.takeUnless { it == ClassificationReason.TOPIC_BROADCAST }
         }
     }
 

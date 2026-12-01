@@ -17,6 +17,20 @@ internal class ClassificationText(body: String) {
         splitKeywords.replace(spaced) { match -> match.value.filter(Char::isLetter) }
     }
     val promotionText by lazy(LazyThreadSafetyMode.NONE) { PromotionLanguage.normalize(marketingText) }
+    val campaignText by lazy(LazyThreadSafetyMode.NONE) { CampaignText.normalize(promotionText) }
+    val campaignDomains by lazy(LazyThreadSafetyMode.NONE) {
+        if (LINK !in textWithLinks) emptySet() else {
+            normalized.lineSequence().filterNot { UnsubscribeRules.isFooter(replaceLinks(it)) }
+                .flatMap { url.findAll(it) }
+                .mapNotNull { found -> urlHost.find(found.value.trimEnd('.', '،', '؛'))?.groupValues?.get(1) }
+                .take(12).toSet()
+        }
+    }
+    private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
+    val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(campaignEvidence) }
+    val expandedCampaign by lazy(LazyThreadSafetyMode.NONE) {
+        financialCampaign ?: RetailAndOutreachCampaigns.match(this, campaignEvidence)
+    }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
@@ -38,6 +52,9 @@ internal class ClassificationText(body: String) {
         private val url = Regex(
             """(?<![\p{L}\p{N}@])(?:(?:https?://|www\.)[^\s<>؟؛،!]+|""" +
                 """(?:[a-z0-9][a-z0-9-]{0,62}\.){1,6}(?:[a-z]{2,24}|ایران)(?![\p{L}\p{N}])(?:[/:?#][^\s<>؟؛،!]*)?)""",
+        )
+        private val urlHost = Regex(
+            """^(?:https?://)?((?:[a-z0-9][a-z0-9-]{0,62}\.){1,6}(?:[a-z]{2,24}|ایران))(?=[/:?#]|$)""",
         )
         private val optOutLinkFooter = Regex(
             """(?m)^ *(?:لغو *[:：]? *)?(?:https?://)?(?:www\.)?11l\.eu/[a-z0-9][a-z0-9/_-]{0,62}[ .!،؛-]{0,6}(?=\s*\z)""",

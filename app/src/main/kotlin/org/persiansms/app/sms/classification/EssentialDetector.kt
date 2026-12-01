@@ -48,7 +48,8 @@ internal object EssentialDetector {
             if (uncertain == null && cue != null && clauses.any { clause ->
                 cue.findAll(clause).any {
                     isActual(clause, it) &&
-                        !(rule.reason == ClassificationReason.FINANCIAL_TRANSACTION && isFundingInvitation(clause, it))
+                        !(rule.reason == ClassificationReason.FINANCIAL_TRANSACTION &&
+                            isFundingInvitation(message, clause, it))
                 }
             }) {
                 uncertain = Evidence(rule.reason, rule.signal, false)
@@ -61,7 +62,10 @@ internal object EssentialDetector {
             EssentialRules.pendingTransfer.findAll(clause).any { transfer ->
                 val start = (transfer.range.first - CONDITION_DISTANCE).coerceAtLeast(0)
                 val context = clause.substring(start, transfer.range.last + 1)
-                !EssentialRules.conditions.containsMatchIn(context)
+                val after = clause.substring(transfer.range.last + 1).take(CONDITION_DISTANCE)
+                !EssentialRules.conditions.containsMatchIn(context) &&
+                    !(followingCondition.containsMatchIn(after) &&
+                        message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER)
             }
         }) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, false)
@@ -101,9 +105,13 @@ internal object EssentialDetector {
             campaignSubject.containsMatchIn(before)
     }
 
-    private fun isFundingInvitation(clause: String, evidence: MatchResult): Boolean =
-        balanceCue.matches(evidence.value) &&
-            fundingInvitation.containsMatchIn(clause.drop(evidence.range.last + 1).take(CONDITION_DISTANCE))
+    private fun isFundingInvitation(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
+        if (!balanceCue.matches(evidence.value)) return false
+        val after = clause.substring(evidence.range.last + 1).take(CONDITION_DISTANCE)
+        return fundingInvitation.containsMatchIn(after) ||
+            (!numericBalance.containsMatchIn(after) && promotionalBalance.containsMatchIn(after) &&
+                message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER)
+    }
 
     private const val CONDITION_DISTANCE = 72
     private val followingCondition = Regex(
@@ -111,6 +119,10 @@ internal object EssentialDetector {
             """(?:هر |اولین )?(?:خرید|ثبت ?نام|عضویت|تمدید|فعال ?سازی|پرداخت)(?![\p{L}\p{N}])""",
     )
     private val balanceCue = Regex("""(?:مانده|موجودی) (?:حساب|کارت)(?: شما)?""")
+    private val numericBalance = Regex("""^ *(?:[:=،] *)?[+\-−]?[0-9]""")
+    private val promotionalBalance = Regex(
+        """^ *[،,:-]? *(?:فقط تا|تنها تا|با اولین خرید|با هر خرید|مشروط به|پس از فعال ?سازی|(?:را|رو) فعال کن)""",
+    )
     private val fundingInvitation = Regex(
         """^[^0-9.!؟؛;]{0,62} (?:را|رو) (?:افزایش (?:بده(?:ید)?|دهید)|شارژ کن(?:ید)?)""",
     )
