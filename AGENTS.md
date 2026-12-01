@@ -30,7 +30,8 @@
 
 ## Verification and Git
 
-- Preserve existing tests and infrastructure. Run builds (including `pnpm dev`), tests, lint, formatting checks, benchmarks, screenshots, previews, and emulator checks only with explicit developer authorization. Release validation and release APK generation also require explicit authorization. Report exactly what was verified.
+- After changing app code, resources, or build configuration, run `pnpm dev` to build and install the debug app. Report the installation result.
+- Preserve existing tests and infrastructure. Run other builds, tests, lint, formatting checks, benchmarks, screenshots, previews, and emulator checks only with explicit developer authorization. Release validation and release APK generation also require explicit authorization. Report exactly what was verified.
 - Review the focused diff, then create local English Conventional Commits and report their hashes. Preserve unrelated work. Do not push, rewrite history, or perform destructive Git operations without explicit authorization.
 
 See [architecture](docs/ARCHITECTURE.md), [anti-spam rules](docs/ANTI_SPAM_ENGINE.md), [privacy](docs/PRIVACY.md), and [development](docs/DEVELOPMENT.md).
