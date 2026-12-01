@@ -29,6 +29,8 @@ internal object BroadcastCampaigns {
             """بسته(?: ?های)? (?:پیشنهادی|حجیم|شبانه|ساعتی|ویژه)|ویژه (?:ساعت|دانلود)|(?:قیمت|تعرفه)(?: بسته)?|""" +
             """(?:کد دستوری|شماره ?گیری) (?:برای |جهت )?(?:خرید|فعال ?سازی)""",
     )
+    private val linkedPlanSelection = phrase("""(?:مشاهده و فعال ?سازی|خرید و فعال ?سازی|فعال ?سازی از طریق)""")
+    private val planDuration = phrase("""[0-9]{1,3} *روزه|[0-9]{1,2} *ماهه""")
     private val seasonalGreeting = phrase(
         """(?:نوروز|سال نو|یلدا|عید)(?:تان| شما| باستانی)? (?:مبارک|پیروز|خجسته)|""" +
             """(?:نوروز|سال نو|یلدا)(?: را)? (?:به شما )?تبریک می ?گوییم""",
@@ -66,10 +68,16 @@ internal object BroadcastCampaigns {
     private val featureAvailable = phrase("""برای شما (?:فعال|فراهم|در دسترس) (?:شد|شده است)""")
     private val exchangeSignature = phrase("""صرافی (?:ارز|ارزهای) دیجیتال""")
     private val challenge = phrase("""ماراتن|چالش (?:هفتگی|روزانه)|مسابقه (?:هفتگی|پیامکی)""")
-    private val reward = phrase("""جایزه(?: ?ها(?:ی)?)?|پاداش(?: نقدی)?""")
+    private val reward = phrase("""جایزه(?: ?ها(?:ی)?)?|جوایز|پاداش(?: نقدی)?|امتیاز""")
     private val prizeAmount = phrase(CommercialTerms.VALUE + """ (?:جایزه|پاداش نقدی)""")
     private val tournament = phrase("""جام ?جهانی|لیگ (?:برتر|قهرمانان)|مسابقات (?:ورزشی|فوتبال|والیبال)""")
-    private val participate = phrase("""(?:تماس|هدیه) بگیر(?:ید)?|شرکت کن(?:ید|ی)?|شانست(?:ان)? (?:را|رو) امتحان کن(?:ید)?""")
+    private val participate = phrase(
+        """(?:تماس|هدیه) بگیر(?:ید)?|شرکت کن(?:ید|ی)?|شانست(?:ان)? (?:را|رو) امتحان کن(?:ید)?|""" +
+            """(?:مسابقه|بازی|نتیجه(?: ?های)? بازی)$NEAR پیش ?بینی کن(?:ید)?|هم تماس بگیرید|تماس(?: ?تان)? را پاسخ دهید""",
+    )
+    private val anniversary = phrase("""(?:تولد|سالگرد) (?:ما|[\p{L}\p{M}]{2,18})|به مناسبت$NEAR(?:تولد|سالگرد)""")
+    private val giftInvitation = phrase("""(?:روش(?: ?های)?|برای) دریافت هدیه|(?:هدیه|جایزه) بگیر(?:ید)?|پیشنهاد(?: ?های|ات) ویژه""")
+    private val gift = phrase("""هدیه(?: ?ای)?|جایزه""")
 
     fun isRingbackCatalog(text: String): Boolean {
         if (!ringback.containsMatchIn(text) || !selectTrack.containsMatchIn(text)) return false
@@ -79,7 +87,8 @@ internal object BroadcastCampaigns {
 
     private fun isDataPlanCatalog(text: String): Boolean =
         packageHeading.containsMatchIn(text) && dataAllowance.findAll(text).take(2).count() == 2 &&
-            planSelection.containsMatchIn(text) && dialCode.findAll(text).map { it.value }.distinct().take(2).count() == 2
+            ((planSelection.containsMatchIn(text) && dialCode.findAll(text).map { it.value }.distinct().take(2).count() == 2) ||
+                (LINK in text && linkedPlanSelection.containsMatchIn(text) && planDuration.findAll(text).take(2).count() == 2))
 
     fun match(message: ClassificationText): ClassificationReason? {
         if (message.isRingbackCatalog) return ClassificationReason.RECURRING_SERVICE_OFFER
@@ -90,6 +99,8 @@ internal object BroadcastCampaigns {
             isDataPlanCatalog(text) -> ClassificationReason.PACKAGE_OFFER
             footer && seasonalGreeting.containsMatchIn(text) && customerThanks.containsMatchIn(text) ->
                 ClassificationReason.BRAND_OUTREACH
+            footer && link && anniversary.containsMatchIn(text) && gift.containsMatchIn(text) &&
+                giftInvitation.containsMatchIn(text) -> ClassificationReason.LOYALTY_REWARD
             footer && link && checkout.containsMatchIn(text) && checkoutInvitation.containsMatchIn(text) ->
                 ClassificationReason.CHECKOUT_REMINDER
             footer && link && social.containsMatchIn(text) && socialInvitation.containsMatchIn(text) ->
@@ -98,6 +109,8 @@ internal object BroadcastCampaigns {
                 ClassificationReason.MEDIA_PROMOTION
             footer && broadcastSchedule.containsMatchIn(text) && watch.containsMatchIn(text) -> ClassificationReason.MEDIA_PROMOTION
             link && challenge.containsMatchIn(text) && reward.containsMatchIn(text) && participate.containsMatchIn(text) ->
+                ClassificationReason.SWEEPSTAKES
+            link && tournament.containsMatchIn(text) && reward.containsMatchIn(text) && participate.containsMatchIn(text) ->
                 ClassificationReason.SWEEPSTAKES
             link && prizeAmount.containsMatchIn(text) && tournament.containsMatchIn(text) -> ClassificationReason.SWEEPSTAKES
             roundTheClock.containsMatchIn(text) && retailLocation.containsMatchIn(text) && retailServices.containsMatchIn(text) ->

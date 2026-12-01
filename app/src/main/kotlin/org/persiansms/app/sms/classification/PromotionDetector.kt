@@ -13,7 +13,10 @@ internal object PromotionDetector {
     fun detect(message: ClassificationText, sender: String): Evidence {
         val text = message.marketingText
         val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
-        (CampaignTemplates.headline(text, message.hasUnsubscribe) ?: BroadcastCampaigns.match(message))?.let { reason ->
+        val template = CampaignTemplates.headline(text, message.hasUnsubscribe)
+            ?: BroadcastCampaigns.match(message)
+            ?: OutboundCampaigns.match(message)
+        template?.let { reason ->
             return Evidence(true, footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }
         val offers = cues(PromotionRules.offers, text).filterNot { cue ->
@@ -52,11 +55,10 @@ internal object PromotionDetector {
         }
         val discounts = offers.filter { it.rule.reason == ClassificationReason.DISCOUNT && it.rule.weight == PromotionPart.OFFER.weight }
         for (discount in discounts) {
-            val bonus = offers.firstOrNull {
-                discount.near(it) && (it.rule.reason == ClassificationReason.FREE_DELIVERY || it.rule.reason == ClassificationReason.PURCHASE_INCENTIVE)
-            } ?: continue
-            val link = hasNearbyLink(text, listOf(discount, bonus))
-            if (link || message.hasUnsubscribe) {
+            for (bonus in offers) {
+                if (!discount.near(bonus) || bonus.rule.reason !in discountCorroboration) continue
+                val link = hasNearbyLink(text, listOf(discount, bonus))
+                if (!link && !message.hasUnsubscribe) continue
                 val reasons = footer + discount.rule.reason + bonus.rule.reason + ClassificationReason.CAMPAIGN_TEMPLATE
                 return Evidence(true, if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
             }
@@ -98,4 +100,10 @@ internal object PromotionDetector {
             rule.pattern.findAll(text).take(PromotionRules.MATCH_LIMIT).forEach { add(Cue(rule, it.range)) }
         }
     }
+
+    private val discountCorroboration = setOf(
+        ClassificationReason.FREE_DELIVERY,
+        ClassificationReason.PURCHASE_INCENTIVE,
+        ClassificationReason.CAMPAIGN,
+    )
 }
