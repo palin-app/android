@@ -15,7 +15,8 @@ internal object DigitalCampaigns {
     private val discountAmount = phrase("""$PERCENT *تخفیف|تخفیف *(?:تا *)?$PERCENT""")
     private val deadline = phrase(
         """فقط تا|فقط امروز|فقط امشب|تا (?:پایان|اخر) (?:امشب|امروز|هفته)|""" +
-            """[0-9]{1,3} *ساعت (?:تا|مانده به)|(?:اخرین|پایان) فرصت|فرصت زیادی نمونده|(?:امروز|فردا)(?: شب)?$""",
+            """[0-9]{1,3} *ساعت (?:تا|مانده به|اخر)|فقط [0-9]{1,3} *ساعت|""" +
+            """(?:اخرین|پایان) فرصت|فرصت زیادی نمونده|(?:امروز|فردا)(?: شب)?$""",
     )
     private val course = phrase(
         """دوره(?: ?های)? (?:اموزش(?:ی)?|تخصصی|مهارتی)|(?:تمام|همه) اموزش(?: ?ها)?|وبینار|کارگاه اموزشی|""" +
@@ -120,6 +121,57 @@ internal object DigitalCampaigns {
     private val commission = phrase("""(?:دو|چند|[0-9]{1,2}) ?برابر (?:کارمزد|پورسانت)|جشنواره ویژه بیمه|دریافت پورسانت""")
     private val quoteService = phrase("""کاشت (?:مو|ابرو)|لیزر|کلینیک زیبایی|خدمات (?:درمانی|زیبایی)""")
     private val installment = phrase("""اقساط ویژه|بدون ضامن|اقساطی|قسطی""")
+    private val software = phrase(
+        """هوش مصنوعی|(?:مدل|نسخه|اشتراک|چت) (?:هوش مصنوعی|جدید|پرو|ویژه|پرو ?مکس)|مدل(?: ?های)? جدید|""" +
+            """(?:(?:چت|گپ) ?جی ?پی ?تی|chat ?gpt|gemini|grok)|پلتفرم (?:دیجیتال|برنامه ?نویسی)""",
+    )
+    private val release = phrase(
+        """(?:هم ?زمان با )?رونمایی|در دسترس (?:مشترکین|مشترکان|کاربران) قرار گرفت|در دسترس است|""" +
+            """قابلیت(?: ?های)? جدید|(?:مدل|نسخه) (?:جدید )?(?:عرضه|منتشر) شد|تجربه کن(?:ید)?|گرون نخر(?:ید)?|تخفیف ویژه""",
+    )
+    private val promotionDate = phrase(
+        """(?:اعتبار|مهلت|فرصت) تا [0-9]{1,2}|تا [0-9]{1,2} *(?:مهر|ابان|اذر|دی|بهمن|اسفند|شهریور|خرداد)|""" +
+            """تخفیف (?:ویژه|انحصاری)|فقط برای خرید""",
+    )
+    private val studyGuide = phrase("""جمع ?بندی (?:شب )?امتحان|امادگی (?:برای )?(?:امتحان|ازمون)|ویدیوهای مرور امتحان""")
+    private val studySubject = phrase("""ریاضی|فیزیک|شیمی|زیست|ویدیو ببین|درس(?: ?های)?|نمره(?: ی)? [0-9]{1,2}""")
+    private val promoTraining = phrase("""وبینار|اموزش(?:ی)?|کارگاه""")
+    private val trainingInvite = phrase(
+        """لینک ورود|جزییات وبینار|امشب ساعت|فقط برای شما رایگان(?:ه)?|این اموزش رایگان(?:ه)?|وبینار (?:ان ?لاین|رایگان)""",
+    )
+    private val ticketedEvent = phrase("""رویداد|همایش|نشست|کارگاه""")
+    private val ticketOffer = phrase("""ثبت ?نام با کد تخفیف|بلیت با تخفیف|بلیط با تخفیف|ورود رایگان برای بازدید""")
+    private val abbreviatedDiscount = phrase("""[0-9]{1,5} *ت تخفیف|(?:net|off) *$PERCENT""")
+    private val purchaseFloor = phrase("""کف خرید|حداقل خرید|با ?کد|درگاه""")
+    private val datedVoucher = phrase("""(?:کد تخفیف|کوپن(?: تخفیف)?) *[:=]? *[a-z][a-z0-9_-]{2,23}""")
+    private val adService = phrase("""پنل پیامک(?:ی)?|تبلیغات پیامکی|(?:خرید|ارسال|شارژ) پیامک|(?:شارژ|خرید) (?:گوگل )?ادز|گوگل ادز|رپورتاژ(?: اگهی)?|پروژه(?: ?های)? سیو|پروژه(?: ?های)? سئو""")
+    private val adPitch = phrase(
+        """بدون (?:هیچ )?(?:کارمزد|هزینه بیشتر)|تعرفه پایه|شارژ$NEAR با فاکتور رسمی|سفارش نامحدود|""" +
+            """مدیریت پروژه|مولتی ?اکانت|انتشار (?:انی|سریع)|مشاهده رسانه(?: ?ها)?|مشتری اماده خرید""",
+    )
+    private val adAction = phrase(
+        """اکانت(?:ت|تان)? (?:را|رو) شارژ کن(?:ید)?|(?:ارسال|خرید) پیامک|(?:لینک )?ورود به پنل|شروع دوباره تبلیغات|""" +
+            """(?:تست|امتحان|مشاهده) کن(?:ید)?|مشاهده رسانه(?: ?ها)?""",
+    )
+    private val channelLaunch = phrase(
+        """(?:وارد|به) (?:بله|روبیکا|ایتا|تلگرام)(?: شد(?:یم)?| (?:اضافه شد|امدیم|اومدیم))|""" +
+            """کانال (?:بله|روبیکا|ایتا|تلگرام) (?:راه اندازی|افتتاح) شد""",
+    )
+    private val technologyGuide = phrase(
+        """[0-9]{1,2} *راهکار$NEAR (?:سرعت|لود|سئو|سیو) سایت|اموزش رایگان$NEAR(?:فروش|سایت)|اموزش رایگان(?: را| ?رو)? ببین(?:ید)?""",
+    )
+    private val partnerLaunch = phrase("""امکان فروش (?:بیمه|بیمه ?نامه)|معرفی محصولات بیمه(?: ?ای)?|فروش برای بازاریابان""")
+    private val partnerAction = phrase("""(?:درخواست|بیمه ?نامه) (?:را|رو) ثبت کن(?:ید)?|معرفی کن(?:ید)?|فرایند فروش|داخل اپلیکیشن""")
+    private val giveaway = phrase("""گردونه(?: ?ی)?|قرعه ?کشی|وارد رقابت|سوپر ?شانس(?:ت)?|(?:بازی|فرصت) شانس""")
+    private val prizeCue = phrase(
+        """جایزه(?: ?تو| ?ت| ?ش)?|برنده بش(?:ید|ی)|ایفون(?: پرو)?|بدون خرید$NEAR برنده|اعتبار$NEAR منتظرته""",
+    )
+    private val foodDeal = phrase("""غذا(?:ی)?|سیب ?زمینی|سفارش غذا|رستوران|سفارش بده(?:ید)?""")
+    private val foodGift = phrase("""با خرید *$VALUE|مهم(?:ا|و)ن(?: ما)? باش(?:ید|ین)|غذا(?:ی)? رایگان""")
+    private val treatmentOffer = phrase("""کاشت (?:مو|ابرو)|درمان غبغب|رهایی از غبغب|جوان ?سازی|(?:تزریق )?بوتاکس|مزونژل""")
+    private val treatmentAppointment = phrase("""نوبت ?دهی|وقت(?:ت|تو|تان)? رزرو کن(?:ید)?|رزرو نوبت|ثبت نوبت""")
+    private val treatmentPitch = phrase("""ماندگاری|در کمترین زمان|پیش ?پرداخت|یک ?ساعته|مورد تایید|ایمن""")
+    private val serviceReply = phrase("""(?:اطلاعات|جزییات|مشاوره) *[=：:] *(?:عدد *)?[0-9]{1,4}""")
 
     fun match(message: ClassificationText): ClassificationReason? {
         val text = message.marketingText
@@ -169,6 +221,32 @@ internal object DigitalCampaigns {
             footer && link && partnership.containsMatchIn(text) && commission.containsMatchIn(text) ->
                 ClassificationReason.PARTNER_PROGRAM
             footer && quoteService.containsMatchIn(text) && installment.containsMatchIn(text) && reply.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            footer && link && software.containsMatchIn(text) &&
+                (release.containsMatchIn(text) || (discount.containsMatchIn(text) && promotionDate.containsMatchIn(text))) ->
+                ClassificationReason.PRODUCT_ANNOUNCEMENT
+            footer && link && studyGuide.containsMatchIn(text) && studySubject.containsMatchIn(text) ->
+                ClassificationReason.REGISTRATION_OFFER
+            footer && link && promoTraining.containsMatchIn(text) && trainingInvite.containsMatchIn(text) ->
+                ClassificationReason.REGISTRATION_OFFER
+            footer && link && ticketedEvent.containsMatchIn(text) && ticketOffer.containsMatchIn(text) ->
+                ClassificationReason.EVENT_INVITATION
+            link && abbreviatedDiscount.containsMatchIn(text) &&
+                (purchaseFloor.containsMatchIn(text) || (footer && deadline.containsMatchIn(text))) ->
+                ClassificationReason.DISCOUNT
+            footer && link && datedVoucher.containsMatchIn(text) && promotionDate.containsMatchIn(text) ->
+                ClassificationReason.DISCOUNT
+            footer && link && adService.containsMatchIn(text) && adPitch.containsMatchIn(text) && adAction.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            footer && link && channelLaunch.containsMatchIn(text) -> ClassificationReason.BRAND_OUTREACH
+            footer && link && technologyGuide.containsMatchIn(text) -> ClassificationReason.PRODUCT_ANNOUNCEMENT
+            footer && link && partnerLaunch.containsMatchIn(text) && partnerAction.containsMatchIn(text) ->
+                ClassificationReason.PARTNER_PROGRAM
+            link && giveaway.containsMatchIn(text) && prizeCue.containsMatchIn(text) -> ClassificationReason.SWEEPSTAKES
+            link && foodDeal.containsMatchIn(text) && foodGift.containsMatchIn(text) && deadline.containsMatchIn(text) ->
+                ClassificationReason.PURCHASE_INCENTIVE
+            footer && treatmentOffer.containsMatchIn(text) && treatmentPitch.containsMatchIn(text) &&
+                ((link && treatmentAppointment.containsMatchIn(text)) || (installment.containsMatchIn(text) && serviceReply.containsMatchIn(text))) ->
                 ClassificationReason.COMMERCIAL_LISTING
             else -> null
         }

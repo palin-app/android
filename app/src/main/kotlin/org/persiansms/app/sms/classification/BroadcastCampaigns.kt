@@ -100,6 +100,9 @@ internal object BroadcastCampaigns {
     private val gift = phrase("""هدیه(?: ?ای)?|جایزه""")
     private val specialPlans = phrase("""بسته(?: ?های)? (?:مخصوص|اختصاصی|پیشنهادی|بی ?پایان)""")
     private val planInvitation = phrase("""از بینشون انتخاب|(?:بسته|مخصوص خودت) (?:رو |را )?دیدی|انتخاب کن(?:ید)?|برای خرید بسته""")
+    private val planPrice = phrase(
+        """فقط(?: با)? *(?:${CommercialTerms.PRICE}|[0-9]{1,3} *(?:تا )?هزاری)|پیشنهاد [0-9]{1,2} از [0-9]{1,2}""",
+    )
     private val numberAuction = phrase("""شرکت در حراج|حراج شماره(?: ?ها(?:ی)?)?|مزایده سیم ?کارت""")
     private val catalogNumber = Regex("""(?m)^[ \p{S}•]{0,8}9[0-9]{2}(?: [0-9]{2,4}){2,4}[ ]*$""")
     private val anniversaryDiscount = phrase("""تخفیف(?: ?ها(?:ی)?)?|حراج|فروش ویژه""")
@@ -126,6 +129,10 @@ internal object BroadcastCampaigns {
                 telecomBenefit.containsMatchIn(text) && telecomAction.containsMatchIn(text) ->
                 ClassificationReason.PACKAGE_OFFER
             link && specialPlans.containsMatchIn(text) && planInvitation.containsMatchIn(text) ->
+                ClassificationReason.PACKAGE_OFFER
+            (link || dialCode.containsMatchIn(text)) && dataAllowance.containsMatchIn(text) &&
+                planDuration.containsMatchIn(text) && planPrice.containsMatchIn(text) &&
+                (planSelection.containsMatchIn(text) || telecomAction.containsMatchIn(text)) ->
                 ClassificationReason.PACKAGE_OFFER
             link && numberAuction.containsMatchIn(text) && catalogNumber.findAll(text).take(3).count() == 3 ->
                 ClassificationReason.COMMERCIAL_LISTING
