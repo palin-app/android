@@ -40,3 +40,17 @@ The campaign matcher now recognizes short offers for rides, career training, tic
 | Fiber installation offered at a discount with a signup link | A network outage or a notice about an existing line |
 
 Research references: [Persian SMS corpus study](https://zenodo.org/records/7832188), [advertising SMS examples by Inboxino](https://inboxino.com/sample-text-of-advertising-sms/), [home and professional services examples by Sanjagh](https://sanjaghapp.com/blog/article/%DB%B3%DB%B0-%D9%85%D8%AA%D9%86-%D8%AA%D8%A8%D9%84%DB%8C%D8%BA%D8%A7%D8%AA%DB%8C-%D8%A8%D8%B1%D8%A7%DB%8C-%D9%85%D8%B4%D8%A7%D8%BA%D9%84-%D8%AE%D8%AF%D9%85%D8%A7%D8%AA%DB%8C), and [ticketing SMS examples by Farapayamak](https://farapayamak.ir/news/cinema-theater-concert-marketing/).
+
+## Rule version 12
+
+The sector vocabulary now covers agriculture and livestock, mining and manufacturing, energy and environmental services, commercial freight and customs, training and sports, crafts and home production, care services, and technical services. A sector-specific term must accompany a sales offer and an invitation to act, with a contact route. Trade-fair invitations require an explicit exhibition location or visitor-registration cue and an invitation or launch cue, with a contact route or opt-out footer.
+
+| Fabricated promotion | Similar message that stays visible |
+| --- | --- |
+| Wholesale livestock feed with a number for ordering | A notice that the recipient's feed shipment was unloaded |
+| Industrial machinery sold directly with a link to request a quotation | The recipient's issued invoice or shipment tracking notice |
+| Discounted solar installation with a booking link | A scheduled power outage due to maintenance |
+| A free trial lesson and contact number for a language school | A student's exam result or a school closure |
+| A trade-fair invitation advertising a new product and giving a booth number | A confirmed registration or an event cancellation |
+
+Sector coverage was compared with the [UN economic activity classification](https://unstats.un.org/unsd/classifications/Family/Detail/27) and with Iranian SMS providers' [exhibition](https://farapayamak.ir/news/exhibition-advertising/) and [education](https://hamkaransms.com/Blog/school-university-sms-panel-and-message-template-2090/) use cases.
