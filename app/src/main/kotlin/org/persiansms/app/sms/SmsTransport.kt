@@ -29,7 +29,7 @@ import java.io.Serializable
 import java.security.MessageDigest
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
-import org.persiansms.app.sms.classification.classifyOrNull
+import org.persiansms.app.sms.classification.analyzeOrNull
 import java.util.Locale
 
 internal const val MAX_OUTGOING_SMS_LENGTH = 255 * 160
@@ -197,11 +197,10 @@ internal class SmsTransport(
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
-                    val decision = withContext(Dispatchers.Default) { classifier.classifyOrNull(message.body, message.address) }
+                    val analysis = withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
                     adaptiveSpam.completeIncoming(
                         IncomingReceipt(message.key, id),
-                        decision,
-                        message.body,
+                        analysis,
                         message.address,
                         message.receivedAt.takeIf { recoveredId == null },
                     )

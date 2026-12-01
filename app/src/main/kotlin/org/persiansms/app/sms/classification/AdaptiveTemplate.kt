@@ -62,6 +62,9 @@ internal data class AdaptiveTemplate(
             "نیمبها" to "تخفیف", "ارزان" to "تخفیف", "رایگان" to "هدیه", "پاداش" to "هدیه",
             "لباس" to "پوشاک", "پکیج" to "بسته", "محصول" to "کالا",
         )
+        private val recommendationFields = Regex(
+            """(?m)^ *(?:نام (?:فروشگاه|برند|کالا|محصول|مشتری)|برند|شهر|فرستنده|محل فروش|کد (?:دعوت|ارجاع)) *[:：] *[^\n]{1,80}$""",
+        )
 
         fun create(
             body: String,
@@ -75,22 +78,30 @@ internal data class AdaptiveTemplate(
             ) return null
             val message = normalized ?: ClassificationText(body)
             val text = message.marketingText
-            val contextualReason = ContextualPromotions.adaptiveReason(message)
-            val reason = if (builtIn.archive) {
-                builtIn.reasons.firstOrNull { it != ClassificationReason.UNSUBSCRIBE }
-            } else {
-                PromotionDetector.adaptiveOffer(text) ?: contextualReason
-            } ?: return null
             val amounts = percent.replace(price.replace(text.replaceFirst(greeting, ""), " zzpricezz "), " zzpercentzz ")
             val dates = date.replace(calendarDay.replace(amounts, " zzdatezz "), " zzdatezz ")
             val masked = code.replace(dates) { "${it.groupValues[1]} zzcodezz" }
             val words = token.findAll(masked).take(129).map { if (it.value[0].isDigit()) "#" else it.value }.toList()
             if (words.size > 128 || words.filter { it.length >= 3 && it !in placeholders }.toSet().size < 6) return null
+            val contextualReason = ContextualPromotions.adaptiveReason(message)
+            val reason = if (builtIn.archive) {
+                builtIn.reasons.firstOrNull { it != ClassificationReason.UNSUBSCRIBE }
+            } else {
+                PromotionDetector.adaptiveOffer(message) ?: contextualReason
+            } ?: return null
             val context = contextLabels(text)
+            val intent = when (contextualReason) {
+                null -> null
+                ClassificationReason.PERSONALIZED_RECOMMENDATION -> {
+                    val content = recommendationFields.replace(message.campaignText, "")
+                    intentKey(contextLabels(MarketLifecycleCampaigns.recommendationContext(content)), contextualReason, salt)
+                }
+                else -> intentKey(context, contextualReason, salt)
+            }
             return AdaptiveTemplate(
                 digest(salt, "template:$VERSION", words.joinToString(" ")),
                 contextKey(context, salt),
-                contextualReason?.let { intentKey(context, it, salt) },
+                intent,
                 reason,
             )
         }
@@ -130,8 +141,8 @@ internal data class AdaptiveTemplate(
             return digest(salt, "intent:1", reason.name + " " + terms.joinToString(" "))
         }
 
-        fun sample(body: String, salt: String): String {
-            val text = ClassificationText(body).marketingText.replaceFirst(greeting, "")
+        fun sample(body: String, salt: String, normalized: ClassificationText? = null): String {
+            val text = (normalized ?: ClassificationText(body)).marketingText.replaceFirst(greeting, "")
             return digest(salt, "example:$VERSION", token.findAll(text).joinToString(" ") { it.value })
         }
 

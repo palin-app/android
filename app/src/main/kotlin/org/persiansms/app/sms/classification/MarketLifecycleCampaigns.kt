@@ -21,6 +21,29 @@ internal object MarketLifecycleCampaigns {
             """قیمت(?:ش|شان)? (?:کمتر شد|پایین امد|شکست)|(?:این بار|دوباره) به خرید برگرد(?:ید|ین)?|""" +
             """finish your purchase|complete checkout|price dropped""",
     ), 3)
+    private val recommendationSource = Cue(phrase(
+        """(?:بر اساس|با توجه به|بنا به) (?:بازدید(?:های)?|خرید(?:های)?|جستجو(?:های)?) (?:اخیر|قبلی)(?: شما|تان)?|""" +
+            """(?:چون|از انجایی که) [^.!؟؛;\n]{1,44} (?:خریدید|مشاهده کردید|جستجو کردید)|""" +
+            """based on (?:your )?(?:recent (?:views|searches|خرید)|what you (?:viewed|bought))|""" +
+            """bar asase (?:bazdid|josteju|خرید)(?: haye)? (?:akhir|ghabli)(?: shoma)?""",
+    ), 3)
+    private val recommendation = Cue(phrase(
+        """(?:پیشنهاد|انتخاب) (?:مخصوص|اختصاصی) (?:برای )?(?:شما|تو)|(?:به شما|برات(?:ون)?) پیشنهاد می ?کنیم|""" +
+            """ممکن است (?:از|به) (?:این|محصول)|(?:گزینه|محصول|کالا)(?: ?های)? (?:مشابه|مرتبط)|""" +
+            """منتخب سلیقه (?:شما|تو)|recommended for you|you might also like|similar (?:products|items)|""" +
+            """پیشنهاد (?:makhsoos|makhsus) (?:shoma|to)""",
+    ), 2)
+    private val discovery = Cue(phrase(
+        """(?:برای|جهت) مشاهده (?:پیشنهاد|مجموعه|محصول|کالا|لیست)|(?:مجموعه|مدل|محصول|کالا)(?: ?های)? """ +
+            """(?:را |رو )?(?:ببینید|بررسی کنید|امتحان کنید)|از (?:مجموعه|فروشگاه|ویترین) دیدن کنید|""" +
+            """browse (?:the |our )?(?:collection|selection)|explore (?:the |our )?(?:range|collection)|""" +
+            """majmooe (?:ra|ro) ببینید""",
+    ), 2)
+
+    fun recommendationContext(text: String): String = discovery.pattern.replace(
+        recommendation.pattern.replace(recommendationSource.pattern.replace(text, " "), " "),
+        " ",
+    )
     private val offerMoment = Cue(phrase(
         """(?:وقتشه|وقتش رسیده)|(?:واست|برات|برای شما) اماده(?: ?ست| است)|از دست(?:ش)? نده(?:ید|ین)?|""" +
             """دست خالی نمی ?ری(?:د|ن)?|مهمون (?:ما|خونه) باش(?:ید|ین)?|جدید(?:اش|اشون|هاش) رسید|""" +
@@ -135,6 +158,9 @@ internal object MarketLifecycleCampaigns {
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(browsing, followUp) ->
             ContextualPromotions.Match(ClassificationReason.CHECKOUT_REMINDER, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(recommendationSource, recommendation, discovery) ||
+            evidence.matches(recommendationSource, recommendation, action) ->
+            ContextualPromotions.Match(ClassificationReason.PERSONALIZED_RECOMMENDATION, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(driver, driverAction, earnings) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.PURCHASE_INCENTIVE)
         !completedPlan.containsMatchIn(evidence.text) &&

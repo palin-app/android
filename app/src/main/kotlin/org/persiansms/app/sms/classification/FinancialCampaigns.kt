@@ -98,6 +98,20 @@ internal object FinancialCampaigns {
             """(?:برای|لینک) (?:درخواست|استعلام|خرید|فعالسازی)|(?:درخواست اعتبار|استعلام بیمه) *(?:[:：][ \n]{0,8})?(?=$LINK)|""" +
             """قسطی(?:ش)? کنید|(?:بیمه|بیمه ?نامه)(?:ت|تان)? (?:را|رو) (?:بخرید|قسطی کنید)""",
     ), 3)
+    private val applicationInvitation = Cue(phrase(
+        """درخواست(?:تان| خود| وام| تسهیلات| اعتبار)? (?:را |رو )?(?:ثبت|ارسال|تکمیل) (?:کنید|نمایید)|""" +
+            """(?:ثبت|ارسال|تکمیل) (?:فرم )?درخواست (?:وام|تسهیلات|اعتبار)|""" +
+            """برای (?:درخواست|دریافت) (?:وام|تسهیلات|اعتبار)[ \n،]{1,6}(?:اقدام کنید|تماس بگیرید)|apply for financing""",
+    ), 3)
+    private val applicationTerms = Cue(phrase(
+        """بدون (?:نیاز به )?(?:ضامن|وثیقه|پیش ?پرداخت|اعتبارسنجی)|""" +
+            """(?:فقط|تنها) با (?:یک برگ چک|سفته(?: الکترونیکی)?)|بازپرداخت [0-9]{1,3} *ماهه|no guarantor required""",
+    ), 2)
+    private val publishedFinancingTerms = Cue(phrase(
+        """بدون (?:نیاز به )?(?:چک و ضامن|ضامن و وثیقه|ضامن و پیش ?پرداخت)|""" +
+            """(?:(?:فقط|تنها) )?با یک برگ چک و (?:بدون ضامن|بازپرداخت [0-9]{1,3} *ماهه)|""" +
+            """با بازپرداخت [0-9]{1,3} *ماهه و بدون (?:ضامن|وثیقه|پیش ?پرداخت)""",
+    ), 4)
     private val asset = Cue(phrase("""$ASSET(?: و $ASSET)?"""), 3)
     private val assetReady = Cue(phrase(
         """(?:طلا|نقره)(?:ی? (?:شما|تان)|ت|تون|تان) (?:اماده|منتظر)(?: ?ست| است)?""",
@@ -166,7 +180,9 @@ internal object FinancialCampaigns {
             evidence.matches(wallet, deadline, campaign, WEB) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.LINKED_OFFER, explicit = true)
         evidence.matches(loan, loanAction, loanTerms, WEB) ||
-            evidence.matches(financingPitch, financingAction, route = WEB) ->
+            evidence.matches(financingPitch, financingAction, route = WEB) ||
+            evidence.matches(loan, applicationInvitation, applicationTerms) ||
+            evidence.matches(loan, publishedFinancingTerms, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(metalBonus, metalOnboarding, route = WEB) ||
             evidence.matches(assetReady, metalOnboarding, benefit, WEB) ||

@@ -4,10 +4,15 @@ import kotlin.coroutines.cancellation.CancellationException
 
 internal fun interface MessageClassifier {
     fun classify(body: String, sender: String): ClassificationDecision
+
+    fun analyze(body: String, sender: String): MessageAnalysis = MessageAnalysis(body, classify(body, sender))
 }
 
 internal fun MessageClassifier.classifyOrNull(body: String, sender: String): ClassificationDecision? =
     classificationOrNull { classify(body, sender) }
+
+internal fun MessageClassifier.analyzeOrNull(body: String, sender: String): MessageAnalysis? =
+    classificationOrNull { analyze(body, sender) }
 
 internal inline fun <T> classificationOrNull(evaluate: () -> T): T? =
     try {
@@ -101,6 +106,7 @@ internal enum class ClassificationReason {
     TOPIC_BROADCAST,
     CONTEXTUAL_PROMOTION,
     EXPLICIT_SOLICITATION,
+    PERSONALIZED_RECOMMENDATION,
 }
 
 internal data class ClassificationDecision(
@@ -118,34 +124,48 @@ internal data class ClassificationDecision(
     val archiveFromSavedContact: Boolean get() = archive && ClassificationReason.EXPLICIT_SOLICITATION in reasons
 }
 
+internal class MessageAnalysis(
+    private val body: String,
+    val decision: ClassificationDecision,
+    private val text: ClassificationText? = null,
+) {
+    fun template(salt: String): AdaptiveTemplate? = try {
+        AdaptiveTemplate.create(body, decision, salt, text)
+    } catch (_: StackOverflowError) {
+        null
+    }
+
+    fun sample(salt: String): String = AdaptiveTemplate.sample(body, salt, text)
+}
+
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 26
+    const val VERSION = 27
 
     data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 
-    override fun classify(body: String, sender: String): ClassificationDecision {
-        val message = matchingText(body) ?: return ClassificationDecision(Classification.UNKNOWN)
-        return classify(message)
+    override fun classify(body: String, sender: String): ClassificationDecision = classify(matchingText(body))
+
+    override fun analyze(body: String, sender: String): MessageAnalysis = analyze(body)
+
+    private fun analyze(body: String): MessageAnalysis {
+        val text = matchingText(body)
+        return MessageAnalysis(body, classify(text), text)
     }
 
     fun classifyHistory(body: String, salt: String?): HistoryDecision? {
-        var text: ClassificationText? = null
-        val decision = classificationOrNull {
-            text = matchingText(body)
-            text?.let(::classify) ?: ClassificationDecision(Classification.UNKNOWN)
-        } ?: return null
-        val pattern = if (salt == null) null else try {
-            AdaptiveTemplate.create(body, decision, salt, text)
-        } catch (_: StackOverflowError) {
-            null
+        if (salt == null) {
+            val decision = classificationOrNull { classify(matchingText(body)) } ?: return null
+            return HistoryDecision(decision, null)
         }
-        return HistoryDecision(decision, pattern)
+        val analysis = classificationOrNull { analyze(body) } ?: return null
+        return HistoryDecision(analysis.decision, analysis.template(salt))
     }
 
     private fun matchingText(body: String): ClassificationText? =
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body)
 
-    private fun classify(message: ClassificationText): ClassificationDecision {
+    private fun classify(message: ClassificationText?): ClassificationDecision {
+        if (message == null) return ClassificationDecision(Classification.UNKNOWN)
         AuthenticationDetector.detect(message)?.let {
             return ClassificationDecision(
                 if (it.code != null) Classification.AUTHENTICATION else Classification.POSSIBLE_AUTHENTICATION,

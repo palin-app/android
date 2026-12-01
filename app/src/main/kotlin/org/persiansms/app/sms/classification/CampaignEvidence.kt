@@ -61,9 +61,11 @@ internal class CampaignEvidence(private val message: ClassificationText) {
     data class Cue(val pattern: Regex, val weight: Int)
 
     val text: String = message.campaignText
+    private val hasDial by lazy(LazyThreadSafetyMode.NONE) { dial.containsMatchIn(text) }
 
     fun matches(anchor: Cue, action: Cue, terms: Cue? = null, route: Route = Route.NONE): Boolean {
         if (anchor.weight + action.weight + (terms?.weight ?: 0) < PromotionRules.ARCHIVE_SCORE) return false
+        if (route != Route.NONE && !message.hasLink && (route != Route.PURCHASE || !hasDial)) return false
         return anchor.pattern.findAll(text).take(PromotionRules.MATCH_LIMIT).any { subject ->
             val start = (subject.range.first - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)
             val end = (subject.range.last + PromotionRules.CONTEXT_DISTANCE + 1).coerceAtMost(text.length)
@@ -71,11 +73,14 @@ internal class CampaignEvidence(private val message: ClassificationText) {
             val subjectStart = subject.range.first - start
             val subjectEnd = subject.range.last - start
             if (!hasRoute(window, route)) return@any false
+            val termMatches by lazy(LazyThreadSafetyMode.NONE) {
+                terms?.pattern?.findAll(window)?.take(PromotionRules.MATCH_LIMIT)?.map(MatchResult::range)?.filter {
+                    it.last < subjectStart || it.first > subjectEnd
+                }?.toList().orEmpty()
+            }
             action.pattern.findAll(window).take(PromotionRules.MATCH_LIMIT).any { cta ->
                 (cta.range.last < subjectStart || cta.range.first > subjectEnd) &&
-                    (terms == null || terms.pattern.findAll(window).take(PromotionRules.MATCH_LIMIT).any { term ->
-                        (term.range.last < subjectStart || term.range.first > subjectEnd) && !term.overlaps(cta)
-                    })
+                    (terms == null || termMatches.any { it.last < cta.range.first || it.first > cta.range.last })
             }
         }
     }

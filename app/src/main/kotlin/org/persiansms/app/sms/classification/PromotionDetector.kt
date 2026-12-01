@@ -3,11 +3,19 @@ package org.persiansms.app.sms.classification
 internal object PromotionDetector {
     data class Evidence(val archive: Boolean, val reasons: Set<ClassificationReason>)
 
-    private data class Cue(val rule: PromotionRule, val range: IntRange) {
+    data class Cue(val rule: PromotionRule, val range: IntRange) {
         fun near(other: Cue): Boolean {
             val distance = maxOf(range.first - other.range.last, other.range.first - range.last)
             return distance in 1..PromotionRules.CONTEXT_DISTANCE
         }
+    }
+
+    class ScoredEvidence(text: String) {
+        val offers = cues(PromotionRules.offers, text).filterNot { cue ->
+            val end = cue.range.last + 1
+            PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length)))
+        }
+        val supporting by lazy(LazyThreadSafetyMode.NONE) { cues(PromotionRules.supporting, text) }
     }
 
     fun detect(message: ClassificationText): Evidence {
@@ -28,13 +36,9 @@ internal object PromotionDetector {
         template?.let { reason ->
             return archived(footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }
-        val offers = cues(PromotionRules.offers, text).filterNot { cue ->
-            val end = cue.range.last + 1
-            PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length)))
-        }
-        val supporting = if (offers.isEmpty()) emptyList() else cues(PromotionRules.supporting, text)
+        val offers = message.scoredPromotion.offers
         for (offer in offers) {
-            val linked = corroboration(offer, supporting)
+            val linked = corroboration(offer, message.scoredPromotion.supporting)
             val textScore = offer.rule.weight + linked.sumOf { it.rule.weight }
             if (textScore < PromotionRules.MIN_TEXT_SCORE) continue
 
@@ -81,34 +85,43 @@ internal object PromotionDetector {
         }
         val generalOffer = offer.rule.weight == PromotionRules.GENERAL_OFFER_WEIGHT
         val available = supporting.filter { it.rule.reason != offer.rule.reason && offer.near(it) }
-        val action = available.filter { cue ->
+        val actions = available.filter { cue ->
             cue.rule.part == PromotionPart.ACTION &&
                 (requiredAction == null || cue.rule.reason == requiredAction) &&
                 (!generalOffer || cue.rule.reason != ClassificationReason.QUALIFYING_PURCHASE)
-        }.maxByOrNull { it.rule.weight }
+        }
         val needsAction = requiredAction != null || generalOffer || offer.rule.reason == ClassificationReason.CASHBACK_OFFER
+        val action = actions.maxByOrNull { it.rule.weight }
         if (needsAction && action == null) return emptyList()
 
-        val deadline = available.firstOrNull { it.rule.part == PromotionPart.DEADLINE && (action == null || it.near(action)) }
-        val terms = available.firstOrNull {
-            it.rule.part == PromotionPart.TERMS && (action == null || it.near(action)) && (deadline == null || it.near(deadline))
+        fun compatibleWith(candidate: Cue?): List<Cue> {
+            val deadline = available.firstOrNull {
+                it.rule.part == PromotionPart.DEADLINE && (candidate == null || it.near(candidate))
+            }
+            val terms = available.firstOrNull {
+                it.rule.part == PromotionPart.TERMS && (candidate == null || it.near(candidate)) &&
+                    (deadline == null || it.near(deadline))
+            }
+            return listOfNotNull(candidate, deadline, terms)
         }
-        return listOfNotNull(action, deadline, terms)
+
+        val preferred = compatibleWith(action)
+        if (offer.rule.weight + preferred.sumOf { it.rule.weight } >= PromotionRules.ARCHIVE_SCORE) return preferred
+        return actions.fold(preferred) { best, candidate ->
+            if (candidate == action) best else {
+                val alternate = compatibleWith(candidate)
+                if (alternate.sumOf { it.rule.weight } > best.sumOf { it.rule.weight }) alternate else best
+            }
+        }
     }
 
-    fun adaptiveOffer(text: String): ClassificationReason? {
-        val offers = cues(PromotionRules.offers, text)
-            .filter { it.rule.weight == PromotionPart.OFFER.weight }
-        if (offers.isEmpty()) return null
-        val supporting = cues(PromotionRules.supporting, text)
-        return offers.firstOrNull { cue ->
-            val end = cue.range.last + 1
-            !PromotionRules.retractedOffer.containsMatchIn(text.substring(end, (end + 40).coerceAtMost(text.length))) &&
-                corroboration(cue, supporting).any {
+    fun adaptiveOffer(message: ClassificationText): ClassificationReason? =
+        message.scoredPromotion.offers.firstOrNull { cue ->
+            cue.rule.weight == PromotionPart.OFFER.weight &&
+                corroboration(cue, message.scoredPromotion.supporting).any {
                     it.rule.weight >= PromotionPart.TERMS.weight && it.rule.pattern != PromotionRules.linkPointer
                 }
         }?.rule?.reason
-    }
 
     private fun hasNearbyLink(text: String, cues: List<Cue>): Boolean {
         val start = (cues.minOf { it.range.first } - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)

@@ -30,8 +30,9 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.sms.classification.AdaptiveTemplate
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationDecision
+import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
-import org.persiansms.app.sms.classification.classifyOrNull
+import org.persiansms.app.sms.classification.analyzeOrNull
 import java.util.UUID
 
 internal class AdaptiveSpamRepository(
@@ -124,9 +125,14 @@ internal class AdaptiveSpamRepository(
         val examples = withContext(Dispatchers.Default) {
             incoming.mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
-                val base = OfflineMessageClassifier.classifyOrNull(row.body, row.address) ?: return@mapNotNull null
-                val template = template(row.body, base, prefs.salt) ?: return@mapNotNull null
-                template to AdaptiveFeedback(fingerprint = template.key, smsId = row.id, sample = AdaptiveTemplate.sample(row.body, prefs.salt), spam = spam)
+                val analysis = OfflineMessageClassifier.analyzeOrNull(row.body, row.address) ?: return@mapNotNull null
+                val template = analysis.template(prefs.salt) ?: return@mapNotNull null
+                template to AdaptiveFeedback(
+                    fingerprint = template.key,
+                    smsId = row.id,
+                    sample = analysis.sample(prefs.salt),
+                    spam = spam,
+                )
             }
         }
         for ((template, vote) in examples) {
@@ -160,20 +166,20 @@ internal class AdaptiveSpamRepository(
 
     suspend fun completeIncoming(
         receipt: IncomingReceipt,
-        builtIn: ClassificationDecision?,
-        body: String,
+        analysis: MessageAnalysis?,
         sender: String,
         archiveAt: Long?,
     ): Boolean {
-        val prefs = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }
-        val pattern = if (prefs != null && builtIn != null) {
-            withContext(Dispatchers.Default) { template(body, builtIn, prefs.salt) }
+        val builtIn = analysis?.decision
+        val pattern = if (analysis != null && analysis.decision.protection.isEmpty()) {
+            val salt = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }?.salt
+            salt?.let { withContext(Dispatchers.Default) { analysis.template(it) } }
         } else null
         val rules = pattern?.let { matchingRules(it) }.orEmpty()
         val origin = builtIn?.let { archiveOrigin(it, rules) }
         val saved = if (archiveAt != null && origin != null) contacts.savedNumbers() else null
         val shouldArchive = saved != null && (!saved.containsContact(sender) ||
-            (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact))
+            (origin == ArchivedMessage.BUILT_IN && builtIn?.archiveFromSavedContact == true))
         return database.withTransaction {
             if (pattern != null) {
                 dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
@@ -396,12 +402,6 @@ internal class AdaptiveSpamRepository(
             base.classification == Classification.UNKNOWN && rules.any { it.filters } -> ArchivedMessage.LEARNED
             else -> null
         }
-    }
-
-    private fun template(body: String, base: ClassificationDecision, salt: String): AdaptiveTemplate? = try {
-        AdaptiveTemplate.create(body, base, salt)
-    } catch (_: StackOverflowError) {
-        null
     }
 
     private suspend fun preferences(): AdaptivePreferences {

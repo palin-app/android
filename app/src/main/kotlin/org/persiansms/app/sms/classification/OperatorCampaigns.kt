@@ -30,6 +30,10 @@ internal object OperatorCampaigns {
             """(?:بسته به|با توجه به) کیفیت|(?:بدون|با کمترین) قطعی|از بین (?:سه|[0-9]) اپراتور|""" +
             """شبکه دلخواه(?:ت|تان|تون)? (?:رو|را) انتخاب""",
     ), 2)
+    private val networkMode = Cue(phrase(
+        """(?:انتخاب|تغییر) (?:دستی|خودکار)|(?:حالت|روش) (?:دستی|خودکار)|اپراتور دلخواه(?:ت|تان)?|""" +
+            """(?:بین|از میان) (?:شبکه|اپراتور)(?: ?های)? (?:مختلف|موجود)""",
+    ), 2)
     private val gifted = Cue(phrase(
         """(?:اینترنت|بسته(?: اینترنت)?) هدیه[^.!؟؛;\n]{0,42} (?:فعال شد(?:ه است)?|فعال گردید)""",
     ), 3)
@@ -60,11 +64,12 @@ internal object OperatorCampaigns {
             !giftEligibility.containsMatchIn(clause)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
-        if (EssentialRules.datedCallNotice.containsMatchIn(message.lines) || planStatus.containsMatchIn(evidence.text)) return null
+        if (message.hasDatedCallNotice || planStatus.containsMatchIn(evidence.text)) return null
         val packageOffer = evidence.matches(bundle, allowance, price, PURCHASE) ||
             evidence.matches(bundle, bundleAction, allowance, PURCHASE)
         val acquisition = !EssentialRules.completedNetworkSelection.containsMatchIn(message.lines) &&
-            evidence.matches(network, networkAction, networkBenefit, PURCHASE)
+            (evidence.matches(network, networkAction, networkBenefit, PURCHASE) ||
+                evidence.matches(network, networkAction, networkMode, PURCHASE))
         return if (message.hasGiftCampaign || packageOffer || acquisition) {
             ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         } else null

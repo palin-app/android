@@ -73,6 +73,11 @@ internal object InstitutionalCampaigns {
             """به (?:رویداد|جشنواره) بپیوندید|بلیت(?: را)? (?:بگیرید|تهیه کنید)|""" +
             """پخش زنده|دنبال کنید|(?:ببینید|مشاهده) *[:：]""",
     ), 3)
+    private val openCall = Cue(phrase(
+        """فراخوان (?:ارسال|دریافت|پذیرش) (?:طرح|ایده|اثر|مقاله)|""" +
+            """(?:مهلت|فرصت) ارسال (?:طرح|ایده|اثر|مقاله)|ثبتنام (?:عمومی|ازاد)|""" +
+            """open call for (?:proposals|submissions)|call for (?:papers|entries)""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(occasion, greeting, organization) ||
@@ -83,7 +88,8 @@ internal object InstitutionalCampaigns {
             evidence.matches(publicEvent, attendance, schedule) ||
             evidence.matches(publicEvent, attendance, organization, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
-        evidence.matches(event, eventInvitation, schedule) || evidence.matches(event, eventInvitation, organization, WEB) ->
+        evidence.matches(event, eventInvitation, schedule) || evidence.matches(event, eventInvitation, organization, WEB) ||
+            evidence.matches(event, eventInvitation, openCall) ->
             ContextualPromotions.Match(ClassificationReason.EVENT_INVITATION, ClassificationReason.BRAND_OUTREACH)
         else -> null
     }

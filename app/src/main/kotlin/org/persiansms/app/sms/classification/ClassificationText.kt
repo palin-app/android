@@ -9,7 +9,12 @@ internal class ClassificationText(body: String) {
     private val withLinkSlots = replaceLinks(normalized)
     val textWithLinks = UnsubscribeRules.strip(withLinkSlots)
     val hasUnsubscribe = withLinkSlots != textWithLinks
+    val hasLink = LINK in textWithLinks
     val lines = textWithLinks.replace(LINK, ' ')
+    val hasDatedCallNotice by lazy(LazyThreadSafetyMode.NONE) {
+        "تماس از " in lines && EssentialRules.datedCallNotice.containsMatchIn(lines)
+    }
+    val hasBankingReference by lazy(LazyThreadSafetyMode.NONE) { EssentialRules.bankingReference.containsMatchIn(lines) }
     val clauses by lazy(LazyThreadSafetyMode.NONE) {
         separators.split(lines).mapNotNull { it.trim().takeIf(String::isNotEmpty) }
     }
@@ -21,7 +26,7 @@ internal class ClassificationText(body: String) {
     val promotionText by lazy(LazyThreadSafetyMode.NONE) { PromotionLanguage.normalize(marketingText) }
     val campaignText by lazy(LazyThreadSafetyMode.NONE) { CampaignText.normalize(promotionText) }
     val campaignDomains by lazy(LazyThreadSafetyMode.NONE) {
-        if (LINK !in textWithLinks) emptySet() else {
+        if (!hasLink) emptySet() else {
             normalized.lineSequence().filterNot { UnsubscribeRules.isFooter(replaceLinks(it)) }
                 .flatMap { url.findAll(it) }
                 .mapNotNull { found -> urlHost.find(found.value.trimEnd('.', '،', '؛'))?.groupValues?.get(1) }
@@ -31,18 +36,18 @@ internal class ClassificationText(body: String) {
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(this, campaignEvidence) }
     val hasConditionalTradingCredit by lazy(LazyThreadSafetyMode.NONE) {
-        LINK in textWithLinks && !EssentialRules.bankingReference.containsMatchIn(lines) &&
+        hasLink && !hasBankingReference &&
             TradingOutreach.hasConditionalCredit(campaignEvidence)
     }
     val hasBalanceTransferReward by lazy(LazyThreadSafetyMode.NONE) {
-        LINK in textWithLinks && !EssentialRules.bankingReference.containsMatchIn(lines) &&
+        hasLink && !hasBankingReference &&
             TradingOutreach.hasBalanceTransferReward(campaignEvidence)
     }
     val hasGiftCampaign by lazy(LazyThreadSafetyMode.NONE) {
         "هدیه" in lines && OperatorCampaigns.hasGiftCampaign(campaignEvidence)
     }
     val hasBalanceGrowthOffer by lazy(LazyThreadSafetyMode.NONE) {
-        LINK in textWithLinks && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
+        hasLink && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
     }
     val hasSignInReward by lazy(LazyThreadSafetyMode.NONE) { AcquisitionCampaigns.hasSignInReward(campaignEvidence) }
     val hasRenewalOffer by lazy(LazyThreadSafetyMode.NONE) {
@@ -58,10 +63,10 @@ internal class ClassificationText(body: String) {
                 hasRenewalOffer -> ContextualPromotions.Match(
                     ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_INCENTIVE,
                 )
-                LINK in campaignText -> DigitalDiscoveryCampaigns.match(campaignEvidence)
+                hasLink -> DigitalDiscoveryCampaigns.match(campaignEvidence)
                 else -> null
             }
-            ?: (if (EssentialRules.datedCallNotice.containsMatchIn(lines)) null else LifecycleOffers.match(campaignEvidence))
+            ?: (if (hasDatedCallNotice) null else LifecycleOffers.match(campaignEvidence))
             ?: structuredCampaign()
     }
 
@@ -79,6 +84,7 @@ internal class ClassificationText(body: String) {
             ?: OperatorCampaigns.match(this, campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
+    val scoredPromotion by lazy(LazyThreadSafetyMode.NONE) { PromotionDetector.ScoredEvidence(marketingText) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")

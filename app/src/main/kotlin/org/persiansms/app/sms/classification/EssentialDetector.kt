@@ -81,7 +81,7 @@ internal object EssentialDetector {
 
     private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
         val text = message.lines
-        if (datedCallNotice.containsMatchIn(text) && message.hasSignInReward) return true
+        if (message.hasDatedCallNotice && (hasCompletedDatedCall(text) || message.hasSignInReward)) return true
         if (completedNetworkSelection.containsMatchIn(text)) return true
         if ("بسته" !in text && "اینترنت" !in text && "سیم" !in text) return false
         message.clauses.any { clause ->
@@ -93,6 +93,13 @@ internal object EssentialDetector {
                 mobileUsage.containsMatchIn(text)) ||
             (mobileUsageWindow.containsMatchIn(text) && mobileUsageRate.containsMatchIn(text)) ||
             (mobileActivation.containsMatchIn(text) && mobileBalanceQuery.containsMatchIn(text))
+    }
+
+    private fun hasCompletedDatedCall(text: String): Boolean = with(EssentialRules) {
+        val completed = completedCallNotice.findAll(text).take(PromotionRules.MATCH_LIMIT).toList()
+        completed.isNotEmpty() && datedCallNotice.findAll(text).take(PromotionRules.MATCH_LIMIT).any { dated ->
+            completed.any(dated::overlaps)
+        }
     }
 
     private fun hasBankingFields(clauses: List<String>): Boolean = with(EssentialRules) {
@@ -116,7 +123,7 @@ internal object EssentialDetector {
         val before = clause.substring((evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0), evidence.range.first)
         return (conditionalRewardTail.containsMatchIn(after) || conditionalRewardLead.containsMatchIn(before)) &&
             creditSubject.containsMatchIn(evidence.value) &&
-            !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
+            !message.hasBankingReference &&
             message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER
     }
 
@@ -136,7 +143,7 @@ internal object EssentialDetector {
         if (transferInvitationLead.containsMatchIn(before) && message.hasBalanceTransferReward) return true
         return (promotionalBalance.containsMatchIn(after) &&
             message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER) ||
-            (balanceConversion.containsMatchIn(after) && !EssentialRules.bankingReference.containsMatchIn(message.lines) &&
+            (balanceConversion.containsMatchIn(after) && !message.hasBankingReference &&
                 message.hasBalanceGrowthOffer)
     }
 

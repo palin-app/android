@@ -201,3 +201,11 @@ Institutional greetings require a public occasion or an organizational signature
 Investment publicity combines an investment vehicle with yield, solicitation, or project documentation. A linked trading reward can qualify when a deposit claim is followed by a first-trade condition or a referral and payout. Financial references and structured account fields keep priority. A telecom gift can qualify when the activation is paired with an entertainment invitation and a separate campaign cue. Dated activation, expiry, usage, balance, and missed-call evidence guard package and network promotions.
 
 Historical classification continues to use 128-message pages, up to four workers, and ordered persistence. These campaign reasons feed the existing adaptive matcher. Saved contacts, individual manual decisions, and stored feedback retain their precedence.
+
+## Built-in rule version 27
+
+Incoming classification, historical review, and manual training share the same per-message normalization and scored cues. Campaign rules skip route-dependent matching when the message lacks the required route. If the preferred call to action overlaps useful support and leaves an offer below the archive threshold, the scorer can evaluate a different independent action. The existing threshold and required action types still apply.
+
+Personalized recommendations require separate evidence of prior browsing, searching, or buying, a recommendation, and an invitation to explore or acquire the goods. Explicit application instructions and lending terms can corroborate an offer without a link. A published lending offer may also qualify from paired financing terms and a content link. Public calls for submissions require a separate event subject and participation cue. An opt-in network-mode pitch requires a network subject, selection terms, and an activation route. Completed service events and corroborated dated missed-call notices keep their priority alongside promotions.
+
+For personalized recommendations, the intent fingerprint can generalize recognized cue wording and labeled variable fields while requiring six distinct substantive words. Exact and ordered context fingerprints preserve their existing formats. Manual decisions and matching negative feedback retain priority. The routing decision remains binary.
