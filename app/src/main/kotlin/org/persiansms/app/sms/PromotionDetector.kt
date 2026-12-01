@@ -31,6 +31,8 @@ internal object PromotionDetector {
 
             val fingerprint = (linked + offer).sortedBy { it.range.first }.map { it.rule.part }
             val link = hasNearbyLink(text, linked + offer)
+            if (offer.rule.reason == ClassificationReason.SURVEY_INVITATION && !link) continue
+            if (offer.rule.reason == ClassificationReason.PRODUCT_ANNOUNCEMENT && !link && !message.hasUnsubscribe) continue
             val campaign = CampaignTemplates.matches(fingerprint) && (link || message.hasUnsubscribe || linked.size > 1)
             val context = campaign || broadcast || link
             val score = textScore + if (context) PromotionRules.CONTEXT_WEIGHT else 0
@@ -64,7 +66,8 @@ internal object PromotionDetector {
                 (requiredAction == null || cue.rule.reason == requiredAction) &&
                 (!generalOffer || cue.rule.reason != ClassificationReason.QUALIFYING_PURCHASE)
         }.maxByOrNull { it.rule.weight }
-        if ((requiredAction != null || generalOffer) && action == null) return emptyList()
+        val needsAction = requiredAction != null || generalOffer || offer.rule.reason == ClassificationReason.CASHBACK_OFFER
+        if (needsAction && action == null) return emptyList()
 
         val deadline = available.firstOrNull { it.rule.part == PromotionPart.DEADLINE && (action == null || it.near(action)) }
         val terms = available.firstOrNull {

@@ -4,7 +4,7 @@ import org.persiansms.app.data.PersianSearch
 
 internal class ClassificationText(body: String) {
     private val normalized = body.lineSequence().joinToString("\n", transform = ::normalizeLine)
-    private val withLinkSlots = url.replace(normalized, " $LINK ")
+    private val withLinkSlots = replaceLinks(normalized)
     val textWithLinks = UnsubscribeRules.strip(withLinkSlots)
     val hasUnsubscribe = withLinkSlots != textWithLinks
     val lines = textWithLinks.replace(LINK, ' ')
@@ -19,7 +19,7 @@ internal class ClassificationText(body: String) {
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
         val hash = body.lineSequence().map { it.trim() }.lastOrNull {
-            it.isNotEmpty() && !UnsubscribeRules.isFooter(url.replace(normalizeLine(it), " $LINK "))
+            it.isNotEmpty() && !UnsubscribeRules.isFooter(replaceLinks(normalizeLine(it)))
         }
         hash != null && ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
             (hasRetrieverPrefix || hash.any { it.isDigit() || it == '+' || it == '/' } ||
@@ -34,6 +34,9 @@ internal class ClassificationText(body: String) {
         private val url = Regex(
             """(?<![\p{L}\p{N}@])(?:(?:https?://|www\.)[^\s<>؟؛،!]+|""" +
                 """(?:[a-z0-9][a-z0-9-]{0,62}\.){1,6}(?:[a-z]{2,24}|ایران)(?![\p{L}\p{N}])(?:[/:?#][^\s<>؟؛،!]*)?)""",
+        )
+        private val optOutLinkFooter = Regex(
+            """(?m)^ *(?:لغو *[:：]? *)?(?:https?://)?(?:www\.)?11l\.eu/[a-z0-9][a-z0-9/_-]{0,62}[ .!،؛-]{0,6}(?=\s*\z)""",
         )
         private val separators = Regex("""[\n!?؟؛;…]+|(?<![0-9])\.+|\.+(?![0-9])""")
         private val repeatedPunctuation = Regex("""([.!?؟،؛*_•])\1+""")
@@ -51,6 +54,9 @@ internal class ClassificationText(body: String) {
             PersianSearch.normalize(invisibles.replace(line.replace('\u200b', ' '), ""))
                 .replace('آ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('ٱ', 'ا')
                 .replace('ۀ', 'ه').replace('ة', 'ه').replace('ئ', 'ی')
+
+        private fun replaceLinks(text: String): String =
+            url.replace(optOutLinkFooter.replace(text, "لغو"), " $LINK ")
     }
 }
 
