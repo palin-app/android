@@ -118,6 +118,10 @@ internal object RetailAndOutreachCampaigns {
         """فراخوان(?: عمومی| سراسری| مردمی)|دعوت (?:عمومی|همگانی)|کمک(?: ?های)? مردمی|از عموم(?: مردم)?|""" +
             """تا پایان پویش|از طریق درگاه|همه می توانند|همه دعوتید""",
     ), 2)
+    private val donationRoute = Cue(phrase(
+        """(?:درگاه|لینک) (?:پرداخت|کمک|نذورات)|(?:شماره کارت|شماره حساب|شبا) (?:پویش|خیریه|نذورات)|""" +
+            """پرداخت به حساب (?:خیریه|پویش)|شماره کارت *[:：] *[0-9][0-9 -]{13,24}[0-9]""",
+    ), 2)
     private val newsletter = Cue(phrase(
         """خبرنامه (?:روزانه|هفتگی|سیاسی)|کانال (?:اخبار|خبری)|اخبار (?:لحظه ?ای|سیاسی|انتخابات)|""" +
             """(?:تازه ?ترین|مهم ?ترین) اخبار (?:روز|انتخابات|سیاسی)""",
@@ -155,7 +159,8 @@ internal object RetailAndOutreachCampaigns {
             evidence.matches(publicSubject, publicAction, publicFrame) ->
                 ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION, explicit = true)
             evidence.matches(fundraiser, contribution, distribution, WEB) ||
-                evidence.matches(fundraiser, contribution, distribution) && message.hasUnsubscribe ->
+                evidence.matches(fundraiser, contribution, distribution) && message.hasUnsubscribe ||
+                evidence.matches(fundraiser, contribution, donationRoute) ->
                 ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
             evidence.matches(newsletter, followNews, newsletterPitch, WEB) ->
                 ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)

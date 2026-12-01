@@ -3,7 +3,9 @@ package org.persiansms.app.sms.classification
 import org.persiansms.app.text.PersianSearch
 
 internal class ClassificationText(body: String) {
-    private val normalized = body.lineSequence().joinToString("\n", transform = ::normalizeLine)
+    private val normalized = splitLinkPrefix.replace(body.lineSequence().joinToString("\n", transform = ::normalizeLine)) {
+        it.groupValues[1]
+    }
     private val withLinkSlots = replaceLinks(normalized)
     val textWithLinks = UnsubscribeRules.strip(withLinkSlots)
     val hasUnsubscribe = withLinkSlots != textWithLinks
@@ -33,7 +35,7 @@ internal class ClassificationText(body: String) {
     }
     val hasSignInReward by lazy(LazyThreadSafetyMode.NONE) { AcquisitionCampaigns.hasSignInReward(campaignEvidence) }
     val hasRenewalOffer by lazy(LazyThreadSafetyMode.NONE) {
-        LINK in textWithLinks && DigitalDiscoveryCampaigns.hasRenewalOffer(campaignEvidence)
+        DigitalDiscoveryCampaigns.hasRenewalOffer(campaignEvidence)
     }
     val expandedCampaign by lazy(LazyThreadSafetyMode.NONE) {
         financialCampaign ?: RetailAndOutreachCampaigns.match(this, campaignEvidence)
@@ -48,6 +50,7 @@ internal class ClassificationText(body: String) {
                 LINK in campaignText -> DigitalDiscoveryCampaigns.match(campaignEvidence)
                 else -> null
             }
+            ?: if (EssentialRules.datedCallNotice.containsMatchIn(lines)) null else LifecycleOffers.match(campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
@@ -67,6 +70,9 @@ internal class ClassificationText(body: String) {
         const val LINK = '\ufffc'
 
         private val invisibles = Regex("""[\p{Cf}\u034f\ufe00-\ufe0f&&[^\u200c]]""")
+        private val splitLinkPrefix = Regex(
+            """(?<![\p{L}\p{N}@])(https?://|www\.) *\n *(?=[a-z0-9][a-z0-9-]{0,62}\.[a-z])""",
+        )
         private val url = Regex(
             """(?<![\p{L}\p{N}@])(?:(?:https?://|www\.)[^\s<>؟؛،!]+|""" +
                 """(?:[a-z0-9][a-z0-9-]{0,62}\.){1,6}(?:[a-z]{2,24}|ایران)(?![\p{L}\p{N}])(?:[/:?#][^\s<>؟؛،!]*)?)""",

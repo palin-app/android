@@ -22,6 +22,13 @@ internal object FinancialCampaigns {
     private val depositStyle = Cue(Regex(
         """(?<![\p{L}\p{N}])\+ *$CASH +(?:اعتبار +)?(?:به|برای) $ACCOUNT(?![\p{L}\p{N}])""",
     ), 4)
+    private val merchantCredit = Cue(Regex(
+        """(?<![\p{L}\p{N}])\+ *$CASH +(?:به|برای) حساب (?:فروشگاه|خرید|اعتباری فروشگاه)(?![\p{L}\p{N}])""",
+    ), 4)
+    private val walletHeadline = Cue(phrase(
+        """$CASH به کیف(?: ?پول)?(?: شما|تان|ت)? (?:واریز|اضافه|شارژ) شد|""" +
+            """(?:اعتبار|پاداش) $CASH (?:اماده|منتظر)(?: است|ته)?""",
+    ), 4)
     private val claim = Cue(phrase(
         """فعالسازی(?: (?:و افزایش موجودی|هدیه|اعتبار|پاداش))?|افزایش موجودی|""" +
             """(?:اولین|نخستین) خرید|(?:با|به ازای) هر خرید|با هر پرداخت|""" +
@@ -76,7 +83,8 @@ internal object FinancialCampaigns {
     private val loanTerms = Cue(phrase(
         """$CASH|(?:بدون|با) (?:پیش ?پرداخت|سفته|ضامن|وثیقه|چک)|""" +
             """فقط (?:با|تا)|در کمتر از [0-9]{1,3} (?:ساعت|روز)|""" +
-            """(?:اقساط|بازپرداخت) [0-9]{1,3} ماهه|[0-9]{1,3} قسط|اعتبار (?:فوری|انلاین)""",
+            """(?:قسطی|بازپرداخت) [0-9]{1,3} ماهه|[0-9]{1,3} قسط|اعتبار (?:فوری|انلاین)|""" +
+            """بدون اعتبارسنجی|(?:قسطی|بازپرداخت) بلند ?مدت""",
     ), 2)
     private val financingPitch = Cue(phrase(
         """(?:تا|سقف) $CASH (?:وام|اعتبار خرید|قدرت خرید)|اعتبار(?: برای)? (?:خرید|خرید کالا|خرید از فروشگاه)|""" +
@@ -142,8 +150,11 @@ internal object FinancialCampaigns {
         evidence.matches(balanceSource, topUpAction, balanceGrowth, WEB)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(promise, qualifying, promiseDetail) ->
+        evidence.matches(promise, qualifying, promiseDetail) ||
+            evidence.matches(walletHeadline, qualifying, promiseDetail) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE, explicit = true)
+        evidence.matches(merchantCredit, deadline) ->
+            ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.LIMITED_TIME)
         message.hasBalanceGrowthOffer ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(promise, loanAction, loanTerms, WEB) ||

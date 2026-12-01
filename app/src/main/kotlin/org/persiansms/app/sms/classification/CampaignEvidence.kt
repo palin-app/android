@@ -7,7 +7,8 @@ internal object CampaignText {
     private val percentFirst = Regex("""(?<![0-9])[%٪] *([0-9]{1,3}(?:[.٫,][0-9]{1,2})?)(?![0-9])""")
     private val percentLast = Regex("""(?<![0-9])([0-9]{1,3}(?:[.٫,][0-9]{1,2})?) *(?:[%٪]|درصد(?:ی)?)(?![\p{L}\p{N}])""")
     private val shortToman = Regex("""(?<![\p{L}\p{N}])([0-9]{1,8}) *ت(?![\p{L}\p{N}])""")
-    private val thousands = Regex("""(?<![0-9])[0-9]{1,3}(?:[,٬][0-9]{3}){1,4}(?![0-9])""")
+    private val thousands = Regex("""(?<![0-9])[0-9]{1,3}(?: ?[,٬] ?[0-9]{3}){1,4}(?![0-9])""")
+    private val persianHashtagSeparator = Regex("""(?<=\p{sc=Arabic})_+(?=\p{sc=Arabic})""")
     private val colloquial = listOf(
         ClassificationRules.phrase("""سبد ?خرید(?: ?(?:م|ت|ش|مون|تون|شون|مان|تان|شان))?""") to "سبدخرید",
         ClassificationRules.phrase("""پیشنهاد ?(?:مون|تون|شون)""") to "پیشنهاد",
@@ -21,6 +22,14 @@ internal object CampaignText {
         ClassificationRules.phrase("""tamasha (?:kon|konid|konin)""") to "تماشا کنید",
         ClassificationRules.phrase("""nasb (?:kon|konid|konin)""") to "نصب کنید",
         ClassificationRules.phrase("""tamdid (?:kon|konid|konin)""") to "تمدید کنید",
+        ClassificationRules.phrase("""تمدیدش (?:کنید|کنین)|tamdid[ -]?esh kon(?:id)?""") to "تمدید کنید",
+        ClassificationRules.phrase("""عضو (?:شو|شین)|ozv sho(?:id)?""") to "عضو شوید",
+        ClassificationRules.phrase("""بفروش|بفروشین|befroosh(?:id)?""") to "بفروشید",
+        ClassificationRules.phrase("""جا بگیر(?:ید|ین)?|ja begir(?:id)?""") to "جا بگیرید",
+        ClassificationRules.phrase("""ووچر|وچر""") to "کوپن",
+        ClassificationRules.phrase("""black[ -]?friday|بلک ?فرایدی|بلک ?فرای ?دی""") to "جمعه سیاه",
+        ClassificationRules.phrase("""black[ -]?week|بلک ?ویک""") to "هفته سیاه",
+        ClassificationRules.phrase("""cyber[ -]?monday|سایبر ?ماندی""") to "دوشنبه سایبری",
         ClassificationRules.phrase("""دیجی[.-]کالا""") to "دیجی کالا",
         ClassificationRules.phrase("""اسنپ[.-]فود""") to "اسنپ فود",
         ClassificationRules.phrase("""فعالش (?:کن(?:ید|ین)?|کنین)|(?:faal|fa'al) kon(?:id|in)?""") to "فعالسازی کنید",
@@ -32,7 +41,8 @@ internal object CampaignText {
     )
 
     fun normalize(text: String): String {
-        val separated = horizontalSpace.replace(separators.replace(bullets.replace(text, "\n"), " "), " ")
+        val spacedTags = persianHashtagSeparator.replace(text, " ")
+        val separated = horizontalSpace.replace(separators.replace(bullets.replace(spacedTags, "\n"), " "), " ")
         val numerals = thousands.replace(separated) { it.value.filter(Char::isDigit) }
         val withTrailingPercent = percentLast.replace(numerals) { "${it.groupValues[1]} درصد" }
         val percentages = percentFirst.replace(withTrailingPercent) { "${it.groupValues[1]} درصد" }

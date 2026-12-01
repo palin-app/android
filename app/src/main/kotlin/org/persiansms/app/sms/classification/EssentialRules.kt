@@ -261,6 +261,8 @@ internal object EssentialRules {
                     """تمدید خودکار (?:بسته|سرویس) (?:شما|تان)$NEAR (?:لغو|غیر ?فعال) $COMPLETED|""" +
                     """(?:اینترنت|تلفن|شبکه|خط)(?: (?:ثابت|همراه|منطقه))?$NEAR """ +
                     """(?:به دلیل|به علت) (?:عملیات|تعمیرات|اختلال)$NEAR (?:قطع|مختل|از دسترس خارج) (?:می ?شود|شده است|شد)|""" +
+                    """(?:اختلال|قطعی|قطع) (?:اینترنت|شبکه|تلفن)(?: (?:ثابت|همراه|منطقه))?""" +
+                    """$NEAR(?:از|تا) ساعت [0-9]{1,2}(?::[0-9]{2})?$NEAR(?:به دلیل|به علت) (?:تعمیرات|عملیات فنی|نگهداری)|""" +
                     """(?:mobile|internet|data) (?:package|bundle|plan|allowance) """ +
                     """(?:is |was |has been )?(?:activated|renewed|expired|expires|expiring|runs out|remaining)|""" +
                     """(?:mobile|data|airtime) balance (?:is )?(?:low|remaining|insufficient)""",

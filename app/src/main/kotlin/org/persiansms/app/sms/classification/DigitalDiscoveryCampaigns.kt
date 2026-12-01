@@ -59,6 +59,17 @@ internal object DigitalDiscoveryCampaigns {
         """(?:هدیه|تخفیف) (?:برای |با )?تمدید|(?:با|همراه) تخفیف|کد تخفیف|""" +
             """[0-9]{1,3} *درصد تخفیف|[0-9]{1,2} *ماه (?:هدیه|رایگان)|قیمت (?:ویژه|کمتر)|پیشنهاد (?:ویژه|بازگشت)""",
     ), 2)
+    private val expiringNudge = Cue(phrase(
+        """(?:اشتراک|عضویت)(?:ت|تون|تان| شما)? (?:داره|دارد) تموم می ?ش(?:ه|ود)|""" +
+            """(?:اشتراک|عضویت)(?:ت|تون|تان| شما)? رو به اتمام(?: است|ه)?""",
+    ), 3)
+    private val immediateRenewal = Cue(phrase(
+        """اکنون تمدید کنید|تا فرصت هست تمدید کنید|تا دیر نشده تمدید کنید|همین امروز تمدید کنید""",
+    ), 4)
+    private val episodeRelease = Cue(phrase(
+        """(?:قسمت|فصل) (?:تازه|جدید|اول|اخر) (?:منتشر شد|رسید|امد)|""" +
+            """(?:فیلم|سریال) (?:جدید|تازه) (?:رسید|امد)|پیش ?نمایش|اکران انلاین|سریال عمودی""",
+    ), 3)
     private val software = Cue(phrase(
         """اپلیکیشن|نرم ?افزار|برنامه (?:موبایل|اندروید|ایفون)|افزونه|وردپرس|پنل پیامک|سرویس ابری|""" +
             """سرور مجازی|هاست|میزبانی وب|ابزار (?:انلاین|هوشمند)|(?:android|ios) app""",
@@ -111,7 +122,8 @@ internal object DigitalDiscoveryCampaigns {
     ), 2)
 
     fun hasRenewalOffer(evidence: CampaignEvidence): Boolean =
-        evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB)
+        evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB) ||
+            evidence.matches(expiringNudge, immediateRenewal)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(media, viewing, mediaAccess, WEB) ||
@@ -123,6 +135,9 @@ internal object DigitalDiscoveryCampaigns {
         evidence.matches(media, serviceTrial, discoveryQuestion, WEB) ||
             evidence.matches(sportsStream, viewing, streamBenefit, WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.ACTIVATION_INSTRUCTIONS)
+        evidence.matches(episodeRelease, viewing, streamBenefit, WEB) ||
+            evidence.matches(episodeRelease, serviceTrial, discoveryQuestion, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(jobDiscovery, softwareAcquisition, route = WEB) ->
