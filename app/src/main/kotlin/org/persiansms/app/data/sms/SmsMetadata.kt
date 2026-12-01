@@ -136,6 +136,37 @@ internal abstract class SmsMetadataDao {
     protected abstract suspend fun saveClassification(row: SmsClassification)
 
     @Query(
+        """SELECT EXISTS(SELECT 1 FROM archive WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM sms_classification WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM adaptive_candidates WHERE smsId = :id)""",
+    )
+    protected abstract suspend fun hasRouting(id: Long): Boolean
+
+    @Query("DELETE FROM sms_classification WHERE smsId = :id")
+    protected abstract suspend fun clearClassification(id: Long)
+
+    @Query("DELETE FROM sms_feedback WHERE smsId = :id")
+    protected abstract suspend fun clearCorrection(id: Long)
+
+    @Query("DELETE FROM sms_archive_override WHERE smsId = :id")
+    protected abstract suspend fun clearRestoreOverride(id: Long)
+
+    @Query("DELETE FROM adaptive_candidates WHERE smsId = :id")
+    protected abstract suspend fun clearAdaptiveCandidate(id: Long)
+
+    @Transaction
+    open suspend fun clearReusedMessageRouting(id: Long) {
+        if (!hasRouting(id)) return
+        unarchive(listOf(id))
+        clearClassification(id)
+        clearCorrection(id)
+        clearRestoreOverride(id)
+        clearAdaptiveCandidate(id)
+    }
+
+    @Query(
         """SELECT NOT EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
             AND NOT EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id AND spam IS NOT NULL)""",
     )

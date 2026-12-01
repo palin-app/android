@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Trace
 import android.provider.Telephony.Sms.Intents
 import android.provider.Telephony.TextBasedSmsColumns as Columns
 import android.telephony.PhoneNumberUtils
@@ -191,26 +192,32 @@ internal class SmsTransport(
     private suspend fun persist(message: IncomingSms, journal: AtomicFile): Boolean {
         val complete = classificationLock.withLock {
             val receiptId = receivedId(message.key)
-            val recoveredId = if (receiptId == null) provider.recoverIncoming(message) else null
-            val id = receiptId ?: recoveredId ?: provider.insertIncoming(message)
+            var inserted = false
+            val id = receiptId ?: traceSmsWork("PersianSMS.incomingTelephony") {
+                provider.recoverIncoming(message) ?: provider.insertIncoming(message).also { inserted = true }
+            }
             val excluded = try {
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
-                    val analysis = withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
+                    val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
+                        withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
+                    }
                     adaptiveSpam.completeIncoming(
                         IncomingReceipt(message.key, id),
                         analysis,
                         message.address,
-                        message.receivedAt.takeIf { recoveredId == null },
+                        message.receivedAt.takeIf { inserted },
                     )
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 null
             }
-            if (excluded == false || (excluded == null && receiptId == null && recoveredId == null)) {
-                provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+            if (excluded == false || (excluded == null && inserted)) {
+                traceSmsWork("PersianSMS.incomingNotification") {
+                    provider.get(id)?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+                }
             }
             excluded != null
         }
@@ -277,6 +284,16 @@ internal class SmsTransport(
         const val DELIVERED = "org.persiansms.app.SMS_DELIVERED"
         const val MAX_SMS_PDU_BYTES = 4096
         val receiptFileName = Regex("[a-f0-9]{64}\\.json")
+    }
+}
+
+internal suspend inline fun <T> traceSmsWork(name: String, block: () -> T): T {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !Trace.isEnabled()) return block()
+    Trace.beginAsyncSection(name, 0)
+    try {
+        return block()
+    } finally {
+        Trace.endAsyncSection(name, 0)
     }
 }
 

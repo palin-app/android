@@ -1,6 +1,5 @@
 package org.persiansms.app.sms
 
-import android.os.Build
 import android.os.SystemClock
 import android.os.Trace
 import androidx.room.withTransaction
@@ -130,7 +129,7 @@ internal class ClassificationRepository(
         var after = scan.lastId
         do {
             access.requireSmsRead()
-            val rows = traceScan("PersianSMS.historyRead") {
+            val rows = traceSmsWork("PersianSMS.historyRead") {
                 provider.incomingScanPage(after, scan.upperId, SCAN_BATCH)
             }
             val through = if (rows.size < SCAN_BATCH) scan.upperId else rows.last().id
@@ -167,7 +166,7 @@ internal class ClassificationRepository(
             val page = batch.page
             val (rows, salt) = classificationLock.withLock {
                 access.requireSmsRead()
-                val current = traceScan("PersianSMS.historyValidate") {
+                val current = traceSmsWork("PersianSMS.historyValidate") {
                     provider.incomingScanPage(page.after, page.through, SCAN_BATCH)
                 }
                 val currentSalt = adaptiveSpam.scanSalt()
@@ -181,7 +180,7 @@ internal class ClassificationRepository(
                         processed = scan.processed + predictions.size,
                         elapsedMillis = elapsed + SystemClock.elapsedRealtime() - started,
                     )
-                    traceScan("PersianSMS.historyPersist") {
+                    traceSmsWork("PersianSMS.historyPersist") {
                         database.withTransaction {
                             dao.saveBatch(checkpoint, scan.lastId, predictions)
                             archivePromotions(ids, batch.results, saved)
@@ -192,16 +191,6 @@ internal class ClassificationRepository(
                 current to currentSalt
             }
             batch = prepare(page.copy(rows = rows), salt, previous = batch)
-        }
-    }
-
-    private suspend inline fun <T> traceScan(name: String, block: () -> T): T {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !Trace.isEnabled()) return block()
-        Trace.beginAsyncSection(name, 0)
-        try {
-            return block()
-        } finally {
-            Trace.endAsyncSection(name, 0)
         }
     }
 

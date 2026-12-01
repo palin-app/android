@@ -168,28 +168,35 @@ internal class AdaptiveSpamRepository(
         receipt: IncomingReceipt,
         analysis: MessageAnalysis?,
         sender: String,
-        archiveAt: Long?,
+        insertedAt: Long?,
     ): Boolean {
         val builtIn = analysis?.decision
         val pattern = if (analysis != null && analysis.decision.protection.isEmpty()) {
-            val salt = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }?.salt
-            salt?.let { withContext(Dispatchers.Default) { analysis.template(it) } }
-        } else null
-        val rules = pattern?.let { matchingRules(it) }.orEmpty()
-        val origin = builtIn?.let { archiveOrigin(it, rules) }
-        val saved = if (archiveAt != null && origin != null) contacts.savedNumbers() else null
-        val shouldArchive = saved != null && (!saved.containsContact(sender) ||
-            (origin == ArchivedMessage.BUILT_IN && builtIn?.archiveFromSavedContact == true))
-        return database.withTransaction {
-            if (pattern != null) {
-                dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
+            traceSmsWork("PersianSMS.incomingAdaptiveTemplate") {
+                val salt = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }?.salt
+                salt?.let { withContext(Dispatchers.Default) { analysis.template(it) } }
             }
-            metadata.completeIncoming(
-                receipt,
-                builtIn?.let { SmsClassification(receipt.smsId, it) },
-                archiveAt.takeIf { shouldArchive },
-                origin ?: ArchivedMessage.BUILT_IN,
-            )
+        } else null
+        val rules = if (pattern == null) emptyList() else {
+            traceSmsWork("PersianSMS.incomingAdaptiveLookup") { matchingRules(pattern) }
+        }
+        val origin = builtIn?.let { archiveOrigin(it, rules) }
+        val saved = if (insertedAt != null && origin != null) contacts.savedNumbers() else null
+        val shouldArchive = saved != null && (!saved.containsContact(sender) ||
+            (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact))
+        return traceSmsWork("PersianSMS.incomingRoom") {
+            database.withTransaction {
+                if (insertedAt != null) metadata.clearReusedMessageRouting(receipt.smsId)
+                if (pattern != null) {
+                    dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
+                }
+                metadata.completeIncoming(
+                    receipt,
+                    builtIn?.let { SmsClassification(receipt.smsId, it) },
+                    insertedAt.takeIf { shouldArchive },
+                    origin ?: ArchivedMessage.BUILT_IN,
+                )
+            }
         }
     }
 
