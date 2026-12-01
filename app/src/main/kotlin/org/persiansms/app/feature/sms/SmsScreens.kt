@@ -150,14 +150,14 @@ internal fun SmsInboxScreen(
         else -> null
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
-    ResetListOnChange(inboxScroll, "${state.unreadOnly}:${state.inboxSim}:${state.activeCategory}:${state.query}")
+    ResetListOnChange(inboxScroll, "${state.inboxFilters}:${state.query}")
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
     BackHandler(state.route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     when (val route = state.route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val conversations = inboxPages.collectAsLazyPagingItems()
             val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
-                it.searchQuery != state.query || it.subscriptionId != state.inboxSim
+                it.searchQuery != state.query || it.filters != state.inboxFilters
             } == true
             val waitingForSearch = state.access.read && (
                 state.inboxPreferences == null || !state.simsLoaded ||
@@ -262,8 +262,8 @@ private fun ConversationList(
                         title = stringResource(R.string.sms_no_matches),
                         description = stringResource(R.string.sms_search_hint),
                     )
-                    state.unreadOnly -> Text(
-                        stringResource(R.string.sms_unread_empty),
+                    state.inboxFilters.hasRestrictions -> Text(
+                        stringResource(R.string.sms_inbox_filters_empty),
                         Modifier.padding(Space.medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -328,14 +328,14 @@ private fun InboxToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(start = Space.tiny)) {
-                    state.sims.firstOrNull { it.id == state.inboxSim }?.let {
+                    state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
                         Text(
                             stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    state.activeCategory?.let {
+                    state.inboxFilters.category?.let {
                         Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

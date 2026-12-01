@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.ArchivedPosition
 
 internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
@@ -39,7 +40,7 @@ internal data class SmsConversation(
     val unread: Int,
     val searchQuery: String,
     val pinned: Boolean = false,
-    val subscriptionId: Int? = null,
+    val filters: InboxFilters = InboxFilters(),
 )
 internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)

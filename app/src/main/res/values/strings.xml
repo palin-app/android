@@ -9,7 +9,6 @@
     <string name="sms_more_options">More options</string>
     <string name="sms_close_search">Close search</string>
     <string name="sms_filter_unread">Unread</string>
-    <string name="sms_unread_empty">No unread conversations</string>
     <string name="sms_no_contacts">No contacts with phone numbers</string>
     <string name="sms_no_matching_contacts">No matching contacts</string>
     <string name="sms_contacts_search">Search contacts</string>
@@ -177,8 +176,6 @@
     <string name="sms_filter_all_sims">All SIM cards</string>
     <string name="sms_sim_slot_carrier">SIM %1$s — %2$s</string>
     <string name="sms_inbox_filters">Filter conversations</string>
-    <string name="sms_sim_filter_active">Filter conversations, %1$s selected</string>
-    <string name="sms_unread_filter_active">Filter conversations, unread only</string>
     <string name="sms_inbox_row_actions">Conversation actions</string>
     <string name="sms_inbox_select">Select conversations</string>
     <string name="sms_inbox_clear_selection">Clear selection</string>
@@ -208,7 +205,6 @@
     <string name="sms_thread_category_new">New category name</string>
     <string name="sms_thread_category_invalid">Enter a category name.</string>
     <string name="sms_thread_all_categories">All categories</string>
-    <string name="sms_thread_category_filter_active">Filter conversations, %1$s selected</string>
     <string name="sms_thread_customization">Customize conversation</string>
     <string name="sms_thread_appearance_default">App theme</string>
     <string name="sms_thread_appearance_calm">Soft tones</string>
@@ -228,4 +224,14 @@
         <item quantity="one">Permanently delete the selected message?</item>
         <item quantity="other">Permanently delete the %1$s selected messages?</item>
     </plurals>
+    <string name="sms_inbox_filters_active">Filters active</string>
+    <string name="sms_inbox_sort_order">Sort by latest message</string>
+    <string name="sms_inbox_newest_first">Newest first</string>
+    <string name="sms_inbox_oldest_first">Oldest first</string>
+    <string name="sms_inbox_read_status">Read status</string>
+    <string name="sms_inbox_read_all">All conversations</string>
+    <string name="sms_inbox_read_only">Read</string>
+    <string name="sms_inbox_pinned_only">Pinned conversations only</string>
+    <string name="sms_inbox_reset_filters">Reset filters</string>
+    <string name="sms_inbox_filters_empty">No conversations match these filters.</string>
 </resources>

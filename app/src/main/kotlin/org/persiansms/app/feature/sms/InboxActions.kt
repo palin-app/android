@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,7 +26,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
 import org.persiansms.app.design.Space
@@ -38,98 +34,10 @@ import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.smsDestination
 
 @Composable
-internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val active = state.sims.firstOrNull { it.id == state.inboxSim }
-    val colors = MaterialTheme.colorScheme
-    val label = when {
-        active != null -> stringResource(R.string.sms_sim_filter_active, simLabel(active))
-        state.activeCategory != null -> stringResource(R.string.sms_thread_category_filter_active, state.activeCategory.orEmpty())
-        state.unreadOnly -> stringResource(R.string.sms_unread_filter_active)
-        else -> stringResource(R.string.sms_inbox_filters)
-    }
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            colors = if (active != null || state.unreadOnly || state.activeCategory != null) {
-                IconButtonDefaults.iconButtonColors(
-                    containerColor = colors.secondaryContainer,
-                    contentColor = colors.onSecondaryContainer,
-                )
-            } else IconButtonDefaults.iconButtonColors(),
-        ) {
-            Icon(painterResource(R.drawable.ic_filter), contentDescription = label)
-        }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            fun select(id: Int?) {
-                expanded = false
-                onAction(SmsAction.SetInboxSim(id))
-            }
-            SimFilterOption(stringResource(R.string.sms_filter_all_sims), active == null) { select(null) }
-            state.sims.forEach { sim ->
-                SimFilterOption(simLabel(sim), active?.id == sim.id) { select(sim.id) }
-            }
-            if (state.access.available && !state.access.sims) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sms_sim_access_request)) },
-                    onClick = {
-                        expanded = false
-                        onAction(SmsAction.RequestPermission(SmsPermission.Sim))
-                    },
-                )
-            }
-            val categories = state.inboxPreferences?.categories.orEmpty().values.distinct()
-            if (categories.isNotEmpty()) {
-                HorizontalDivider()
-                (listOf(null) + categories).forEach { category ->
-                    val checked = category == state.activeCategory
-                    DropdownMenuItem(
-                        text = { Text(category ?: stringResource(R.string.sms_thread_all_categories)) },
-                        leadingIcon = {
-                            Icon(
-                                painterResource(if (checked) R.drawable.ic_check else R.drawable.ic_thread_category),
-                                contentDescription = null,
-                            )
-                        },
-                        modifier = Modifier.semantics { selected = checked },
-                        onClick = {
-                            onAction(SmsAction.FilterInboxCategory(category))
-                            expanded = false
-                        },
-                    )
-                }
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.sms_filter_unread)) },
-                onClick = {
-                    expanded = false
-                    onAction(SmsAction.SetInboxUnreadOnly(!state.unreadOnly))
-                },
-                leadingIcon = { Checkbox(checked = state.unreadOnly, onCheckedChange = null) },
-                modifier = Modifier.semantics { selected = state.unreadOnly },
-            )
-        }
-    }
-}
-
-@Composable
 internal fun simLabel(sim: SmsSim): String {
     val slot = localizedNumber(sim.slot + 1)
     return if (sim.name.isBlank()) stringResource(R.string.sms_sim_slot, slot)
     else stringResource(R.string.sms_sim_slot_carrier, slot, sim.name)
-}
-
-@Composable
-private fun SimFilterOption(label: String, checked: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        onClick = onClick,
-        leadingIcon = {
-            Icon(painterResource(if (checked) R.drawable.ic_check else R.drawable.ic_sim_card), contentDescription = null)
-        },
-        modifier = Modifier.semantics { selected = checked },
-    )
 }
 
 @Composable

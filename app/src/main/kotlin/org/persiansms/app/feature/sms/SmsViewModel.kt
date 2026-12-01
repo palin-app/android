@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.PersianSearch
 import org.persiansms.app.data.ThreadAppearance
@@ -77,7 +78,6 @@ internal data class SmsUiState(
     val route: SmsRoute = SmsRoute.Inbox,
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
-    val unreadOnly: Boolean = false,
     val simsLoaded: Boolean = false,
     val inboxPreferences: InboxPreferences? = null,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
@@ -95,7 +95,6 @@ internal data class SmsUiState(
     val threadDeleteIds: Set<Long> = emptySet(),
     val threadDeleteConfirm: Boolean = false,
     val deletingMessages: Boolean = false,
-    val categoryFilter: String? = null,
     val notificationsEnabled: Boolean = false,
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
@@ -105,8 +104,15 @@ internal data class SmsUiState(
     val notice: Int? = null,
     val openInbox: Long = 0,
 ) {
-    val activeCategory: String? get() = categoryFilter?.takeIf { it in inboxPreferences?.categories.orEmpty().values }
-    val inboxSim: Int? get() = inboxPreferences?.sim?.takeIf { id -> sims.any { it.id == id } }
+    val inboxFilters: InboxFilters
+        get() {
+            val preferences = inboxPreferences ?: return InboxFilters()
+            val saved = preferences.filters
+            return saved.copy(
+                sim = saved.sim?.takeIf { id -> sims.any { it.id == id } },
+                category = saved.category?.takeIf { it in preferences.categories.values },
+            )
+        }
 }
 
 internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long)
@@ -148,7 +154,6 @@ internal sealed interface SmsAction {
     data class SetThreadSim(val id: Int?) : SmsAction
     data class SetThreadCategory(val category: String?) : SmsAction
     data class SetThreadAppearance(val appearance: ThreadAppearance, val scale: Float?) : SmsAction
-    data class FilterInboxCategory(val category: String?) : SmsAction
     data object StartThreadDelete : SmsAction
     data object ExitThreadDelete : SmsAction
     data class SelectThreadMessage(val threadId: Long, val id: Long) : SmsAction
@@ -160,8 +165,7 @@ internal sealed interface SmsAction {
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
-    data class SetInboxSim(val id: Int?) : SmsAction
-    data class SetInboxUnreadOnly(val unreadOnly: Boolean) : SmsAction
+    data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction
     data class SelectInboxThread(val target: InboxTarget) : SmsAction
     data object ClearInboxSelection : SmsAction
     data class LoadInboxBlockStatus(val target: InboxTarget) : SmsAction
@@ -191,16 +195,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val conversations: Flow<PagingData<SmsConversation>> = pages(
         options = { state ->
             state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
-                val category = state.activeCategory
+                val filters = state.inboxFilters
                 InboxOptions(
-                    state.query, state.access.contacts, state.inboxSim, state.unreadOnly, it.pinned,
-                    category?.let { name -> it.categories.filterValues { it == name }.keys },
+                    state.query, state.access.contacts, filters, it.pinned,
+                    filters.category?.let { name -> it.categories.filterValues { it == name }.keys },
                 )
             }
         },
         query = InboxOptions::query,
         clearPendingResults = true,
-    ) { services.paging.inbox(it.query, it.contacts, it.sim, it.unreadOnly, it.pinned, it.categoryThreads) }
+    ) { services.paging.inbox(it.query, it.contacts, it.filters, it.pinned, it.categoryThreads) }
 
     val archive: Flow<PagingData<SmsMessageRow>> = pages(
         options = { Pair(it.archiveQuery, it.access.contacts) },
@@ -465,7 +469,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     }
                 }
             }
-            is SmsAction.FilterInboxCategory -> mutableState.update { it.copy(categoryFilter = action.category) }
             SmsAction.StartThreadDelete -> if (state.value.access.held && state.value.access.read) {
                 mutableState.update { it.copy(threadDeleteMode = true) }
             }
@@ -494,8 +497,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SearchContacts -> mutableState.update { it.copy(recipientQuery = action.query) }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit { it.copy(body = action.body) }
-            is SmsAction.SetInboxSim -> setInboxSim(action.id)
-            is SmsAction.SetInboxUnreadOnly -> mutableState.update { it.copy(unreadOnly = action.unreadOnly) }
+            is SmsAction.ApplyInboxFilters -> applyInboxFilters(action.filters)
             is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
             SmsAction.ClearInboxSelection -> clearInboxSelection()
             is SmsAction.LoadInboxBlockStatus -> loadInboxBlockStatus(action.target)
@@ -609,11 +611,14 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun setInboxSim(id: Int?) {
-        if (id != null && state.value.sims.none { it.id == id }) return
+    private fun applyInboxFilters(filters: InboxFilters) {
+        val current = state.value
+        val preferences = current.inboxPreferences ?: return
+        val sim = filters.sim?.takeIf { id -> id == preferences.filters.sim || current.sims.any { it.id == id } }
+        val category = filters.category?.takeIf { it in preferences.categories.values }
         viewModelScope.launch {
             try {
-                services.settings.setInboxSim(id)
+                services.settings.setInboxFilters(filters.copy(sim = sim, category = category))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)
@@ -965,8 +970,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private data class InboxOptions(
         val query: String,
         val contacts: Boolean,
-        val sim: Int?,
-        val unreadOnly: Boolean,
+        val filters: InboxFilters,
         val pinned: Set<Long>,
         val categoryThreads: Set<Long>?,
     )

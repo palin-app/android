@@ -44,8 +44,30 @@ internal enum class NotificationOption(val key: Preferences.Key<Boolean>) {
     Previews(booleanPreferencesKey("notification_previews")),
 }
 
-internal data class InboxPreferences(
+internal enum class InboxOrder { Newest, Oldest }
+
+internal enum class InboxReadFilter {
+    All, Unread, Read;
+
+    fun matches(unread: Int): Boolean = when (this) {
+        All -> true
+        Unread -> unread > 0
+        Read -> unread == 0
+    }
+}
+
+internal data class InboxFilters(
     val sim: Int? = null,
+    val order: InboxOrder = InboxOrder.Newest,
+    val read: InboxReadFilter = InboxReadFilter.All,
+    val category: String? = null,
+    val pinnedOnly: Boolean = false,
+) {
+    val hasRestrictions: Boolean get() = sim != null || read != InboxReadFilter.All || category != null || pinnedOnly
+}
+
+internal data class InboxPreferences(
+    val filters: InboxFilters = InboxFilters(),
     val pinned: Set<Long> = emptySet(),
     val muted: Set<Long> = emptySet(),
     val categories: Map<Long, String> = emptyMap(),
@@ -70,6 +92,10 @@ private val languageInitializedKey = booleanPreferencesKey("language_initialized
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
 private val threadCategoriesKey = stringPreferencesKey("thread_categories")
 private val inboxSimKey = intPreferencesKey("inbox_sim")
+private val inboxOrderKey = stringPreferencesKey("inbox_order")
+private val inboxReadKey = stringPreferencesKey("inbox_read_filter")
+private val inboxCategoryKey = stringPreferencesKey("inbox_category_filter")
+private val inboxPinnedOnlyKey = booleanPreferencesKey("inbox_pinned_only")
 private val pinnedThreadsKey = stringSetPreferencesKey("inbox_pinned_threads")
 private val mutedThreadsKey = stringSetPreferencesKey("notification_muted_threads")
 private val notificationPermissionRequestedKey = booleanPreferencesKey("notification_permission_requested")
@@ -79,7 +105,13 @@ internal class SettingsRepository(context: Context) {
 
     val inboxPreferences = store.data.map {
         InboxPreferences(
-            sim = it[inboxSimKey],
+            filters = InboxFilters(
+                sim = it[inboxSimKey],
+                order = InboxOrder.entries.firstOrNull { order -> order.name == it[inboxOrderKey] } ?: InboxOrder.Newest,
+                read = InboxReadFilter.entries.firstOrNull { read -> read.name == it[inboxReadKey] } ?: InboxReadFilter.All,
+                category = it[inboxCategoryKey],
+                pinnedOnly = it[inboxPinnedOnlyKey] ?: false,
+            ),
             pinned = it[pinnedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             muted = it[mutedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
             categories = it[threadCategoriesKey].asJson().let { categories ->
@@ -90,8 +122,14 @@ internal class SettingsRepository(context: Context) {
         )
     }.distinctUntilChanged()
 
-    suspend fun setInboxSim(sim: Int?) {
-        store.edit { if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim }
+    suspend fun setInboxFilters(filters: InboxFilters) {
+        store.edit {
+            if (filters.sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = filters.sim
+            if (filters.category == null) it.remove(inboxCategoryKey) else it[inboxCategoryKey] = filters.category
+            it[inboxOrderKey] = filters.order.name
+            it[inboxReadKey] = filters.read.name
+            it[inboxPinnedOnlyKey] = filters.pinnedOnly
+        }
     }
 
     suspend fun setThreadsPinned(ids: Set<Long>, pinned: Boolean) {

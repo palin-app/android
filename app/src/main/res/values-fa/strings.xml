@@ -9,7 +9,6 @@
     <string name="sms_more_options">گزینه‌های بیشتر</string>
     <string name="sms_close_search">بستن جست‌وجو</string>
     <string name="sms_filter_unread">خوانده‌نشده</string>
-    <string name="sms_unread_empty">گفت‌وگوی خوانده‌نشده‌ای وجود ندارد</string>
     <string name="sms_no_contacts">مخاطبی با شمارهٔ تلفن وجود ندارد</string>
     <string name="sms_no_matching_contacts">مخاطبی پیدا نشد</string>
     <string name="sms_contacts_search">جست‌وجوی مخاطبان</string>
@@ -177,8 +176,6 @@
     <string name="sms_filter_all_sims">همهٔ سیم‌کارت‌ها</string>
     <string name="sms_sim_slot_carrier">سیم‌کارت %1$s — %2$s</string>
     <string name="sms_inbox_filters">فیلتر گفت‌وگوها</string>
-    <string name="sms_sim_filter_active">فیلتر گفت‌وگوها، %1$s انتخاب شده</string>
-    <string name="sms_unread_filter_active">فیلتر گفت‌وگوها، فقط خوانده‌نشده‌ها</string>
     <string name="sms_inbox_row_actions">عملیات گفت‌وگو</string>
     <string name="sms_inbox_select">انتخاب گفت‌وگوها</string>
     <string name="sms_inbox_clear_selection">لغو انتخاب</string>
@@ -208,7 +205,6 @@
     <string name="sms_thread_category_new">نام دستهٔ تازه</string>
     <string name="sms_thread_category_invalid">نام دسته را وارد کنید.</string>
     <string name="sms_thread_all_categories">همهٔ دسته‌ها</string>
-    <string name="sms_thread_category_filter_active">فیلتر گفت‌وگوها، %1$s انتخاب شده</string>
     <string name="sms_thread_customization">شخصی‌سازی گفت‌وگو</string>
     <string name="sms_thread_appearance_default">پوستهٔ برنامه</string>
     <string name="sms_thread_appearance_calm">رنگ‌های ملایم</string>
@@ -228,4 +224,14 @@
         <item quantity="one">پیام انتخاب‌شده برای همیشه حذف شود؟</item>
         <item quantity="other">%1$s پیام انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
+    <string name="sms_inbox_filters_active">فیلترها فعال‌اند</string>
+    <string name="sms_inbox_sort_order">ترتیب بر اساس آخرین پیام</string>
+    <string name="sms_inbox_newest_first">اول جدیدترین</string>
+    <string name="sms_inbox_oldest_first">اول قدیمی‌ترین</string>
+    <string name="sms_inbox_read_status">وضعیت خواندن</string>
+    <string name="sms_inbox_read_all">همهٔ گفت‌وگوها</string>
+    <string name="sms_inbox_read_only">خوانده‌شده</string>
+    <string name="sms_inbox_pinned_only">فقط گفت‌وگوهای سنجاق‌شده</string>
+    <string name="sms_inbox_reset_filters">بازنشانی فیلترها</string>
+    <string name="sms_inbox_filters_empty">گفت‌وگویی مطابق این فیلترها پیدا نشد.</string>
 </resources>
