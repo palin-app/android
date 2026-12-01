@@ -157,11 +157,12 @@ internal fun SmsInboxScreen(
         }
     } ?: SmsRoute.Inbox
     val query = if (spam) state.spamQuery else state.query
+    val individual = spam && state.spamByMessage
     val inboxScroll = rememberLazyListState()
     val conversations = inboxPages.collectAsLazyPagingItems()
     val scope = rememberCoroutineScope()
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
-    var returnPosition by remember(query, state.inboxFilters, startRequest) {
+    var returnPosition by remember(query, state.inboxFilters, startRequest, individual) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
     val textCache = remember(state.access.read) { SmsTextCache() }
@@ -171,7 +172,7 @@ internal fun SmsInboxScreen(
         else -> null
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
-    ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest")
+    ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual")
     ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     ScreenLoading(!spam && state.sending, label = R.string.sms_sending)
@@ -179,7 +180,7 @@ internal fun SmsInboxScreen(
     when (route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
-                it.searchQuery != query || it.filters != state.inboxFilters
+                it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual
             } == true
             val waitingForSearch = state.access.read && (
                 state.inboxPreferences == null || !state.simsLoaded ||
@@ -191,7 +192,7 @@ internal fun SmsInboxScreen(
                 if (waitingForSearch) return@LaunchedEffect
                 val index = snapshotFlow {
                     if (conversations.loadState.refresh is LoadState.Loading) null
-                    else conversations.itemSnapshotList.items.indexOfFirst { it.latest.threadId == position.threadId }
+                    else conversations.itemSnapshotList.items.indexOfFirst { it.listId == position.id }
                 }.filterNotNull().first()
                 if (index >= 0) {
                     val retryRows = listOf(conversations.loadState.refresh, conversations.loadState.prepend)
@@ -262,7 +263,7 @@ internal fun SmsInboxScreen(
     }
 }
 
-private data class ConversationScrollPosition(val threadId: Long, val offset: Int)
+private data class ConversationScrollPosition(val id: Long, val offset: Int)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -283,7 +284,12 @@ private fun ConversationList(
     val searching = searchOpen || query.isNotEmpty()
     val inboxMenu = when {
         !spam -> menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
-        state.access.read -> listOf(SmsMenuItem(R.string.sms_scan_title) { scanOpen = true })
+        state.access.read -> listOf(
+            SmsMenuItem(if (state.spamByMessage) R.string.sms_spam_show_conversations else R.string.sms_spam_show_messages) {
+                onAction(SmsAction.ToggleSpamListMode)
+            },
+            SmsMenuItem(R.string.sms_scan_title) { scanOpen = true },
+        )
         else -> emptyList()
     }
     if (scanOpen && spam && state.access.read) {
@@ -364,7 +370,7 @@ private fun ConversationList(
                 pagingBoundary(conversations, newer = true)
                 items(
                     conversations.itemCount,
-                    key = conversations.itemKey { it.latest.threadId },
+                    key = conversations.itemKey(SmsConversation::listId),
                     contentType = conversations.itemContentType { "conversation" },
                 ) { index ->
                     val conversation = conversations[index] ?: return@items
@@ -535,7 +541,7 @@ private fun ConversationRow(
     val toggle = { onAction(SmsAction.SelectInboxThread(target)) }
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val preview = smsText(row.body, textCache, preview = true)
+    val preview = smsText(row.body, textCache, preview = !conversation.individual)
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
@@ -554,7 +560,9 @@ private fun ConversationRow(
                 },
                 onClick = {
                     if (selecting) toggle()
-                    else onAction(SmsAction.OpenThread(row, fromSearch = conversation.searchQuery.isNotBlank(), spam = spam))
+                    else onAction(
+                        SmsAction.OpenThread(row, fromSearch = conversation.individual || conversation.searchQuery.isNotBlank(), spam = spam),
+                    )
                 },
             ),
         color = when {
@@ -602,10 +610,14 @@ private fun ConversationRow(
                         Text(
                             preview,
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = if (conversation.individual) {
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    textDirection = if (rtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr,
+                                )
+                            } else MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
-                            maxLines = 2,
+                            maxLines = if (conversation.individual) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (conversation.unread > 0 || conversation.pinned) {
@@ -645,7 +657,20 @@ private fun ConversationRow(
             }
             if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
-        InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
+        if (conversation.individual) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sms_not_spam)) },
+                    enabled = !state.threadActionRunning,
+                    onClick = {
+                        menuOpen = false
+                        onAction(SmsAction.ChangeMessageSpam(row.threadId, row.id))
+                    },
+                )
+            }
+        } else {
+            InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
+        }
     }
 }
 

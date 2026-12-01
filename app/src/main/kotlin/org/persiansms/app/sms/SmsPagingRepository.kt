@@ -99,6 +99,36 @@ internal class SmsPagingRepository(
             }
         }
 
+    fun spamMessages(query: String, showContacts: Boolean, filters: InboxFilters, pinned: Set<Long>) =
+        seekPages(changes) {
+            val search = MessageSearch(query, showContacts, checkContactNames = true)
+            SeekPagingSource(keyOf = { entry: SmsConversation -> entry.latest.key }) { boundary, towardStart, inclusive, limit ->
+                withContext(Dispatchers.IO) {
+                    val newer = towardStart != (filters.order == InboxOrder.Oldest)
+                    var cursor = boundary
+                    var include = inclusive
+                    val results = ArrayList<SmsConversation>(limit)
+                    while (results.size < limit) {
+                        val (rows, messages) = spamBatch(cursor, newer, include, PROVIDER_BATCH, emptyList(), filters.sim)
+                        val visible = messages.filter {
+                            it.threadId > 0 && (!filters.pinnedOnly || it.threadId in pinned) &&
+                                filters.read.matches(if (it.read) 0 else 1)
+                        }
+                        for (message in search.filter(visible)) {
+                            results += SmsConversation(
+                                message, if (message.read) 0 else 1, query, filters = filters, individual = true,
+                            )
+                            if (results.size == limit) break
+                        }
+                        if (rows.size < PROVIDER_BATCH) break
+                        cursor = rows.last()
+                        include = false
+                    }
+                    results
+                }
+            }
+        }
+
     private suspend fun threadWindow(
         search: MessageSearch,
         boundary: SmsKey?,

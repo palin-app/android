@@ -3,6 +3,8 @@
     <string name="tab_inbox">گفت‌وگوها</string>
     <string name="tab_contacts">مخاطبان</string>
     <string name="tab_spam">هرزنامه</string>
+    <string name="sms_spam_show_messages">نمایش تک‌پیام‌ها</string>
+    <string name="sms_spam_show_conversations">نمایش گفت‌وگوها</string>
     <string name="tab_settings">تنظیمات</string>
     <string name="inbox_title">گفت‌وگوها</string>
     <string name="sms_more_options">گزینه‌های بیشتر</string>

@@ -5,14 +5,14 @@ import org.persiansms.app.data.PersianSearch
 internal class ClassificationText(body: String) {
     private val normalized = body.lineSequence().joinToString("\n", transform = ::normalizeLine)
     private val withLinkSlots = url.replace(normalized, " $LINK ")
-    private val withoutFooter = UnsubscribeRules.strip(withLinkSlots)
-    val hasUnsubscribe = withLinkSlots != withoutFooter
-    val lines = withoutFooter.replace(LINK, ' ')
+    val textWithLinks = UnsubscribeRules.strip(withLinkSlots)
+    val hasUnsubscribe = withLinkSlots != textWithLinks
+    val lines = textWithLinks.replace(LINK, ' ')
     val clauses by lazy(LazyThreadSafetyMode.NONE) {
         separators.split(lines).mapNotNull { it.trim().takeIf(String::isNotEmpty) }
     }
     val marketingText by lazy(LazyThreadSafetyMode.NONE) {
-        val compact = repeatedPunctuation.replace(withoutFooter) { it.groupValues[1] }
+        val compact = repeatedPunctuation.replace(textWithLinks) { it.groupValues[1] }
         splitKeywords.replace(compact) { match -> match.value.filter(Char::isLetter) }
     }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")

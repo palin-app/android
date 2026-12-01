@@ -107,6 +107,7 @@ internal data class SmsUiState(
     val threadContactRevision: Long = 0,
     val sentMessageId: Long? = null,
     val spamQuery: String = "",
+    val spamByMessage: Boolean = false,
     val inboxStartRequest: Int = 0,
     val spamStartRequest: Int = 0,
     val spamScan: SmsScan? = null,
@@ -173,6 +174,7 @@ internal sealed interface SmsAction {
     data object ThreadSettingsUnavailable : SmsAction
     data class Search(val query: String) : SmsAction
     data class JumpToConversationStart(val spam: Boolean) : SmsAction
+    data object ToggleSpamListMode : SmsAction
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
@@ -226,12 +228,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 InboxOptions(
                     if (spam) state.spamQuery else state.query, state.access.contacts, state.inboxFilters, it.pinned,
                     if (spam) state.spamStartRequest else state.inboxStartRequest,
+                    spam && state.spamByMessage,
                 )
             }
         },
         query = InboxOptions::query,
         clearPendingResults = true,
-    ) { services.paging.conversations(it.query, it.contacts, it.filters, it.pinned, spam) }
+    ) {
+        if (it.individual) services.paging.spamMessages(it.query, it.contacts, it.filters, it.pinned)
+        else services.paging.conversations(it.query, it.contacts, it.filters, it.pinned, spam)
+    }
 
     private fun threadPages(spam: Boolean): Flow<PagingData<SmsMessageRow>> = pages(
         options = { state ->
@@ -423,6 +429,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun onAction(action: SmsAction) {
         when (action) {
+            SmsAction.ToggleSpamListMode -> mutableState.update {
+                it.copy(spamByMessage = !it.spamByMessage, inboxSelection = emptyMap())
+            }
             is SmsAction.JumpToConversationStart -> mutableState.update {
                 if (action.spam) it.copy(spamStartRequest = it.spamStartRequest + 1)
                 else it.copy(inboxStartRequest = it.inboxStartRequest + 1)
@@ -1130,15 +1139,19 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun changeMessageSpam(action: SmsAction.ChangeMessageSpam) {
         val snapshot = state.value
-        val thread = snapshot.route as? SmsRoute.Thread ?: return
+        val thread = snapshot.route as? SmsRoute.Thread
+        val fromSpamList = surface == SmsSurface.Spam && snapshot.route == SmsRoute.Inbox &&
+            snapshot.spamByMessage && action.id != null
         val ids = action.id?.let(::setOf) ?: snapshot.selectedMessageIds
-        if (action.threadId != thread.id || !snapshot.access.read || snapshot.threadActionRunning ||
+        if ((!fromSpamList && action.threadId != thread?.id) || !snapshot.access.read || snapshot.threadActionRunning ||
             snapshot.inboxActionRunning || ids.isEmpty()
         ) return
         mutableState.update { it.copy(threadActionRunning = true) }
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { services.changeMessageSpam(thread.id, ids, spam = !thread.spam) }
+                withContext(Dispatchers.IO) {
+                    services.changeMessageSpam(action.threadId, ids, spam = thread?.spam == false)
+                }
                 mutableState.update {
                     if (it.draft.key != snapshot.draft.key || action.id != null) it else
                         it.copy(threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false)
@@ -1233,6 +1246,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val filters: InboxFilters,
         val pinned: Set<Long>,
         val startRequest: Int,
+        val individual: Boolean,
     )
     private data class ThreadOptions(
         val id: Long,

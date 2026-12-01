@@ -41,7 +41,10 @@ internal data class SmsConversation(
     val searchQuery: String,
     val pinned: Boolean = false,
     val filters: InboxFilters = InboxFilters(),
-)
+    val individual: Boolean = false,
+) {
+    val listId: Long get() = if (individual) latest.id else latest.threadId
+}
 internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
