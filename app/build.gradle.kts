@@ -70,16 +70,24 @@ abstract class GenerateBranding : DefaultTask() {
     fun generate() {
         val properties = Properties()
         config.get().asFile.reader(Charsets.UTF_8).use(properties::load)
-        for ((directory, key) in mapOf("values" to "APP_NAME_EN", "values-fa" to "APP_NAME_FA")) {
+        fun name(key: String): String {
             val name = properties.getProperty(key)?.trim()
             require(!name.isNullOrEmpty() && name.none(Char::isISOControl)) {
                 "config/branding.properties must contain a single-line $key"
             }
-            writeName(directory, name)
+            return name
         }
+        val english = name("APP_NAME_EN")
+        val persian = name("APP_NAME_FA")
+        writeNames("values", mapOf(
+            "app_name" to english,
+            "app_name_launcher_fa" to persian,
+            "app_name_launcher_en" to english,
+        ))
+        writeNames("values-fa", mapOf("app_name" to persian))
     }
 
-    private fun writeName(directory: String, name: String) {
+    private fun writeNames(directory: String, names: Map<String, String>) {
         val output = outputDirectory.file("$directory/branding.xml").get().asFile
         output.parentFile.mkdirs()
         output.writer(Charsets.UTF_8).use { stream ->
@@ -87,12 +95,15 @@ abstract class GenerateBranding : DefaultTask() {
             try {
                 xml.writeStartDocument("UTF-8", "1.0")
                 xml.writeStartElement("resources")
-                xml.writeStartElement("string")
-                xml.writeAttribute("name", "app_name")
-                xml.writeAttribute("formatted", "false")
-                val escapedName = name.replace("\\", "\\\\").replace("\"", "\\\"")
-                xml.writeCharacters("\"$escapedName\"")
-                xml.writeEndElement()
+                for ((resource, name) in names) {
+                    xml.writeStartElement("string")
+                    xml.writeAttribute("name", resource)
+                    xml.writeAttribute("formatted", "false")
+                    if (resource != "app_name") xml.writeAttribute("translatable", "false")
+                    val escapedName = name.replace("\\", "\\\\").replace("\"", "\\\"")
+                    xml.writeCharacters("\"$escapedName\"")
+                    xml.writeEndElement()
+                }
                 xml.writeEndElement()
                 xml.writeEndDocument()
             } finally {

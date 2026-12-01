@@ -23,7 +23,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.persiansms.app.data.SettingsRepository
+import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.feature.protection.ProtectionViewModel
 import org.persiansms.app.feature.sms.SmsAction
@@ -77,6 +79,11 @@ class MainActivity : AppCompatActivity() {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
             val protectionState by protection.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.language, state.loading) {
+                if (!state.loading) withContext(Dispatchers.IO) {
+                    updateLauncherLanguage(applicationContext, state.language)
+                }
+            }
             LaunchedEffect(state.settings.notifications, state.language, state.loading) {
                 if (!state.loading) refreshNotifications()
             }
