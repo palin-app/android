@@ -797,7 +797,7 @@ private fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, ed
                 enabled = !state.sending,
                 filled = true,
                 trailingIcon = {
-                    SmsIconButton(R.drawable.ic_add, R.string.sms_pick_contact, {
+                    SmsIconButton(R.drawable.ic_person, R.string.sms_pick_contact, {
                         try {
                             pickContact.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
                         } catch (_: ActivityNotFoundException) {
