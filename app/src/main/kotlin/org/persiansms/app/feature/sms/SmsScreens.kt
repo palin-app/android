@@ -42,8 +42,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -167,15 +167,15 @@ internal fun SmsInboxScreen(
             ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoading() || state.inboxActionRunning))
             if (state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
             if (state.access.canSend && state.inboxSelection.isEmpty()) {
-                ExtendedFloatingActionButton(
-                    text = { Text(stringResource(R.string.sms_new)) },
-                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                FloatingActionButton(
                     onClick = { onAction(SmsAction.Write) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = CircleShape,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
+                ) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.sms_new))
+                }
             }
         }
         SmsRoute.Media -> MediaList(state, onAction)
