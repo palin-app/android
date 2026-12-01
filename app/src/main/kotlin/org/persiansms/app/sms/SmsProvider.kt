@@ -23,7 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.ArchivedPosition
 
-internal enum class SmsDelivery { Received, Draft, Sending, Sent, Delivered, Failed, DeliveryFailed }
+internal enum class SmsDelivery { Received, Draft, Sending, Sent, DeliveryPending, Delivered, Failed, DeliveryFailed }
 
 internal data class SmsMessageRow(
     val id: Long,
@@ -453,6 +453,7 @@ internal class SmsProvider(context: Context) {
             Columns.MESSAGE_TYPE_FAILED -> SmsDelivery.Failed
             Columns.MESSAGE_TYPE_SENT -> when (status) {
                 Columns.STATUS_COMPLETE -> SmsDelivery.Delivered
+                Columns.STATUS_PENDING -> SmsDelivery.DeliveryPending
                 Columns.STATUS_FAILED -> SmsDelivery.DeliveryFailed
                 else -> SmsDelivery.Sent
             }

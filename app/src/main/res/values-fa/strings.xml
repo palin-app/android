@@ -105,8 +105,7 @@
     <string name="sms_send">ارسال</string>
     <string name="sms_draft">پیش‌نویس</string>
     <string name="sms_sending">در حال ارسال</string>
-    <string name="sms_sent">ارسال شد</string>
-    <string name="sms_delivered">تحویل شد</string>
+    <string name="sms_delivery_pending">در انتظار تحویل</string>
     <string name="sms_failed">ارسال نشد</string>
     <string name="sms_delivery_failed">تحویل نشد</string>
     <string name="sms_choose_sim">انتخاب سیم‌کارت</string>

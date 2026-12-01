@@ -1318,11 +1318,10 @@ private fun ErrorRow(onRetry: () -> Unit) {
 }
 
 private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
-    SmsDelivery.Received -> null
+    SmsDelivery.Received, SmsDelivery.Sent, SmsDelivery.Delivered -> null
     SmsDelivery.Draft -> R.string.sms_draft
     SmsDelivery.Sending -> R.string.sms_sending
-    SmsDelivery.Sent -> R.string.sms_sent
-    SmsDelivery.Delivered -> R.string.sms_delivered
+    SmsDelivery.DeliveryPending -> R.string.sms_delivery_pending
     SmsDelivery.Failed -> R.string.sms_failed
     SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
 }
