@@ -201,7 +201,9 @@ internal fun SmsInboxScreen(
                 }
                 returnPosition = null
             }
-            ConversationList(state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query) { action ->
+            ConversationList(
+                state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
+            ) { action ->
                 if (action is SmsAction.OpenThread) {
                     val index = inboxScroll.firstVisibleItemIndex
                     val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
@@ -277,6 +279,7 @@ private fun ConversationList(
     waitingForSearch: Boolean,
     spam: Boolean,
     query: String,
+    textScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -308,6 +311,7 @@ private fun ConversationList(
     val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
     val shortDate = rememberSmsDateFormatter("MMMd")
     val fullDate = rememberSmsDateFormatter("yMMMd")
+    val clock = rememberMessageClock()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -371,9 +375,21 @@ private fun ConversationList(
                 items(
                     conversations.itemCount,
                     key = conversations.itemKey(SmsConversation::listId),
-                    contentType = conversations.itemContentType { "conversation" },
+                    contentType = conversations.itemContentType { if (it.individual) "message" else "conversation" },
                 ) { index ->
                     val conversation = conversations[index] ?: return@items
+                    val message = conversation.latest
+                    val contact = contactFor(message.address, contacts, state.access.contacts)
+                    val timestamp = message.date
+                    val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
+                        calendar.timeInMillis = timestamp
+                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
+                        formatter.format(Date(timestamp))
+                    }
+                    if (conversation.individual) {
+                        SpamMessageListRow(message, contact, date, clock, textScale, textCache, !state.threadActionRunning, onAction)
+                        return@items
+                    }
                     val previous = if (index > 0) conversations.peek(index - 1) else null
                     val next = if (index + 1 < conversations.itemCount) conversations.peek(index + 1) else null
                     val sectionGap = previous != null && previous.pinned != conversation.pinned
@@ -383,15 +399,9 @@ private fun ConversationList(
                     } else {
                         index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached
                     }
-                    val timestamp = conversation.latest.date
-                    val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
-                        calendar.timeInMillis = timestamp
-                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
-                        formatter.format(Date(timestamp))
-                    }
                     ConversationRow(
                         conversation = conversation,
-                        contact = contactFor(conversation.latest.address, contacts, state.access.contacts),
+                        contact = contact,
                         textCache = textCache,
                         date = date,
                         startsSection = startsSection,
@@ -471,7 +481,7 @@ private fun AnnotatedString.Builder.appendMessageText(text: String) {
     }
 }
 
-private data class SmsTextKey(val body: String, val preview: Boolean, val linkColor: Color)
+private data class SmsTextKey(val body: String, val preview: Boolean, val linkColor: Color, val activeLinks: Boolean)
 
 private class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
     override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
@@ -483,8 +493,9 @@ private fun smsText(
     cache: SmsTextCache,
     preview: Boolean = false,
     linkColor: Color = Color.Unspecified,
+    activeLinks: Boolean = true,
 ): AnnotatedString {
-    val textKey = remember(body, preview, linkColor) { SmsTextKey(body, preview, linkColor) }
+    val textKey = remember(body, preview, linkColor, activeLinks) { SmsTextKey(body, preview, linkColor, activeLinks) }
     return key(textKey) {
         val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(body) }
         val text by produceState(initial, cache) {
@@ -504,11 +515,13 @@ private fun smsText(
                         }
                         val linked = SpannableString(body)
                         if (linkColor != Color.Unspecified && Linkify.addLinks(linked, Linkify.WEB_URLS)) {
-                            val styles = TextLinkStyles(
-                                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
-                            )
+                            val style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                            val styles = TextLinkStyles(style = style)
                             linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
-                                addLink(LinkAnnotation.Url(span.url, styles), linked.getSpanStart(span), linked.getSpanEnd(span))
+                                val first = linked.getSpanStart(span)
+                                val last = linked.getSpanEnd(span)
+                                if (activeLinks) addLink(LinkAnnotation.Url(span.url, styles), first, last)
+                                else addStyle(style, first, last)
                             }
                         }
                     }
@@ -516,6 +529,84 @@ private fun smsText(
             }.also { cache.put(textKey, it) }
         }
         text
+    }
+}
+
+@Composable
+private fun SpamMessageListRow(
+    message: SmsMessageRow,
+    contact: SmsContact?,
+    date: String,
+    clock: LocalizedDateFormat,
+    textScale: Float,
+    textCache: SmsTextCache,
+    restoreEnabled: Boolean,
+    onAction: (SmsAction) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = messageBubbleShape(leading = true)
+    var menuOpen by remember(message.id) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Space.tiny, vertical = Space.compact),
+        verticalArrangement = Arrangement.spacedBy(Space.small),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SmsAvatar(contact, size = 28.dp)
+            SmsIdentity(contact, message.address, Modifier.weight(1f))
+            if (!message.read) {
+                val unread = pluralStringResource(R.plurals.sms_unread, 1, localizedNumber(1))
+                Box(
+                    Modifier.size(7.dp).background(colors.tertiary, CircleShape)
+                        .semantics { contentDescription = unread },
+                )
+            }
+            Text(
+                date,
+                modifier = Modifier.weight(0.55f, fill = false),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Surface(
+                modifier = Modifier.weight(0.78f, fill = false).heightIn(min = Space.touch).clip(shape).combinedClickable(
+                    onLongClickLabel = stringResource(R.string.sms_message_actions),
+                    onLongClick = { menuOpen = true },
+                    onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
+                ),
+                shape = shape,
+                color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+            ) {
+                Box {
+                    SmsBubbleText(
+                        smsText(message.body, textCache, linkColor = colors.primary, activeLinks = false),
+                        textScale,
+                        Modifier.padding(horizontal = Space.medium, vertical = Space.compact),
+                    )
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sms_not_spam)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
+                            enabled = restoreEnabled,
+                            onClick = {
+                                menuOpen = false
+                                onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id))
+                            },
+                        )
+                    }
+                }
+            }
+            MessageStamp(message, clock, Modifier.weight(0.22f, fill = false))
+        }
     }
 }
 
@@ -541,7 +632,7 @@ private fun ConversationRow(
     val toggle = { onAction(SmsAction.SelectInboxThread(target)) }
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val preview = smsText(row.body, textCache, preview = !conversation.individual)
+    val preview = smsText(row.body, textCache, preview = true)
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
@@ -560,9 +651,7 @@ private fun ConversationRow(
                 },
                 onClick = {
                     if (selecting) toggle()
-                    else onAction(
-                        SmsAction.OpenThread(row, fromSearch = conversation.individual || conversation.searchQuery.isNotBlank(), spam = spam),
-                    )
+                    else onAction(SmsAction.OpenThread(row, fromSearch = conversation.searchQuery.isNotBlank(), spam = spam))
                 },
             ),
         color = when {
@@ -610,14 +699,10 @@ private fun ConversationRow(
                         Text(
                             preview,
                             modifier = Modifier.weight(1f),
-                            style = if (conversation.individual) {
-                                MaterialTheme.typography.bodyMedium.copy(
-                                    textDirection = if (rtl) TextDirection.ContentOrRtl else TextDirection.ContentOrLtr,
-                                )
-                            } else MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
-                            maxLines = if (conversation.individual) Int.MAX_VALUE else 2,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (conversation.unread > 0 || conversation.pinned) {
@@ -657,20 +742,7 @@ private fun ConversationRow(
             }
             if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
-        if (conversation.individual) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sms_not_spam)) },
-                    enabled = !state.threadActionRunning,
-                    onClick = {
-                        menuOpen = false
-                        onAction(SmsAction.ChangeMessageSpam(row.threadId, row.id))
-                    },
-                )
-            }
-        } else {
-            InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
-        }
+        InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
     }
 }
 
@@ -1099,12 +1171,7 @@ private fun MessageBubble(
             modifier = Modifier.weight(0.74f, fill = false),
             color = bubbleColor,
             contentColor = bubbleContent,
-            shape = RoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomStart = if (leading) 6.dp else 20.dp,
-                bottomEnd = if (leading) 20.dp else 6.dp,
-            ),
+            shape = messageBubbleShape(leading),
         ) {
             Box {
                 Column(
@@ -1115,12 +1182,7 @@ private fun MessageBubble(
                     ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
                     verticalArrangement = Arrangement.spacedBy(Space.tiny),
                 ) {
-                    val style = MaterialTheme.typography.bodyLarge
-                    Text(
-                        body,
-                        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
-                        textAlign = TextAlign.Start,
-                    )
+                    SmsBubbleText(body, textScale)
                 }
                 DropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
                     if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
@@ -1180,6 +1242,24 @@ private fun MessageBubble(
             },
         )
     }
+}
+
+private fun messageBubbleShape(leading: Boolean) = RoundedCornerShape(
+    topStart = 20.dp,
+    topEnd = 20.dp,
+    bottomStart = if (leading) 6.dp else 20.dp,
+    bottomEnd = if (leading) 20.dp else 6.dp,
+)
+
+@Composable
+private fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.bodyLarge
+    Text(
+        body,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
+        textAlign = TextAlign.Start,
+    )
 }
 
 @Composable

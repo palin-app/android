@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
@@ -95,18 +96,18 @@ internal fun SmsMenu(items: List<SmsMenuItem>) {
 }
 
 @Composable
-internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpty()) {
+internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpty(), size: Dp = 44.dp) {
     val photo = contact?.photo
     if (photo != null) {
         Image(
             photo.asImageBitmap(),
             contentDescription = null,
-            modifier = Modifier.size(44.dp).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape),
             contentScale = ContentScale.Crop,
         )
     } else {
         Surface(
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(size),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
