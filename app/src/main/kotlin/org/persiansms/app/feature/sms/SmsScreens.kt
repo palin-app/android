@@ -642,7 +642,12 @@ private fun MessageList(
                     val calendar = remember(locale) { Calendar.getInstance(locale) }
                     val clipboard = rememberMessageClipboard()
                     val persianDate = locale.language == "fa"
-                    val dayFormatter = remember(locale, persianDate) {
+                    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
+                    val dayWithoutYear = remember(locale) {
+                        if (persianDate) SimpleDateFormat("EEEE، d MMMM", locale)
+                        else LocalizedDateFormat.getInstanceForSkeleton("MMMMEEEEd", locale)
+                    }
+                    val dayWithYear = remember(locale) {
                         if (persianDate) SimpleDateFormat("EEEE، d MMMM y", locale)
                         else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale)
                     }
@@ -674,7 +679,11 @@ private fun MessageList(
                             }
                             Column {
                                 if (startsDay) {
-                                    val day = remember(dayFormatter, message.date) { dayFormatter.format(Date(message.date)) }
+                                    val day = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
+                                        calendar.timeInMillis = message.date
+                                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
+                                        formatter.format(Date(message.date))
+                                    }
                                     Text(
                                         day,
                                         modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium)
