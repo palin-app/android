@@ -29,8 +29,10 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.SelectionToolbarSurface
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.smsDestination
@@ -100,7 +102,7 @@ internal fun InboxConversationMenu(
 }
 
 @Composable
-internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (SmsAction) -> Unit) {
+internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, floating: Boolean, onAction: (SmsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val count = state.inboxSelection.size
     val ids = state.inboxSelection.keys
@@ -110,8 +112,12 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (
         onAction(SmsAction.ApplyInboxOperation(it))
     }
 
-    Box(Modifier.fillMaxWidth().background(colors.background).padding(bottom = Space.small)) {
-        SelectionToolbarSurface {
+    val shadowPadding = if (LocalAppDarkTheme.current) Modifier else {
+        Modifier.padding(start = Space.tiny, top = Space.tiny, end = Space.tiny)
+    }
+    Box(Modifier.fillMaxWidth().background(colors.background).padding(bottom = Space.small).then(shadowPadding)) {
+        val shadow = if (floating) Modifier.lightFloatingShadow(MaterialTheme.shapes.medium) else Modifier
+        SelectionToolbarSurface(shadow) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ClearInboxSelection) })
                 Text(

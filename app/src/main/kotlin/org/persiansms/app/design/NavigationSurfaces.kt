@@ -217,11 +217,14 @@ internal fun AppPanelDivider() {
 }
 
 @Composable
-internal fun SelectionToolbarSurface(content: @Composable () -> Unit) {
+internal fun SelectionToolbarSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     Surface(
-        modifier = Modifier.glassSurface(shape, floatingBarTint()),
+        modifier = modifier.glassSurface(shape, floatingBarTint()),
         shape = shape,
         color = Color.Transparent,
         contentColor = colors.onSurface,

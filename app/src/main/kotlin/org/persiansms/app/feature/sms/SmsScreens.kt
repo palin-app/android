@@ -70,10 +70,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,7 +92,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -255,14 +252,7 @@ internal fun SmsInboxScreen(
                     val surface = if (dark) {
                         Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh)
                     } else {
-                        Modifier.dropShadow(
-                            CircleShape,
-                            Shadow(
-                                radius = 5.dp,
-                                color = Color.Black.copy(alpha = 0.16f),
-                                offset = DpOffset(0.dp, 2.dp),
-                            ),
-                        )
+                        Modifier.lightFloatingShadow()
                     }
                     FloatingActionButton(
                         onClick = {
@@ -293,9 +283,11 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
+                val composeShadowBottom = actionsBottom.coerceAtMost(Space.small)
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = actionsBottom),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 14.dp - Space.small, bottom = actionsBottom - composeShadowBottom),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -304,7 +296,9 @@ internal fun SmsInboxScreen(
                     val colors = MaterialTheme.colorScheme
                     FloatingActionButton(
                         onClick = { if (showCompose) onAction(SmsAction.Write) },
-                        modifier = Modifier.size(composeSize).then(
+                        modifier = Modifier.padding(
+                            start = Space.small, top = Space.small, end = Space.small, bottom = composeShadowBottom,
+                        ).size(composeSize).then(
                             if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ).lightFloatingShadow(),
                         shape = CircleShape,
@@ -425,7 +419,7 @@ private fun ConversationList(
             stickyHeader(key = "inbox-controls", contentType = "controls") {
                 AnimatedPage(selecting, Modifier.fillMaxWidth()) { selectionMode ->
                     if (selectionMode) {
-                        InboxSelectionToolbar(state, spam, onAction)
+                        InboxSelectionToolbar(state, spam, toolbarPinned, onAction)
                     } else {
                         InboxToolbar(
                             state = state,
@@ -681,14 +675,16 @@ private fun InboxToolbar(
             }
         }
     }
-    Column(Modifier.fillMaxWidth().then(toolbarBackground)) {
+    Column(
+        Modifier.fillMaxWidth().then(toolbarBackground)
+            .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
+    ) {
         if (!spam) {
             Spacer(Modifier.height(Space.medium))
         }
         Column(
             Modifier.fillMaxWidth().background(if (spam) colors.background else Color.Transparent)
-                .padding(bottom = Space.small)
-                .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
+                .padding(bottom = Space.small),
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
             if (spam) {
@@ -714,19 +710,21 @@ private fun InboxToolbar(
                     }
                 }
             } else {
-                val tint = if (LocalAppDarkTheme.current) colors.surfaceContainerHigh else colors.surfaceContainerLow
-                val glass = Modifier.glassSurface(CircleShape, tint) { pinnedProgress.value }
+                val dark = LocalAppDarkTheme.current
+                val tint = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+                val floatingSurface = Modifier.lightFloatingShadow { pinnedProgress.value }
+                    .glassSurface(CircleShape, tint) { pinnedProgress.value }
                 val openFolderDialog = {
                     focusManager.clearFocus()
                     creatingFolder = true
                 }
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().padding(horizontal = if (dark) 0.dp else Space.tiny),
                     horizontalArrangement = Arrangement.spacedBy(Space.tiny),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     InboxTabs(
-                        state, openFolderDialog, onAction, Modifier.weight(1f).then(glass),
+                        state, openFolderDialog, onAction, Modifier.weight(1f).then(floatingSurface),
                         onRenameFolder = {
                             focusManager.clearFocus()
                             renamingFolder = it
@@ -736,7 +734,7 @@ private fun InboxToolbar(
                             deletingFolder = it
                         },
                     )
-                    Surface(modifier = glass, shape = CircleShape, color = Color.Transparent) {
+                    Surface(modifier = floatingSurface, shape = CircleShape, color = Color.Transparent) {
                         Row(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
