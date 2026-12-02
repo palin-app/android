@@ -70,13 +70,12 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
-import org.persiansms.app.design.DarkChatColors
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
-import org.persiansms.app.design.LocalAppDarkTheme
+import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.AuthenticationDetector
@@ -270,8 +269,7 @@ internal fun MessageList(
                                             textDirection = if (persianDate) TextDirection.Rtl else TextDirection.Ltr,
                                         ),
                                         textAlign = TextAlign.Center,
-                                        color = if (LocalAppDarkTheme.current) DarkChatColors.metadata
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = chatPalette().metadata,
                                     )
                                 }
                                 MessageBubble(
@@ -358,10 +356,11 @@ private fun MessageBubble(
     val incoming = message.delivery == SmsDelivery.Received
     val alignToStart = incoming == incomingOnStart
     val colors = MaterialTheme.colorScheme
-    val darkDefault = LocalAppDarkTheme.current && appearance == ThreadAppearance.Default
+    val palette = chatPalette()
+    val defaultAppearance = appearance == ThreadAppearance.Default
     val bubbleColor = when {
-        darkDefault && incoming -> DarkChatColors.incoming
-        darkDefault -> DarkChatColors.outgoing
+        defaultAppearance && incoming -> palette.incoming
+        defaultAppearance -> palette.outgoing
         incoming -> colors.surfaceContainerHigh
         appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
         appearance == ThreadAppearance.Contrast -> colors.primary
@@ -369,12 +368,13 @@ private fun MessageBubble(
     }
     val bubbleContent = when {
         incoming -> colors.onSurface
+        defaultAppearance -> palette.onOutgoing
         appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
         appearance == ThreadAppearance.Contrast -> colors.onPrimary
         else -> colors.onPrimaryContainer
     }
     val linkColor = when {
-        darkDefault && incoming -> DarkChatColors.link
+        defaultAppearance && incoming -> palette.link
         incoming -> colors.primary
         else -> bubbleContent
     }
@@ -493,7 +493,7 @@ internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Mo
 internal fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
     val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
     Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
-        val color = if (LocalAppDarkTheme.current) DarkChatColors.metadata else MaterialTheme.colorScheme.onSurfaceVariant
+        val color = chatPalette().metadata
         val style = MaterialTheme.typography.labelSmall
         Text(time, style = style, color = color)
         deliveryLabel(message.delivery)?.let { label ->

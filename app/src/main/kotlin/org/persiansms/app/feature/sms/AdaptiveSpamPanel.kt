@@ -46,7 +46,6 @@ import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.ClassificationReason
 
@@ -248,7 +247,7 @@ private fun AdaptiveStats(learned: Int, active: Int, corrections: Int, filtered:
                         Surface(
                             Modifier.weight(1f).fillMaxHeight(),
                             shape = MaterialTheme.shapes.medium,
-                            color = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHigh,
+                            color = colors.surfaceVariant,
                         ) {
                             Column(Modifier.padding(Space.compact), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                                 Text(localizedNumber(count), style = MaterialTheme.typography.titleLarge, color = colors.primary)

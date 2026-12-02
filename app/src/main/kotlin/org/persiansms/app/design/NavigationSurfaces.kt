@@ -75,7 +75,6 @@ internal fun SheetHeader(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
         horizontalArrangement = Arrangement.spacedBy(Space.small),
@@ -88,15 +87,15 @@ internal fun SheetHeader(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )
-        val glass = if (dark && enabled) Modifier.glassSurface(CircleShape, colors.secondaryContainer) else Modifier
+        val glass = if (enabled) Modifier.glassSurface(CircleShape, colors.secondaryContainer) else Modifier
         FilledTonalIconButton(
             onClick = onClose,
             enabled = enabled,
             modifier = Modifier.size(Space.touch).padding(Space.tiny).then(glass),
             shape = CircleShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (dark) Color.Transparent else colors.secondaryContainer,
-                contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
+                containerColor = Color.Transparent,
+                contentColor = colors.onSurface,
             ),
         ) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.sms_scan_close))
@@ -111,16 +110,15 @@ internal fun AppDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.widthIn(min = 208.dp, max = 288.dp),
         offset = DpOffset(0.dp, Space.tiny),
         shape = MaterialTheme.shapes.large,
-        containerColor = if (dark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        containerColor = colors.surfaceContainer,
         tonalElevation = 0.dp,
-        border = if (dark) BorderStroke(Dp.Hairline, colors.outlineVariant) else null,
+        border = BorderStroke(Dp.Hairline, colors.outlineVariant),
         content = content,
     )
 }
@@ -182,7 +180,7 @@ internal fun SlidingSheet(
         sheetState = sheet,
         sheetMaxWidth = maxWidth,
         shape = RoundedCornerShape(topStart = Space.large, topEnd = Space.large),
-        containerColor = if (dark) colors.surfaceContainerLow.copy(alpha = 0.98f) else colors.surfaceContainerLow,
+        containerColor = colors.surfaceContainerLow.copy(alpha = 0.98f),
         contentColor = colors.onSurface,
         tonalElevation = 0.dp,
         scrimColor = if (dark) Color.Black.copy(alpha = 0.64f) else BottomSheetDefaults.ScrimColor,
@@ -221,14 +219,12 @@ internal fun AppPanelDivider() {
 @Composable
 internal fun SelectionToolbarSurface(content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     val shape = MaterialTheme.shapes.medium
-    val glass = if (dark) Modifier.glassSurface(shape, DarkBottomBarColor) else Modifier
     Surface(
-        modifier = glass,
+        modifier = Modifier.glassSurface(shape, floatingBarTint()),
         shape = shape,
-        color = if (dark) Color.Transparent else colors.secondaryContainer,
-        contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
+        color = Color.Transparent,
+        contentColor = colors.onSurface,
         content = content,
     )
 }

@@ -38,9 +38,8 @@ import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
-import org.persiansms.app.design.DarkChatColors
 import org.persiansms.app.design.ExplicitDismissDialogProperties
-import org.persiansms.app.design.LocalAppDarkTheme
+import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chevronMotion
 import org.persiansms.app.sms.SmsContact
@@ -222,7 +221,7 @@ internal fun ThreadHeader(
 private fun ThreadSimIcon(slot: Int) {
     val slotLabel = localizedNumber(slot)
     val size = with(LocalDensity.current) { (11.sp.toDp() + 14.dp).coerceAtLeast(24.dp) }
-    val color = if (LocalAppDarkTheme.current) DarkChatColors.sim else MaterialTheme.colorScheme.primary
+    val color = chatPalette().sim
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Icon(
             painterResource(R.drawable.ic_sim_card),

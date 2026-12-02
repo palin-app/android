@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -138,7 +139,7 @@ internal fun AppIcon(@DrawableRes icon: Int) {
 }
 
 @Composable
-internal fun primaryButtonColors() = if (LocalAppDarkTheme.current) {
+internal fun primaryButtonColors(): ButtonColors {
     val colors = MaterialTheme.colorScheme
-    ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
-} else ButtonDefaults.buttonColors()
+    return ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
+}

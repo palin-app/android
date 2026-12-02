@@ -122,7 +122,7 @@ import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.DarkUnreadBadge
+import org.persiansms.app.design.UnreadBadgeColor
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.glassSurface
@@ -248,9 +248,10 @@ internal fun SmsInboxScreen(
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
-                    val dark = LocalAppDarkTheme.current
                     val colors = MaterialTheme.colorScheme
-                    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh) else Modifier
+                    val glass = Modifier.glassSurface(
+                        CircleShape, if (LocalAppDarkTheme.current) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+                    )
                     FilledTonalIconButton(
                         onClick = {
                             if (showJump) {
@@ -267,8 +268,8 @@ internal fun SmsInboxScreen(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ).then(glass),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (dark) Color.Transparent else colors.secondaryContainer,
-                            contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
+                            containerColor = Color.Transparent,
+                            contentColor = colors.onSurface,
                         ),
                         shape = CircleShape,
                         interactionSource = interactions,
@@ -296,8 +297,8 @@ internal fun SmsInboxScreen(
                             if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ),
                         shape = CircleShape,
-                        containerColor = if (dark) colors.surfaceContainerHigh else colors.primary,
-                        contentColor = if (dark) colors.onSurface else colors.onPrimary,
+                        containerColor = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+                        contentColor = colors.onSurface,
                         interactionSource = interactions,
                     ) {
                         Icon(
@@ -700,10 +701,8 @@ private fun InboxToolbar(
                     }
                 }
             } else {
-                val dark = LocalAppDarkTheme.current
-                val tint = colors.surfaceContainerHigh
-                val glass = if (dark) Modifier.glassSurface(CircleShape, tint) { pinnedProgress.value } else Modifier
-                val container = if (dark) Color.Transparent else tint.copy(alpha = 0.86f * pinnedProgress.value)
+                val tint = if (LocalAppDarkTheme.current) colors.surfaceContainerHigh else colors.surfaceContainerLow
+                val glass = Modifier.glassSurface(CircleShape, tint) { pinnedProgress.value }
                 val openFolderDialog = {
                     focusManager.clearFocus()
                     creatingFolder = true
@@ -714,7 +713,7 @@ private fun InboxToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     InboxTabs(
-                        state, container, openFolderDialog, onAction, Modifier.weight(1f).then(glass),
+                        state, openFolderDialog, onAction, Modifier.weight(1f).then(glass),
                         onRenameFolder = {
                             focusManager.clearFocus()
                             renamingFolder = it
@@ -724,7 +723,7 @@ private fun InboxToolbar(
                             deletingFolder = it
                         },
                     )
-                    Surface(modifier = glass, shape = CircleShape, color = container) {
+                    Surface(modifier = glass, shape = CircleShape, color = Color.Transparent) {
                         Row(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
@@ -784,7 +783,6 @@ private fun InboxToolbar(
 @Composable
 private fun InboxTabs(
     state: SmsUiState,
-    container: Color,
     onAddFolder: () -> Unit,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier,
@@ -813,7 +811,7 @@ private fun InboxTabs(
             tabs.animateScrollToItem(selectedIndex)
         }
     }
-    Surface(modifier = modifier, shape = CircleShape, color = container) {
+    Surface(modifier = modifier, shape = CircleShape, color = Color.Transparent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BoxWithConstraints(Modifier.weight(1f)) {
                 val tabWidth = (maxWidth / (sims.size + folders.size + 1)).coerceAtLeast(Space.touch)
@@ -924,12 +922,7 @@ private fun InboxTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
-    val background = when {
-        !selected -> Color.Transparent
-        dark -> colors.tertiaryContainer
-        else -> colors.primaryContainer
-    }
+    val background = if (selected) colors.tertiaryContainer else Color.Transparent
     val interactions = remember { MutableInteractionSource() }
     val interaction = if (onLongClick == null) {
         Modifier.selectable(
@@ -961,12 +954,7 @@ private fun InboxTab(
             label,
             modifier = Modifier.padding(horizontal = Space.tiny).clearAndSetSemantics {},
             style = MaterialTheme.typography.labelMedium,
-            color = when {
-                !selected && dark -> colors.secondary
-                !selected -> colors.onSurfaceVariant
-                dark -> colors.onTertiaryContainer
-                else -> colors.onPrimaryContainer
-            },
+            color = if (selected) colors.onTertiaryContainer else colors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1197,10 +1185,9 @@ private fun ConversationRow(
                                 if (conversation.unread > 0) {
                                     val number = localizedNumber(conversation.unread)
                                     val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
-                                    val dark = LocalAppDarkTheme.current
                                     Surface(
-                                        color = if (dark) DarkUnreadBadge else colors.tertiaryContainer,
-                                        contentColor = if (dark) Color.White else colors.onTertiaryContainer,
+                                        color = UnreadBadgeColor,
+                                        contentColor = Color.White,
                                         shape = CircleShape,
                                     ) {
                                         Text(

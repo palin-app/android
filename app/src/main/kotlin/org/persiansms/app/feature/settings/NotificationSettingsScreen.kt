@@ -12,10 +12,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import org.persiansms.app.AppAction
@@ -25,6 +27,7 @@ import org.persiansms.app.data.NotificationSettings
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.feature.sms.SmsAction
@@ -99,6 +102,12 @@ private fun NotificationToggle(@StringRes label: Int, checked: Boolean, enabled:
         horizontalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
         Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = if (LocalAppDarkTheme.current) SwitchDefaults.colors()
+            else SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2C67E7)),
+        )
     }
 }

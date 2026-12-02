@@ -52,7 +52,6 @@ import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.DetailRow
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.primaryButtonColors
@@ -310,24 +309,15 @@ private fun PermissionsStep(
         }
     }
     val privacy = OnboardingDetail(R.drawable.ic_lock, R.string.onboarding_privacy_title, R.string.onboarding_privacy_description)
-    if (LocalAppDarkTheme.current) {
-        if (permissions.isNotEmpty()) {
-            AppPanel {
-                permissions.forEachIndexed { index, permission ->
-                    if (index > 0) AppPanelDivider()
-                    OnboardingDetailRow(permission, Modifier.padding(Space.medium))
-                }
+    if (permissions.isNotEmpty()) {
+        AppPanel {
+            permissions.forEachIndexed { index, permission ->
+                if (index > 0) AppPanelDivider()
+                OnboardingDetailRow(permission, Modifier.padding(Space.medium))
             }
         }
-        AppPanel { OnboardingDetailRow(privacy, Modifier.padding(Space.medium)) }
-    } else {
-        if (permissions.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.compact)) {
-                permissions.forEach { OnboardingDetailRow(it) }
-            }
-        }
-        OnboardingDetailRow(privacy)
     }
+    AppPanel { OnboardingDetailRow(privacy, Modifier.padding(Space.medium)) }
 }
 
 private data class OnboardingDetail(

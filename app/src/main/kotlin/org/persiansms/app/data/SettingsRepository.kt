@@ -28,7 +28,6 @@ internal enum class ThemeMode(val key: String) {
 internal data class AppSettings(
     val onboardingComplete: Boolean = false,
     val theme: ThemeMode = ThemeMode.System,
-    val dynamicColor: Boolean = false,
     val languageInitialized: Boolean = false,
     val messageTextScale: Float = 1f,
     val notifications: NotificationSettings = NotificationSettings(),
@@ -98,7 +97,6 @@ internal val messageTextScaleRange = 0.875f..2f
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 private val onboardingKey = booleanPreferencesKey("onboarding_complete")
 private val themeKey = stringPreferencesKey("theme_mode")
-private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
 private val threadCategoriesKey = stringPreferencesKey("thread_categories")
@@ -328,9 +326,6 @@ internal class SettingsRepository(context: Context) {
     suspend fun setTheme(theme: ThemeMode): AppSettings =
         store.edit { it[themeKey] = theme.key }.toSettings()
 
-    suspend fun setDynamicColor(enabled: Boolean): AppSettings =
-        store.edit { it[dynamicColorKey] = enabled }.toSettings()
-
     suspend fun markLanguageInitialized(): AppSettings =
         store.edit { it[languageInitializedKey] = true }.toSettings()
 
@@ -362,7 +357,6 @@ internal class SettingsRepository(context: Context) {
     private fun Preferences.toSettings(): AppSettings = AppSettings(
         onboardingComplete = this[onboardingKey] ?: false,
         theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: ThemeMode.System,
-        dynamicColor = this[dynamicColorKey] ?: false,
         languageInitialized = this[languageInitializedKey] ?: false,
         messageTextScale = this[messageTextScaleKey]?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange) ?: 1f,
         notifications = NotificationSettings(

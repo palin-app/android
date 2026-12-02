@@ -1,6 +1,5 @@
 package org.persiansms.app.feature.settings
 
-import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,10 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,7 +29,6 @@ import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.design.DestinationRow
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 
 @Composable
@@ -99,10 +95,6 @@ internal fun SettingsScreen(
                         )
                     }
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    AppPanelDivider()
-                    DynamicColorOption(settings) { onAction(AppAction.UseDynamicColor(it)) }
-                }
             }
         }
         smsSettings()
@@ -151,26 +143,3 @@ private fun PreferenceOption(@StringRes label: Int, selected: Boolean, onClick: 
     }
 }
 
-@Composable
-private fun DynamicColorOption(settings: AppSettings, onChange: (Boolean) -> Unit) {
-    val enabled = !LocalAppDarkTheme.current
-    val checked = enabled && settings.dynamicColor
-    val description = if (enabled) R.string.dynamic_description else R.string.dynamic_dark_description
-    Row(
-        Modifier.fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(Space.medium),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.medium),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.dynamic_title), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}

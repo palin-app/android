@@ -115,8 +115,7 @@ internal fun UnicodeTextField(
     }
     if (kind == InputKind.Search) {
         val colors = MaterialTheme.colorScheme
-        val container = if (LocalAppDarkTheme.current) Modifier.glassSurface(CircleShape, colors.surfaceContainer)
-        else Modifier.background(colors.surfaceContainerHigh, CircleShape)
+        val container = Modifier.glassSurface(CircleShape, colors.surfaceContainer)
         val contentAlpha = if (enabled) 1f else 0.38f
         BasicTextField(
             value = current,
@@ -151,11 +150,7 @@ internal fun UnicodeTextField(
     if (filled || compactMessage) {
         val colors = MaterialTheme.colorScheme
         if (compactMessage) {
-            val containerColor = when {
-                !enabled -> colors.surfaceContainerLow
-                LocalAppDarkTheme.current -> DarkChatColors.composer
-                else -> colors.surfaceContainerHigh
-            }
+            val containerColor = if (enabled) chatPalette().composer else colors.surfaceContainerLow
             BasicTextField(
                 value = current,
                 onValueChange = edit,
@@ -199,7 +194,7 @@ internal fun UnicodeTextField(
             maxLines = maxLines,
             shape = RoundedCornerShape(20.dp),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHigh,
+                focusedContainerColor = colors.surfaceVariant,
                 unfocusedContainerColor = colors.surfaceContainer,
                 disabledContainerColor = colors.surfaceContainerLow,
                 focusedIndicatorColor = Color.Transparent,

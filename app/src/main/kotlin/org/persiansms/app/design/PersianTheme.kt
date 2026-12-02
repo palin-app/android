@@ -1,6 +1,5 @@
 package org.persiansms.app.design
 
-import android.os.Build
 import android.text.TextUtils
 import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -9,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -63,18 +60,37 @@ internal val vazirmatn = FontFamily(
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDateLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDarkTheme = staticCompositionLocalOf { false }
-internal val DarkBottomBarColor = Color(0xFF38383A)
-internal val DarkUnreadBadge = Color(0xFFC44E1E)
+internal val UnreadBadgeColor = Color(0xFFC44E1E)
 private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
-internal object DarkChatColors {
-    val incoming = Color(0xFF454545)
-    val outgoing = Color(0xFF00806B)
-    val link = Color(0xFF85B6FF)
-    val metadata = Color(0xFF9E9E9E)
-    val composer = Color(0xFF262626)
-    val sim = Color(0xFFFFB33A)
-}
+internal data class ChatPalette(
+    val background: Color,
+    val incoming: Color,
+    val outgoing: Color,
+    val onOutgoing: Color,
+    val link: Color,
+    val metadata: Color,
+    val composer: Color,
+    val sim: Color,
+)
+
+private val darkChat = ChatPalette(
+    background = Color.Black,
+    incoming = Color(0xFF454545), outgoing = Color(0xFF00806B), onOutgoing = Color(0xFFF8F8F9),
+    link = Color(0xFF85B6FF), metadata = Color(0xFF9E9E9E), composer = Color(0xFF262626), sim = Color(0xFFFFB33A),
+)
+
+private val lightChat = ChatPalette(
+    background = Color(0xFFF8F8FA),
+    incoming = Color(0xFFEFEFF0), outgoing = Color(0xFF008473), onOutgoing = Color.White,
+    link = Color(0xFF1E42A6), metadata = Color(0xFF606064), composer = Color(0xFFEFEFF0), sim = Color(0xFF825015),
+)
+
+@Composable
+internal fun chatPalette() = if (LocalAppDarkTheme.current) darkChat else lightChat
+
+@Composable
+internal fun floatingBarTint() = if (LocalAppDarkTheme.current) Color(0xFF38383A) else MaterialTheme.colorScheme.surfaceContainerLow
 
 private fun typography(locale: Locale, isRtl: Boolean): Typography {
     val persian = locale.language == "fa"
@@ -112,40 +128,41 @@ private fun typography(locale: Locale, isRtl: Boolean): Typography {
 }
 
 private val light = lightColorScheme(
-    primary = Color(0xFF1757A5),
+    primary = Color(0xFF343438),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFC8DEFF),
-    onPrimaryContainer = Color(0xFF092D59),
-    inversePrimary = Color(0xFFADC9FF),
-    secondary = Color(0xFF405D7E),
+    primaryContainer = Color(0xFFD9D9DD),
+    onPrimaryContainer = Color(0xFF202023),
+    inversePrimary = Color(0xFFE2E2E4),
+    secondary = Color(0xFF58585F),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD9E7F9),
-    onSecondaryContainer = Color(0xFF213A55),
-    tertiary = Color(0xFF21637E),
+    secondaryContainer = Color(0xFFE1E1E5),
+    onSecondaryContainer = Color(0xFF48484E),
+    tertiary = Color(0xFF505056),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFC6EAF8),
-    onTertiaryContainer = Color(0xFF173E51),
-    background = Color(0xFFF8FAFF),
-    onBackground = Color(0xFF19283A),
-    surface = Color(0xFFF8FAFF),
-    onSurface = Color(0xFF19283A),
-    surfaceVariant = Color(0xFFDFE8F5),
-    onSurfaceVariant = Color(0xFF40536B),
-    inverseSurface = Color(0xFF253449),
-    inverseOnSurface = Color(0xFFEEF4FF),
+    tertiaryContainer = Color(0xFFE2E2E6),
+    onTertiaryContainer = Color(0xFF28282C),
+    background = Color(0xFFEFEFF0),
+    onBackground = Color(0xFF202023),
+    surface = Color(0xFFF8F8FA),
+    onSurface = Color(0xFF202023),
+    surfaceVariant = Color(0xFFE2E2E6),
+    onSurfaceVariant = Color(0xFF63636A),
+    surfaceTint = Color(0xFF343438),
+    inverseSurface = Color(0xFF303033),
+    inverseOnSurface = Color(0xFFF2F2F4),
     error = Color(0xFFA23240),
     onError = Color.White,
     errorContainer = Color(0xFFFFDADD),
     onErrorContainer = Color(0xFF61121F),
-    surfaceBright = Color(0xFFF8FAFF),
-    surfaceDim = Color(0xFFD5E0F0),
+    surfaceBright = Color(0xFFFBFBFC),
+    surfaceDim = Color(0xFFDADADD),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFEFF5FF),
-    surfaceContainer = Color(0xFFE7EFFC),
-    surfaceContainerHigh = Color(0xFFDEE9FA),
-    surfaceContainerHighest = Color(0xFFD6E4F7),
-    outline = Color(0xFF596D87),
-    outlineVariant = Color(0xFFBACAE0),
+    surfaceContainerLow = Color(0xFFF8F8FA),
+    surfaceContainer = Color(0xFFF2F2F4),
+    surfaceContainerHigh = Color(0xFFE5E5E8),
+    surfaceContainerHighest = Color(0xFFDADADD),
+    outline = Color(0xFF74747B),
+    outlineVariant = Color(0xFFD9D9DE),
 )
 
 private val dark = darkColorScheme(
@@ -195,14 +212,10 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
         ThemeMode.Light -> false
         ThemeMode.Dark, ThemeMode.Amoled -> true
     }
-    val context = LocalContext.current
-    val scheme = remember(settings.theme, settings.dynamicColor, isDark, context) {
-        when {
-            settings.theme == ThemeMode.Amoled -> amoled
-            isDark -> dark
-            settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
-            else -> light
-        }
+    val scheme = when {
+        settings.theme == ThemeMode.Amoled -> amoled
+        isDark -> dark
+        else -> light
     }
 
     val language = stringResource(R.string.app_locale)

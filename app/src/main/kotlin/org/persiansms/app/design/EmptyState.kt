@@ -2,7 +2,6 @@ package org.persiansms.app.design
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -81,61 +76,11 @@ internal fun EmptyState(
 @Composable
 private fun EmptyStateArt(@DrawableRes icon: Int) {
     val colors = MaterialTheme.colorScheme
-    if (LocalAppDarkTheme.current) {
-        Box(
-            Modifier.size(76.dp).glassSurface(CircleShape, colors.surfaceContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
-        }
-        return
-    }
-    Box(Modifier.size(144.dp, 104.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val scale = size.minDimension
-            val tile = scale * 0.72f
-            val corner = CornerRadius(tile * 0.31f)
-            val tileOrigin = center - Offset(tile / 2, tile / 2)
-            rotate(-17f) {
-                drawRoundRect(
-                    colors.secondaryContainer,
-                    topLeft = tileOrigin + Offset(-scale * 0.10f, -scale * 0.03f),
-                    size = Size(tile, tile),
-                    cornerRadius = corner,
-                )
-            }
-            drawRoundRect(
-                colors.primaryContainer,
-                topLeft = tileOrigin,
-                size = Size(tile, tile),
-                cornerRadius = corner,
-            )
-            val accent = scale * 0.05f
-            val accentCenter = Offset(size.width * 0.86f, size.height * 0.24f)
-            drawLine(
-                colors.primary,
-                accentCenter - Offset(accent, 0f),
-                accentCenter + Offset(accent, 0f),
-                strokeWidth = 2.dp.toPx(),
-            )
-            drawLine(
-                colors.primary,
-                accentCenter - Offset(0f, accent),
-                accentCenter + Offset(0f, accent),
-                strokeWidth = 2.dp.toPx(),
-            )
-            drawCircle(
-                colors.tertiary,
-                radius = scale * 0.027f,
-                center = Offset(size.width * 0.14f, size.height * 0.76f),
-            )
-        }
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            modifier = Modifier.size(36.dp),
-            tint = colors.onPrimaryContainer,
-        )
+    Box(
+        Modifier.size(76.dp).glassSurface(CircleShape, colors.surfaceContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
     }
 }
 

@@ -134,7 +134,7 @@ internal fun AppIconButton(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val description = stringResource(label)
-    val glass = if (tonal && enabled && LocalAppDarkTheme.current) {
+    val glass = if (tonal && enabled) {
         Modifier.glassSurface(CircleShape, MaterialTheme.colorScheme.surfaceContainer)
     } else Modifier
     IconButton(
@@ -164,7 +164,6 @@ internal fun AppAlertDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
@@ -180,7 +179,7 @@ internal fun AppAlertDialog(
         },
         text = text,
         shape = MaterialTheme.shapes.large,
-        containerColor = if (dark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        containerColor = colors.surfaceContainer,
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurfaceVariant,
         tonalElevation = 0.dp,

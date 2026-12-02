@@ -26,25 +26,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.glassSurface
 
 @Composable
 internal fun OnboardingPreview(spam: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     val shape = MaterialTheme.shapes.extraLarge
-    val glass = if (dark) Modifier.glassSurface(shape, colors.surfaceContainer) else Modifier
-    val container = if (spam) colors.tertiaryContainer else colors.primaryContainer
-    val accent = when {
-        dark -> colors.onSurface
-        spam -> colors.onTertiaryContainer
-        else -> colors.onPrimaryContainer
-    }
+    val accent = colors.onSurface
     Surface(
-        modifier = modifier.fillMaxWidth().then(glass).clearAndSetSemantics {},
-        color = if (dark) Color.Transparent else container,
+        modifier = modifier.fillMaxWidth().glassSurface(shape, colors.surfaceContainer).clearAndSetSemantics {},
+        color = Color.Transparent,
         shape = shape,
     ) {
         Box(
@@ -68,7 +60,7 @@ internal fun OnboardingPreview(spam: Boolean, modifier: Modifier = Modifier) {
                 )
                 PreviewRow(
                     if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
-                    if (dark) colors.secondaryContainer else container,
+                    colors.secondaryContainer,
                     accent, Modifier.align(Alignment.End).fillMaxWidth(0.88f),
                 )
             }
@@ -88,7 +80,6 @@ private fun PreviewRow(
         modifier = modifier,
         color = colors.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        shadowElevation = if (LocalAppDarkTheme.current) 0.dp else 2.dp,
     ) {
         Row(
             Modifier.padding(Space.small),

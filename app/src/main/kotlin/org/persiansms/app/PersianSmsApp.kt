@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -73,13 +74,14 @@ import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.BrandLockup
-import org.persiansms.app.design.DarkBottomBarColor
-import org.persiansms.app.design.DarkUnreadBadge
+import org.persiansms.app.design.UnreadBadgeColor
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.chatPalette
+import org.persiansms.app.design.floatingBarTint
 import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
@@ -146,7 +148,13 @@ internal fun PersianSmsApp(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val colors = MaterialTheme.colorScheme
+    val conversation = !state.loading && state.settings.onboardingComplete && smsState.route != SmsRoute.Inbox
+    Surface(
+        Modifier.fillMaxSize(),
+        color = if (conversation) chatPalette().background else colors.background,
+        contentColor = colors.onBackground,
+    ) {
         Box(Modifier.fillMaxSize()) {
             val page = when {
                 state.loading -> AppPage.Loading
@@ -196,16 +204,13 @@ internal fun PersianSmsApp(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .widthIn(max = Space.contentWidth),
             ) { data ->
-                if (LocalAppDarkTheme.current) {
-                    val colors = MaterialTheme.colorScheme
-                    Snackbar(
-                        snackbarData = data,
-                        shape = MaterialTheme.shapes.large,
-                        containerColor = colors.surfaceContainerHigh,
-                        contentColor = colors.onSurface,
-                        dismissActionContentColor = colors.onSurfaceVariant,
-                    )
-                } else Snackbar(data)
+                Snackbar(
+                    snackbarData = data,
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = colors.surfaceContainerHigh,
+                    contentColor = colors.onSurface,
+                    dismissActionContentColor = colors.onSurfaceVariant,
+                )
             }
         }
     }
@@ -389,12 +394,13 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
     val colors = MaterialTheme.colorScheme
     val dark = LocalAppDarkTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val glass = if (dark) Modifier.glassSurface(CircleShape, DarkBottomBarColor) else Modifier
+    val glass = Modifier.glassSurface(CircleShape, floatingBarTint())
     Surface(
         modifier = modifier.widthIn(max = 240.dp * fontScale).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
+            .then(if (dark) Modifier else Modifier.shadow(3.dp, CircleShape, clip = false))
             .then(glass),
-        color = if (dark) Color.Transparent else colors.surfaceContainer.copy(alpha = 0.90f),
+        color = Color.Transparent,
         shape = CircleShape,
     ) {
         Row(
@@ -409,11 +415,7 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
                     modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape).then(interaction),
                     shape = CircleShape,
                     color = if (active) colors.primaryContainer.copy(alpha = if (dark) 0.68f else 0.90f) else Color.Transparent,
-                    contentColor = when {
-                        active -> colors.onPrimaryContainer
-                        dark -> colors.secondary
-                        else -> colors.onSurfaceVariant
-                    },
+                    contentColor = if (active) colors.onPrimaryContainer else colors.secondary,
                 ) {
                     Column(
                         Modifier.heightIn(min = Space.touch).padding(horizontal = Space.tiny, vertical = Space.tiny),
@@ -422,7 +424,7 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
                     ) {
                         if (active) {
                             BadgedBox(badge = {
-                                if (unread > 0) InboxUnreadBadge(unread, dark)
+                                if (unread > 0) InboxUnreadBadge(unread)
                             }) { AppIcon(item.barIcon) }
                         } else {
                             AppIcon(item.barIcon)
@@ -441,16 +443,15 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
 }
 
 @Composable
-private fun InboxUnreadBadge(count: Int, dark: Boolean) {
-    val colors = MaterialTheme.colorScheme
+private fun InboxUnreadBadge(count: Int) {
     val limit = MAX_INBOX_UNREAD_BADGE
     val number = localizedNumber(minOf(count, limit))
     val overflow = count > limit
     val label = if (overflow) stringResource(R.string.sms_unread_badge_more, number)
     else pluralStringResource(R.plurals.sms_unread, count, number)
     Badge(
-        containerColor = if (dark) DarkUnreadBadge else colors.tertiaryContainer,
-        contentColor = if (dark) Color.White else colors.onTertiaryContainer,
+        containerColor = UnreadBadgeColor,
+        contentColor = Color.White,
     ) {
         Text(
             if (overflow) stringResource(R.string.sms_unread_badge_overflow, number) else number,

@@ -83,7 +83,6 @@ import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.navigationMotion
@@ -316,7 +315,7 @@ private fun UnsubscribeSendReview(
             verticalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             item("summary", "summary") {
-                AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.secondaryContainer) {
+                AppPanel(color = colors.surfaceContainer) {
                     Column(
                         Modifier.fillMaxWidth().padding(Space.medium),
                         verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -983,7 +982,7 @@ private fun UnsubscribeInspectionScreen(
             }
             if (row.recipient.startsWith("individual|")) {
                 item("destination", "summary") {
-                    AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.secondaryContainer) {
+                    AppPanel(color = colors.surfaceContainer) {
                         Column(
                             Modifier.fillMaxWidth().padding(Space.medium),
                             verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -1111,7 +1110,7 @@ private fun UnsubscribeHistoryMessage(message: UnsubscribeMessage, latest: Boole
     var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
     var previewOverflows by remember(message.id) { mutableStateOf(false) }
     val showFull = latest || expanded
-    AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.surfaceContainerLowest) {
+    AppPanel(color = colors.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))
                 .padding(Space.medium),

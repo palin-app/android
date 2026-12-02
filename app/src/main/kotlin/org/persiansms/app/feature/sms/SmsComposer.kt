@@ -40,13 +40,12 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.AppPanelDivider
-import org.persiansms.app.design.DarkChatColors
 import org.persiansms.app.design.InputKind
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.sms.SmsSim
@@ -76,7 +75,6 @@ internal fun ComposeControls(
 ) {
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
-    val dark = LocalAppDarkTheme.current
     val editingMessage = !state.sending || state.canEditWhileSending
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
@@ -122,8 +120,8 @@ internal fun ComposeControls(
                 modifier = Modifier.width(Space.touch).fillMaxHeight().semantics { contentDescription = label },
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (dark) DarkChatColors.composer else colors.primary,
-                    contentColor = if (dark) colors.onSurface else colors.onPrimary,
+                    containerColor = chatPalette().composer,
+                    contentColor = colors.onSurface,
                 ),
                 interactionSource = interactions,
             ) {
