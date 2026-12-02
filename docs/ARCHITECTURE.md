@@ -11,7 +11,7 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 | `sms/` | SMS transport, provider, contacts, SIM access, notifications, recovery and orchestration |
 | `data/`, `data/sms/` | DataStore settings, Room metadata, and keyset paging infrastructure |
 
-First launch shows a skippable Compose pager for spam separation, offline filtering and manual review, and permission explanations. The final step starts Android permission prompts only after the user acts, with default SMS role selection ahead of SMS permissions. App theme defaults to the system appearance until the user chooses another mode.
+First launch shows a skippable Compose pager for spam separation, offline filtering and manual review, and permission explanations. The pager follows the app theme, using the shared glass treatment for dark previews and charcoal panels for access and privacy. The final step starts Android permission prompts only after the user acts, with default SMS role selection ahead of SMS permissions. App theme defaults to the system appearance until the user chooses another mode.
 
 Dark appearance uses a neutral palette with black screen edges and charcoal list surfaces. Rounded translucent surfaces with a light upper edge are shared by the pinned inbox toolbar, bottom navigation, and scroll-to-top button. Foreground labels and icons render above these surfaces. Unread counts use a dedicated orange badge. Default dark conversations use gray incoming bubbles, teal outgoing bubbles, blue links on incoming messages, and a charcoal composer. Device colors apply in light appearance.
 

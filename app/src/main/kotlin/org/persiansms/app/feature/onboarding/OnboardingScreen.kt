@@ -1,6 +1,8 @@
 package org.persiansms.app.feature.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,8 +48,11 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.DetailRow
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsAccess
@@ -61,6 +67,8 @@ internal fun OnboardingScreen(
     onSkip: () -> Unit,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dark = LocalAppDarkTheme.current
+    val colors = MaterialTheme.colorScheme
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
     val scope = rememberCoroutineScope()
@@ -168,6 +176,10 @@ internal fun OnboardingScreen(
                         },
                         enabled = !pager.isScrollInProgress,
                         modifier = Modifier.weight(1f).heightIn(min = Space.touch),
+                        colors = if (dark) ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ) else ButtonDefaults.buttonColors(),
                     ) {
                         if (!last && rtl) {
                             Box(Modifier.padding(end = Space.small)) { AppIcon(R.drawable.ic_back) }
@@ -247,44 +259,52 @@ private fun PermissionsStep(
             },
         ),
     )
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Space.compact),
-    ) {
+    val permissions = buildList {
         if (needsMessages) {
-            DetailRow(
+            add(OnboardingDetail(
                 icon = R.drawable.ic_mark,
-                title = stringResource(R.string.onboarding_sms_title),
-                description = stringResource(
-                    if (canChooseRole) R.string.onboarding_sms_description else R.string.onboarding_sms_held_description,
-                ),
-            )
+                title = R.string.onboarding_sms_title,
+                description = if (canChooseRole) R.string.onboarding_sms_description else R.string.onboarding_sms_held_description,
+            ))
         }
         if (needsContacts) {
-            DetailRow(
-                R.drawable.ic_people,
-                stringResource(R.string.tab_contacts),
-                stringResource(R.string.onboarding_contacts_description),
-            )
+            add(OnboardingDetail(R.drawable.ic_people, R.string.tab_contacts, R.string.onboarding_contacts_description))
         }
         if (needsSim) {
-            DetailRow(
-                R.drawable.ic_sim_card,
-                stringResource(R.string.sms_sim_access_title),
-                stringResource(R.string.onboarding_sim_description),
-            )
+            add(OnboardingDetail(R.drawable.ic_sim_card, R.string.sms_sim_access_title, R.string.onboarding_sim_description))
         }
         if (needsNotifications) {
-            DetailRow(
-                R.drawable.ic_bell,
-                stringResource(R.string.notification_settings_title),
-                stringResource(R.string.onboarding_notifications_description),
-            )
+            add(OnboardingDetail(R.drawable.ic_bell, R.string.notification_settings_title, R.string.onboarding_notifications_description))
         }
     }
-    DetailRow(
-        R.drawable.ic_lock,
-        stringResource(R.string.onboarding_privacy_title),
-        stringResource(R.string.onboarding_privacy_description),
-    )
+    val privacy = OnboardingDetail(R.drawable.ic_lock, R.string.onboarding_privacy_title, R.string.onboarding_privacy_description)
+    if (LocalAppDarkTheme.current) {
+        if (permissions.isNotEmpty()) {
+            AppPanel {
+                permissions.forEachIndexed { index, permission ->
+                    if (index > 0) AppPanelDivider()
+                    OnboardingDetailRow(permission, Modifier.padding(Space.medium))
+                }
+            }
+        }
+        AppPanel { OnboardingDetailRow(privacy, Modifier.padding(Space.medium)) }
+    } else {
+        if (permissions.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+                permissions.forEach { OnboardingDetailRow(it) }
+            }
+        }
+        OnboardingDetailRow(privacy)
+    }
+}
+
+private data class OnboardingDetail(
+    @DrawableRes val icon: Int,
+    @StringRes val title: Int,
+    @StringRes val description: Int,
+)
+
+@Composable
+private fun OnboardingDetailRow(detail: OnboardingDetail, modifier: Modifier = Modifier) {
+    DetailRow(detail.icon, stringResource(detail.title), stringResource(detail.description), modifier)
 }

@@ -26,16 +26,26 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.glassSurface
 
 @Composable
 internal fun OnboardingPreview(spam: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val accent = if (spam) colors.onTertiaryContainer else colors.onPrimaryContainer
+    val dark = LocalAppDarkTheme.current
+    val shape = MaterialTheme.shapes.extraLarge
+    val glass = if (dark) Modifier.glassSurface(shape, colors.surfaceContainer) else Modifier
+    val container = if (spam) colors.tertiaryContainer else colors.primaryContainer
+    val accent = when {
+        dark -> colors.onSurface
+        spam -> colors.onTertiaryContainer
+        else -> colors.onPrimaryContainer
+    }
     Surface(
-        modifier = modifier.fillMaxWidth().clearAndSetSemantics {},
-        color = if (spam) colors.tertiaryContainer else colors.primaryContainer,
-        shape = MaterialTheme.shapes.extraLarge,
+        modifier = modifier.fillMaxWidth().then(glass).clearAndSetSemantics {},
+        color = if (dark) Color.Transparent else container,
+        shape = shape,
     ) {
         Box(
             Modifier.fillMaxWidth().padding(horizontal = Space.medium).height(172.dp),
@@ -58,7 +68,7 @@ internal fun OnboardingPreview(spam: Boolean, modifier: Modifier = Modifier) {
                 )
                 PreviewRow(
                     if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
-                    if (spam) colors.tertiaryContainer else colors.primaryContainer,
+                    if (dark) colors.secondaryContainer else container,
                     accent, Modifier.align(Alignment.End).fillMaxWidth(0.88f),
                 )
             }
@@ -78,7 +88,7 @@ private fun PreviewRow(
         modifier = modifier,
         color = colors.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        shadowElevation = 2.dp,
+        shadowElevation = if (LocalAppDarkTheme.current) 0.dp else 2.dp,
     ) {
         Row(
             Modifier.padding(Space.small),
