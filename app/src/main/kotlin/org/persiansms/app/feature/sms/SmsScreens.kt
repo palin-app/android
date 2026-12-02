@@ -369,7 +369,6 @@ private fun ConversationList(
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
-    var unsubscribeFromTools by rememberSaveable { mutableStateOf(false) }
     val searching = searchOpen || query.isNotEmpty()
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
@@ -563,29 +562,18 @@ private fun ConversationList(
             }
         }
     }
-    if (spam) {
-        if (state.unsubscribe.open) {
-            BulkUnsubscribeDialog(
-                state,
-                onClose = {
-                    unsubscribeFromTools = false
-                    onAction(SmsAction.Unsubscribe.Close)
-                },
-                onBackToTools = if (unsubscribeFromTools) ({ spamToolsPage = SpamToolsPage.Menu }) else null,
+    if (spam && (state.access.read || state.unsubscribe.open)) {
+        LaunchedEffect(state.unsubscribe.open) {
+            if (state.unsubscribe.open && spamToolsPage != SpamToolsPage.Unsubscribe) spamToolsPage = null
+        }
+        val page = spamToolsPage ?: SpamToolsPage.Unsubscribe.takeIf { state.unsubscribe.open }
+        if (page != null) {
+            SpamToolsSheet(
+                page, state, spamScan, adaptiveSpam,
+                onNavigate = { spamToolsPage = it },
+                unsubscribeFromTools = spamToolsPage == SpamToolsPage.Unsubscribe,
                 onAction = onAction,
             )
-        } else if (state.access.read) {
-            spamToolsPage?.let { page ->
-                SpamToolsSheet(
-                    page, state, spamScan, adaptiveSpam,
-                    onNavigate = { spamToolsPage = it },
-                    onOpenUnsubscribe = {
-                        unsubscribeFromTools = true
-                        onAction(SmsAction.Unsubscribe.Open)
-                    },
-                    onAction = onAction,
-                )
-            }
         }
     }
 }

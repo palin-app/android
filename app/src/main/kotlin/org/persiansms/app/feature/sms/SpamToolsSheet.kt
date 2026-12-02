@@ -1,6 +1,5 @@
 package org.persiansms.app.feature.sms
 
-import androidx.compose.animation.AnimatedContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -18,21 +17,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
-import org.persiansms.app.design.navigationMotion
+import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.SlidingSheet
@@ -44,6 +42,7 @@ internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToo
     History(R.string.sms_scan_title, Menu),
     Adaptive(R.string.sms_adaptive_title, Menu),
     Patterns(R.string.sms_adaptive_rules, Adaptive),
+    Unsubscribe(R.string.sms_unsubscribe_title, Menu),
 }
 
 @StringRes
@@ -62,34 +61,47 @@ internal fun SpamToolsSheet(
     scanUpdates: Flow<SmsScan?>,
     adaptiveUpdates: Flow<AdaptiveSpamState?>,
     onNavigate: (SpamToolsPage?) -> Unit,
-    onOpenUnsubscribe: () -> Unit,
+    unsubscribeFromTools: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     val pageState = rememberSaveableStateHolder()
-    val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
-    val back = page.parent?.let { parent -> { onNavigate(parent) } }
+    LaunchedEffect(unsubscribeFromTools) {
+        if (unsubscribeFromTools) onAction(SmsAction.Unsubscribe.Open)
+    }
+    val close = {
+        if (page == SpamToolsPage.Unsubscribe) onAction(SmsAction.Unsubscribe.Close)
+        onNavigate(null)
+    }
+    val parent = page.parent.takeUnless { page == SpamToolsPage.Unsubscribe && !unsubscribeFromTools }
+    val back = parent?.let { previous ->
+        {
+            if (page == SpamToolsPage.Unsubscribe) onAction(SmsAction.Unsubscribe.Close)
+            onNavigate(previous)
+        }
+    }
     SlidingSheet(
-        onDismiss = { onNavigate(null) },
+        onDismiss = close,
         gesturesEnabled = page == SpamToolsPage.Menu,
-        showDragHandle = page == SpamToolsPage.Menu,
-        onBack = back,
+        dismissOnOutside = page != SpamToolsPage.Unsubscribe,
+        onBack = back ?: close.takeIf { page == SpamToolsPage.Unsubscribe },
     ) { enabled, dismissThen ->
-        val height = if (page == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
-        Column(height.fillMaxWidth()) {
-            SheetHeader(
-                page.title,
-                onClose = { dismissThen {} },
-                onBack = back,
-                enabled = enabled,
-            )
-            AnimatedContent(
-                targetState = page,
-                transitionSpec = {
-                    navigationMotion(if (targetState.ordinal > initialState.ordinal) forward else -forward).using(null)
-                },
-                label = "spam tool page",
-            ) { visiblePage ->
-                pageState.SaveableStateProvider(visiblePage.name) {
+        AnimatedPage(
+            page,
+            modifier = Modifier.fillMaxWidth(),
+            direction = { from, to -> to.ordinal.compareTo(from.ordinal) },
+            animateSize = true,
+        ) { visiblePage ->
+            pageState.SaveableStateProvider(visiblePage.name) {
+                val height = if (visiblePage == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
+                Column(height.fillMaxWidth()) {
+                    if (visiblePage != SpamToolsPage.Unsubscribe) {
+                        SheetHeader(
+                            visiblePage.title,
+                            onClose = { dismissThen {} },
+                            onBack = back,
+                            enabled = enabled,
+                        )
+                    }
                     when (visiblePage) {
                         SpamToolsPage.Menu -> SpamToolsMenu(
                             scanUpdates.collectAsStateWithLifecycle(initialValue = null).value,
@@ -97,7 +109,7 @@ internal fun SpamToolsSheet(
                             enabled,
                             showHistory = { onNavigate(SpamToolsPage.History) },
                             showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
-                            showUnsubscribe = { dismissThen(onOpenUnsubscribe) },
+                            showUnsubscribe = { onNavigate(SpamToolsPage.Unsubscribe) },
                         )
                         SpamToolsPage.History -> SpamHistoryPanel(
                             scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
@@ -108,6 +120,9 @@ internal fun SpamToolsSheet(
                             showPatterns = visiblePage == SpamToolsPage.Patterns,
                             onManagePatterns = { onNavigate(SpamToolsPage.Patterns) },
                             onAction = onAction,
+                        )
+                        SpamToolsPage.Unsubscribe -> BulkUnsubscribePanel(
+                            state, enabled, onClose = { dismissThen {} }, onBackToTools = back, onAction = onAction,
                         )
                     }
                 }

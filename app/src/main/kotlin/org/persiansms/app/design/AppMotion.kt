@@ -3,8 +3,8 @@ package org.persiansms.app.design
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,7 +49,6 @@ import org.persiansms.app.R
 internal object AppMotion {
     val standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val enter = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-    val exit = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     const val feedbackMillis = 160
     const val layoutMillis = 220
     const val pageMillis = 260
@@ -61,24 +59,13 @@ internal object AppMotion {
         scaleOut(tween(feedbackMillis, easing = standard), targetScale = 0.96f)
 }
 
-internal fun navigationMotion(direction: Int): ContentTransform {
-    val arriving = fadeIn(tween(AppMotion.layoutMillis, easing = AppMotion.enter)) +
-        slideInHorizontally(tween(AppMotion.pageMillis, easing = AppMotion.enter)) {
-        it * direction / 12
-    }
-    val leaving = fadeOut(tween(AppMotion.feedbackMillis, easing = AppMotion.exit)) +
-        slideOutHorizontally(tween(AppMotion.feedbackMillis, easing = AppMotion.exit)) {
-        -it * direction / 12
-    }
-    return arriving togetherWith leaving
-}
-
 @Composable
 internal fun <T> AnimatedPage(
     page: T,
     modifier: Modifier = Modifier,
     contentKey: (T) -> Any? = { it },
     direction: (T, T) -> Int = { _, _ -> 0 },
+    animateSize: Boolean = false,
     content: @Composable (T) -> Unit,
 ) {
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
@@ -96,7 +83,10 @@ internal fun <T> AnimatedPage(
                     minOf(it / 10, maxOffset) * travel
                 }
             }
-            (enter togetherWith ExitTransition.None).using(null)
+            (enter togetherWith ExitTransition.None).using(
+                if (animateSize) SizeTransform { _, _ -> tween(AppMotion.layoutMillis, easing = AppMotion.standard) }
+                else null,
+            )
         },
         label = "page transition",
     ) { visiblePage ->
