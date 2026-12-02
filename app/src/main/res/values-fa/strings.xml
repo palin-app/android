@@ -312,8 +312,8 @@
     <string name="sms_unsubscribe_recipients">شماره‌ها</string>
     <string name="sms_unsubscribe_select_all">انتخاب همه شماره‌های پیشنهادی</string>
     <string name="sms_unsubscribe_clear_all">پاک کردن انتخاب‌ها</string>
-    <string name="sms_unsubscribe_previous">قبلی</string>
-    <string name="sms_unsubscribe_next">بعدی</string>
+    <string name="sms_unsubscribe_previous">صفحه قبل</string>
+    <string name="sms_unsubscribe_next">صفحه بعد</string>
     <string name="sms_unsubscribe_review">بازبینی انتخاب‌ها</string>
     <string name="sms_unsubscribe_confirm_title">تأیید ارسال پیامک‌های لغو</string>
     <string name="sms_unsubscribe_confirm_text">%1$s پیامک با متن ۱۱ ارسال می‌شود. برای هر شماره، از هر سیم‌کارتی که در فهرست آمده یک پیامک ارسال می‌شود. اپراتور ممکن است هزینه بگیرد و بعضی شماره‌ها تعرفه ویژه داشته باشند.</string>
