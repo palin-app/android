@@ -11,7 +11,7 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 | `sms/` | SMS transport and provider, MMS transport and PDU parsing, contacts, SIM access, notifications, recovery and orchestration |
 | `data/`, `data/sms/` | DataStore settings, Room metadata, and keyset paging infrastructure |
 
-Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history opens inside the sheet with its own back action and preserves the recipient list position.
+Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history and send review open inside the sheet and preserve the recipient list position. Send review groups the approved selection by SIM and keeps confirmation in a fixed footer.
 
 ## Message paths
 

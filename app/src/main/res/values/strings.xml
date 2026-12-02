@@ -316,8 +316,9 @@
     <string name="sms_unsubscribe_next">Next</string>
     <string name="sms_unsubscribe_review">Review selection</string>
     <string name="sms_unsubscribe_confirm_title">Confirm unsubscribe messages</string>
-    <string name="sms_unsubscribe_confirm_text">Send %1$s SMS with the text 11. Each number gets one SMS from each SIM it is listed under. Your carrier may charge for each SMS, including premium rates for some numbers.</string>
-    <string name="sms_unsubscribe_review_changed">The selection or SIM assignment changed. Close this review and check the new selection.</string>
+    <string name="sms_unsubscribe_confirm_text">%1$s SMS will be sent with the text “11”</string>
+    <string name="sms_unsubscribe_send_cost">Your carrier may charge for each SMS. Premium rates may apply to some numbers.</string>
+    <string name="sms_unsubscribe_review_changed">The selection or SIM assignment changed. Go back and review the updated selection.</string>
     <string name="sms_unsubscribe_review_route">Go back and check the SIM assignment before sending.</string>
     <string name="sms_unsubscribe_confirm_send">Confirm and send</string>
     <string name="sms_unsubscribe_cancel_queue">Cancel queue</string>
