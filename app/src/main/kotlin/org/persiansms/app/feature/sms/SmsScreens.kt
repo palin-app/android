@@ -1220,7 +1220,9 @@ private fun ConversationRow(
                         Text(
                             preview,
                             modifier = Modifier.weight(1f),
-                            style = typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 24.sp),
+                            style = typography.bodyMedium.copy(
+                                fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Light,
+                            ),
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                             maxLines = 2,
