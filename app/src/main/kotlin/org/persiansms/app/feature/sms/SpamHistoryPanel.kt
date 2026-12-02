@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.sms
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,13 +26,18 @@ import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.primaryButtonColors
 
 @Composable
-internal fun SpamHistoryScanCard(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SpamHistoryScanCard(
+    scan: SmsScan?,
+    state: SmsUiState,
+    onAction: (SmsAction) -> Unit,
+    @StringRes startLabel: Int = R.string.sms_scan_apply,
+) {
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_pause
         ScanStatus.PAUSED, ScanStatus.FAILED -> R.string.sms_scan_resume
         ScanStatus.COMPLETE -> R.string.sms_scan_again
-        else -> R.string.sms_scan_apply
+        else -> startLabel
     }
     val status = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_running

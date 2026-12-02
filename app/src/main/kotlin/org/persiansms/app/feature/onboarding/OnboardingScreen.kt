@@ -79,6 +79,8 @@ internal fun OnboardingScreen(
     val step = steps[pager.currentPage]
     val last = step == OnboardingStep.History
     val canChooseRole = access.roleReady && access.available && !access.held
+    val scanAvailable = access.read || canChooseRole || access.held
+    val canFinish = scan != null || !scanAvailable
     val needsMessages = canChooseRole || access.held && !access.canSend
     val needsContacts = !access.contacts
     val needsSim = access.available && !access.sims
@@ -134,16 +136,18 @@ internal fun OnboardingScreen(
                         } else if (pageStep == OnboardingStep.History) {
                             PageHeading(title = stringResource(R.string.sms_scan_title), centered = false)
                             if (access.read) {
-                                SpamHistoryScanCard(scan, state, onSmsAction)
+                                SpamHistoryScanCard(scan, state, onSmsAction, startLabel = R.string.onboarding_start_scan)
                             } else {
                                 AppPanel {
                                     DetailRow(
                                         R.drawable.ic_lock,
                                         stringResource(R.string.onboarding_sms_title),
-                                        stringResource(R.string.onboarding_scan_access_required),
+                                        stringResource(
+                                            if (scanAvailable) R.string.onboarding_scan_access_required else R.string.onboarding_sms_unavailable,
+                                        ),
                                         Modifier.padding(Space.medium),
                                     )
-                                    if (canChooseRole || access.held) {
+                                    if (scanAvailable) {
                                         TextButton(onClick = onRequestAccess, modifier = Modifier.padding(horizontal = Space.small)) {
                                             Text(stringResource(R.string.onboarding_request_access))
                                         }
@@ -199,7 +203,7 @@ internal fun OnboardingScreen(
                                 else -> turnPage(1)
                             }
                         },
-                        enabled = !pager.isScrollInProgress,
+                        enabled = !pager.isScrollInProgress && (!last || canFinish),
                         modifier = Modifier.weight(1f).heightIn(min = Space.touch),
                         colors = primaryButtonColors(),
                     ) {
@@ -222,7 +226,10 @@ internal fun OnboardingScreen(
                 }
                 if (!last && (step != OnboardingStep.Access || requestAccess)) {
                     TextButton(
-                        onClick = { if (step == OnboardingStep.Access) turnPage(1) else onFinish() },
+                        onClick = {
+                            if (step == OnboardingStep.Access) turnPage(1)
+                            else turnPage(OnboardingStep.Access.ordinal - pager.currentPage)
+                        },
                         modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
                     ) {
                         Text(
