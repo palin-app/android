@@ -31,6 +31,8 @@
 
 ## Localization and performance
 
+- Write Persian UI copy in plain, modern Persian. Omit optional Arabic vowel marks, tanwin, sukun, shadda, combining hamza, and written ezafe after final heh. Preserve legitimate Persian letters, spelling, half-spaces, and RTL behavior. Apply this convention to app-authored text and format strings only. Keep SMS content, contact names, user input, and stored data intact.
+
 - Support Persian, English, and device language through Android per-app localization with API 24 compatibility. Persian is the first-launch default. Put UI and accessibility strings in Android resources for both languages. Preserve themes, large font sizes, locale-aware formats, RTL/LTR mirroring, and native text direction.
 - Reuse local Vazirmatn for Persian and native fonts for English. Preserve Unicode IME composition, cursor and selection, pasted text, and LTR numbers and OTPs. Use the shared search normalizer for matching only.
 - Keep `APP_NAME_FA` and `APP_NAME_EN` in `config/branding.properties`. Reference generated `R.string.app_name` and preserve the application ID, signing identity, and API 24 launcher resources.
