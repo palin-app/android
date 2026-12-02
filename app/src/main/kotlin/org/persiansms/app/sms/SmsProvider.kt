@@ -15,12 +15,18 @@ import android.provider.BaseColumns
 import android.provider.Telephony.Sms
 import android.provider.Telephony.TextBasedSmsColumns as Columns
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.persiansms.app.data.sms.ArchivedPosition
+
+internal data class UnsubscribeProviderRow(val message: ScanSms, val outgoing: Boolean, val sentAt: Long)
 
 internal class SmsProvider(context: Context) {
     private val resolver = context.contentResolver
@@ -36,6 +42,46 @@ internal class SmsProvider(context: Context) {
         trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
     }
+
+    fun unsubscribeChanges(): Flow<Set<Long>?> = callbackFlow {
+        val signal = Channel<Unit>(Channel.CONFLATED)
+        val ids = mutableSetOf<Long>()
+        var unscoped = true
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
+
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                val path = uri?.takeIf { it.authority == "sms" }?.pathSegments.orEmpty()
+                val id = path.lastOrNull()?.toLongOrNull()?.takeIf {
+                    it > 0 && (path.size == 1 || path.size == 2 && path.first() in unsubscribeFolders)
+                }
+                synchronized(ids) {
+                    if (id == null || ids.size >= 256) unscoped = true
+                    if (!unscoped && id != null) ids += id else ids.clear()
+                }
+                signal.trySend(Unit)
+            }
+        }
+        val drain = launch {
+            for (event in signal) {
+                delay(750)
+                val change = synchronized(ids) {
+                    val result = if (unscoped) null else ids.toSet()
+                    unscoped = false
+                    ids.clear()
+                    result
+                }
+                if (change == null || change.isNotEmpty()) send(change)
+            }
+        }
+        resolver.registerContentObserver(Sms.CONTENT_URI, true, observer)
+        signal.trySend(Unit)
+        awaitClose {
+            resolver.unregisterContentObserver(observer)
+            signal.close()
+            drain.cancel()
+        }
+    }.buffer(0)
 
     suspend fun messageWindow(
         boundary: SmsKey?,
@@ -358,6 +404,33 @@ internal class SmsProvider(context: Context) {
     suspend fun incomingScanMessages(ids: List<Long>): Map<Long, ScanSms> =
         rowsByIds(ids, scanProjectionWithSim, Sms.Inbox.CONTENT_URI) { it.toScanSms(includeSim = true) }.associateBy(ScanSms::id)
 
+    suspend fun unsubscribeScanPage(after: Long, through: Long, limit: Int): List<UnsubscribeProviderRow> =
+        queryWindow(
+            unsubscribeProjection,
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND $unsubscribeRows",
+            listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit,
+            ordered = { rows ->
+                var previous = after
+                rows.all { row ->
+                    val id = row.message.id
+                    val valid = id > previous && id <= through
+                    previous = id
+                    valid
+                }
+            },
+        ) { it.toUnsubscribeProviderRow() }
+
+    suspend fun unsubscribeScanRows(ids: List<Long>): List<UnsubscribeProviderRow> {
+        if (ids.isEmpty()) return emptyList()
+        return queryWindow(
+            unsubscribeProjection, inClause(BaseColumns._ID, ids.size) + " AND " + unsubscribeRows,
+            ids.map(Long::toString), "${BaseColumns._ID} ASC", ids.size,
+        ) { it.toUnsubscribeProviderRow() }
+    }
+
+    private fun Cursor.toUnsubscribeProviderRow() =
+        UnsubscribeProviderRow(toScanSms(includeSim = true), getInt(5) == Columns.MESSAGE_TYPE_SENT, getLong(6))
+
     suspend fun sentUnsubscribePage(after: SmsKey, limit: Int): List<ScanSms> {
         val date = "MAX(${Columns.DATE}, COALESCE(${Columns.DATE_SENT}, 0))"
         return queryWindow(
@@ -510,6 +583,10 @@ internal class SmsProvider(context: Context) {
     private companion object {
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
         val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
+        val unsubscribeProjection = scanProjectionWithSim + arrayOf(Columns.TYPE, Columns.DATE_SENT)
+        val unsubscribeFolders = setOf("inbox", "sent", "draft", "outbox", "failed", "queued")
+        const val unsubscribeRows = "(${Columns.TYPE} = ${Columns.MESSAGE_TYPE_INBOX} OR " +
+            "(${Columns.TYPE} = ${Columns.MESSAGE_TYPE_SENT} AND TRIM(${Columns.BODY}) = '11'))"
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
             Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,

@@ -20,6 +20,8 @@ import org.persiansms.app.data.sms.UnsubscribeAttempt
 import org.persiansms.app.data.sms.UnsubscribeBatch
 import org.persiansms.app.data.sms.UnsubscribeCandidate
 import org.persiansms.app.data.sms.UnsubscribeSenderEvidence
+import org.persiansms.app.data.sms.UnsubscribeScanInstruction
+import org.persiansms.app.data.sms.UnsubscribeScanRow
 import kotlinx.coroutines.flow.first
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -45,6 +47,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
             "essentialMessagesAndSearch" to suspend { essentialMessagesAndSearch() },
             "unsubscribeInstructions" to suspend { unsubscribeFixtures() },
             "unsubscribeRoom" to suspend { unsubscribeRoom() },
+            "unsubscribeIncremental" to suspend { unsubscribeIncremental() },
         ).filter { selectedTest == null || it.first == selectedTest }
         val failures = tests.mapNotNull { (name, test) ->
             try {
@@ -81,6 +84,44 @@ class SmsRegressionInstrumentation : Instrumentation() {
         check(unsubscribeRecipient("+989120000000") == unsubscribeRecipient("09120000000"))
         check(confirmsUnsubscribe("اشتراک شما لغو شد"))
         check(!confirmsUnsubscribe("برای لغو عضویت ۱۱ ارسال کنید"))
+    }
+
+    private suspend fun unsubscribeIncremental() {
+        val db = Room.inMemoryDatabaseBuilder(targetContext, SmsMetadataDatabase::class.java).build()
+        try {
+            val dao = db.bulkUnsubscribe()
+            val number = "1000"
+            val keys = setOf(number)
+            val first = UnsubscribeCandidate(1, number, number, 1, number, number, number, 1, 10, 0, 4, "bulk")
+            val second = first.copy(sourceId = 3, sourceDate = 30)
+            dao.saveInstructions(listOf(first, second).map(::UnsubscribeScanInstruction))
+            dao.saveScanRows(listOf(
+                UnsubscribeScanRow(1, "old", 1, number, 10, false, true, true, false, true, "sender"),
+                UnsubscribeScanRow(2, "sent", 1, number, 20, true, false, false, false, false, null),
+                UnsubscribeScanRow(3, "new", 1, number, 30, false, true, true, false, true, "sender"),
+            ))
+            dao.rebuildCandidates(1, keys)
+            dao.rebuildEvidence(1, keys)
+            dao.rebuildProviderSends(1, keys)
+            dao.refreshRecommendations(1, keys)
+            check(dao.selectionCatalog().single().recommended)
+            check(dao.candidates(1, keys).single().messageCount == 2L)
+            dao.deleteScanRows(listOf(3))
+            dao.deleteInstructions(listOf(3))
+            dao.deleteEvidence(1, keys)
+            dao.rebuildEvidence(1, keys)
+            dao.deleteCandidates(1, keys)
+            dao.rebuildCandidates(1, keys)
+            check(dao.selectionCatalog().isEmpty())
+            check(dao.candidates(1, keys).single().sourceId == 1L)
+            dao.deleteScanRows(listOf(2))
+            dao.deleteProviderSends(1, keys)
+            dao.rebuildProviderSends(1, keys)
+            check(dao.selectionCatalog().single().recipient == number)
+            check(dao.scanTotals().rawSenders == 1)
+        } finally {
+            db.close()
+        }
     }
 
     private suspend fun unsubscribeRoom() {

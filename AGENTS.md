@@ -48,6 +48,7 @@
 - Classify the entire incoming history per sender and receiving subscription with the built-in rules. Exclude senders without promotional evidence. Preselect and offer bulk selection only for confidently promotional-only senders with a verified receiving SIM. Leave other eligible recipients available for manual selection and preserve selection overrides across pages and refreshes. Keep sender sensitivity descriptions out of recipient cards.
 - Bulk Unsubscribe routes each reply by the original SMS subscription ID. Require manual SIM assignment for unresolved subscriptions and revalidate the approved SIM before dispatch. Deduplicate by destination and sending subscription and show counts by SIM. Page only the displayed rows and keep scan and selection totals separate from queue progress.
 - Load Bulk Unsubscribe previews in batches for the displayed recipient page. Highlight the original instruction and page matching SMS by recipient and receiving subscription. Keep message bodies in Telephony.
+- Persist versioned unsubscribe scan metadata and show the compatible cache while refreshing. Bump the unsubscribe parser version when matching behavior changes. Process scoped provider changes in batches, reconcile unscoped changes with bounded fingerprint comparisons, and rebuild only affected sender and destination groups.
 
 ## Verification and Git
 

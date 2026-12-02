@@ -322,14 +322,16 @@ internal abstract class SmsMetadataDao {
         AdaptiveFeedback::class,
         AdaptiveCandidate::class,
         UnsubscribeCandidate::class,
-        UnsubscribeMatch::class,
+        UnsubscribeScanState::class,
+        UnsubscribeScanRow::class,
+        UnsubscribeScanInstruction::class,
         UnsubscribeAttempt::class,
         UnsubscribeBatch::class,
         UnsubscribeSenderEvidence::class,
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -342,7 +344,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -566,6 +568,29 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                         date INTEGER NOT NULL, PRIMARY KEY (sim, recipient))""",
                 )
                 db.execSQL("CREATE VIEW `unsubscribe_eligible_candidates` AS $UNSUBSCRIBE_ELIGIBLE_QUERY")
+            }
+        }
+
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE unsubscribe_matches")
+                db.execSQL("CREATE INDEX index_unsubscribe_candidates_sim_sourceKey ON unsubscribe_candidates(sim, sourceKey)")
+                db.execSQL("CREATE TABLE unsubscribe_scan_state (id INTEGER NOT NULL PRIMARY KEY, version INTEGER NOT NULL, checkedAt INTEGER, salt TEXT NOT NULL)")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_scan_rows (id INTEGER NOT NULL PRIMARY KEY, fingerprint TEXT NOT NULL,
+                        sim INTEGER NOT NULL, recipient TEXT NOT NULL, date INTEGER NOT NULL, outgoing INTEGER NOT NULL,
+                        promotional INTEGER NOT NULL, standalonePromotion INTEGER NOT NULL, other INTEGER NOT NULL,
+                        matching INTEGER NOT NULL, rawSenderHash TEXT)""",
+                )
+                db.execSQL("CREATE INDEX index_unsubscribe_scan_rows_sim_recipient_outgoing_date ON unsubscribe_scan_rows(sim, recipient, outgoing, date)")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_scan_instructions (sim INTEGER NOT NULL, recipient TEXT NOT NULL,
+                        address TEXT NOT NULL, messageCount INTEGER NOT NULL, destinationKey TEXT, sourceKey TEXT NOT NULL,
+                        sourceAddress TEXT NOT NULL, sourceId INTEGER NOT NULL, sourceDate INTEGER NOT NULL,
+                        spanStart INTEGER NOT NULL, spanEnd INTEGER NOT NULL, kind TEXT NOT NULL,
+                        recommended INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sim, recipient, sourceDate, sourceId))""",
+                )
+                db.execSQL("CREATE INDEX index_unsubscribe_scan_instructions_sourceId ON unsubscribe_scan_instructions(sourceId)")
             }
         }
     }

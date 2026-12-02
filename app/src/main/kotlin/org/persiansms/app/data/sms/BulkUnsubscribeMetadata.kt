@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(
     tableName = "unsubscribe_candidates",
     primaryKeys = ["sim", "recipient"],
-    indices = [Index(value = ["sim", "destinationKey"])],
+    indices = [Index(value = ["sim", "destinationKey"]), Index(value = ["sim", "sourceKey"])],
 )
 internal data class UnsubscribeCandidate(
     val sim: Int,
@@ -33,13 +33,47 @@ internal data class UnsubscribeCandidate(
     @ColumnInfo(defaultValue = "0") val recommended: Boolean = false,
 )
 
-@Entity(tableName = "unsubscribe_matches", primaryKeys = ["sim", "recipient", "sourceDate", "sourceId"])
 internal data class UnsubscribeMatch(
     val sim: Int,
     val recipient: String,
     val sourceDate: Long,
     val sourceId: Long,
 )
+
+@Entity(tableName = "unsubscribe_scan_state")
+internal data class UnsubscribeScanState(
+    @PrimaryKey val id: Int = 1,
+    val version: Int,
+    val checkedAt: Long?,
+    val salt: String,
+)
+
+@Entity(
+    tableName = "unsubscribe_scan_rows",
+    indices = [Index(value = ["sim", "recipient", "outgoing", "date"])],
+)
+internal data class UnsubscribeScanRow(
+    @PrimaryKey val id: Long,
+    val fingerprint: String,
+    val sim: Int,
+    val recipient: String,
+    val date: Long,
+    val outgoing: Boolean,
+    val promotional: Boolean,
+    val standalonePromotion: Boolean,
+    val other: Boolean,
+    val matching: Boolean,
+    val rawSenderHash: String?,
+)
+
+@Entity(
+    tableName = "unsubscribe_scan_instructions",
+    primaryKeys = ["sim", "recipient", "sourceDate", "sourceId"],
+    indices = [Index(value = ["sourceId"])],
+)
+internal data class UnsubscribeScanInstruction(@androidx.room.Embedded val candidate: UnsubscribeCandidate)
+
+internal data class UnsubscribeScanTotals(val scanned: Int, val matching: Int, val rawSenders: Int)
 
 @Entity(tableName = "unsubscribe_sender_evidence", primaryKeys = ["sim", "recipient"])
 internal data class UnsubscribeSenderEvidence(
@@ -183,18 +217,88 @@ internal abstract class BulkUnsubscribeDao {
     @Query("DELETE FROM unsubscribe_candidates")
     abstract suspend fun clearCandidates()
 
-    @Query("DELETE FROM unsubscribe_matches")
+    @Query("DELETE FROM unsubscribe_scan_instructions")
     abstract suspend fun clearMatches()
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun saveMatches(matches: List<UnsubscribeMatch>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveInstructions(matches: List<UnsubscribeScanInstruction>)
 
     @Query(
-        """SELECT * FROM unsubscribe_matches WHERE sim = :sim AND recipient = :recipient
+        """SELECT sim, recipient, sourceDate, sourceId FROM unsubscribe_scan_instructions WHERE sim = :sim AND recipient = :recipient
             AND sourceDate <= :beforeDate AND (sourceDate < :beforeDate OR sourceId < :beforeId)
             ORDER BY sourceDate DESC, sourceId DESC LIMIT :limit""",
     )
     abstract suspend fun matches(sim: Int, recipient: String, beforeDate: Long, beforeId: Long, limit: Int): List<UnsubscribeMatch>
+
+    @Query("SELECT * FROM unsubscribe_scan_state WHERE id = 1")
+    abstract suspend fun scanState(): UnsubscribeScanState?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveScanState(state: UnsubscribeScanState)
+
+    @Query("SELECT * FROM unsubscribe_scan_rows WHERE id IN (:ids)")
+    abstract suspend fun scanRows(ids: List<Long>): List<UnsubscribeScanRow>
+
+    @Query("SELECT * FROM unsubscribe_scan_rows WHERE id > :after AND id <= :through ORDER BY id LIMIT :limit")
+    abstract suspend fun scanRowsInRange(after: Long, through: Long, limit: Int): List<UnsubscribeScanRow>
+
+    @Query("SELECT sim, recipient FROM unsubscribe_scan_instructions WHERE sourceId IN (:ids)")
+    abstract suspend fun instructionKeys(ids: List<Long>): List<UnsubscribeSource>
+
+    @Query("SELECT * FROM unsubscribe_scan_instructions WHERE sourceId IN (:ids)")
+    abstract suspend fun indexedInstructions(ids: List<Long>): List<UnsubscribeScanInstruction>
+
+    @Query("DELETE FROM unsubscribe_scan_rows WHERE id IN (:ids)")
+    abstract suspend fun deleteScanRows(ids: List<Long>)
+
+    @Query("DELETE FROM unsubscribe_scan_instructions WHERE sourceId IN (:ids)")
+    abstract suspend fun deleteInstructions(ids: List<Long>)
+
+    @Query("DELETE FROM unsubscribe_scan_rows")
+    abstract suspend fun clearScanRows()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveScanRows(rows: List<UnsubscribeScanRow>)
+
+    @Query("""SELECT COUNT(*) AS scanned, COUNT(CASE WHEN matching THEN 1 END) AS matching,
+        COUNT(DISTINCT rawSenderHash) AS rawSenders FROM unsubscribe_scan_rows WHERE outgoing = 0""")
+    abstract suspend fun scanTotals(): UnsubscribeScanTotals
+
+    @Query("DELETE FROM unsubscribe_sender_evidence WHERE sim = :sim AND recipient IN (:keys)")
+    abstract suspend fun deleteEvidence(sim: Int, keys: Set<String>)
+
+    @Query("""INSERT OR REPLACE INTO unsubscribe_sender_evidence (sim, recipient, promotional, other, latestPromotion)
+        SELECT sim, recipient, MAX(promotional), MAX(other), MAX(CASE WHEN standalonePromotion THEN date END)
+        FROM unsubscribe_scan_rows WHERE sim = :sim AND recipient IN (:keys) AND outgoing = 0 GROUP BY recipient""")
+    abstract suspend fun rebuildEvidence(sim: Int, keys: Set<String>)
+
+    @Query("DELETE FROM unsubscribe_provider_sends WHERE sim = :sim AND recipient IN (:keys)")
+    abstract suspend fun deleteProviderSends(sim: Int, keys: Set<String>)
+
+    @Query("""INSERT OR REPLACE INTO unsubscribe_provider_sends (sim, recipient, date)
+        SELECT sim, recipient, MAX(date) FROM unsubscribe_scan_rows
+        WHERE sim = :sim AND recipient IN (:keys) AND outgoing = 1 GROUP BY recipient""")
+    abstract suspend fun rebuildProviderSends(sim: Int, keys: Set<String>)
+
+    @Query("DELETE FROM unsubscribe_candidates WHERE sim = :sim AND recipient IN (:keys)")
+    abstract suspend fun deleteCandidates(sim: Int, keys: Set<String>)
+
+    @Query("""INSERT OR REPLACE INTO unsubscribe_candidates (sim, recipient, address, messageCount, destinationKey,
+        sourceKey, sourceAddress, sourceId, sourceDate, spanStart, spanEnd, kind, recommended)
+        SELECT i.sim, i.recipient, i.address, totals.amount, i.destinationKey, i.sourceKey, i.sourceAddress,
+            i.sourceId, i.sourceDate, i.spanStart, i.spanEnd, i.kind, 0
+        FROM (SELECT recipient, COUNT(*) AS amount FROM unsubscribe_scan_instructions
+            WHERE sim = :sim AND recipient IN (:keys) GROUP BY recipient) totals
+        JOIN unsubscribe_scan_instructions i ON i.rowid = (
+            SELECT s.rowid FROM unsubscribe_scan_instructions s WHERE s.sim = :sim AND s.recipient = totals.recipient
+            ORDER BY s.sourceDate DESC, s.sourceId DESC LIMIT 1
+        )""")
+    abstract suspend fun rebuildCandidates(sim: Int, keys: Set<String>)
+
+    @Query("""UPDATE unsubscribe_candidates SET recommended = CASE WHEN kind = 'bulk' AND EXISTS (
+        SELECT 1 FROM unsubscribe_sender_evidence e WHERE e.sim = :sim AND e.recipient = sourceKey
+        AND e.promotional = 1 AND e.other = 0) THEN 1 ELSE 0 END WHERE sim = :sim AND sourceKey IN (:keys)""")
+    abstract suspend fun refreshRecommendations(sim: Int, keys: Set<String>)
 
     @Query("DELETE FROM unsubscribe_sender_evidence")
     abstract suspend fun clearSenderEvidence()
@@ -226,6 +330,9 @@ internal abstract class BulkUnsubscribeDao {
 
     @Query("SELECT * FROM unsubscribe_candidates WHERE sim = :sim AND recipient IN (:recipients) ORDER BY recipient")
     abstract suspend fun candidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
+
+    @Query("SELECT * FROM unsubscribe_eligible_candidates WHERE sim = :sim AND recipient IN (:recipients) ORDER BY recipient")
+    abstract suspend fun eligibleCandidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
 
     @Query(SELECTION_CATALOG)
     abstract suspend fun selectionCatalog(): List<UnsubscribeSelection>

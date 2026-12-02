@@ -5,8 +5,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.UnsubscribeProgress
@@ -146,7 +144,25 @@ internal class BulkUnsubscribeUiModel(
             observePage()
             observeHistory()
         } else {
-            scan()
+            scope.launch {
+                try {
+                    val summary = repository.cachedSummary()
+                    if (!state.value.open || state.value.scanning) return@launch
+                    if (summary == null) {
+                        scan()
+                    } else {
+                        catalog = repository.selectionCatalog()
+                        if (!state.value.open || state.value.scanning) return@launch
+                        mutableState.update { withRouting(it.copy(scanned = true, summary = summary)) }
+                        observeCounts()
+                        observePage()
+                        observeHistory()
+                    }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    mutableState.update { it.copy(error = true) }
+                }
+            }
         }
     }
 
@@ -205,9 +221,9 @@ internal class BulkUnsubscribeUiModel(
             }
         }
         refreshingHistory = scope.launch {
-            repository.historyChanges.onStart { emit(Unit) }.conflate().collect {
+            repository.historyChanges.collect { ids ->
                 try {
-                    val summary = repository.refreshHistory() ?: return@collect
+                    val summary = repository.refreshHistory(ids)
                     mutableState.update { current -> current.copy(summary = summary) }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -342,14 +358,9 @@ internal class BulkUnsubscribeUiModel(
         }
         if (current.recommended.isEmpty()) return
         operation {
-            val selection = repository.selectAll()
-            catalog = selection.recipients
-            if (selection.refreshed != null) {
-                resetPages()
-                if (state.value.open) observePage()
-            }
+            catalog = repository.selectionCatalog()
             val currentState = mutableState.value
-            val routed = withRouting(currentState.copy(summary = selection.refreshed ?: currentState.summary))
+            val routed = withRouting(currentState)
             for (destination in routed.recommended) {
                 if (selectionOverrides[destination] == false) selectionOverrides.remove(destination)
             }

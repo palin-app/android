@@ -6,6 +6,7 @@ import java.util.Locale
 internal enum class UnsubscribeConfidence { Explicit, Shorthand, Ambiguous }
 internal enum class UnsubscribeEligibility { Bulk, Individual, Review }
 internal enum class UnsubscribeIssue { UrlSuffix, Alternative, InvalidDestination, Conflicting, NoReply }
+internal const val UNSUBSCRIBE_PARSER_VERSION = 1
 
 internal data class UnsubscribeInstruction(
     val command: String,
@@ -20,11 +21,22 @@ internal data class UnsubscribeInstruction(
 
 internal fun unsubscribeInstructions(body: String, senderAddress: String): List<UnsubscribeInstruction> {
     if (body.length > MAX_OUTGOING_SMS_LENGTH) return emptyList()
+    return unsubscribeInstructions(normalizeUnsubscribeText(body), senderAddress)
+}
+
+internal data class UnsubscribeAnalysis(val confirmation: Boolean, val instructions: List<UnsubscribeInstruction>)
+
+internal fun analyzeUnsubscribe(body: String, senderAddress: String): UnsubscribeAnalysis {
+    if (body.length > MAX_OUTGOING_SMS_LENGTH) return UnsubscribeAnalysis(false, emptyList())
     val normalized = normalizeUnsubscribeText(body)
+    return UnsubscribeAnalysis(isUnsubscribeConfirmation(normalized), unsubscribeInstructions(normalized, senderAddress))
+}
+
+private fun unsubscribeInstructions(normalized: NormalizedUnsubscribeText, senderAddress: String): List<UnsubscribeInstruction> {
     val input = normalized.text
     if (optOutCue.find(input) == null) return emptyList()
     val sender = unsubscribeAddress(senderAddress)
-    val noReply = declaresNoSmsReplies(body)
+    val noReply = declaresNoSmsReplies(normalized.original)
     val results = linkedMapOf<Int, UnsubscribeInstruction>()
     val urlSpans = embeddedUrls.findAll(input).map(MatchResult::range).toList()
     for (grammar in grammars) {
@@ -55,7 +67,10 @@ internal fun unsubscribeInstructions(body: String, senderAddress: String): List<
 }
 
 internal fun confirmsUnsubscribe(body: String): Boolean =
-    body.length <= MAX_OUTGOING_SMS_LENGTH && normalizeUnsubscribeText(body).text.lineSequence().any { line ->
+    body.length <= MAX_OUTGOING_SMS_LENGTH && isUnsubscribeConfirmation(normalizeUnsubscribeText(body))
+
+private fun isUnsubscribeConfirmation(normalized: NormalizedUnsubscribeText): Boolean =
+    normalized.text.lineSequence().any { line ->
         confirmations.any { it.matches(line.trim()) }
     }
 
