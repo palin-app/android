@@ -416,6 +416,7 @@ private fun MessageBubble(
                     if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_resend)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_resend), contentDescription = null) },
                             onClick = {
                                 menu = false
                                 confirmRetry = true
@@ -424,6 +425,7 @@ private fun MessageBubble(
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.sms_copy_message)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
                     )
                     if (menu && incoming) {
@@ -433,6 +435,7 @@ private fun MessageBubble(
                         authCode?.let { code ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.sms_copy_otp)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_lock), contentDescription = null) },
                                 onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
                             )
                         }
