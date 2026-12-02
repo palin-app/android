@@ -240,7 +240,7 @@ internal fun MessageList(
                         reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(visual.spacing.dp, Alignment.Bottom),
                         contentPadding = PaddingValues(
-                            start = Space.compact, end = Space.compact,
+                            start = Space.small, end = Space.small,
                             top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
                         ),
                     ) {
