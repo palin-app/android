@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -44,6 +43,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.ExplicitDismissDialogProperties
+import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.sms.classification.ClassificationReason
@@ -84,9 +84,7 @@ internal fun AdaptiveSpamPanel(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        if (busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Space.gutter))
-        }
+        InlineLoadingProgress(busy || state == null && !ui.adaptiveSpamLoadFailed, Modifier.padding(horizontal = Space.gutter))
         if (ui.adaptiveSpamActionFailed) {
             Text(
                 stringResource(R.string.sms_adaptive_action_failed),
@@ -106,7 +104,6 @@ internal fun AdaptiveSpamPanel(
                     color = if (ui.adaptiveSpamLoadFailed) colors.error else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (!ui.adaptiveSpamLoadFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             return@Column
         }

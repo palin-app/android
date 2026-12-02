@@ -56,6 +56,7 @@ internal data class BulkUnsubscribeUiState(
     val eligibleBySim: Map<Int, Int> = emptyMap(),
     val rows: List<UnsubscribeRecipient>? = null,
     val previews: Map<UnsubscribeMatch, UnsubscribeMessage>? = null,
+    val previewsLoading: Boolean = false,
     val hasNextPage: Boolean = false,
     val hasPreviousPage: Boolean = false,
     val selected: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
@@ -300,7 +301,7 @@ internal class BulkUnsubscribeUiModel(
                     mutableState.update {
                         it.copy(
                             rows = displayed,
-                            previews = it.previews.takeUnless { previewsChanged },
+                            previewsLoading = previewsChanged,
                             hasNextPage = rows.size > BULK_UNSUBSCRIBE_PAGE,
                         )
                     }
@@ -312,7 +313,7 @@ internal class BulkUnsubscribeUiModel(
                             emptyMap()
                         }
                         displayedMatches = matches
-                        mutableState.update { it.copy(previews = previews) }
+                        mutableState.update { it.copy(previews = previews, previewsLoading = false) }
                     }
                 }
             } catch (error: Exception) {

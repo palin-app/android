@@ -17,6 +17,8 @@ The Conversations and Contacts overflow menus share a modal sheet for Spam and S
 
 Modal sheets use Material motion and defer programmatic navigation until the hide animation completes. The app uses fade transitions between destinations, direction-aware motion within multistep sheets, and platform window animations for centered dialogs.
 
+Initial list loading can show a static placeholder after a short delay. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
+
 ## Message paths
 
 The first send opens the conversation with its persisted outgoing row already visible and replaces it by the same item key when history arrives. The composer stays visible while reply eligibility loads, and send stays disabled until that check succeeds.

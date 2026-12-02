@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.design.InputKind
-import org.persiansms.app.design.ScreenLoading
+import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsRecipient
@@ -97,7 +97,7 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                 Text(stringResource(R.string.sms_contacts_read_error))
                 TextButton(onClick = { onAction(SmsAction.Retry) }) { Text(stringResource(R.string.sms_retry)) }
             }
-            state.recipients == null -> ScreenLoading()
+            state.recipients == null -> LoadingListPlaceholder()
             else -> {
                 val visible = contacts.orEmpty()
                 if (contacts != null && visible.isEmpty()) {

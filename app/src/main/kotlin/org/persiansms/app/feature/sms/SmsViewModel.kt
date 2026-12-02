@@ -98,7 +98,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         },
         query = InboxOptions::query,
-        clearPendingResults = true,
+        presentation = { it.copy(contacts = false, pinned = emptySet()) },
+        searchDelay = 160,
     ) {
         if (it.individual) services.paging.spamMessages(it.query, it.contacts, it.filters, it.pinned)
         else services.paging.conversations(it.query, it.contacts, it.filters, it.pinned, spam)
@@ -130,24 +131,31 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun <O : Any, T : Any> pages(
         options: (SmsUiState) -> O?,
         query: (O) -> String,
-        clearPendingResults: Boolean = false,
+        presentation: ((O) -> O)? = null,
+        searchDelay: Long = 250,
         load: (O) -> Flow<PagingData<T>>,
-    ): Flow<PagingData<T>> = state.map { if (it.access.read) options(it) else null }
-        .distinctUntilChanged()
-        .flatMapLatest { settings ->
-            flow {
-                if (settings == null) {
-                    emit(PagingData.empty<T>())
-                } else {
-                    if (clearPendingResults) {
-                        val idle = LoadState.NotLoading(endOfPaginationReached = false)
-                        emit(PagingData.empty<T>(LoadStates(LoadState.Loading, idle, idle)))
+    ): Flow<PagingData<T>> = flow {
+        var previousPresentation: O? = null
+        emitAll(
+            state.map { if (it.access.read) options(it) else null }.distinctUntilChanged().flatMapLatest { settings ->
+                val nextPresentation = settings?.let { presentation?.invoke(it) }
+                val willReplaceResults = nextPresentation != null && previousPresentation != nextPresentation
+                previousPresentation = nextPresentation
+                flow {
+                    if (settings == null) {
+                        emit(PagingData.empty<T>())
+                    } else {
+                        if (willReplaceResults) {
+                            val idle = LoadState.NotLoading(endOfPaginationReached = false)
+                            emit(PagingData.empty<T>(LoadStates(LoadState.Loading, idle, idle)))
+                        }
+                        if (query(settings).isNotBlank()) delay(searchDelay)
+                        emitAll(load(settings))
                     }
-                    if (query(settings).isNotBlank()) delay(if (clearPendingResults) 160 else 250)
-                    emitAll(load(settings))
                 }
-            }
-        }.cachedIn(viewModelScope)
+            },
+        )
+    }.cachedIn(viewModelScope)
 
     init {
         viewModelScope.launch {

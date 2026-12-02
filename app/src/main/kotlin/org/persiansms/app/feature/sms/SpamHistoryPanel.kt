@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.InlineLoadingProgress
 
 @Composable
 internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
@@ -67,7 +67,7 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
                         )
                     }
                 }
-                if (running || state.spamScanUpdating) LinearProgressIndicator(Modifier.fillMaxWidth())
+                InlineLoadingProgress(running || state.spamScanUpdating, label = R.string.sms_scan_running)
                 if (state.spamScanCommandFailed) {
                     Text(
                         stringResource(R.string.sms_scan_command_failed),
@@ -111,7 +111,7 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
                         color = if (state.restoreSpamNoticesFailed) colors.error else colors.primary,
                     )
                 }
-                if (state.restoringSpamNotices) LinearProgressIndicator(Modifier.fillMaxWidth())
+                InlineLoadingProgress(state.restoringSpamNotices)
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !running && !state.spamScanUpdating && !state.restoringSpamNotices,

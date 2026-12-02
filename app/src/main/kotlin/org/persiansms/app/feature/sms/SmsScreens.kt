@@ -86,7 +86,8 @@ import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.MessageEmptyState
-import org.persiansms.app.design.ScreenLoading
+import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsContact
@@ -198,7 +199,6 @@ internal fun SmsInboxScreen(
                     )
                 }
             }
-            ScreenLoading(state.access.read && (waitingForSearch || conversations.isLoadingFirstPage() || state.inboxActionRunning))
             if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
             if (!spam && state.access.canSend && state.inboxSelection.isEmpty()) {
                 FloatingActionButton(
@@ -292,6 +292,7 @@ private fun ConversationList(
                 } else {
                     InboxToolbar(
                         state = state,
+                        updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
                         menuLabel = if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
                         onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
                         searching = searching,
@@ -304,8 +305,9 @@ private fun ConversationList(
             }
         }
         when {
-            waitingForSearch -> Unit
-            state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Loading -> Unit
+            query.isNotBlank() && (waitingForSearch || conversations.isLoadingFirstPage()) -> Unit
+            state.access.read && (waitingForSearch || conversations.isLoadingFirstPage()) ->
+                item("inbox-placeholder", "placeholder") { LoadingListPlaceholder() }
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
             state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
                 when {
@@ -385,6 +387,7 @@ private fun ConversationList(
 @Composable
 private fun InboxToolbar(
     state: SmsUiState,
+    updatingResults: Boolean,
     @StringRes menuLabel: Int,
     onMenu: () -> Unit,
     searching: Boolean,
@@ -431,6 +434,7 @@ private fun InboxToolbar(
         if (searching) {
             val focus = remember { FocusRequester() }
             MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+            InlineLoadingProgress(updatingResults)
             LaunchedEffect(focusSearch) {
                 if (focusSearch) focus.requestFocus()
             }

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
+import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsSim
@@ -134,6 +135,7 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (
                 }
             }
         }
+        InlineLoadingProgress(state.inboxActionRunning, Modifier.align(Alignment.BottomCenter).padding(horizontal = Space.small))
     }
 }
 

@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.data.AppLanguage
@@ -49,11 +51,10 @@ import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AppIcon
+import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.PageToolbar
-import org.persiansms.app.design.ScreenLoading
-import org.persiansms.app.design.ScreenLoadingHost
-import org.persiansms.app.design.ScreenLoadingScope
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
@@ -113,9 +114,12 @@ internal fun PersianSmsApp(
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        ScreenLoadingHost(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             when {
-                state.loading -> ScreenLoading()
+                state.loading -> if (showLoadingFeedback(true)) {
+                    val loading = stringResource(R.string.app_loading)
+                    BrandLockup(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { stateDescription = loading })
+                }
                 !state.settings.onboardingComplete -> OnboardingScreen(
                     smsRoleHeld = smsState.access.held,
                     smsRoleAvailable = smsState.access.roleReady && smsState.access.available,
@@ -220,43 +224,41 @@ private fun AppShell(
                         transitionSpec = { navigationMotion().using(null) },
                         label = "destination",
                     ) { destination ->
-                        ScreenLoadingScope(enabled = destination == selected) {
-                            scrollStates.SaveableStateProvider(destination.name) {
-                                val scrollable = destination == Destination.Settings || destination == Destination.Notifications
-                                Column(
-                                    Modifier.fillMaxSize().padding(horizontal = Space.medium, vertical = Space.small),
-                                ) {
-                                    val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
-                                    if (scrollable || destination == Destination.Spam && !spamThread) {
-                                        PageToolbar(destination.title, ::goBack)
-                                    }
-                                    when (destination) {
-                                        Destination.Inbox, Destination.Spam -> SmsInboxScreen(
-                                            state = smsState,
-                                            contacts = contacts,
-                                            inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
-                                            threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
-                                            spamScan = spamScan,
-                                            adaptiveSpam = adaptiveSpam,
-                                            menu = menu,
-                                            defaultTextScale = settings.messageTextScale,
-                                            onAction = onSmsAction,
-                                            spam = destination == Destination.Spam,
-                                        )
-                                        Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
-                                        Destination.Settings, Destination.Notifications -> Column(
-                                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                                .padding(top = Space.small, bottom = Space.medium),
-                                        ) {
-                                            if (destination == Destination.Settings) {
-                                                SettingsScreen(settings, language, onAction, onOpenNotifications = {
-                                                    selected = Destination.Notifications
-                                                }) { SmsSettings(smsState, onSmsAction) }
-                                            } else {
-                                                NotificationSettingsScreen(
-                                                    settings.notifications, smsState, onAction, onSmsAction,
-                                                )
-                                            }
+                        scrollStates.SaveableStateProvider(destination.name) {
+                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
+                            Column(
+                                Modifier.fillMaxSize().padding(horizontal = Space.medium, vertical = Space.small),
+                            ) {
+                                val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
+                                if (scrollable || destination == Destination.Spam && !spamThread) {
+                                    PageToolbar(destination.title, ::goBack)
+                                }
+                                when (destination) {
+                                    Destination.Inbox, Destination.Spam -> SmsInboxScreen(
+                                        state = smsState,
+                                        contacts = contacts,
+                                        inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
+                                        threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
+                                        spamScan = spamScan,
+                                        adaptiveSpam = adaptiveSpam,
+                                        menu = menu,
+                                        defaultTextScale = settings.messageTextScale,
+                                        onAction = onSmsAction,
+                                        spam = destination == Destination.Spam,
+                                    )
+                                    Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
+                                    Destination.Settings, Destination.Notifications -> Column(
+                                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                                            .padding(top = Space.small, bottom = Space.medium),
+                                    ) {
+                                        if (destination == Destination.Settings) {
+                                            SettingsScreen(settings, language, onAction, onOpenNotifications = {
+                                                selected = Destination.Notifications
+                                            }) { SmsSettings(smsState, onSmsAction) }
+                                        } else {
+                                            NotificationSettingsScreen(
+                                                settings.notifications, smsState, onAction, onSmsAction,
+                                            )
                                         }
                                     }
                                 }

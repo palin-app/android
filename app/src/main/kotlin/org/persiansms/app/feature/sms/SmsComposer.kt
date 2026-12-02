@@ -40,6 +40,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsSim
 
@@ -128,7 +129,7 @@ internal fun ComposeControls(
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
             ) {
-                if (state.sending) {
+                if (showLoadingFeedback(state.sending)) {
                     val sending = stringResource(R.string.sms_sending)
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp).semantics { contentDescription = sending },

@@ -73,6 +73,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.design.ExplicitDismissDialogProperties
+import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
@@ -209,9 +210,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         }
                     }
                     if (!bulk.scanning && bulk.scanned && bulk.rows == null) {
-                        item("loading") {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
+                        item("loading", "loading") { InlineLoadingProgress(true) }
                     } else if (rows.isEmpty() && bulk.scanned) {
                         item("empty") { Text(stringResource(R.string.sms_unsubscribe_empty), color = colors.onSurfaceVariant) }
                     }
@@ -448,7 +447,7 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
                     verticalArrangement = Arrangement.spacedBy(Space.compact),
                 ) {
                     Text(stringResource(R.string.sms_unsubscribe_scanning), style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    InlineLoadingProgress(true, label = R.string.sms_unsubscribe_scanning)
                 }
             }
         } else if (summary == null) {
@@ -814,9 +813,9 @@ private fun UnsubscribeRecipientRow(
                     val previews = bulk.previews
                     val preview = previews?.get(latest)
                     when {
-                        previews == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         preview != null -> UnsubscribeMessageBody(preview, expanded = false)
-                        else -> UnsubscribeCardDetail(stringResource(R.string.sms_unsubscribe_excerpt_unavailable))
+                        previews != null && !bulk.previewsLoading ->
+                            UnsubscribeCardDetail(stringResource(R.string.sms_unsubscribe_excerpt_unavailable))
                     }
                 }
                 UnsubscribeAttemptDetails(row, sims, latest?.sim, assigned?.id)
@@ -946,7 +945,7 @@ private fun UnsubscribeInspectionScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
         }
-        if (inspection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        InlineLoadingProgress(inspection.loading, Modifier.padding(horizontal = Space.gutter))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = list,
