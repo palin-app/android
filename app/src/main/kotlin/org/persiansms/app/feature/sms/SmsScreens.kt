@@ -45,12 +45,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -253,7 +251,7 @@ internal fun SmsInboxScreen(
                     val colors = MaterialTheme.colorScheme
                     val dark = LocalAppDarkTheme.current
                     val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh) else Modifier
-                    FilledTonalIconButton(
+                    FloatingActionButton(
                         onClick = {
                             if (showJump) {
                                 returnPosition = null
@@ -267,12 +265,11 @@ internal fun SmsInboxScreen(
                         },
                         modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ).lightFloatingShadow(elevation = 1.dp).then(glass),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
-                            contentColor = colors.onSurface,
-                        ),
+                        ).lightFloatingShadow().then(glass),
                         shape = CircleShape,
+                        containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
+                        contentColor = colors.onSurface,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         interactionSource = interactions,
                     ) {
                         Icon(
