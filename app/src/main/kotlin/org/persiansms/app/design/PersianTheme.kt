@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -63,6 +62,8 @@ internal val vazirmatn = FontFamily(
 
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDateLocale = staticCompositionLocalOf { Locale.ENGLISH }
+internal val LocalAppDarkTheme = staticCompositionLocalOf { false }
+internal val DarkUnreadBadge = Color(0xFFC44E1E)
 private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
 private fun typography(locale: Locale, isRtl: Boolean): Typography {
@@ -138,43 +139,42 @@ private val light = lightColorScheme(
 )
 
 private val dark = darkColorScheme(
-    primary = Color(0xFFADC9FF),
-    onPrimary = Color(0xFF092D59),
-    primaryContainer = Color(0xFF204878),
-    onPrimaryContainer = Color(0xFFEAF2FF),
-    secondary = Color(0xFFB8CFEA),
-    secondaryContainer = Color(0xFF273D57),
-    onSecondaryContainer = Color(0xFFDAE9FC),
-    tertiary = Color(0xFF9FD4EA),
-    tertiaryContainer = Color(0xFF1D4357),
-    onTertiaryContainer = Color(0xFFD0EEFA),
-    background = Color(0xFF0F1622),
-    onBackground = Color(0xFFE8EFF9),
-    surface = Color(0xFF0F1622),
-    onSurface = Color(0xFFE8EFF9),
-    surfaceVariant = Color(0xFF2C394D),
-    onSurfaceVariant = Color(0xFFBBC9DC),
-    surfaceContainerLowest = Color(0xFF0B111B),
-    surfaceContainerLow = Color(0xFF151E2C),
-    surfaceContainer = Color(0xFF1C2839),
-    surfaceContainerHigh = Color(0xFF243247),
-    surfaceContainerHighest = Color(0xFF2D3C52),
-    outline = Color(0xFF8D9FBA),
-    outlineVariant = Color(0xFF40516B),
-    inversePrimary = Color(0xFF1757A5),
-    onSecondary = Color(0xFF20374E),
-    onTertiary = Color(0xFF14394D),
-    inverseSurface = Color(0xFFE8EFF9),
-    inverseOnSurface = Color(0xFF253449),
-    surfaceBright = Color(0xFF334258),
-    surfaceDim = Color(0xFF0F1622),
+    primary = Color(0xFFE2E2E4),
+    onPrimary = Color(0xFF202022),
+    primaryContainer = Color(0xFF4A4A4C),
+    onPrimaryContainer = Color(0xFFF8F8F9),
+    inversePrimary = Color(0xFF505052),
+    secondary = Color(0xFFC5C5C8),
+    onSecondary = Color(0xFF252527),
+    secondaryContainer = Color(0xFF373739),
+    onSecondaryContainer = Color(0xFFB8B8BB),
+    tertiary = Color(0xFFBCBCBF),
+    onTertiary = Color(0xFF262628),
+    tertiaryContainer = Color(0xFF2D2D2F),
+    onTertiaryContainer = Color(0xFFF8F8F9),
+    background = Color.Black,
+    onBackground = Color(0xFFF8F8F9),
+    surface = Color(0xFF171719),
+    onSurface = Color(0xFFF8F8F9),
+    surfaceVariant = Color(0xFF323234),
+    onSurfaceVariant = Color(0xFFA9A9AD),
+    surfaceTint = Color(0xFFE2E2E4),
+    inverseSurface = Color(0xFFE5E5E7),
+    inverseOnSurface = Color(0xFF29292B),
+    surfaceBright = Color(0xFF4A4A4C),
+    surfaceDim = Color(0xFF171719),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF171719),
+    surfaceContainer = Color(0xFF38383A),
+    surfaceContainerHigh = Color(0xFF3A3A3C),
+    surfaceContainerHighest = Color(0xFF4A4A4C),
+    outline = Color(0xFF858589),
+    outlineVariant = Color(0xFF3A3A3C),
 )
 
 private val amoled = dark.copy(
-    background = Color.Black,
     surface = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF101A29),
+    surfaceContainerLow = Color(0xFF101012),
 )
 
 @Composable
@@ -189,9 +189,8 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
     val scheme = remember(settings.theme, settings.dynamicColor, isDark, context) {
         when {
             settings.theme == ThemeMode.Amoled -> amoled
-            settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             isDark -> dark
+            settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
             else -> light
         }
     }
@@ -210,6 +209,7 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
     CompositionLocalProvider(
         LocalAppLocale provides locale,
         LocalAppDateLocale provides if (locale.language == "fa") persianDateLocale else locale,
+        LocalAppDarkTheme provides isDark,
         LocalLayoutDirection provides layoutDirection,
     ) {
         MaterialTheme(colorScheme = scheme, typography = type, shapes = shape) {

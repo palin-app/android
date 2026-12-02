@@ -32,6 +32,7 @@ import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 
 @Composable
@@ -158,9 +159,9 @@ private fun PreferenceOption(@StringRes label: Int, selected: Boolean, onClick: 
 
 @Composable
 private fun DynamicColorOption(settings: AppSettings, onChange: (Boolean) -> Unit) {
-    val enabled = settings.theme != ThemeMode.Amoled
+    val enabled = !LocalAppDarkTheme.current
     val checked = enabled && settings.dynamicColor
-    val description = if (enabled) R.string.dynamic_description else R.string.dynamic_amoled_description
+    val description = if (enabled) R.string.dynamic_description else R.string.dynamic_dark_description
     Row(
         Modifier.fillMaxWidth()
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)

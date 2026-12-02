@@ -13,6 +13,8 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 
 First launch shows a skippable Compose pager for spam separation, offline filtering and manual review, and permission explanations. The final step starts Android permission prompts only after the user acts, with default SMS role selection ahead of SMS permissions. App theme defaults to the system appearance until the user chooses another mode.
 
+Dark appearance uses a neutral palette with black screen edges and charcoal list surfaces. Unread counts use a dedicated orange badge. Device colors apply in light appearance.
+
 Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history and send review open inside the sheet and preserve the recipient list position. Send review groups the approved selection by SIM and keeps confirmation in a fixed footer.
 
 The Conversations and Contacts overflow menus share a modal sheet for Spam and Settings. Shared navigation rows and headers keep these destinations consistent with Spam tools. Anchored dropdown menus use the shared `AppDropdownMenu` for their rounded surface without a border.

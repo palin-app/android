@@ -120,6 +120,8 @@ import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.DarkUnreadBadge
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.sms.DailyInboxCounts
@@ -916,7 +918,12 @@ private fun InboxTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val background = if (selected) colors.primaryContainer else Color.Transparent
+    val dark = LocalAppDarkTheme.current
+    val background = when {
+        !selected -> Color.Transparent
+        dark -> colors.tertiaryContainer
+        else -> colors.primaryContainer
+    }
     val interactions = remember { MutableInteractionSource() }
     val interaction = if (onLongClick == null) {
         Modifier.selectable(
@@ -948,7 +955,11 @@ private fun InboxTab(
             label,
             modifier = Modifier.padding(horizontal = Space.tiny).clearAndSetSemantics {},
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            color = when {
+                !selected -> colors.onSurfaceVariant
+                dark -> colors.onTertiaryContainer
+                else -> colors.onPrimaryContainer
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1183,9 +1194,10 @@ private fun ConversationRow(
                                 if (conversation.unread > 0) {
                                     val number = localizedNumber(conversation.unread)
                                     val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
+                                    val dark = LocalAppDarkTheme.current
                                     Surface(
-                                        color = colors.tertiaryContainer,
-                                        contentColor = colors.onTertiaryContainer,
+                                        color = if (dark) DarkUnreadBadge else colors.tertiaryContainer,
+                                        contentColor = if (dark) Color.White else colors.onTertiaryContainer,
                                         shape = CircleShape,
                                     ) {
                                         Text(
