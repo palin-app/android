@@ -35,6 +35,7 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.spamSenderKey
+import org.persiansms.app.sms.isBackupPasswordCharacter
 
 @Composable
 internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
@@ -132,18 +133,22 @@ private fun BackupPasswordDialog(importing: Boolean, rejected: Boolean, onAction
             Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
                 Text(stringResource(if (importing) R.string.sms_backup_unlock_note else R.string.sms_backup_encrypt_note))
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it.take(128) },
+                    value = password, onValueChange = { input ->
+                        if (input.length <= 128 && (importing || input.all(::isBackupPasswordCharacter))) password = input
+                    },
                     label = { Text(stringResource(R.string.sms_backup_password)) },
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (importing) KeyboardType.Password else KeyboardType.Ascii),
                     isError = rejected, singleLine = true,
                 )
                 if (!importing) {
                     OutlinedTextField(
-                        value = confirmation, onValueChange = { confirmation = it.take(128) },
+                        value = confirmation, onValueChange = { input ->
+                            if (input.length <= 128 && input.all(::isBackupPasswordCharacter)) confirmation = input
+                        },
                         label = { Text(stringResource(R.string.sms_backup_password_repeat)) },
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                         isError = mismatch, singleLine = true,
                     )
                 }
@@ -157,7 +162,7 @@ private fun BackupPasswordDialog(importing: Boolean, rejected: Boolean, onAction
         },
         confirmButton = {
             TextButton(
-                enabled = password.length >= 12 && (importing || password == confirmation),
+                enabled = password.isNotBlank() && (importing || password == confirmation),
                 onClick = {
                     onAction(SmsAction.SubmitBackupPassword(password.toCharArray()))
                     password = ""

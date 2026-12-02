@@ -25,7 +25,7 @@
     <string name="sms_backup_unlock">Unlock backup</string>
     <string name="sms_backup_password">Backup password</string>
     <string name="sms_backup_password_repeat">Repeat password</string>
-    <string name="sms_backup_encrypt_note">Use at least 12 characters. You will need this password to restore the file on any device.</string>
+    <string name="sms_backup_encrypt_note">Use English letters, numbers, or symbols. You will need the same password to restore the file.</string>
     <string name="sms_backup_unlock_note">Enter the password used to create this backup.</string>
     <string name="sms_backup_password_rejected">Wrong password or damaged backup file.</string>
     <string name="sms_backup_password_mismatch">The passwords do not match.</string>

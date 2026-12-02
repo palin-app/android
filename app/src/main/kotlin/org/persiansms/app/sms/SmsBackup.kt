@@ -66,7 +66,7 @@ internal class SmsBackup(
         var saved = 0
         try {
             check(access.snapshot().read)
-            require(password.size in 12..128)
+            require(password.size in 1..128 && password.any { it != ' ' } && password.all(::isBackupPasswordCharacter))
             val encryption = SmsBackupEncryption.create(password)
             checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
                 writer.appendLine(encryption.header)
@@ -172,6 +172,7 @@ private fun BufferedReader.readBackupLine(limit: Int): String? {
 }
 
 private const val BACKUP_HEADER = "PersianSMS Backup 1"
+internal fun isBackupPasswordCharacter(character: Char): Boolean = character in ' '..'~'
 private const val PAGE_SIZE = 100
 private const val MAX_ROWS = 500_000
 private const val MAX_LINE_LENGTH = 2_000_000

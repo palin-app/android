@@ -25,7 +25,7 @@
     <string name="sms_backup_unlock">باز کردن فایل پشتیبان</string>
     <string name="sms_backup_password">رمز فایل پشتیبان</string>
     <string name="sms_backup_password_repeat">تکرار رمز</string>
-    <string name="sms_backup_encrypt_note">حداقل ۱۲ نویسه وارد کنید. برای بازیابی فایل روی هر دستگاهی به همین رمز نیاز دارید.</string>
+    <string name="sms_backup_encrypt_note">از حروف و اعداد انگلیسی یا علامت‌های صفحه‌کلید انگلیسی استفاده کنید. برای بازیابی فایل به همین رمز نیاز دارید.</string>
     <string name="sms_backup_unlock_note">رمزی را وارد کنید که هنگام ساخت فایل انتخاب کردید.</string>
     <string name="sms_backup_password_rejected">رمز نادرست است یا فایل پشتیبان آسیب دیده است.</string>
     <string name="sms_backup_password_mismatch">رمزها یکسان نیستند.</string>

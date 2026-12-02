@@ -561,7 +561,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun submitBackupPassword(password: CharArray) {
         val request = state.value.backupRequest
-        if (request == null || state.value.backupBusy || password.size !in 12..128) {
+        if (request == null || state.value.backupBusy || password.size !in 1..128) {
             password.fill('\u0000')
             return
         }
