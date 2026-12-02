@@ -22,8 +22,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.ConversationWallpapers
@@ -31,6 +33,7 @@ import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadTheme
 import org.persiansms.app.design.LocalAppDarkTheme
+import org.persiansms.app.design.Space
 import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.design.chatPalette
 import kotlin.math.roundToInt
@@ -38,6 +41,11 @@ import kotlin.math.roundToInt
 internal fun conversationBackground(theme: ThreadTheme, appDark: Boolean): Color =
     if (theme == ThreadTheme.Dark) appColorScheme(ThemeMode.Dark, true).surface
     else chatPalette(theme.isDark(appDark)).background
+
+private val defaultConversationStyle = ConversationStyle()
+
+internal val ConversationStyle.messageSideInset: Dp
+    get() = if (this == defaultConversationStyle) 0.dp else Space.small
 
 @Composable
 internal fun ConversationTheme(theme: ThreadTheme, content: @Composable () -> Unit) {
