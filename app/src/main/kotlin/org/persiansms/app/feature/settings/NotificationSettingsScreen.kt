@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,8 +24,9 @@ import org.persiansms.app.AppAction
 import org.persiansms.app.R
 import org.persiansms.app.data.NotificationOption
 import org.persiansms.app.data.NotificationSettings
-import org.persiansms.app.design.PageHeading
+import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsUiState
@@ -38,56 +38,59 @@ internal fun NotificationSettingsScreen(
     onAction: (AppAction) -> Unit,
     onSmsAction: (SmsAction) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        PageHeading(stringResource(R.string.notification_settings_title))
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                Text(stringResource(R.string.sms_notifications_access_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(if (sms.notificationsEnabled) R.string.notification_enabled else R.string.notification_disabled),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (Build.VERSION.SDK_INT >= 33 && !sms.access.notifications) {
-                    OutlinedButton(onClick = { onSmsAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }) {
-                        Text(stringResource(R.string.sms_notifications_permission))
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column {
+                Column(Modifier.fillMaxWidth().padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.compact), verticalAlignment = Alignment.CenterVertically) {
+                        TonalIcon(R.drawable.ic_bell)
+                        Text(
+                            stringResource(if (sms.notificationsEnabled) R.string.notification_enabled else R.string.notification_disabled),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= 33 && !sms.access.notifications) {
+                        OutlinedButton(onClick = { onSmsAction(SmsAction.RequestPermission(SmsPermission.Notifications)) }) {
+                            Text(stringResource(R.string.sms_notifications_permission))
+                        }
                     }
                 }
-                TextButton(onClick = { onSmsAction(SmsAction.OpenNotificationSettings) }) {
-                    Text(stringResource(R.string.notification_system_settings))
+                HorizontalDivider(color = colors.outlineVariant)
+                DestinationRow(R.string.notification_system_settings, null, R.drawable.ic_settings) {
+                    onSmsAction(SmsAction.OpenNotificationSettings)
                 }
             }
         }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
             Column {
                 NotificationToggle(R.string.notification_sound, options.sound) {
                     onAction(AppAction.SetNotificationOption(NotificationOption.Sound, it))
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = colors.outlineVariant)
                 NotificationToggle(R.string.notification_vibration, options.vibration) {
                     onAction(AppAction.SetNotificationOption(NotificationOption.Vibration, it))
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = colors.outlineVariant)
                 NotificationToggle(R.string.notification_previews, options.previews) {
                     onAction(AppAction.SetNotificationOption(NotificationOption.Previews, it))
                 }
             }
         }
-        Text(
-            stringResource(R.string.notification_channel_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedButton(
-            onClick = { onSmsAction(SmsAction.OpenNotificationChannel) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-        ) {
-            Text(
-                stringResource(
-                    if (Build.VERSION.SDK_INT >= 26) R.string.notification_channel_settings
-                    else R.string.notification_lock_screen_settings,
-                ),
-            )
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column {
+                DestinationRow(
+                    if (Build.VERSION.SDK_INT >= 26) R.string.notification_channel_settings else R.string.notification_lock_screen_settings,
+                    null, R.drawable.ic_lock,
+                ) { onSmsAction(SmsAction.OpenNotificationChannel) }
+                Text(
+                    stringResource(R.string.notification_channel_description),
+                    modifier = Modifier.padding(start = Space.medium, end = Space.medium, bottom = Space.medium),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }

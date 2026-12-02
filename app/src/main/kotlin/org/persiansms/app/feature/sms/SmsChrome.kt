@@ -71,7 +71,12 @@ internal fun SmsIconButton(
     }
 }
 
-internal data class SmsMenuItem(@StringRes val label: Int, @DrawableRes val icon: Int? = null, val onClick: () -> Unit)
+internal data class SmsMenuItem(
+    @StringRes val label: Int,
+    @DrawableRes val icon: Int,
+    @StringRes val description: Int? = null,
+    val onClick: () -> Unit,
+)
 
 @Composable
 internal fun SmsMenu(items: List<SmsMenuItem>) {
@@ -82,9 +87,7 @@ internal fun SmsMenu(items: List<SmsMenuItem>) {
             items.forEach { item ->
                 DropdownMenuItem(
                     text = { Text(stringResource(item.label)) },
-                    leadingIcon = if (item.icon == null) null else {
-                        { Icon(painterResource(item.icon), contentDescription = null) }
-                    },
+                    leadingIcon = { Icon(painterResource(item.icon), contentDescription = null) },
                     onClick = {
                         expanded = false
                         item.onClick()

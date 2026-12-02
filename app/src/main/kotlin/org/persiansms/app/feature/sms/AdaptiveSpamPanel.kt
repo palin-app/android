@@ -42,8 +42,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
+import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.sms.classification.ClassificationReason
 
 @Composable
@@ -151,14 +153,14 @@ internal fun AdaptiveSpamPanel(
                 }
                 item("manage") {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
-                        SpamToolAction(R.string.sms_adaptive_rules, null, R.drawable.ic_thread_category, onManagePatterns)
+                        DestinationRow(R.string.sms_adaptive_rules, null, R.drawable.ic_thread_category, onClick = onManagePatterns)
                     }
                 }
             } else {
                 if (state.rules.isEmpty()) {
                     item("empty") {
                         SpamToolCard {
-                            SpamToolIcon(R.drawable.ic_thread_category)
+                            TonalIcon(R.drawable.ic_thread_category)
                             Text(stringResource(R.string.sms_adaptive_empty), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 stringResource(R.string.sms_adaptive_empty_hint),

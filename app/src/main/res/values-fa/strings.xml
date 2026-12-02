@@ -15,6 +15,9 @@
     <string name="tab_settings">تنظیمات</string>
     <string name="inbox_title">گفت‌وگوها</string>
     <string name="sms_more_options">گزینه‌های بیشتر</string>
+    <string name="sms_spam_menu_description">بررسی پیام‌های فیلترشده و دسترسی به ابزارهای هرزنامه</string>
+    <string name="sms_settings_menu_description">تغییر ظاهر، زبان و اعلان‌های برنامه</string>
+    <string name="mms_menu_description">دیدن، دریافت و ذخیره پیام‌های چندرسانه‌ای</string>
     <string name="sms_close_search">بستن جست‌وجو</string>
     <string name="sms_filter_unread">خوانده‌نشده</string>
     <string name="sms_no_contacts">هیچ مخاطبی با شماره تلفن پیدا نشد</string>
@@ -206,6 +209,7 @@
         <item quantity="other">%1$d پیام خوانده‌نشده</item>
     </plurals>
     <string name="notification_settings_title">اعلان پیام‌ها</string>
+    <string name="notification_settings_summary">صدا، لرزش و پیش‌نمایش پیام‌ها</string>
     <string name="notification_enabled">اعلان‌ها مجازند</string>
     <string name="notification_disabled">اعلان‌ها مسدودند</string>
     <string name="notification_system_settings">تنظیمات اعلان اندروید</string>
@@ -218,11 +222,14 @@
     <string name="sms_mute_thread">بی‌صدا کردن گفت‌وگو</string>
     <string name="sms_unmute_thread">لغو بی‌صدا کردن گفت‌وگو</string>
     <string name="mms_title">پیام‌های چندرسانه‌ای</string>
-    <string name="mms_description">پیام‌های چندرسانه‌ای را از طریق اپراتور بفرستید یا دانلود کنید.</string>
-    <string name="mms_empty">پیام چندرسانه‌ای ذخیره نشده است.</string>
+    <string name="mms_description">پیام‌های چندرسانه‌ای پس از دریافت یا ارسال اینجا نمایش داده می‌شوند.</string>
+    <string name="mms_empty">هنوز پیام چندرسانه‌ای ندارید</string>
     <string name="mms_pending">اعلان MMS ذخیره شد</string>
     <string name="mms_ready">پیام چندرسانه‌ای دانلود شد</string>
     <string name="mms_downloading">در انتظار پاسخ اپراتور</string>
+    <string name="mms_download_wait_expired">اپراتور هنوز پاسخ نداده است</string>
+    <string name="mms_download_failed_label">دریافت انجام نشد</string>
+    <string name="mms_send_failed_label">ارسال انجام نشد</string>
     <string name="mms_download">دریافت از اپراتور</string>
     <string name="mms_retry">تلاش دوباره برای دریافت</string>
     <string name="mms_download_error">دریافت MMS انجام نشد. اعلان اصلی همچنان ذخیره است.</string>
@@ -306,6 +313,7 @@
     <string name="mms_sent">پیام چندرسانه‌ای ارسال شد</string>
     <string name="mms_send_error">ارسال پیام چندرسانه‌ای انجام نشد. اتصال اپراتور و حجم پیام را بررسی کنید.</string>
     <string name="mms_preview">نمایش پیام چندرسانه‌ای</string>
+    <string name="mms_preview_image">تصویر پیام</string>
     <string name="mms_preview_unavailable">این پیام چندرسانه‌ای قابل نمایش نیست. می‌توانید فایل اصلی را ذخیره کنید.</string>
     <string name="sms_unsubscribe_title">لغو گروهی پیامک‌ها</string>
     <string name="sms_unsubscribe_description">شماره‌های تبلیغاتی به‌صورت خودکار انتخاب شده‌اند. شماره‌های انتخاب‌نشده را قبل از انتخاب بررسی کنید. درخواست لغو از همان سیم‌کارتی ارسال می‌شود که پیامک را دریافت کرده است.</string>

@@ -1,6 +1,7 @@
 package org.persiansms.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
+import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsInboxScreen
@@ -45,16 +47,19 @@ private fun InboxPreview() {
 @Composable
 private fun SpamDarkPreview() {
     PreviewPage(ThemeMode.Dark, scroll = false) {
-        SmsInboxScreen(
-            state = SmsUiState(),
-            contacts = null,
-            inboxPages = flowOf(PagingData.empty()),
-            threadPages = flowOf(PagingData.empty()),
-            menu = emptyList(),
-            defaultTextScale = it.messageTextScale,
-            onAction = {},
-            spam = true,
-        )
+        Column {
+            PageToolbar(R.string.tab_spam, onBack = {})
+            SmsInboxScreen(
+                state = SmsUiState(),
+                contacts = null,
+                inboxPages = flowOf(PagingData.empty()),
+                threadPages = flowOf(PagingData.empty()),
+                menu = emptyList(),
+                defaultTextScale = it.messageTextScale,
+                onAction = {},
+                spam = true,
+            )
+        }
     }
 }
 
@@ -62,7 +67,10 @@ private fun SpamDarkPreview() {
 @Composable
 private fun SettingsAmoledPreview() {
     PreviewPage(ThemeMode.Amoled) { settings ->
-        SettingsScreen(settings, AppLanguage.Persian, onAction = {})
+        Column {
+            PageToolbar(R.string.settings_title, onBack = {})
+            SettingsScreen(settings, AppLanguage.Persian, onAction = {}, onOpenNotifications = {})
+        }
     }
 }
 

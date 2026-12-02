@@ -4,21 +4,18 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +46,8 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.Space
 
 internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToolsPage? = null) {
@@ -101,23 +100,12 @@ internal fun SpamToolsSheet(
         }
         val height = if (page == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
         Column(height.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
-                horizontalArrangement = Arrangement.spacedBy(Space.compact),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (page.parent != null) {
-                    SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onNavigate(page.parent) }, enabled = !closing)
-                }
-                Text(
-                    stringResource(page.title),
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                FilledTonalIconButton(onClick = { close() }, enabled = !closing, modifier = Modifier.size(Space.touch)) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.sms_scan_close))
-                }
-            }
+            SheetHeader(
+                page.title,
+                onClose = { close() },
+                onBack = page.parent?.let { parent -> { onNavigate(parent) } },
+                enabled = !closing,
+            )
             pageState.SaveableStateProvider(page.name) {
                 when (page) {
                     SpamToolsPage.Menu -> SpamToolsMenu(
@@ -175,12 +163,13 @@ private fun SpamToolsMenu(
         }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
-                SpamToolAction(R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search, showHistory)
+                DestinationRow(R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search, onClick = showHistory)
                 HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
-                SpamToolAction(R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter, showAdaptive)
+                DestinationRow(R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter, onClick = showAdaptive)
                 HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
-                SpamToolAction(
-                    R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_bell, showUnsubscribe,
+                DestinationRow(
+                    R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_bell,
+                    onClick = showUnsubscribe,
                 )
             }
         }
@@ -204,51 +193,6 @@ private fun SpamModeChoice(@StringRes label: Int, @DrawableRes icon: Int, select
             Icon(painterResource(icon), null)
             Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             RadioButton(selected = selected, onClick = null)
-        }
-    }
-}
-
-@Composable
-internal fun SpamToolAction(
-    @StringRes label: Int,
-    @StringRes description: Int?,
-    @DrawableRes icon: Int,
-    onClick: () -> Unit,
-) {
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                .padding(horizontal = Space.medium, vertical = Space.compact),
-            horizontalArrangement = Arrangement.spacedBy(Space.compact),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SpamToolIcon(icon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-                if (description != null) {
-                    Text(
-                        stringResource(description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Icon(painterResource(R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-internal fun SpamToolIcon(@DrawableRes icon: Int) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.size(Space.extraLarge),
-        shape = MaterialTheme.shapes.small,
-        color = colors.secondaryContainer,
-        contentColor = colors.onSecondaryContainer,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), null)
         }
     }
 }

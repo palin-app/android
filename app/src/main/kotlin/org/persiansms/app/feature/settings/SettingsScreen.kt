@@ -35,8 +35,8 @@ import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppLocale
-import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 
 @Composable
@@ -44,6 +44,7 @@ internal fun SettingsScreen(
     settings: AppSettings,
     language: AppLanguage,
     onAction: (AppAction) -> Unit,
+    onOpenNotifications: () -> Unit,
     smsSettings: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -57,8 +58,12 @@ internal fun SettingsScreen(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.gutter),
     ) {
-        PageHeading(stringResource(R.string.settings_title))
-        smsSettings()
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            DestinationRow(
+                R.string.notification_settings_title, R.string.notification_settings_summary, R.drawable.ic_bell,
+                onClick = onOpenNotifications,
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.language_title))
             Surface(
@@ -117,6 +122,7 @@ internal fun SettingsScreen(
                 }
             }
         }
+        smsSettings()
         Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
             SectionTitle(stringResource(R.string.about_title))
             Row(

@@ -15,6 +15,9 @@
     <string name="tab_settings">Settings</string>
     <string name="inbox_title">Conversations</string>
     <string name="sms_more_options">More options</string>
+    <string name="sms_spam_menu_description">Review filtered messages and manage spam tools</string>
+    <string name="sms_settings_menu_description">Change appearance, language, and notifications</string>
+    <string name="mms_menu_description">View, download, or save multimedia messages</string>
     <string name="sms_close_search">Close search</string>
     <string name="sms_filter_unread">Unread</string>
     <string name="sms_no_contacts">No contacts with phone numbers</string>
@@ -206,6 +209,7 @@
         <item quantity="other">%1$d unread messages</item>
     </plurals>
     <string name="notification_settings_title">Message notifications</string>
+    <string name="notification_settings_summary">Sound, vibration, and message previews</string>
     <string name="notification_enabled">Notifications allowed</string>
     <string name="notification_disabled">Notifications blocked</string>
     <string name="notification_system_settings">Android notification settings</string>
@@ -218,11 +222,14 @@
     <string name="sms_mute_thread">Mute conversation</string>
     <string name="sms_unmute_thread">Unmute conversation</string>
     <string name="mms_title">Multimedia messages</string>
-    <string name="mms_description">Send and download multimedia messages through your carrier.</string>
-    <string name="mms_empty">There are no saved multimedia messages.</string>
+    <string name="mms_description">Your multimedia messages will appear here as you receive or send them.</string>
+    <string name="mms_empty">No multimedia messages yet</string>
     <string name="mms_pending">MMS notice saved</string>
     <string name="mms_ready">Multimedia message downloaded</string>
     <string name="mms_downloading">Waiting for the carrier</string>
+    <string name="mms_download_wait_expired">The carrier has not responded yet</string>
+    <string name="mms_download_failed_label">Download failed</string>
+    <string name="mms_send_failed_label">Sending failed</string>
     <string name="mms_download">Download from carrier</string>
     <string name="mms_retry">Retry download</string>
     <string name="mms_download_error">Could not download the MMS. The original notice is still saved.</string>
@@ -306,6 +313,7 @@
     <string name="mms_sent">Multimedia message sent</string>
     <string name="mms_send_error">Could not send the multimedia message. Check the carrier and message size.</string>
     <string name="mms_preview">View multimedia message</string>
+    <string name="mms_preview_image">Image in the message</string>
     <string name="mms_preview_unavailable">This multimedia message cannot be displayed. You can save the original file.</string>
     <string name="sms_unsubscribe_title">Bulk Unsubscribe</string>
     <string name="sms_unsubscribe_description">Promotional numbers are selected automatically. Review unselected numbers before selecting them. The unsubscribe reply is sent from the SIM that received the message.</string>

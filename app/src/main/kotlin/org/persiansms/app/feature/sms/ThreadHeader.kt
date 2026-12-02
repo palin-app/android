@@ -71,7 +71,11 @@ internal fun ThreadHeader(
             if (state.access.read) {
                 SmsMenu(
                     listOf(
-                        SmsMenuItem(if (searching) R.string.sms_close_search else R.string.sms_search, R.drawable.ic_search, onSearch),
+                        SmsMenuItem(
+                            if (searching) R.string.sms_close_search else R.string.sms_search,
+                            R.drawable.ic_search,
+                            onClick = onSearch,
+                        ),
                         SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
                             onAction(SmsAction.StartThreadSelection)
                         },

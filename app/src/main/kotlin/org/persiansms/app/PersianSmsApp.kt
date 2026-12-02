@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
@@ -52,6 +51,7 @@ import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.Motion
+import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.ScreenLoadingHost
 import org.persiansms.app.design.ScreenLoadingScope
@@ -61,7 +61,6 @@ import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsContactsScreen
-import org.persiansms.app.feature.sms.SmsIconButton
 import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.SmsMenuItem
 import org.persiansms.app.feature.sms.SmsRoute
@@ -76,11 +75,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
-private enum class Destination(@StringRes val title: Int, @DrawableRes val icon: Int) {
+private enum class Destination(
+    @StringRes val title: Int,
+    @DrawableRes val icon: Int,
+    @StringRes val description: Int? = null,
+) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
-    Spam(R.string.tab_spam, R.drawable.ic_spam),
-    Settings(R.string.tab_settings, R.drawable.ic_settings),
+    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description),
+    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description),
     Notifications(R.string.notification_settings_title, R.drawable.ic_settings),
 }
 
@@ -200,7 +203,7 @@ private fun AppShell(
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
         val primary = selected in mainDestinations && (selected != Destination.Inbox || smsState.route == SmsRoute.Inbox)
         val menu = Destination.entries.filter { it !in mainDestinations && it != Destination.Notifications }.map { destination ->
-            SmsMenuItem(destination.title, destination.icon.takeIf { destination == Destination.Spam }) {
+            SmsMenuItem(destination.title, destination.icon, destination.description) {
                 returnTo = selected
                 selected = destination
             }
@@ -222,13 +225,11 @@ private fun AppShell(
                             scrollStates.SaveableStateProvider(destination.name) {
                                 val scrollable = destination == Destination.Settings || destination == Destination.Notifications
                                 Column(
-                                    Modifier.fillMaxSize()
-                                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                        .padding(horizontal = Space.medium, vertical = Space.small),
+                                    Modifier.fillMaxSize().padding(horizontal = Space.medium, vertical = Space.small),
                                 ) {
                                     val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
-                                    if (destination !in mainDestinations && !(destination == Destination.Spam && spamThread)) {
-                                        SmsIconButton(R.drawable.ic_back, R.string.sms_back, ::goBack)
+                                    if (scrollable || destination == Destination.Spam && !spamThread) {
+                                        PageToolbar(destination.title, ::goBack)
                                     }
                                     when (destination) {
                                         Destination.Inbox, Destination.Spam -> SmsInboxScreen(
@@ -244,18 +245,20 @@ private fun AppShell(
                                             spam = destination == Destination.Spam,
                                         )
                                         Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
-                                        Destination.Settings -> SettingsScreen(settings, language, onAction) {
-                                            OutlinedButton(
-                                                onClick = { selected = Destination.Notifications },
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-                                            ) {
-                                                Text(stringResource(R.string.notification_settings_title))
+                                        Destination.Settings, Destination.Notifications -> Column(
+                                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                                                .padding(top = Space.small, bottom = Space.medium),
+                                        ) {
+                                            if (destination == Destination.Settings) {
+                                                SettingsScreen(settings, language, onAction, onOpenNotifications = {
+                                                    selected = Destination.Notifications
+                                                }) { SmsSettings(smsState, onSmsAction) }
+                                            } else {
+                                                NotificationSettingsScreen(
+                                                    settings.notifications, smsState, onAction, onSmsAction,
+                                                )
                                             }
-                                            SmsSettings(smsState, onSmsAction)
                                         }
-                                        Destination.Notifications -> NotificationSettingsScreen(
-                                            settings.notifications, smsState, onAction, onSmsAction,
-                                        )
                                     }
                                 }
                             }

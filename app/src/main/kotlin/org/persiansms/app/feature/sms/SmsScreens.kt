@@ -82,6 +82,8 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.ActionSheet
+import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
@@ -245,9 +247,9 @@ private fun ConversationList(
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var inboxMenuOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
-    val inboxMenu = if (spam) emptyList() else menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
     if (spam && state.unsubscribe.open) {
         LaunchedEffect(Unit) { spamToolsPage = null }
         BulkUnsubscribeDialog(state, onAction)
@@ -276,8 +278,12 @@ private fun ConversationList(
                 Modifier.fillMaxWidth().padding(bottom = Space.medium),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
-                SmsMasthead(if (spam) R.string.tab_spam else R.string.inbox_title) {
-                    if (!state.access.read && inboxMenu.isNotEmpty()) SmsMenu(inboxMenu)
+                if (!spam) {
+                    SmsMasthead(R.string.inbox_title) {
+                        if (!state.access.read) {
+                            SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { inboxMenuOpen = true })
+                        }
+                    }
                 }
                 if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
                     SmsAccessPanel(state, onAction)
@@ -291,8 +297,8 @@ private fun ConversationList(
                 } else {
                     InboxToolbar(
                         state = state,
-                        menu = inboxMenu,
-                        openSpamTools = if (spam) ({ spamToolsPage = SpamToolsPage.Menu }) else null,
+                        menuLabel = if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
+                        onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
                         searching = searching,
                         query = query,
                         focusSearch = searchOpen,
@@ -376,13 +382,36 @@ private fun ConversationList(
             SpamToolsSheet(page, state, spamScan, adaptiveSpam, { spamToolsPage = it }, onAction)
         }
     }
+    if (!spam && inboxMenuOpen) {
+        InboxActionsSheet(menu, onDismiss = { inboxMenuOpen = false }, onOpenMedia = { onAction(SmsAction.Media) })
+    }
+}
+
+@Composable
+private fun InboxActionsSheet(destinations: List<SmsMenuItem>, onDismiss: () -> Unit, onOpenMedia: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    ActionSheet(R.string.sms_more_options, onDismiss) { enabled, select ->
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+            Column {
+                destinations.forEach { destination ->
+                    DestinationRow(destination.label, destination.description, destination.icon, enabled) {
+                        select(destination.onClick)
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
+                }
+                DestinationRow(R.string.mms_title, R.string.mms_menu_description, R.drawable.ic_attach_image, enabled) {
+                    select(onOpenMedia)
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun InboxToolbar(
     state: SmsUiState,
-    menu: List<SmsMenuItem>,
-    openSpamTools: (() -> Unit)?,
+    @StringRes menuLabel: Int,
+    onMenu: () -> Unit,
     searching: Boolean,
     query: String,
     focusSearch: Boolean,
@@ -417,13 +446,11 @@ private fun InboxToolbar(
                     if (searching) R.string.sms_close_search else R.string.sms_search,
                     onSearch,
                 )
-                if (openSpamTools != null) {
-                    val focus = LocalFocusManager.current
-                    SmsIconButton(R.drawable.ic_more, R.string.sms_spam_tools, {
-                        focus.clearFocus()
-                        openSpamTools()
-                    })
-                } else if (menu.isNotEmpty()) SmsMenu(menu)
+                val focus = LocalFocusManager.current
+                SmsIconButton(R.drawable.ic_more, menuLabel, {
+                    focus.clearFocus()
+                    onMenu()
+                })
             }
         }
         if (searching) {
