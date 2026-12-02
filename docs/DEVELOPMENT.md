@@ -14,7 +14,7 @@
 | `pnpm release` | Assemble a minimized, unsigned release APK |
 | `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
 
-On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name and version come from `config/branding.properties`. `APP_VERSION` sets both the Android version code and displayed version. `org.persiansms.app` is the stable application ID.
+On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name and version come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `org.persiansms.app` is the stable application ID.
 
 ## Release and signing
 

@@ -10,11 +10,14 @@ plugins {
 
 val brandingFile = rootProject.layout.projectDirectory.file("config/branding.properties")
 val branding = Properties().apply { load(providers.fileContents(brandingFile).asText.get().reader()) }
-val appVersion = requireNotNull(branding.getProperty("APP_VERSION")?.trim()?.toIntOrNull()) {
-    "config/branding.properties must contain an integer APP_VERSION"
+val appVersionName = requireNotNull(branding.getProperty("APP_VERSION_NAME")?.trim()?.takeIf(String::isNotEmpty)) {
+    "config/branding.properties must contain APP_VERSION_NAME"
 }
-require(appVersion in 1..2_100_000_000) {
-    "APP_VERSION must be between 1 and 2100000000"
+val appVersionCode = requireNotNull(branding.getProperty("APP_VERSION_CODE")?.trim()?.toIntOrNull()) {
+    "config/branding.properties must contain an integer APP_VERSION_CODE"
+}
+require(appVersionCode in 1..2_100_000_000) {
+    "APP_VERSION_CODE must be between 1 and 2100000000"
 }
 
 android {
@@ -29,8 +32,8 @@ android {
         applicationId = "org.persiansms.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = appVersion
-        versionName = appVersion.toString()
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "org.persiansms.app.sms.SmsRegressionInstrumentation"
     }
 
