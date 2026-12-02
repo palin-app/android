@@ -49,7 +49,6 @@ internal class SmsNotifications(
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val mutex = Mutex()
-    private var lastLauncherUnread: Int? = null
 
     fun enabled(): Boolean = manager.areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 ||
@@ -76,12 +75,10 @@ internal class SmsNotifications(
         val snapshot = manager.activeNotifications
         val active = activeThreads(snapshot)
         val current = active.firstOrNull { it.threadId == message.threadId }
-        val otherUnread = active.filter { it.threadId != message.threadId }.sumOf { it.notification.notification.number }
         val previousTailDate = current?.notification?.notification?.extras?.getLong(LAST_DATE) ?: 0L
         if (current != null && message.id in current.firstId..current.lastId &&
             (message.id != current.lastId || previousTailDate == 0L || previousTailDate == message.date)
         ) {
-            updateSummary(otherUnread + current.notification.notification.number, snapshot)
             return@withLock
         }
         val firstId = current?.firstId?.coerceAtMost(message.id) ?: message.id
@@ -99,57 +96,49 @@ internal class SmsNotifications(
                 if (id == message.id || id in window.recent) manager.cancel(record.tag, record.id)
             }
         }
-        updateSummary(otherUnread + if (posted) window.size else 0, snapshot)
     }
 
     suspend fun reconcile(
         refresh: Boolean = false,
         repliedThread: Long? = null,
-        launcherUnread: Int? = null,
     ): Unit = mutex.withLock {
         val snapshot = manager.activeNotifications
+        if (snapshot.any { it.tag == LEGACY_LAUNCHER_BADGE }) manager.cancel(LEGACY_LAUNCHER_BADGE, ID)
         snapshot.filter { it.id == ID && it.tag?.startsWith("mms-") == true }.forEach { manager.cancel(it.tag, it.id) }
         val active = activeThreads(snapshot)
         if (!access.isDefault()) {
             active.forEach { manager.cancel(it.notification.tag, ID) }
-            manager.cancel(GROUP_SUMMARY, ID)
-            clearLauncherBadge(snapshot)
+            manager.cancel(LEGACY_GROUP_SUMMARY, ID)
             return@withLock
         }
         if (!enabled()) {
-            clearLauncherBadge(snapshot)
+            manager.cancel(LEGACY_GROUP_SUMMARY, ID)
             return@withLock
         }
         val options = if (active.isEmpty()) null else loadOptions()
-        var count = 0
         active.forEach { current ->
             val unread = unread(current.threadId, current.firstId, current.lastId)
             when {
                 unread == null && repliedThread == current.threadId -> acknowledgeReply(current)
                 unread == null || isMuted(current.threadId) -> manager.cancel(current.notification.tag, ID)
-                refresh || repliedThread == current.threadId || unread.size != current.notification.notification.number ||
+                refresh || current.notification.notification.group == LEGACY_GROUP ||
+                    repliedThread == current.threadId || unread.size != current.notification.notification.number ||
                     unread.first != current.firstId || unread.recent.last() != current.lastId -> {
-                    if (postConversation(
-                            current.threadId, unread, checkNotNull(options), alert = false, previous = current.notification,
-                        )
-                    ) count += unread.size
+                    postConversation(
+                        current.threadId, unread, checkNotNull(options), alert = false, previous = current.notification,
+                    )
                 }
-                else -> count += unread.size
+                else -> Unit
             }
         }
+        if (snapshot.any { it.tag == LEGACY_GROUP_SUMMARY }) manager.cancel(LEGACY_GROUP_SUMMARY, ID)
         val legacy = snapshot.mapNotNull { it.tag?.removePrefix("sms-")?.toLongOrNull() }
-        var legacyUnread = 0
         if (legacy.isNotEmpty()) {
             val unread = provider.incomingMessages(legacy).filterValues { !it.read }
             val excluded = legacy.chunked(100).flatMap { metadata.notificationExcludedIds(it) }.toSet()
             for (id in legacy) {
-                if (id in unread && id !in excluded) legacyUnread++
-                else manager.cancel("sms-$id", ID)
+                if (id !in unread || id in excluded) manager.cancel("sms-$id", ID)
             }
-        }
-        updateSummary(count, snapshot)
-        if (Build.VERSION.SDK_INT >= 26 && launcherUnread != null) {
-            updateLauncherBadge(launcherUnread, count + legacyUnread, snapshot, options)
         }
     }
 
@@ -273,8 +262,6 @@ internal class SmsNotifications(
             .setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
-            .setGroup(GROUP)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(!alert)
             .setSilent(!alert)
         if (Build.VERSION.SDK_INT < 28) builder.setLargeIcon(avatar)
@@ -348,7 +335,6 @@ internal class SmsNotifications(
             .setContentIntent(contentIntent("thread", current.threadId.toString()))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(true)
-            .setGroup(GROUP)
             .setSilent(true)
             .setTimeoutAfter(1500)
             .build()
@@ -377,83 +363,6 @@ internal class SmsNotifications(
         val extras = active.notification.extras
         ActiveThread(thread, extras.getLong(FIRST_ID), extras.getLong(LAST_ID), active)
             .takeIf { it.firstId > 0 && it.lastId >= it.firstId }
-    }
-
-    private fun updateSummary(count: Int, snapshot: Array<StatusBarNotification>) {
-        val summary = snapshot.firstOrNull { it.tag == GROUP_SUMMARY }
-        if (count == 0) {
-            if (summary != null) manager.cancel(GROUP_SUMMARY, ID)
-            return
-        }
-        val localized = localizedContext()
-        if (summary?.notification?.extras?.getInt(UNREAD_COUNT) == count &&
-            summary.notification.extras.getString(SUMMARY_LANGUAGE) == localized.resources.configuration.locales.toLanguageTags()
-        ) return
-        val channel = if (Build.VERSION.SDK_INT >= 26) summaryChannel(localized) else CHANNEL_SUMMARY
-        val builder = base(localized, channel)
-            .setContentTitle(localized.getString(R.string.app_name))
-            .setContentText(localized.resources.getQuantityString(R.plurals.sms_notification_unread, count, count))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(contentIntent("inbox", "0"))
-            .setGroup(GROUP)
-            .setGroupSummary(true)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-            .setOnlyAlertOnce(true)
-        builder.extras.putInt(UNREAD_COUNT, count)
-        builder.extras.putString(SUMMARY_LANGUAGE, localized.resources.configuration.locales.toLanguageTags())
-        manager.notify(GROUP_SUMMARY, ID, builder.build())
-    }
-
-    @androidx.annotation.RequiresApi(26)
-    private suspend fun updateLauncherBadge(
-        unread: Int,
-        notifiedUnread: Int,
-        snapshot: Array<StatusBarNotification>,
-        options: NotificationSettings?,
-    ) {
-        val remaining = unread - notifiedUnread
-        if (remaining <= 0) {
-            clearLauncherBadge(snapshot)
-            return
-        }
-        val existing = snapshot.firstOrNull { it.tag == LAUNCHER_BADGE }?.notification
-        val localized = localizedContext()
-        val language = localized.resources.configuration.locales.toLanguageTags()
-        val incomingChannel = manager.getNotificationChannel(channel(options ?: loadOptions(), localized))
-        if (incomingChannel == null || !incomingChannel.canShowBadge() ||
-            incomingChannel.importance == NotificationManager.IMPORTANCE_NONE
-        ) {
-            clearLauncherBadge(snapshot)
-            return
-        }
-        if (existing == null && lastLauncherUnread == unread) return
-        lastLauncherUnread = unread
-        if (existing?.number == remaining && existing.extras.getInt(UNREAD_COUNT) == unread &&
-            existing.extras.getString(SUMMARY_LANGUAGE) == language
-        ) return
-        val badgeChannel = NotificationChannel(
-            CHANNEL_LAUNCHER_BADGE, localized.getString(R.string.sms_channel_launcher_badge), NotificationManager.IMPORTANCE_MIN,
-        )
-        badgeChannel.setShowBadge(true)
-        badgeChannel.setSound(null, null)
-        manager.createNotificationChannel(badgeChannel)
-        val builder = base(localized, CHANNEL_LAUNCHER_BADGE)
-            .setContentTitle(localized.getString(R.string.app_name))
-            .setContentText(localized.resources.getQuantityString(R.plurals.sms_notification_unread, unread, unread))
-            .setContentIntent(contentIntent("inbox", "0"))
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setOnlyAlertOnce(true)
-            .setLocalOnly(true)
-            .setShowWhen(false)
-            .setNumber(remaining)
-        builder.extras.putInt(UNREAD_COUNT, unread)
-        builder.extras.putString(SUMMARY_LANGUAGE, language)
-        manager.notify(LAUNCHER_BADGE, ID, builder.build())
-    }
-
-    private fun clearLauncherBadge(snapshot: Array<StatusBarNotification>) {
-        lastLauncherUnread = null
-        if (snapshot.any { it.tag == LAUNCHER_BADGE }) manager.cancel(LAUNCHER_BADGE, ID)
     }
 
     private fun base(localized: Context, channel: String) = NotificationCompat.Builder(localized, channel)
@@ -538,16 +447,6 @@ internal class SmsNotifications(
         }
     }
 
-    private fun summaryChannel(localized: Context): String {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_SUMMARY, localized.getString(R.string.sms_channel_summary), NotificationManager.IMPORTANCE_LOW)
-            channel.setSound(null, null)
-            channel.setShowBadge(false)
-            manager.createNotificationChannel(channel)
-        }
-        return CHANNEL_SUMMARY
-    }
-
     fun localizedContext(): Context {
         val locales = LocaleManagerCompat.getApplicationLocales(context)
         if (locales.isEmpty) return context
@@ -580,17 +479,13 @@ internal class SmsNotifications(
         const val MAX_MESSAGES = 25
         const val MAX_PREVIEW = 500
         const val CHANNEL_LEGACY = "incoming_messages"
-        const val CHANNEL_SUMMARY = "sms_message_summary"
-        const val CHANNEL_LAUNCHER_BADGE = "sms_launcher_badge"
-        const val GROUP = "sms_conversations"
-        const val GROUP_SUMMARY = "sms-conversations-summary"
-        const val LAUNCHER_BADGE = "sms-launcher-badge"
+        const val LEGACY_GROUP = "sms_conversations"
+        const val LEGACY_GROUP_SUMMARY = "sms-conversations-summary"
+        const val LEGACY_LAUNCHER_BADGE = "sms-launcher-badge"
         const val THREAD_PREFIX = "sms-thread-"
         const val FIRST_ID = "org.persiansms.app.notification.FIRST_ID"
         const val LAST_ID = "org.persiansms.app.notification.LAST_ID"
         const val LAST_DATE = "org.persiansms.app.notification.last_date"
-        const val UNREAD_COUNT = "org.persiansms.app.notification.UNREAD_COUNT"
-        const val SUMMARY_LANGUAGE = "org.persiansms.app.notification.SUMMARY_LANGUAGE"
         val VIBRATION = longArrayOf(0, 180, 100, 180)
     }
 }

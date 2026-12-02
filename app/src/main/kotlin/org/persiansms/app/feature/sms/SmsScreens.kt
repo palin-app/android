@@ -279,7 +279,7 @@ internal fun SmsInboxScreen(
                         interactionSource = interactions,
                     ) {
                         Box(
-                            Modifier.size(Space.large).then(surface).background(
+                            Modifier.size(36.dp).then(surface).background(
                                 if (dark) Color.Transparent else colors.surfaceContainerLowest, CircleShape,
                             ),
                             contentAlignment = Alignment.Center,
@@ -287,7 +287,7 @@ internal fun SmsInboxScreen(
                             Icon(
                                 painterResource(R.drawable.ic_scroll_top),
                                 contentDescription = stringResource(R.string.sms_scroll_to_top),
-                                modifier = Modifier.size(20.dp).pressFeedback(interactions, showJump),
+                                modifier = Modifier.size(22.dp).pressFeedback(interactions, showJump),
                                 tint = colors.onSurface,
                             )
                         }

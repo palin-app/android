@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.icu.util.Calendar
 import android.icu.util.GregorianCalendar
-import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -115,18 +114,13 @@ internal class SmsServices private constructor(context: Context) {
             var contactRevision = contacts.revision.value
             observeSms.flatMapLatest { readable ->
                 if (readable) {
-                    merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit }).map { true }
-                } else flowOf(false)
+                    merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit })
+                } else flowOf(Unit)
             }
-                .conflate().collect { readable ->
+                .conflate().collect {
                 try {
                     val revision = contacts.revision.value
-                    val launcherUnread = when {
-                        Build.VERSION.SDK_INT < 26 -> null
-                        !readable || !notifications.enabled() -> 0
-                        else -> readInboxUnread()
-                    }
-                    notifications.reconcile(refresh = revision != contactRevision, launcherUnread = launcherUnread)
+                    notifications.reconcile(refresh = revision != contactRevision)
                     contactRevision = revision
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error

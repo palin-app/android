@@ -15,6 +15,6 @@ Telephony owns SMS bodies. Room holds local indexes and operation metadata. Data
 
 Adaptive filtering derives salted fingerprints on the device and stores those fingerprints with local message IDs and feedback. Its tables contain no plaintext SMS content, phone numbers, links, or codes. The Spam settings control whether the app records new learning evidence and whether it applies rule changes to older messages automatically.
 
-Message notifications use private visibility. Android can display the sender avatar and message preview when the app's preview setting and system lock-screen settings allow the content. The redacted version contains a generic message notice. The notification summary can show a count. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.
+Message notifications use private visibility. Android can display the sender avatar and message preview when the app's preview setting and system lock-screen settings allow the content. The redacted version contains a generic message notice. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.
 
 Do not include real message content, personal contacts, tokens, or private logs when reporting issues. See [the security review](SECURITY_REVIEW.md) for verification limits.
