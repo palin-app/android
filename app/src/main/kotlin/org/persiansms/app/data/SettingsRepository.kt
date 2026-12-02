@@ -27,7 +27,7 @@ internal enum class ThemeMode(val key: String) {
 
 internal data class AppSettings(
     val onboardingComplete: Boolean = false,
-    val theme: ThemeMode = ThemeMode.Dark,
+    val theme: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = false,
     val languageInitialized: Boolean = false,
     val messageTextScale: Float = 1f,
@@ -361,7 +361,7 @@ internal class SettingsRepository(context: Context) {
 
     private fun Preferences.toSettings(): AppSettings = AppSettings(
         onboardingComplete = this[onboardingKey] ?: false,
-        theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: ThemeMode.Dark,
+        theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: ThemeMode.System,
         dynamicColor = this[dynamicColorKey] ?: false,
         languageInitialized = this[languageInitializedKey] ?: false,
         messageTextScale = this[messageTextScaleKey]?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange) ?: 1f,

@@ -1,11 +1,14 @@
 package org.persiansms.app.feature.onboarding
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,104 +16,256 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.design.AppIcon
+import org.persiansms.app.design.AppIconButton
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.DetailRow
 import org.persiansms.app.design.PageHeading
-import org.persiansms.app.design.SignalArt
 import org.persiansms.app.design.Space
+import org.persiansms.app.sms.SmsAccess
+import kotlin.math.abs
+
+private enum class OnboardingStep { Inbox, Spam, Access }
 
 @Composable
 internal fun OnboardingScreen(
-    smsRoleHeld: Boolean,
-    smsRoleAvailable: Boolean,
+    access: SmsAccess,
     onRequestAccess: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val compact = maxHeight < 660.dp
-        Column(
-            Modifier.widthIn(max = Space.contentWidth).fillMaxWidth().fillMaxHeight()
-                .padding(horizontal = Space.gutter),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
-                    .padding(vertical = Space.gutter),
-                verticalArrangement = Arrangement.spacedBy(if (compact) Space.medium else Space.gutter),
-            ) {
-                BrandLockup()
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.primaryContainer,
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        SignalArt(R.drawable.ic_mark, featured = true, compact = compact)
-                    }
-                }
-                PageHeading(
-                    title = stringResource(R.string.onboarding_title),
-                    description = stringResource(
-                        R.string.onboarding_description,
-                        stringResource(R.string.app_name),
-                    ),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-                    DetailRow(
-                        icon = R.drawable.ic_device,
-                        title = stringResource(R.string.offline_title),
-                        description = stringResource(R.string.offline_description),
-                    )
-                    if (!smsRoleHeld) {
-                        DetailRow(
-                            icon = R.drawable.ic_lock,
-                            title = stringResource(
-                                if (smsRoleAvailable) R.string.onboarding_sms_title else R.string.onboarding_privacy_title,
-                            ),
-                            description = stringResource(
-                                if (smsRoleAvailable) R.string.onboarding_sms_description else R.string.onboarding_privacy_description,
-                            ),
-                        )
-                    }
-                    DetailRow(
-                        icon = R.drawable.ic_settings,
-                        title = stringResource(R.string.sms_access_title),
-                        description = stringResource(R.string.onboarding_access_description),
-                    )
-                }
+    val steps = OnboardingStep.entries
+    val pager = rememberPagerState { steps.size }
+    val scope = rememberCoroutineScope()
+    val step = steps[pager.currentPage]
+    val last = step == OnboardingStep.Access
+    val canChooseRole = access.roleReady && access.available && !access.held
+    val needsMessages = canChooseRole || access.held && !access.canSend
+    val needsContacts = !access.contacts
+    val needsSim = access.available && !access.sims
+    val needsNotifications = !access.notifications
+    val needsSetup = needsMessages || needsContacts || needsSim || needsNotifications
+
+    fun turnPage(offset: Int) {
+        val target = pager.currentPage + offset
+        if (target in steps.indices && !pager.isScrollInProgress) {
+            scope.launch {
+                pager.animateScrollToPage(target, animationSpec = tween(AppMotion.pageMillis, easing = AppMotion.standard))
             }
-            Spacer(Modifier.height(Space.small))
-            Button(
-                onClick = onRequestAccess,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
-                shapes = ButtonDefaults.shapes(
-                    shape = MaterialTheme.shapes.medium,
-                    pressedShape = MaterialTheme.shapes.small,
-                ),
-            ) {
-                Text(stringResource(R.string.onboarding_request_access))
-                Spacer(Modifier.width(Space.small))
-                AppIcon(R.drawable.ic_arrow_forward)
-            }
-            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.onboarding_skip_access))
-            }
-            Spacer(Modifier.height(Space.gutter))
         }
     }
+
+    BackHandler(pager.currentPage > 0) { turnPage(-1) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
+                horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandLockup(Modifier.weight(1f))
+                OnboardingProgress(pager.currentPage, steps.size)
+            }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) { page ->
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                            .padding(horizontal = Space.gutter, vertical = Space.medium),
+                        verticalArrangement = Arrangement.spacedBy(Space.gutter, Alignment.CenterVertically),
+                    ) {
+                        if (steps[page] == OnboardingStep.Access) {
+                            PermissionsStep(
+                                canChooseRole = canChooseRole,
+                                messagesUnavailable = !access.held && !canChooseRole,
+                                needsMessages = needsMessages,
+                                needsContacts = needsContacts,
+                                needsSim = needsSim,
+                                needsNotifications = needsNotifications,
+                                needsSetup = needsSetup,
+                            )
+                        } else {
+                            val spam = steps[page] == OnboardingStep.Spam
+                            OnboardingPreview(
+                                spam,
+                                Modifier.graphicsLayer {
+                                    val offset = abs(pager.getOffsetDistanceInPages(page)).coerceAtMost(1f)
+                                    val scale = 1f - 0.06f * offset
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = 1f - 0.24f * offset
+                                },
+                            )
+                            PageHeading(
+                                title = stringResource(if (spam) R.string.onboarding_spam_title else R.string.onboarding_title),
+                                description = stringResource(
+                                    if (spam) R.string.onboarding_spam_description else R.string.onboarding_description,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Space.gutter)
+                    .padding(top = Space.small, bottom = Space.medium),
+                verticalArrangement = Arrangement.spacedBy(Space.tiny),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (step != OnboardingStep.Inbox) {
+                        AppIconButton(
+                            R.drawable.ic_back, R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            when {
+                                !last -> turnPage(1)
+                                needsSetup -> onRequestAccess()
+                                else -> onSkip()
+                            }
+                        },
+                        enabled = !pager.isScrollInProgress,
+                        modifier = Modifier.weight(1f).heightIn(min = Space.touch),
+                    ) {
+                        Text(
+                            stringResource(when {
+                                !last -> R.string.onboarding_next
+                                needsSetup -> R.string.onboarding_request_access
+                                else -> R.string.onboarding_continue
+                            }),
+                            textAlign = TextAlign.Center,
+                        )
+                        if (!last) {
+                            Box(Modifier.padding(start = Space.small)) { AppIcon(R.drawable.ic_arrow_forward) }
+                        }
+                    }
+                }
+                if (!last || needsSetup) {
+                    TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
+                        Text(
+                            stringResource(if (last) R.string.onboarding_skip_access else R.string.onboarding_skip_intro),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingProgress(page: Int, count: Int) {
+    val colors = MaterialTheme.colorScheme
+    val progress = stringResource(R.string.onboarding_progress, page + 1, count)
+    Row(
+        Modifier.clearAndSetSemantics {
+            contentDescription = progress
+            liveRegion = LiveRegionMode.Polite
+        },
+        horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+    ) {
+        repeat(count) { index ->
+            val selected = index == page
+            val width by animateDpAsState(
+                targetValue = if (selected) 24.dp else 8.dp,
+                animationSpec = tween(AppMotion.layoutMillis, easing = AppMotion.standard),
+                label = "onboarding progress",
+            )
+            Box(
+                Modifier.width(width).height(8.dp)
+                    .background(if (selected) colors.primary else colors.outlineVariant, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionsStep(
+    canChooseRole: Boolean,
+    messagesUnavailable: Boolean,
+    needsMessages: Boolean,
+    needsContacts: Boolean,
+    needsSim: Boolean,
+    needsNotifications: Boolean,
+    needsSetup: Boolean,
+) {
+    PageHeading(
+        title = stringResource(R.string.onboarding_access_title),
+        description = stringResource(
+            when {
+                messagesUnavailable -> R.string.onboarding_sms_unavailable
+                needsSetup -> R.string.onboarding_access_description
+                else -> R.string.onboarding_access_ready
+            },
+        ),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+        if (needsMessages) {
+            DetailRow(
+                icon = R.drawable.ic_mark,
+                title = stringResource(R.string.onboarding_sms_title),
+                description = stringResource(
+                    if (canChooseRole) R.string.onboarding_sms_description else R.string.onboarding_sms_held_description,
+                ),
+            )
+        }
+        if (needsContacts) {
+            DetailRow(
+                R.drawable.ic_people,
+                stringResource(R.string.tab_contacts),
+                stringResource(R.string.onboarding_contacts_description),
+            )
+        }
+        if (needsSim) {
+            DetailRow(
+                R.drawable.ic_sim_card,
+                stringResource(R.string.sms_sim_access_title),
+                stringResource(R.string.onboarding_sim_description),
+            )
+        }
+        if (needsNotifications) {
+            DetailRow(
+                R.drawable.ic_bell,
+                stringResource(R.string.notification_settings_title),
+                stringResource(R.string.onboarding_notifications_description),
+            )
+        }
+    }
+    DetailRow(
+        R.drawable.ic_lock,
+        stringResource(R.string.onboarding_privacy_title),
+        stringResource(R.string.onboarding_privacy_description),
+    )
 }

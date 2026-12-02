@@ -1,8 +1,6 @@
 package org.persiansms.app.design
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,10 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -69,77 +62,6 @@ internal fun PageHeading(title: String, description: String? = null) {
                 description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun SignalArt(
-    @DrawableRes icon: Int,
-    modifier: Modifier = Modifier,
-    featured: Boolean = false,
-    compact: Boolean = false,
-) {
-    val colors = MaterialTheme.colorScheme
-    val artColor = colors.primary
-    val width = when {
-        featured && !compact -> 270.dp
-        featured -> 200.dp
-        compact -> 132.dp
-        else -> 184.dp
-    }
-    val height = when {
-        featured && !compact -> 168.dp
-        featured -> 112.dp
-        compact -> 92.dp
-        else -> 120.dp
-    }
-    val badge = when {
-        featured && !compact -> 76.dp
-        compact -> 52.dp
-        else -> 58.dp
-    }
-    Box(
-        modifier = modifier.size(width, height),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val scale = size.minDimension
-            val stroke = Stroke(width = 1.dp.toPx())
-            drawCircle(artColor.copy(alpha = 0.12f), scale * 0.39f, style = stroke)
-            drawCircle(artColor.copy(alpha = 0.17f), scale * 0.31f, style = stroke)
-            for (x in 1..7) {
-                for (y in 1..5) {
-                    val point = Offset(size.width * x / 8, size.height * y / 6)
-                    drawCircle(artColor.copy(alpha = 0.16f), 1.dp.toPx(), point)
-                }
-            }
-            val accent = Size(scale * 0.075f, scale * 0.075f)
-            drawRoundRect(
-                color = artColor.copy(alpha = 0.47f),
-                topLeft = Offset(size.width * 0.25f, size.height * 0.28f),
-                size = accent,
-                cornerRadius = CornerRadius(accent.width / 3),
-            )
-            drawCircle(
-                color = artColor.copy(alpha = 0.53f),
-                radius = scale * 0.019f,
-                center = Offset(size.width * 0.77f, size.height * 0.65f),
-            )
-        }
-        Box(
-            Modifier.size(badge).background(
-                color = if (featured) colors.primary else colors.primaryContainer,
-                shape = CircleShape,
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(if (featured && !compact) 38.dp else 30.dp),
-                tint = if (featured) colors.onPrimary else colors.onPrimaryContainer,
             )
         }
     }

@@ -141,8 +141,7 @@ internal fun PersianSmsApp(
                             BrandLockup(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { stateDescription = loading })
                         }
                         AppPage.Onboarding -> OnboardingScreen(
-                            smsRoleHeld = smsState.access.held,
-                            smsRoleAvailable = smsState.access.roleReady && smsState.access.available,
+                            access = smsState.access,
                             onRequestAccess = { onSmsAction(SmsAction.RequestInitialAccess) },
                             onSkip = { onAction(AppAction.CompleteOnboarding) },
                         )
