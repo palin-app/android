@@ -341,7 +341,10 @@ private fun ConversationList(
     ) {
         item(key = "inbox-heading", contentType = "heading") {
             Column(
-                Modifier.fillMaxWidth().padding(bottom = Space.medium),
+                Modifier.fillMaxWidth().padding(
+                    top = if (spam) 0.dp else Space.small,
+                    bottom = if (spam || !state.access.read) Space.medium else Space.tiny,
+                ),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 if (!spam) {
@@ -571,20 +574,6 @@ private fun InboxToolbar(
         animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
         label = "sticky toolbar fade",
     )
-    val backdrop = if (spam || searching) {
-        Modifier.background(colors.background)
-    } else {
-        Modifier.drawWithCache {
-            val gradient = Brush.verticalGradient(
-                0f to colors.background,
-                0.65f to colors.background.copy(alpha = 0.92f),
-                1f to colors.background.copy(alpha = 0f),
-            )
-            onDrawBehind {
-                if (fade.value > 0f) drawRect(gradient, alpha = fade.value)
-            }
-        }
-    }
     val actions: @Composable () -> Unit = {
         InboxFilterMenu(state, onAction)
         SmsIconButton(
@@ -601,74 +590,94 @@ private fun InboxToolbar(
             },
         )
     }
-    Column(
-        Modifier.fillMaxWidth().then(backdrop)
-            .padding(bottom = Space.small)
-            .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
-        verticalArrangement = Arrangement.spacedBy(Space.small),
-    ) {
-        if (spam) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = colors.surfaceContainerHigh,
-            ) {
-                Row(
-                    Modifier.padding(start = Space.small, end = Space.tiny),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f).padding(start = Space.tiny)) {
-                        state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
-                            Text(
-                                stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
+    Column(Modifier.fillMaxWidth()) {
+        if (!spam) {
+            Box(
+                Modifier.fillMaxWidth().height(Space.compact).drawWithCache {
+                    val gradient = Brush.verticalGradient(
+                        listOf(colors.background, colors.background.copy(alpha = 0f)),
+                    )
+                    onDrawBehind {
+                        if (fade.value > 0f) drawRect(gradient, alpha = fade.value)
                     }
-                    actions()
-                }
-            }
-        } else {
-            val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
-                Row(
-                    modifier = modifier,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { actions() }
-            }
-            val openFolderDialog = {
-                focusManager.clearFocus()
-                creatingFolder = true
-            }
-            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 328.dp * fontScale) {
+                },
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().background(if (spam || searching) colors.background else Color.Transparent)
+                .padding(bottom = Space.small)
+                .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
+            verticalArrangement = Arrangement.spacedBy(Space.small),
+        ) {
+            if (spam) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = colors.surfaceContainerHigh,
+                ) {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
+                        Modifier.padding(start = Space.small, end = Space.tiny),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InboxTabs(state, openFolderDialog, onAction, Modifier.weight(1f))
-                        actionGroup(Modifier)
+                        Box(Modifier.weight(1f).padding(start = Space.tiny)) {
+                            state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
+                                Text(
+                                    stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        actions()
                     }
-                } else {
-                    Column(
-                        Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                    ) {
-                        InboxTabs(state, openFolderDialog, onAction, Modifier.fillMaxWidth())
-                        actionGroup(Modifier.fillMaxWidth())
+                }
+            } else {
+                val container by animateColorAsState(
+                    if (floating) colors.surfaceContainerHigh.copy(alpha = 0.94f) else Color.Transparent,
+                    tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+                    label = "sticky toolbar container",
+                )
+                val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
+                    Surface(modifier = modifier, shape = CircleShape, color = container) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) { actions() }
+                    }
+                }
+                val openFolderDialog = {
+                    focusManager.clearFocus()
+                    creatingFolder = true
+                }
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 328.dp * fontScale) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            InboxTabs(state, container, openFolderDialog, onAction, Modifier.weight(1f))
+                            actionGroup(Modifier)
+                        }
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                        ) {
+                            InboxTabs(state, container, openFolderDialog, onAction, Modifier.fillMaxWidth())
+                            actionGroup(Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
-        }
-        if (searching) {
-            val focus = remember { FocusRequester() }
-            MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
-            InlineLoadingProgress(updatingResults)
-            LaunchedEffect(focusSearch) {
-                if (focusSearch) focus.requestFocus()
+            if (searching) {
+                val focus = remember { FocusRequester() }
+                MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+                InlineLoadingProgress(updatingResults)
+                LaunchedEffect(focusSearch) {
+                    if (focusSearch) focus.requestFocus()
+                }
             }
         }
     }
@@ -686,6 +695,7 @@ private fun InboxToolbar(
 @Composable
 private fun InboxTabs(
     state: SmsUiState,
+    container: Color,
     onAddFolder: () -> Unit,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier,
@@ -710,7 +720,7 @@ private fun InboxTabs(
             tabs.animateScrollToItem(selectedIndex)
         }
     }
-    Surface(modifier = modifier, shape = CircleShape, color = Color.Transparent) {
+    Surface(modifier = modifier, shape = CircleShape, color = container) {
         BoxWithConstraints {
             val tabWidth = ((maxWidth - Space.touch) / (sims.size + folders.size + 1)).coerceAtLeast(44.dp)
             val tab = Modifier.widthIn(min = tabWidth)
