@@ -25,7 +25,7 @@ import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.primaryButtonColors
 
 @Composable
-internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SpamHistoryScanCard(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_pause
@@ -42,49 +42,54 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
         null -> null
     }
     val colors = MaterialTheme.colorScheme
+    SpamToolCard {
+        Text(
+            stringResource(R.string.sms_scan_description),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (scan != null && status != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                Text(
+                    stringResource(status),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (scan.status == ScanStatus.FAILED) colors.error else colors.primary,
+                )
+                Text(
+                    pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        InlineLoadingProgress(running || state.spamScanUpdating, label = R.string.sms_scan_running)
+        if (state.spamScanCommandFailed) {
+            Text(
+                stringResource(R.string.sms_scan_command_failed),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            colors = primaryButtonColors(),
+            enabled = state.access.read && !state.spamScanUpdating && !state.restoringSpamNotices,
+            onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) },
+        ) { Text(stringResource(control)) }
+    }
+}
+
+@Composable
+internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    val running = scan?.status == ScanStatus.RUNNING
+    val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
-        item("scan") {
-            SpamToolCard {
-                Text(
-                    stringResource(R.string.sms_scan_description),
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (scan != null && status != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                        Text(
-                            stringResource(status),
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (scan.status == ScanStatus.FAILED) colors.error else colors.primary,
-                        )
-                        Text(
-                            pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-                InlineLoadingProgress(running || state.spamScanUpdating, label = R.string.sms_scan_running)
-                if (state.spamScanCommandFailed) {
-                    Text(
-                        stringResource(R.string.sms_scan_command_failed),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = colors.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = primaryButtonColors(),
-                    enabled = !state.spamScanUpdating && !state.restoringSpamNotices,
-                    onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) },
-                ) { Text(stringResource(control)) }
-            }
-        }
+        item("scan") { SpamHistoryScanCard(scan, state, onAction) }
         item("restore") {
             SpamToolCard {
                 Text(

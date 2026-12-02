@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         sms.refreshAccess()
         if (Manifest.permission.POST_NOTIFICATIONS in result) model.onAction(AppAction.NotificationPermissionRequested)
         if (initialAccessInProgress) {
-            finishInitialAccess()
+            initialAccessInProgress = false
         } else if (result.values.any { !it }) {
             sms.alert(R.string.sms_permission_denied)
         }
@@ -244,12 +244,7 @@ class MainActivity : AppCompatActivity() {
         val needs = sms.permissions(
             SmsPermission.Messages, SmsPermission.Contacts, SmsPermission.Sim, SmsPermission.Notifications,
         )
-        if (needs.isEmpty()) finishInitialAccess() else permissions.launch(needs)
-    }
-
-    private fun finishInitialAccess() {
-        initialAccessInProgress = false
-        model.onAction(AppAction.CompleteOnboarding)
+        if (needs.isEmpty()) initialAccessInProgress = false else permissions.launch(needs)
     }
 
     private fun openPermissionSettings() {

@@ -96,6 +96,7 @@ import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
 import androidx.paging.PagingData
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -165,9 +166,11 @@ internal fun PersianSmsApp(
                             BrandLockup(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { stateDescription = loading })
                         }
                         AppPage.Onboarding -> OnboardingScreen(
-                            access = smsState.access,
+                            state = smsState,
+                            scan = spamScan.collectAsStateWithLifecycle(initialValue = null).value,
+                            onSmsAction = onSmsAction,
                             onRequestAccess = { onSmsAction(SmsAction.RequestInitialAccess) },
-                            onSkip = { onAction(AppAction.CompleteOnboarding) },
+                            onFinish = { onAction(AppAction.CompleteOnboarding) },
                         )
                         AppPage.Main -> AppShell(
                             settings = state.settings,

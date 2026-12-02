@@ -124,7 +124,7 @@
     <string name="onboarding_privacy_title">پیامک‌هات پیش خودت می‌مونن</string>
     <string name="onboarding_privacy_description">می‌تونی دسترسی‌ها رو از تنظیمات قطع کنی.</string>
     <string name="onboarding_request_access">تنظیم دسترسی‌ها</string>
-    <string name="onboarding_skip_access">ادامه بدون تنظیم</string>
+    <string name="onboarding_scan_access_required">برای بررسی پیامک‌های قدیمی، دسترسی به پیامک‌ها را فعال کنید.</string>
     <string name="onboarding_next">بعدی</string>
     <string name="onboarding_continue">ورود به برنامه</string>
     <string name="onboarding_skip_intro">رد کردن معرفی</string>

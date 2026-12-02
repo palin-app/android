@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.AppMotion
@@ -55,29 +56,35 @@ import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.primaryButtonColors
-import org.persiansms.app.sms.SmsAccess
+import org.persiansms.app.feature.sms.SmsAction
+import org.persiansms.app.feature.sms.SmsUiState
+import org.persiansms.app.feature.sms.SpamHistoryScanCard
 import kotlin.math.abs
 
-private enum class OnboardingStep { Spam, Review, Access }
+private enum class OnboardingStep { Spam, Review, Access, History }
 
 @Composable
 internal fun OnboardingScreen(
-    access: SmsAccess,
+    state: SmsUiState,
+    scan: SmsScan?,
+    onSmsAction: (SmsAction) -> Unit,
     onRequestAccess: () -> Unit,
-    onSkip: () -> Unit,
+    onFinish: () -> Unit,
 ) {
+    val access = state.access
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
     val scope = rememberCoroutineScope()
     val step = steps[pager.currentPage]
-    val last = step == OnboardingStep.Access
+    val last = step == OnboardingStep.History
     val canChooseRole = access.roleReady && access.available && !access.held
     val needsMessages = canChooseRole || access.held && !access.canSend
     val needsContacts = !access.contacts
     val needsSim = access.available && !access.sims
     val needsNotifications = !access.notifications
     val needsSetup = needsMessages || needsContacts || needsSim || needsNotifications
+    val requestAccess = step == OnboardingStep.Access && needsSetup
 
     fun turnPage(offset: Int) {
         val target = pager.currentPage + offset
@@ -105,15 +112,16 @@ internal fun OnboardingScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) { page ->
-                val accessPage = steps[page] == OnboardingStep.Access
+                val pageStep = steps[page]
+                val detailsPage = pageStep == OnboardingStep.Access || pageStep == OnboardingStep.History
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                             .padding(horizontal = Space.gutter, vertical = Space.medium),
-                        verticalArrangement = Arrangement.spacedBy(Space.gutter, if (accessPage) Alignment.Top else Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(Space.gutter, if (detailsPage) Alignment.Top else Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (accessPage) {
+                        if (pageStep == OnboardingStep.Access) {
                             PermissionsStep(
                                 canChooseRole = canChooseRole,
                                 messagesUnavailable = !access.held && !canChooseRole,
@@ -123,8 +131,27 @@ internal fun OnboardingScreen(
                                 needsNotifications = needsNotifications,
                                 needsSetup = needsSetup,
                             )
+                        } else if (pageStep == OnboardingStep.History) {
+                            PageHeading(title = stringResource(R.string.sms_scan_title), centered = false)
+                            if (access.read) {
+                                SpamHistoryScanCard(scan, state, onSmsAction)
+                            } else {
+                                AppPanel {
+                                    DetailRow(
+                                        R.drawable.ic_lock,
+                                        stringResource(R.string.onboarding_sms_title),
+                                        stringResource(R.string.onboarding_scan_access_required),
+                                        Modifier.padding(Space.medium),
+                                    )
+                                    if (canChooseRole || access.held) {
+                                        TextButton(onClick = onRequestAccess, modifier = Modifier.padding(horizontal = Space.small)) {
+                                            Text(stringResource(R.string.onboarding_request_access))
+                                        }
+                                    }
+                                }
+                            }
                         } else {
-                            val spam = steps[page] == OnboardingStep.Spam
+                            val spam = pageStep == OnboardingStep.Spam
                             OnboardingPreview(
                                 spam,
                                 Modifier.graphicsLayer {
@@ -167,36 +194,39 @@ internal fun OnboardingScreen(
                     Button(
                         onClick = {
                             when {
-                                !last -> turnPage(1)
-                                needsSetup -> onRequestAccess()
-                                else -> onSkip()
+                                last -> onFinish()
+                                requestAccess -> onRequestAccess()
+                                else -> turnPage(1)
                             }
                         },
                         enabled = !pager.isScrollInProgress,
                         modifier = Modifier.weight(1f).heightIn(min = Space.touch),
                         colors = primaryButtonColors(),
                     ) {
-                        if (!last && rtl) {
+                        if (!last && !requestAccess && rtl) {
                             Box(Modifier.padding(end = Space.small)) { AppIcon(R.drawable.ic_back) }
                         }
                         Text(
                             stringResource(when {
-                                !last -> R.string.onboarding_next
-                                needsSetup -> R.string.onboarding_request_access
-                                else -> R.string.onboarding_continue
+                                last -> R.string.onboarding_continue
+                                requestAccess -> R.string.onboarding_request_access
+                                else -> R.string.onboarding_next
                             }),
                             textAlign = TextAlign.Center,
                         )
-                        if (!last && !rtl) {
+                        if (!last && !requestAccess && !rtl) {
                             Box(Modifier.padding(start = Space.small)) { AppIcon(R.drawable.ic_arrow_forward) }
                         }
                     }
                     if (rtl) previous()
                 }
-                if (!last || needsSetup) {
-                    TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
+                if (!last && (step != OnboardingStep.Access || requestAccess)) {
+                    TextButton(
+                        onClick = { if (step == OnboardingStep.Access) turnPage(1) else onFinish() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                    ) {
                         Text(
-                            stringResource(if (last) R.string.onboarding_skip_access else R.string.onboarding_skip_intro),
+                            stringResource(if (step == OnboardingStep.Access) R.string.onboarding_next else R.string.onboarding_skip_intro),
                             textAlign = TextAlign.Center,
                         )
                     }

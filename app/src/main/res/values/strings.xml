@@ -124,7 +124,7 @@
     <string name="onboarding_privacy_title">Messages stay on your device</string>
     <string name="onboarding_privacy_description">You can revoke any permission in Android settings.</string>
     <string name="onboarding_request_access">Set up permissions</string>
-    <string name="onboarding_skip_access">Continue without setup</string>
+    <string name="onboarding_scan_access_required">Allow access to text messages to scan your message history.</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_continue">Open the app</string>
     <string name="onboarding_skip_intro">Skip introduction</string>
