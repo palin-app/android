@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,16 +31,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +77,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -233,29 +238,6 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-                val showCompose = !spam && state.access.canSend && state.inboxSelection.isEmpty()
-                AnimatedVisibility(
-                    visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
-                    enter = AppMotion.controlEnter,
-                    exit = AppMotion.controlExit,
-                ) {
-                    val interactions = remember { MutableInteractionSource() }
-                    FloatingActionButton(
-                        onClick = { if (showCompose) onAction(SmsAction.Write) },
-                        modifier = if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        interactionSource = interactions,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_add),
-                            contentDescription = stringResource(R.string.sms_new),
-                            modifier = Modifier.pressFeedback(interactions, showCompose),
-                        )
-                    }
-                }
             }
             is SmsRoute.Thread -> key(visibleRoute.id) {
                 MessageList(
@@ -349,7 +331,7 @@ private fun ConversationList(
                         InboxToolbar(
                             state = state,
                             updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
-                            menuLabel = if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
+                            spam = spam,
                             onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
                             searching = searching,
                             query = query,
@@ -531,7 +513,7 @@ private fun DailyInboxCard(
 private fun InboxToolbar(
     state: SmsUiState,
     updatingResults: Boolean,
-    @StringRes menuLabel: Int,
+    spam: Boolean,
     onMenu: () -> Unit,
     searching: Boolean,
     query: String,
@@ -539,40 +521,78 @@ private fun InboxToolbar(
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val actions: @Composable () -> Unit = {
+        InboxFilterMenu(state, onAction)
+        SmsIconButton(
+            if (searching) R.drawable.ic_close else R.drawable.ic_search,
+            if (searching) R.string.sms_close_search else R.string.sms_search,
+            onSearch,
+        )
+        SmsIconButton(
+            if (spam) R.drawable.ic_more else R.drawable.ic_thread_more,
+            if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
+            {
+                focusManager.clearFocus()
+                onMenu()
+            },
+        )
+    }
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = Space.small)
             .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
         verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Row(
-                Modifier.padding(start = Space.small, end = Space.tiny),
-                verticalAlignment = Alignment.CenterVertically,
+        if (spam) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = colors.surfaceContainerHigh,
             ) {
-                Column(Modifier.weight(1f).padding(start = Space.tiny)) {
-                    state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
-                        Text(
-                            stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                Row(
+                    Modifier.padding(start = Space.small, end = Space.tiny),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).padding(start = Space.tiny)) {
+                        state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
+                            Text(
+                                stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    actions()
+                }
+            }
+        } else {
+            val actionGroup: @Composable () -> Unit = {
+                Surface(shape = CircleShape, color = colors.surfaceContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { actions() }
+                }
+            }
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 326.dp * fontScale) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.tiny, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        InboxSimTabs(state, onAction, Modifier.weight(1f, fill = false))
+                        actionGroup()
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                    ) {
+                        InboxSimTabs(state, onAction)
+                        actionGroup()
                     }
                 }
-                InboxFilterMenu(state, onAction)
-                SmsIconButton(
-                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
-                    if (searching) R.string.sms_close_search else R.string.sms_search,
-                    onSearch,
-                )
-                val focus = LocalFocusManager.current
-                SmsIconButton(R.drawable.ic_more, menuLabel, {
-                    focus.clearFocus()
-                    onMenu()
-                })
             }
         }
         if (searching) {
@@ -583,6 +603,63 @@ private fun InboxToolbar(
                 if (focusSearch) focus.requestFocus()
             }
         }
+    }
+}
+
+@Composable
+private fun InboxSimTabs(state: SmsUiState, onAction: (SmsAction) -> Unit, modifier: Modifier = Modifier) {
+    val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
+    val enabled = state.inboxPreferences != null
+    val selectedSim = state.inboxFilters.sim
+    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InboxSimTab(
+                    stringResource(R.string.sms_sim_tab_all),
+                    stringResource(R.string.sms_filter_all_sims),
+                    selected = selectedSim == null,
+                    enabled = enabled,
+                ) { onAction(SmsAction.SelectInboxSim(null)) }
+                for (sim in sims) {
+                    InboxSimTab(
+                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
+                        simLabel(sim),
+                        selected = selectedSim == sim.id,
+                        enabled = enabled,
+                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                }
+            }
+            SmsIconButton(R.drawable.ic_add, R.string.sms_new, { onAction(SmsAction.Write) }, enabled = state.access.canSend)
+        }
+    }
+}
+
+@Composable
+private fun InboxSimTab(label: String, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        if (selected) colors.primaryContainer else Color.Transparent,
+        tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+        label = "SIM tab background",
+    )
+    Box(
+        modifier = Modifier.widthIn(min = 44.dp).heightIn(min = Space.touch).clip(CircleShape)
+            .background(background)
+            .selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = Space.tiny),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

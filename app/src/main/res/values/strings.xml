@@ -225,6 +225,8 @@
         <item quantity="other">%1$s unread</item>
     </plurals>
     <string name="sms_filter_all_sims">All SIM cards</string>
+    <string name="sms_sim_tab_all">All</string>
+    <string name="sms_sim_tab_slot">SIM %1$s</string>
     <string name="sms_sim_slot_carrier">SIM %1$s — %2$s</string>
     <string name="sms_inbox_filters">Filter conversations</string>
     <string name="sms_inbox_row_actions">Conversation actions</string>

@@ -130,6 +130,10 @@ internal class SettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setInboxSim(sim: Int?) {
+        store.edit { if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim }
+    }
+
     suspend fun setThreadsPinned(ids: Set<Long>, pinned: Boolean) {
         store.edit { it.updateThreads(pinnedThreadsKey, ids, pinned) }
     }
