@@ -3,7 +3,16 @@
     <string name="diagnostics_support">Support</string>
     <string name="diagnostics_enable">Record diagnostics</string>
     <string name="diagnostics_retention">Kept on this device for up to 7 days and 5 MB. Sharing is manual.</string>
-    <string name="diagnostics_search">Search diagnostic codes</string>
+    <string name="diagnostics_search">Search operations, codes, or rules</string>
+    <string name="diagnostics_all_components">All components</string>
+    <string name="diagnostics_row_context">%1$s · %2$s · %3$s</string>
+    <string name="diagnostics_queue">Unsubscribe queue</string>
+    <string name="diagnostics_recovery">Recovery</string>
+    <string name="diagnostics_lifecycle">App lifecycle</string>
+    <string name="diagnostics_navigation">Navigation</string>
+    <string name="diagnostics_buffer">Log buffering</string>
+    <string name="diagnostics_telephony">Telephony provider</string>
+    <string name="diagnostics_transport">SMS transport</string>
     <string name="diagnostics_all_severities">All severities</string>
     <string name="diagnostics_all_categories">All categories</string>
     <string name="diagnostics_export_share">Export or share</string>
@@ -14,7 +23,6 @@
     <string name="diagnostics_clear">Clear logs</string>
     <string name="diagnostics_clear_prompt">Delete diagnostic logs and app-held copies of shared reports?</string>
     <string name="diagnostics_empty">No matching diagnostic events.</string>
-    <string name="diagnostics_row_subtitle">%1$s · %2$s</string>
     <string name="diagnostics_info">Info</string>
     <string name="diagnostics_warning">Warning</string>
     <string name="diagnostics_error">Error</string>

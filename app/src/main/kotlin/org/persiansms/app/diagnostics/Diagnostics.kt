@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.util.AtomicFile
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
@@ -24,11 +25,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.persiansms.app.sms.classification.ClassificationDecision
 import java.io.File
 import java.io.OutputStream
+import java.lang.ref.WeakReference
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.random.Random
 
 internal enum class DiagnosticFormat(val extension: String, val mime: String) {
     JSON("json", "application/json"), TXT("txt", "text/plain"),
@@ -36,22 +47,28 @@ internal enum class DiagnosticFormat(val extension: String, val mime: String) {
 
 internal enum class DiagnosticPeriod(val days: Int) { WEEK(7), THREE_DAYS(3), DAY(1) }
 
+private val diagnosticTermSeparator = Regex("\\s+")
+
 internal data class DiagnosticFilter(
     val query: String = "",
     val severity: DiagnosticSeverity? = null,
     val category: DiagnosticCategory? = null,
     val period: DiagnosticPeriod = DiagnosticPeriod.WEEK,
+    val component: DiagnosticComponent? = null,
 ) {
+    private val terms = diagnosticTermSeparator.split(query.trim()).filter(String::isNotEmpty).take(12)
+
     fun matches(event: DiagnosticEvent, now: Long): Boolean =
         event.timestamp >= now - TimeUnit.DAYS.toMillis(period.days.toLong()) &&
-            (severity == null || event.kind.severity == severity) &&
+            (severity == null || event.severity == severity) &&
             (category == null || event.kind.category == category) &&
-            (query.isBlank() || event.searchText().contains(query.trim(), ignoreCase = true))
+            (component == null || event.component == component) &&
+            (terms.isEmpty() || event.searchText().let { fields -> terms.all { fields.contains(it, ignoreCase = true) } })
 }
 
 internal data class DiagnosticPage(val events: List<DiagnosticEvent>, val hasNextPage: Boolean)
 
-private const val ENABLED_SINCE = "enabled_since"
+private const val ENABLED_SINCE = "structured_recording_since"
 
 internal class Diagnostics private constructor(private val context: Context) {
     private val worker = Dispatchers.IO.limitedParallelism(1)
@@ -60,8 +77,35 @@ internal class Diagnostics private constructor(private val context: Context) {
     private val files by lazy { DiagnosticFiles(File(context.noBackupFilesDir, "diagnostics")) }
     private val shareDir by lazy { File(context.cacheDir, "diagnostic-reports") }
     private val pendingCrash by lazy { AtomicFile(File(context.noBackupFilesDir, "diagnostic-crash")) }
-    private data class QueuedEvent(val generation: Long, val event: DiagnosticEvent)
-    private val queue = Channel<QueuedEvent>(256, BufferOverflow.DROP_OLDEST)
+    private data class QueuedEvent(
+        val generation: Long,
+        val timestamp: Long,
+        val kind: DiagnosticKind,
+        val component: DiagnosticComponent,
+        val failure: DiagnosticError?,
+        val exception: WeakReference<Throwable>?,
+        val decision: ClassificationDecision?,
+        val archived: Boolean?,
+        val durationMs: Long?,
+        val count: Int?,
+        val operationId: Long?,
+        val stage: DiagnosticStage?,
+        val result: DiagnosticResult?,
+        val metrics: Map<DiagnosticMetric, Long>,
+    ) {
+        fun event() = DiagnosticEvent.create(
+            kind, component, timestamp, error = exception?.get(), classification = decision?.classification,
+            rules = decision?.reasons?.toList().orEmpty(), archived = archived, durationMs = durationMs,
+            count = count, operationId = operationId, stage = stage, result = result, metrics = metrics, failure = failure,
+        )
+    }
+
+    private val dropped = AtomicInteger()
+    private val regular = Channel<QueuedEvent>(256, BufferOverflow.DROP_OLDEST) { dropped.incrementAndGet() }
+    private val critical = Channel<QueuedEvent>(64, BufferOverflow.DROP_OLDEST) { dropped.incrementAndGet() }
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val urgent = Channel<Unit>(Channel.CONFLATED)
+    private val operationIds by lazy { AtomicLong(Random.nextLong(1L shl 44, 1L shl 60)) }
     @Volatile private var generation = 0L
     private val crashing = AtomicBoolean()
     private val _enabled = MutableStateFlow(false)
@@ -72,26 +116,16 @@ internal class Diagnostics private constructor(private val context: Context) {
     init {
         scope.launch {
             runCatching {
-                val enabledSince = prefs.getLong(ENABLED_SINCE, -1L).takeIf { it >= 0L }
-                    ?: System.currentTimeMillis().also { check(prefs.edit().putLong(ENABLED_SINCE, it).commit()) }
+                val enabledSince = prefs.getLong(ENABLED_SINCE, 0)
                 _enabled.value = enabledSince > 0L
                 maintain()
-                if (_enabled.value) recoverExits(enabledSince)
+                if (_enabled.value) {
+                    recoverExits(enabledSince)
+                    log(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
+                }
             }
             _revision.update { it + 1 }
-            for (first in queue) {
-                val batch = buildList {
-                    add(first)
-                    repeat(63) { add(queue.tryReceive().getOrNull() ?: return@buildList) }
-                }
-                if (_enabled.value) {
-                    val current = batch.filter { it.generation == generation }.map { it.event }
-                    if (current.isNotEmpty()) {
-                        runCatching { files.append(current) }
-                        _revision.update { it + 1 }
-                    }
-                }
-            }
+            writeQueuedEvents()
         }
         scope.launch {
             while (true) {
@@ -100,17 +134,18 @@ internal class Diagnostics private constructor(private val context: Context) {
                 _revision.update { it + 1 }
             }
         }
-        if (Build.VERSION.SDK_INT < 30) installCrashHandler()
+        installCrashHandler()
     }
 
     suspend fun setEnabled(enabled: Boolean) = withContext(worker) {
         if (_enabled.value == enabled) return@withContext
         generation++
+        dropped.set(0)
         check(prefs.edit().putLong(ENABLED_SINCE, if (enabled) System.currentTimeMillis() else 0L).commit())
         _enabled.value = enabled
     }
 
-    fun log(
+    private fun log(
         kind: DiagnosticKind,
         component: DiagnosticComponent,
         error: Throwable? = null,
@@ -118,6 +153,10 @@ internal class Diagnostics private constructor(private val context: Context) {
         archived: Boolean? = null,
         durationMs: Long? = null,
         count: Int? = null,
+        operationId: Long = 0,
+        stage: DiagnosticStage? = null,
+        result: DiagnosticResult? = null,
+        metrics: Map<DiagnosticMetric, Long> = emptyMap(),
     ) {
         val epoch = generation
         if (!_enabled.value || error is CancellationException) return
@@ -126,10 +165,58 @@ internal class Diagnostics private constructor(private val context: Context) {
             is android.database.sqlite.SQLiteException -> DiagnosticKind.DATABASE_FAILED
             else -> kind
         }
-        queue.trySend(QueuedEvent(epoch, DiagnosticEvent.create(
-            actualKind, component, error = error, classification = decision?.classification,
-            rules = decision?.reasons?.toList().orEmpty(), archived = archived, durationMs = durationMs, count = count,
-        )))
+        val priority = actualKind.severity >= DiagnosticSeverity.ERROR || result == DiagnosticResult.FAILED
+        val queued = QueuedEvent(
+            epoch, System.currentTimeMillis(), actualKind, component, error?.let { DiagnosticError.of(it) },
+            error?.takeIf { priority }?.let { WeakReference(it) }, decision, archived, durationMs, count,
+            operationId.takeIf { it != 0L }, stage, result, metrics,
+        )
+        if (priority) {
+            critical.trySend(queued)
+            urgent.trySend(Unit)
+        } else regular.trySend(queued)
+        wake.trySend(Unit)
+    }
+
+    private suspend fun writeQueuedEvents() {
+        val admission = DiagnosticAdmission()
+        var epoch = generation
+        for (ignored in wake) {
+            val first = critical.tryReceive().getOrNull()
+            if (first == null && _enabled.value) withTimeoutOrNull(120) { urgent.receive() }
+            if (epoch != generation) {
+                epoch = generation
+                admission.reset()
+            }
+            val batch = buildList {
+                first?.let { add(it) }
+                while (size < 64) {
+                    val next = critical.tryReceive().getOrNull() ?: regular.tryReceive().getOrNull() ?: break
+                    add(next)
+                }
+            }
+            if (batch.size == 64) wake.trySend(Unit)
+            if (!_enabled.value) continue
+            val now = SystemClock.elapsedRealtime()
+            val events = buildList {
+                for (queued in batch) {
+                    if (queued.generation != epoch) continue
+                    if (admission.accept(queued.kind, queued.component, queued.stage, queued.result, queued.failure, queued.operationId, now)) {
+                        add(queued.event())
+                    }
+                }
+                val overflow = dropped.getAndSet(0).toLong().coerceAtLeast(0)
+                val suppressed = admission.takeSuppressed()
+                if (overflow > 0 || suppressed > 0) add(DiagnosticEvent.create(
+                    DiagnosticKind.LOG_AGGREGATE, DiagnosticComponent.APP, stage = DiagnosticStage.BUFFER,
+                    metrics = mapOf(DiagnosticMetric.DROPPED to overflow, DiagnosticMetric.SUPPRESSED to suppressed),
+                ))
+            }
+            if (events.isNotEmpty()) {
+                runCatching { files.append(events) }
+                _revision.update { it + 1 }
+            }
+        }
     }
 
     suspend fun page(filter: DiagnosticFilter, index: Int, pageSize: Int): DiagnosticPage = withContext(worker) {
@@ -142,6 +229,7 @@ internal class Diagnostics private constructor(private val context: Context) {
 
     suspend fun clear() = withContext(worker) {
         generation++
+        dropped.set(0)
         val now = System.currentTimeMillis()
         check(prefs.edit().putLong("last_exit", now).commit())
         files.clear()
@@ -169,6 +257,9 @@ internal class Diagnostics private constructor(private val context: Context) {
         val now = System.currentTimeMillis()
         val writer = output.bufferedWriter(Charsets.UTF_8)
         val json = format == DiagnosticFormat.JSON
+        val utc = if (json) null else SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
         if (json) writer.appendLine("[")
         var first = true
         files.read { events ->
@@ -177,8 +268,10 @@ internal class Diagnostics private constructor(private val context: Context) {
                     if (!first) writer.appendLine(",")
                     writer.append(event.json().toString())
                 } else {
-                    val fields = event.json()
-                    writer.appendLine(fields.keys().asSequence().joinToString(" | ") { key -> "$key=${fields.get(key)}" })
+                    val fields = event.json().apply { remove("timestamp"); remove("severity"); remove("event"); remove("component") }
+                    writer.appendLine("${checkNotNull(utc).format(Date(event.timestamp))} ${event.severity.name} ${event.component.name}/${event.kind.name}")
+                    fields.keys().forEach { key -> writer.appendLine("  $key: ${fields.get(key)}") }
+                    writer.appendLine()
                 }
                 first = false
             }
@@ -207,7 +300,9 @@ internal class Diagnostics private constructor(private val context: Context) {
     }
 
     private fun maintain() {
-        files.prune(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        files.prune(now)
+        if (pendingCrash.baseFile.lastModified() in 1L until (now - DIAGNOSTIC_RETENTION)) pendingCrash.delete()
         pruneShares()
     }
 
@@ -230,31 +325,41 @@ internal class Diagnostics private constructor(private val context: Context) {
     }
 
     private fun recoverExits(enabledSince: Long) {
+        val since = maxOf(
+            enabledSince, prefs.getLong("last_exit", 0), System.currentTimeMillis() - DIAGNOSTIC_RETENTION,
+        )
+        val marker = runCatching { DiagnosticEvent.decode(pendingCrash.readFully().toString(Charsets.UTF_8)) }
+            .getOrNull()?.takeIf { it.timestamp >= since }
         if (Build.VERSION.SDK_INT >= 30) {
-            recoverSystemExits(enabledSince)
-        } else {
-            val event = runCatching { DiagnosticEvent.decode(pendingCrash.readFully().toString(Charsets.UTF_8)) }.getOrNull()
-            if (event != null && event.timestamp > prefs.getLong("last_exit", 0L)) files.append(listOf(event))
-            pendingCrash.delete()
-        }
+            recoverSystemExits(since, marker)
+        } else if (marker != null) files.append(listOf(marker))
+        pendingCrash.delete()
     }
 
     @RequiresApi(30)
-    private fun recoverSystemExits(enabledSince: Long) {
-        val manager = context.getSystemService(ActivityManager::class.java) ?: return
-        val since = maxOf(
-            enabledSince, prefs.getLong("last_exit", 0),
-            System.currentTimeMillis() - DIAGNOSTIC_RETENTION,
-        )
-        val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 32).filter { it.timestamp > since }
-        val events = exits.mapNotNull { exit ->
-            val kind = when (exit.reason) {
-                ApplicationExitInfo.REASON_ANR -> DiagnosticKind.ANR
-                ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE,
-                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> DiagnosticKind.CRASH
-                else -> return@mapNotNull null
+    private fun recoverSystemExits(since: Long, marker: DiagnosticEvent?) {
+        val exits = runCatching {
+            context.getSystemService(ActivityManager::class.java)?.getHistoricalProcessExitReasons(context.packageName, 0, 32)
+                .orEmpty().filter { it.timestamp > since }
+        }.getOrDefault(emptyList())
+        val matched = marker?.let { local ->
+            exits.filter { it.reason == ApplicationExitInfo.REASON_CRASH && abs(it.timestamp - local.timestamp) <= 5_000 }
+                .minByOrNull { abs(it.timestamp - local.timestamp) }
+        }
+        val events = buildList {
+            marker?.let { add(it) }
+            for (exit in exits) {
+                if (exit === matched) continue
+                val result = when (exit.reason) {
+                    ApplicationExitInfo.REASON_ANR -> DiagnosticResult.ANR
+                    ApplicationExitInfo.REASON_CRASH -> DiagnosticResult.JAVA_CRASH
+                    ApplicationExitInfo.REASON_CRASH_NATIVE -> DiagnosticResult.NATIVE_CRASH
+                    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> DiagnosticResult.INITIALIZATION_FAILURE
+                    else -> continue
+                }
+                val kind = if (result == DiagnosticResult.ANR) DiagnosticKind.ANR else DiagnosticKind.CRASH
+                add(DiagnosticEvent.create(kind, DiagnosticComponent.APP, exit.timestamp, stage = DiagnosticStage.EXIT, result = result))
             }
-            DiagnosticEvent.create(kind, DiagnosticComponent.APP, exit.timestamp)
         }
         files.append(events)
         if (exits.isNotEmpty()) prefs.edit().putLong("last_exit", exits.maxOf { it.timestamp }).apply()
@@ -267,7 +372,10 @@ internal class Diagnostics private constructor(private val context: Context) {
                 if (_enabled.value && crashing.compareAndSet(false, true)) {
                     val writer = Thread {
                         runCatching {
-                            val bytes = DiagnosticEvent.create(DiagnosticKind.CRASH, DiagnosticComponent.APP, error = error)
+                            val bytes = DiagnosticEvent.create(
+                                DiagnosticKind.CRASH, DiagnosticComponent.APP, error = error,
+                                stage = DiagnosticStage.EXIT, result = DiagnosticResult.JAVA_CRASH,
+                            )
                                 .json().toString().toByteArray(Charsets.UTF_8)
                             val stream = pendingCrash.startWrite()
                             try {
@@ -304,11 +412,44 @@ internal class Diagnostics private constructor(private val context: Context) {
             archived: Boolean? = null,
             durationMs: Long? = null,
             count: Int? = null,
+            operationId: Long = 0,
+            stage: DiagnosticStage? = null,
+            result: DiagnosticResult? = null,
+            metrics: Map<DiagnosticMetric, Long> = emptyMap(),
         ) {
-            instance?.log(kind, component, error, decision, archived, durationMs, count)
+            instance?.log(kind, component, error, decision, archived, durationMs, count, operationId, stage, result, metrics)
         }
 
         fun isEnabled(): Boolean = instance?._enabled?.value == true
+
+        fun recordingSession(): Long = instance?.takeIf { it._enabled.value }?.generation ?: -1L
+
+        fun operationId(): Long = instance?.takeIf { it._enabled.value }?.operationIds?.incrementAndGet() ?: 0L
+
+        inline fun <T> measure(
+            kind: DiagnosticKind,
+            component: DiagnosticComponent,
+            stage: DiagnosticStage,
+            operationId: Long = 0,
+            outcome: (T) -> DiagnosticResult = { DiagnosticResult.OK },
+            block: () -> T,
+        ): T {
+            if (!isEnabled()) return block()
+            val id = if (operationId == 0L) Diagnostics.operationId() else operationId
+            val start = SystemClock.elapsedRealtime()
+            return try {
+                block().also {
+                    record(kind, component, durationMs = SystemClock.elapsedRealtime() - start,
+                        operationId = id, stage = stage, result = outcome(it))
+                }
+            } catch (error: Exception) {
+                if (error !is CancellationException) {
+                    record(kind, component, error, durationMs = SystemClock.elapsedRealtime() - start,
+                        operationId = id, stage = stage, result = DiagnosticResult.FAILED)
+                }
+                throw error
+            }
+        }
     }
 }
 

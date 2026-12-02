@@ -12,6 +12,8 @@ import android.os.Trace
 import android.os.SystemClock
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 import android.provider.Telephony.Sms.Intents
 import android.provider.Telephony.TextBasedSmsColumns as Columns
@@ -99,11 +101,17 @@ internal class SmsTransport(
                     false
                 }
                 recoverOnInterrupt {
-                    val saved = if (exists) readPending(journal) else {
-                        writeAtomically(pending, encode(message))
-                        message
+                    val operation = Diagnostics.operationId()
+                    Diagnostics.measure(
+                        DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TRANSPORT, DiagnosticStage.RECEIVE, operation,
+                        outcome = { stored -> if (stored) DiagnosticResult.OK else DiagnosticResult.RETRY },
+                    ) {
+                        val saved = if (exists) readPending(journal) else {
+                            writeAtomically(pending, encode(message))
+                            message
+                        }
+                        persist(saved, journal, recover = !receiptChecked, operation = operation)
                     }
-                    persist(saved, journal, recover = !receiptChecked)
                 }
             }
         }
@@ -243,7 +251,9 @@ internal class SmsTransport(
                     val delivered = ArrayList(parts.indices.map { callback(id, it, true, requestKey) })
                     if (validateSim?.invoke() == false) throw SmsSimUnavailable()
                     access.requireSmsSend()
-                    submit(manager, normalized, parts, sent, delivered)
+                    Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TRANSPORT, DiagnosticStage.SEND) {
+                        submit(manager, normalized, parts, sent, delivered)
+                    }
                     message
                 } catch (error: Exception) {
                     // Finish the local failure state before propagating cancellation to the caller.
@@ -282,12 +292,23 @@ internal class SmsTransport(
             recoverOnInterrupt(schedule = canSync) {
                 val changed = storeStatus(id, part, sent, success, result, requestKey)
                 if (changed == 0) return@recoverOnInterrupt true
-                if (!success) {
-                    Diagnostics.record(
-                        if (sent) DiagnosticKind.SMS_SEND_FAILED else DiagnosticKind.SMS_DELIVERY_FAILED,
-                        DiagnosticComponent.TRANSPORT,
-                    )
-                }
+                if (Diagnostics.isEnabled()) Diagnostics.record(
+                    when {
+                        success -> DiagnosticKind.SMS_OPERATION
+                        sent -> DiagnosticKind.SMS_SEND_FAILED
+                        else -> DiagnosticKind.SMS_DELIVERY_FAILED
+                    },
+                    DiagnosticComponent.TRANSPORT,
+                    stage = if (sent) DiagnosticStage.SEND else DiagnosticStage.DELIVERY,
+                    result = when {
+                        success -> DiagnosticResult.OK
+                        !sent -> DiagnosticResult.FAILED
+                        result == SmsManager.RESULT_ERROR_NO_SERVICE -> DiagnosticResult.NO_SERVICE
+                        result == SmsManager.RESULT_ERROR_RADIO_OFF -> DiagnosticResult.RADIO_OFF
+                        result == SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> DiagnosticResult.LIMIT
+                        else -> DiagnosticResult.FAILED
+                    },
+                )
                 if (!canSync) return@recoverOnInterrupt false
                 val update = metadata.pendingOutgoingUpdates(id - 1, id, 1).singleOrNull()
                 if (update != null) {
@@ -333,13 +354,19 @@ internal class SmsTransport(
         }
     }
 
-    private suspend fun persist(message: IncomingSms, journal: AtomicFile, recover: Boolean = true): Boolean {
+    private suspend fun persist(
+        message: IncomingSms, journal: AtomicFile, recover: Boolean = true, operation: Long = 0,
+    ): Boolean {
         var storedId: Long? = null
         val complete = classificationLock.withLock {
             val receiptId = if (recover) metadata.receivedSmsId(message.key) else null
             val recovered = if (recover) provider.recoverIncoming(message) else null
             if (receiptId != null && recovered?.id != receiptId) return@withLock true
-            val id = recovered?.id ?: traceSmsWork("PersianSMS.incomingTelephony") { provider.insertIncoming(message) }
+            val id = recovered?.id ?: traceSmsWork("PersianSMS.incomingTelephony") {
+                Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TELEPHONY, DiagnosticStage.PREPARE, operation) {
+                    provider.insertIncoming(message)
+                }
+            }
             val inserted = recovered == null
             storedId = id
             val excluded = try {
@@ -349,17 +376,22 @@ internal class SmsTransport(
                     val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
                         withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
                     }
-                    if (analysis == null) Diagnostics.record(DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER)
+                    if (analysis == null) Diagnostics.record(
+                        DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER,
+                        operationId = operation, stage = DiagnosticStage.ROUTE,
+                    )
                     val routed = adaptiveSpam.completeIncoming(
                         IncomingReceipt(message.key, id),
                         analysis,
                         message.address,
                         message.receivedAt.takeIf { inserted },
                         recoveredAt = message.receivedAt.takeUnless { inserted },
+                        operation = operation,
                     )
                     if (analysis != null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_DECISION, DiagnosticComponent.CLASSIFIER,
                         decision = analysis.decision, archived = routed.takeIf { inserted },
+                        operationId = operation, stage = DiagnosticStage.ROUTE, result = DiagnosticResult.OK,
                     )
                     routed
                 }
@@ -370,7 +402,7 @@ internal class SmsTransport(
             }
             if (excluded == false || (excluded == null && inserted)) {
                 traceSmsWork("PersianSMS.incomingNotification") {
-                    (recovered ?: provider.get(id))?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it) }
+                    (recovered ?: provider.get(id))?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it, operation) }
                 }
             }
             excluded != null

@@ -1,5 +1,11 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -68,7 +74,7 @@ internal class SmsNotifications(
             .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
     }
 
-    suspend fun incoming(message: SmsMessageRow) = mutex.withLock {
+    suspend fun incoming(message: SmsMessageRow, operation: Long = 0) = mutex.withLock {
         if (message.read || !access.isDefault() || !enabled() || message.threadId <= 0 || isMuted(message.threadId)) {
             return@withLock
         }
@@ -86,10 +92,15 @@ internal class SmsNotifications(
         val unread = if (current == null) UnreadWindow(listOf(message.id), 1, message.id)
         else unread(message.threadId, firstId, lastId, incomingId = message.id)
         val window = unread ?: return@withLock
-        val posted = postConversation(
-            message.threadId, window, loadOptions(), alert = window.includesIncoming || current == null,
-            knownMessage = message.takeIf { current == null }, previous = current?.notification,
-        )
+        val posted = Diagnostics.measure(
+            DiagnosticKind.NOTIFICATION, DiagnosticComponent.NOTIFICATIONS, DiagnosticStage.POST, operation,
+            outcome = { sent -> if (sent) DiagnosticResult.OK else DiagnosticResult.SKIPPED },
+        ) {
+            postConversation(
+                message.threadId, window, loadOptions(), alert = window.includesIncoming || current == null,
+                knownMessage = message.takeIf { current == null }, previous = current?.notification,
+            )
+        }
         if (posted) {
             for (record in snapshot) {
                 val id = record.tag?.removePrefix("sms-")?.toLongOrNull() ?: continue

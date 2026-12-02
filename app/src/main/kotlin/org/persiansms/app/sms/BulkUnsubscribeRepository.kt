@@ -1,7 +1,14 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
+
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import android.telephony.SmsManager
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
@@ -286,7 +293,7 @@ internal class BulkUnsubscribeRepository(
         }
     }
 
-    suspend fun change(action: UnsubscribeControl, foregroundToken: String? = null): Boolean = withContext(Dispatchers.IO + NonCancellable) {
+    suspend fun change(action: UnsubscribeControl, foregroundToken: String? = null, operation: Long = 0): Boolean = withContext(Dispatchers.IO + NonCancellable) {
         control.withLock {
             recoverLocked()
             val batch = dao.batch() ?: return@withLock false
@@ -313,17 +320,32 @@ internal class BulkUnsubscribeRepository(
                     cancelled
                 }
             }
+        }.also { accepted ->
+            Diagnostics.record(
+                DiagnosticKind.QUEUE_OPERATION, DiagnosticComponent.UNSUBSCRIBE, operationId = operation,
+                stage = when (action) {
+                    UnsubscribeControl.Pause -> DiagnosticStage.PAUSE
+                    UnsubscribeControl.Resume -> DiagnosticStage.RESUME
+                    UnsubscribeControl.Cancel -> DiagnosticStage.CANCEL
+                },
+                result = if (accepted) DiagnosticResult.OK else DiagnosticResult.REJECTED,
+            )
         }
     }
 
     suspend fun runForeground(token: String, onReady: () -> Unit) = withContext(Dispatchers.IO) {
         execution.withLock {
+            val operation = Diagnostics.operationId()
             try {
-                val resumed = change(UnsubscribeControl.Resume, token)
+                val resumed = change(UnsubscribeControl.Resume, token, operation)
                 onReady()
-                if (resumed) runBatch(token)
+                if (resumed) runBatch(token, operation)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(
+                    DiagnosticKind.QUEUE_OPERATION, DiagnosticComponent.UNSUBSCRIBE, error,
+                    operationId = operation, stage = DiagnosticStage.DISPATCH, result = DiagnosticResult.FAILED,
+                )
             } finally {
                 onReady()
                 withContext(NonCancellable) {
@@ -470,20 +492,32 @@ internal class BulkUnsubscribeRepository(
         )
     }
 
-    private suspend fun runBatch(token: String) {
+    private suspend fun runBatch(token: String, operation: Long) {
         val liveSends = LiveSends()
         while (true) {
             delay(SEND_INTERVAL)
-            val attempt = control.withLock { dispatchNext(token, liveSends) } ?: return
+            val started = if (operation != 0L) SystemClock.elapsedRealtime() else 0L
+            val attempt = control.withLock { dispatchNext(token, liveSends, operation) } ?: return
             val sent = withTimeoutOrNull(SENT_TIMEOUT) {
                 dao.attemptState(attempt.key).first { it != "sending" }
             }
             if (sent == null) dao.uncertain(attempt.key)
+            if (Diagnostics.isEnabled()) Diagnostics.record(
+                DiagnosticKind.QUEUE_OPERATION, DiagnosticComponent.UNSUBSCRIBE, operationId = operation,
+                stage = DiagnosticStage.SEND,
+                durationMs = if (started == 0L) null else SystemClock.elapsedRealtime() - started,
+                result = when (sent) {
+                    "sent" -> DiagnosticResult.OK
+                    "failed" -> DiagnosticResult.FAILED
+                    "skipped" -> DiagnosticResult.SKIPPED
+                    else -> DiagnosticResult.TIMEOUT
+                },
+            )
             if (dao.finishDrained() == 1) return
         }
     }
 
-    private suspend fun dispatchNext(token: String, liveSends: LiveSends): UnsubscribeAttempt? {
+    private suspend fun dispatchNext(token: String, liveSends: LiveSends, operation: Long): UnsubscribeAttempt? {
         dao.batch()?.takeIf { it.token == token && it.status == "running" } ?: return null
         val attempt = dao.next(token)
         if (attempt == null) {
@@ -492,15 +526,18 @@ internal class BulkUnsubscribeRepository(
         }
         if (!access.snapshot().canSend) {
             dao.stop(token, "access")
+            logQueueDispatch(operation, DiagnosticResult.DENIED)
             return null
         }
         if (!routeMatches(attempt)) {
             dao.stop(token, "sim_changed")
+            logQueueDispatch(operation, DiagnosticResult.SIM_UNAVAILABLE)
             return null
         }
         val dialAddress = unsubscribeDialAddress(attempt.address)
         if (dialAddress == null) {
             dao.skip(attempt.key)
+            logQueueDispatch(operation, DiagnosticResult.INVALID_DESTINATION)
             return attempt
         }
         var started = false
@@ -513,20 +550,32 @@ internal class BulkUnsubscribeRepository(
             }
             if (message.delivery == SmsDelivery.Failed) {
                 dao.uncertain(attempt.key)
+                logQueueDispatch(operation, DiagnosticResult.FAILED)
                 return null
             }
+            logQueueDispatch(operation, DiagnosticResult.OK)
         } catch (_: SmsSendDeclined) {
             dao.skip(attempt.key)
+            logQueueDispatch(operation, DiagnosticResult.SKIPPED)
         } catch (_: SmsSimUnavailable) {
             if (started) dao.stopForSimChange(attempt.key) else dao.stop(token, "sim_changed")
+            logQueueDispatch(operation, DiagnosticResult.SIM_UNAVAILABLE)
             return null
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             if (started) dao.uncertain(attempt.key)
             else dao.stop(token, if (error is SecurityException) "access" else "verification")
+            logQueueDispatch(operation, DiagnosticResult.FAILED, error)
             return null
         }
         return attempt
+    }
+
+    private fun logQueueDispatch(operation: Long, result: DiagnosticResult, error: Throwable? = null) {
+        Diagnostics.record(
+            DiagnosticKind.QUEUE_OPERATION, DiagnosticComponent.UNSUBSCRIBE, error,
+            operationId = operation, stage = DiagnosticStage.DISPATCH, result = result,
+        )
     }
 
     private suspend fun recheck(attempt: UnsubscribeAttempt, dialAddress: String, liveSends: LiveSends): Long? {

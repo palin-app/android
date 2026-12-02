@@ -3,7 +3,16 @@
     <string name="diagnostics_support">پشتیبانی</string>
     <string name="diagnostics_enable">ثبت رویدادهای عیب‌یابی</string>
     <string name="diagnostics_retention">رویدادها تا ۷ روز و حداکثر ۵ مگابایت روی همین دستگاه نگه داشته می‌شوند. اشتراک‌گذاری دستی است.</string>
-    <string name="diagnostics_search">جست‌وجو در کدهای عیب‌یابی</string>
+    <string name="diagnostics_search">جست‌وجوی عملیات، کدها یا قواعد</string>
+    <string name="diagnostics_all_components">همه بخش‌ها</string>
+    <string name="diagnostics_row_context">%1$s · %2$s · %3$s</string>
+    <string name="diagnostics_queue">صف لغو پیامک</string>
+    <string name="diagnostics_recovery">بازیابی عملیات</string>
+    <string name="diagnostics_lifecycle">چرخه عمر برنامه</string>
+    <string name="diagnostics_navigation">جابه‌جایی بین صفحه‌ها</string>
+    <string name="diagnostics_buffer">صف ثبت رویدادها</string>
+    <string name="diagnostics_telephony">ارائه‌دهنده پیامک اندروید</string>
+    <string name="diagnostics_transport">ارسال و دریافت پیامک</string>
     <string name="diagnostics_all_severities">همه سطح‌ها</string>
     <string name="diagnostics_all_categories">همه دسته‌ها</string>
     <string name="diagnostics_export_share">خروجی یا اشتراک‌گذاری</string>
@@ -14,7 +23,6 @@
     <string name="diagnostics_clear">پاک کردن رویدادها</string>
     <string name="diagnostics_clear_prompt">رویدادهای عیب‌یابی و نسخه‌های گزارش که در برنامه نگه داشته شده‌اند پاک شوند؟</string>
     <string name="diagnostics_empty">رویدادی پیدا نشد.</string>
-    <string name="diagnostics_row_subtitle">%1$s · %2$s</string>
     <string name="diagnostics_info">اطلاع</string>
     <string name="diagnostics_warning">هشدار</string>
     <string name="diagnostics_error">خطا</string>

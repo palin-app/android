@@ -1,5 +1,11 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
+
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -116,6 +122,10 @@ internal class AdaptiveSpamRepository(
             val prediction = saved[id]
             SmsFeedback(id, null, spam, now, prediction?.classification ?: Classification.UNKNOWN, prediction?.version ?: 0)
         })
+        Diagnostics.record(
+            DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE,
+            stage = DiagnosticStage.FEEDBACK, result = DiagnosticResult.OK, count = ids.size,
+        )
     }
 
     suspend fun learnFrom(incoming: Collection<SmsMessageRow>, spam: Boolean) {
@@ -135,6 +145,7 @@ internal class AdaptiveSpamRepository(
                 )
             }
         }
+        var learned = 0
         for ((template, vote) in examples) {
             val existing = dao.rule(template.key, AdaptiveTemplate.VERSION)
             val key = if (existing == null && dao.ruleCount() >= MAX_RULES) {
@@ -161,7 +172,12 @@ internal class AdaptiveSpamRepository(
             if (template.intentKey != null) dao.saveRuleIntent(key, template.intentKey)
             dao.addFeedback(vote.copy(fingerprint = key))
             dao.recheck(key)
+            learned++
         }
+        Diagnostics.record(
+            DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE, stage = DiagnosticStage.LEARN,
+            result = if (learned > 0) DiagnosticResult.OK else DiagnosticResult.SKIPPED, count = learned,
+        )
     }
 
     suspend fun completeIncoming(
@@ -170,6 +186,7 @@ internal class AdaptiveSpamRepository(
         sender: String,
         insertedAt: Long?,
         recoveredAt: Long? = null,
+        operation: Long = 0,
     ): Boolean {
         val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
         if (senderRule) {
@@ -200,17 +217,19 @@ internal class AdaptiveSpamRepository(
         val shouldArchive = saved != null && (!saved.containsContact(sender) ||
             (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact))
         return traceSmsWork("PersianSMS.incomingRoom") {
-            database.withTransaction {
-                if (routeAt != null) metadata.clearReusedMessageRouting(receipt.smsId)
-                if (pattern != null) {
-                    dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
+            Diagnostics.measure(DiagnosticKind.DATABASE_OPERATION, DiagnosticComponent.DATABASE, DiagnosticStage.ROUTE, operation) {
+                database.withTransaction {
+                    if (routeAt != null) metadata.clearReusedMessageRouting(receipt.smsId)
+                    if (pattern != null) {
+                        dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
+                    }
+                    metadata.completeIncoming(
+                        receipt,
+                        builtIn?.let { SmsClassification(receipt.smsId, it) },
+                        routeAt.takeIf { shouldArchive },
+                        origin ?: ArchivedMessage.BUILT_IN,
+                    )
                 }
-                metadata.completeIncoming(
-                    receipt,
-                    builtIn?.let { SmsClassification(receipt.smsId, it) },
-                    routeAt.takeIf { shouldArchive },
-                    origin ?: ArchivedMessage.BUILT_IN,
-                )
             }
         }
     }
@@ -441,7 +460,9 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun change(block: suspend () -> Unit) = withContext(Dispatchers.IO) {
-        classificationLock.withLock { database.withTransaction { block() } }
+        Diagnostics.measure(DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE, DiagnosticStage.RULE_UPDATE) {
+            classificationLock.withLock { database.withTransaction { block() } }
+        }
         schedule()
     }
 

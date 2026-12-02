@@ -41,6 +41,8 @@ import org.persiansms.app.R
 import org.persiansms.app.diagnostics.ClassificationFeedback
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.diagnostics.sanitizeDiagnosticExcerpt
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -283,6 +285,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     fun refreshAccess() {
         val old = mutableState.value.access
         val access = services.access.snapshot()
+        if (Diagnostics.isEnabled() && (old.held && !access.held || old.read && !access.read ||
+                old.canSend && !access.canSend || old.contacts && !access.contacts)) {
+            Diagnostics.record(
+                DiagnosticKind.PERMISSION_RESULT, DiagnosticComponent.ACCESS,
+                stage = DiagnosticStage.PERMISSIONS, result = DiagnosticResult.REVOKED,
+            )
+        }
         services.updateNotificationAccess(access)
         if (!access.read) dismissClassificationReport()
         if (old.contacts && !access.contacts) contacts.invalidate()
@@ -668,6 +677,14 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         openInInbox: Boolean = false,
         openingMessage: SmsMessageRow? = null,
     ) {
+        Diagnostics.record(
+            DiagnosticKind.NAVIGATION, DiagnosticComponent.APP,
+            stage = when (route) {
+                is SmsRoute.Thread -> DiagnosticStage.THREAD
+                is SmsRoute.Composer -> DiagnosticStage.COMPOSE
+                else -> DiagnosticStage.INBOX
+            },
+        )
         if (reportSource != null) dismissClassificationReport()
         val current = state.value
         val leaving = (current.route as? SmsRoute.Thread)?.takeUnless { it.spam }
@@ -877,10 +894,17 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             services.settings.setThreadsPinned(ids, operation == InboxOperation.Pin)
                         InboxOperation.Mute, InboxOperation.Unmute ->
                             services.settings.setThreadsMuted(ids, operation == InboxOperation.Mute)
-                        InboxOperation.MoveToSpam, InboxOperation.NotSpam ->
-                            if (!services.changeConversationSpam(ids, spam = operation == InboxOperation.MoveToSpam)) {
+                        InboxOperation.MoveToSpam, InboxOperation.NotSpam -> {
+                            val spam = operation == InboxOperation.MoveToSpam
+                            val applied = Diagnostics.measure(
+                                DiagnosticKind.SMS_OPERATION, DiagnosticComponent.CLASSIFIER,
+                                if (spam) DiagnosticStage.ARCHIVE else DiagnosticStage.RESTORE,
+                                outcome = { if (it) DiagnosticResult.OK else DiagnosticResult.REJECTED },
+                            ) { services.changeConversationSpam(ids, spam) }
+                            if (!applied) {
                                 alert(if (operation == InboxOperation.MoveToSpam) spamContactProtectionMessage() else R.string.sms_spam_sender_active)
                             }
+                        }
                         InboxOperation.Block, InboxOperation.Unblock -> {
                             val blocked = operation == InboxOperation.Block
                             for (number in targets.map { requireNotNull(smsDestination(it.address)) }.distinct()) {
@@ -888,7 +912,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             }
                         }
                         InboxOperation.Delete -> {
-                            services.deleteInboxThreads(ids)
+                            Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TELEPHONY, DiagnosticStage.DELETE) {
+                                services.deleteInboxThreads(ids)
+                            }
                             services.forgetRemovedThreads(ids)
                         }
                     }
@@ -973,7 +999,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    services.deleteInboxMessages(thread.id, snapshot.selectedMessageIds)
+                    Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TELEPHONY, DiagnosticStage.DELETE) {
+                        services.deleteInboxMessages(thread.id, snapshot.selectedMessageIds)
+                    }
                     services.forgetRemovedThreads(setOf(thread.id))
                     services.notifications.reconcile()
                 }
@@ -1219,7 +1247,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         viewModelScope.launch {
             try {
-                val count = services.classification.restoreTransactionNotices()
+                val count = Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.HISTORY, DiagnosticStage.RESTORE) {
+                    services.classification.restoreTransactionNotices()
+                }
                 mutableState.update { it.copy(restoredSpamNoticeCount = count) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
@@ -1243,7 +1273,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    services.changeMessageSpam(action.threadId, ids, spam = thread?.spam == false)
+                    val spam = thread?.spam == false
+                    Diagnostics.measure(
+                        DiagnosticKind.SMS_OPERATION, DiagnosticComponent.CLASSIFIER,
+                        if (spam) DiagnosticStage.ARCHIVE else DiagnosticStage.RESTORE,
+                    ) { services.changeMessageSpam(action.threadId, ids, spam) }
                 }
                 mutableState.update {
                     if (it.draft.key != snapshot.draft.key || action.id != null) it else

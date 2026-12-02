@@ -12,6 +12,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.R
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
 
 class SmsNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -30,6 +35,11 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
         if (!services.access.isDefault()) return
         val pending = goAsync()
         services.background.launch {
+            val stage = when (intent.action) {
+                COPY -> DiagnosticStage.COPY_CODE
+                REPLY -> DiagnosticStage.REPLY
+                else -> DiagnosticStage.READ
+            }
             try {
                 when (intent.action) {
                     COPY -> {
@@ -70,8 +80,10 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                         services.notifications.markRead(threadId, firstId, lastId, replied = intent.action == REPLY)
                     }
                 }
+                Diagnostics.record(DiagnosticKind.NOTIFICATION, DiagnosticComponent.NOTIFICATIONS, stage = stage, result = DiagnosticResult.OK)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.NOTIFICATION, DiagnosticComponent.NOTIFICATIONS, error, stage = stage, result = DiagnosticResult.FAILED)
                 if (intent.action == REPLY) {
                     services.notifications.replyFailed(threadId)
                     services.notifications.reconcile(refresh = true)

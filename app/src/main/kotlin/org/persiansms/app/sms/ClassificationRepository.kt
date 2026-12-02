@@ -33,6 +33,8 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.ScanDiagnostics
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
@@ -105,28 +107,22 @@ internal class ClassificationRepository(
 
     private suspend fun runScan(initial: SmsScan) {
         var scan = initial
+        var telemetry = ScanDiagnostics.forSession(null, initial.processed)
         try {
             val started = SystemClock.elapsedRealtime()
-            var lastProgressLog = started
             pages(initial).buffer(0).map { prepare(it, adaptiveSpam.scanSalt()) }.buffer(0).collect { batch ->
-                val checkpoint = persistBatch(scan, batch, started, initial.elapsedMillis)
-                if (Diagnostics.isEnabled() && (checkpoint.status == ScanStatus.COMPLETE ||
-                        checkpoint.processed / 1024 != scan.processed / 1024)) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (checkpoint.status == ScanStatus.COMPLETE || now - lastProgressLog >= 2_000) {
-                        Diagnostics.record(DiagnosticKind.HISTORY_PROGRESS, DiagnosticComponent.HISTORY, count = checkpoint.processed)
-                        lastProgressLog = now
-                    }
-                }
-                scan = checkpoint
+                telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
+                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry)
+                telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
             }
         } catch (error: CancellationException) {
+            telemetry?.publish(scan.processed, DiagnosticResult.CANCELLED)
             throw error
         } catch (error: SecurityException) {
-            Diagnostics.record(DiagnosticKind.PERMISSION_DENIED, DiagnosticComponent.HISTORY, error)
+            telemetry?.publish(scan.processed, DiagnosticResult.PAUSED, error)
             recordStoppedScan(scan, ScanStatus.PAUSED)
         } catch (error: Exception) {
-            Diagnostics.record(DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.HISTORY, error)
+            telemetry?.publish(scan.processed, DiagnosticResult.FAILED, error)
             recordStoppedScan(scan, ScanStatus.FAILED)
         }
     }
@@ -137,6 +133,9 @@ internal class ClassificationRepository(
         val page: ScanPage,
         val salt: String?,
         val results: List<AdaptiveSpamRepository.HistoryResult>,
+        val cacheHits: Int,
+        val workers: Int,
+        val throttled: Boolean,
     ) {
         val predictions = results.map { SmsClassification(it.row.id, it.decision) }
     }
@@ -165,8 +164,10 @@ internal class ClassificationRepository(
         val bodies = page.rows.asSequence().map(ScanSms::body).distinct().filterNot(decisions::containsKey).toList()
         val computed = arrayOfNulls<OfflineMessageClassifier.HistoryDecision>(bodies.size)
         val next = AtomicInteger()
+        val workers = minOf(scanScheduler.workerCount(), (bodies.size + 7) / 8)
+        val throttled = scanScheduler.powerThrottled
         coroutineScope {
-            repeat(minOf(scanScheduler.workerCount(), (bodies.size + 7) / 8)) {
+            repeat(workers) {
                 launch(classificationWorkers) {
                     while (true) {
                         scanScheduler.yieldToIncoming()
@@ -189,16 +190,23 @@ internal class ClassificationRepository(
         val results = page.rows.mapNotNull { row ->
             decisions[row.body]?.let { AdaptiveSpamRepository.HistoryResult(row, it.decision, it.pattern) }
         }
-        return PreparedPage(page, salt, results)
+        return PreparedPage(page, salt, results, page.rows.size - bodies.size, workers, throttled)
     }
 
-    private suspend fun persistBatch(scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long): SmsScan {
+    private suspend fun persistBatch(
+        scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long, telemetry: ScanDiagnostics?,
+    ): SmsScan {
         var batch = initial
+        var waitedForIncoming = false
         while (true) {
+            if (telemetry != null && scanScheduler.hasIncoming) waitedForIncoming = true
             scanScheduler.yieldToIncoming()
             val page = batch.page
             val updated = classificationLock.withLock {
-                if (scanScheduler.hasIncoming) return@withLock null
+                if (scanScheduler.hasIncoming) {
+                    if (telemetry != null) waitedForIncoming = true
+                    return@withLock null
+                }
                 access.requireSmsRead()
                 val current = traceSmsWork("PersianSMS.historyValidate") {
                     provider.incomingScanPage(page.after, page.through, scanScheduler.pageSize, previous = page.rows)
@@ -210,13 +218,17 @@ internal class ClassificationRepository(
                     }
                     val ids = current.map(ScanSms::id)
                     val saved = if (ids.isEmpty()) null else contacts.savedNumbers()
-                    if (scanScheduler.hasIncoming) return@withLock null
+                    if (scanScheduler.hasIncoming) {
+                        if (telemetry != null) waitedForIncoming = true
+                        return@withLock null
+                    }
                     val checkpoint = scan.copy(
                         lastId = page.through,
                         status = if (page.through == scan.upperId) ScanStatus.COMPLETE else ScanStatus.RUNNING,
                         processed = scan.processed + ids.size,
                         elapsedMillis = elapsed + SystemClock.elapsedRealtime() - started,
                     )
+                    val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
                     traceSmsWork("PersianSMS.historyPersist") {
                         database.withTransaction {
                             if (ids.isNotEmpty()) {
@@ -231,6 +243,10 @@ internal class ClassificationRepository(
                             archivePromotions(ids, batch.results, saved)
                         }
                     }
+                    telemetry?.checkpoint(
+                        ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,
+                        waitedForIncoming || batch.throttled,
+                    )
                     return checkpoint
                 }
                 current to currentSalt

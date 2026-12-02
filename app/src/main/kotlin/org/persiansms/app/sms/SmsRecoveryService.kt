@@ -11,6 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
 
 class SmsRecoveryService : JobService() {
     private val recoveries = mutableMapOf<Int, Job>()
@@ -20,8 +25,12 @@ class SmsRecoveryService : JobService() {
         val services = SmsServices.get(this)
         recoveries[params.jobId] = services.background.launch {
             val recovery = coroutineContext[Job]
+            val operation = Diagnostics.operationId()
             val retry = try {
-                !services.transport.replayPending()
+                !Diagnostics.measure(
+                    DiagnosticKind.RECOVERY_OPERATION, DiagnosticComponent.RECOVERY, DiagnosticStage.REPLAY, operation,
+                    outcome = { complete -> if (complete) DiagnosticResult.OK else DiagnosticResult.RETRY },
+                ) { services.transport.replayPending() }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 true
@@ -38,6 +47,10 @@ class SmsRecoveryService : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         recoveries.remove(params.jobId)?.cancel()
+        Diagnostics.record(
+            DiagnosticKind.RECOVERY_OPERATION, DiagnosticComponent.RECOVERY,
+            stage = DiagnosticStage.REPLAY, result = DiagnosticResult.CANCELLED,
+        )
         return true
     }
 

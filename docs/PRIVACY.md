@@ -21,6 +21,6 @@ Message notifications use private visibility. Android's notification settings co
 
 Do not include real message content, personal contacts, tokens, or private logs when reporting issues. See [the security review](SECURITY_REVIEW.md) for verification limits.
 
-Diagnostic recording is on by default and can be turned off in Settings. Local events contain technical categories, app and classifier versions, device model, Android version, and timestamps. Exceptions are reduced to fixed codes without exception messages or system traces. Logs contain no message text, addresses, contact data, or device identifiers. Active maintenance and reads enforce the seven-day and 5 MB limits. Files stay in private no-backup storage.
+Diagnostic recording is off by default and can be enabled in Settings. Local events contain technical categories, app and classifier versions, device model, Android version, and timestamps. Operations use temporary random-seeded IDs. Exceptions use fixed failure codes and up to eight validated app stack frames. The logger excludes exception messages, causes, system traces, SMS text, addresses, contacts, and persistent identifiers. Active maintenance and reads enforce the seven-day and 5 MB limits. Files stay in private no-backup storage.
 
 Users explicitly export or share diagnostics. Share files are written to a dedicated private cache and exposed by a read-only FileProvider grant. Cached copies expire during app maintenance and can be removed with Clear logs. Files already saved or sent by the user are controlled by their destination.

@@ -1,6 +1,8 @@
 package org.persiansms.app.diagnostics
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.BufferedOutputStream
 import java.util.concurrent.TimeUnit
 
 internal val DIAGNOSTIC_RETENTION = TimeUnit.DAYS.toMillis(7)
@@ -22,15 +24,32 @@ internal class DiagnosticFiles(private val directory: File) {
             }.toList()
         prune(now, reserve = records.sumOf { it.second.size.toLong() })
         val activeSegments = segments().distinctBy(Segment::hour).associateByTo(HashMap(), Segment::hour)
-        for ((eventHour, bytes) in records) {
-            if (eventHour * segmentPeriod < now - DIAGNOSTIC_RETENTION) continue
-            val active = activeSegments[eventHour]
-            val file = if (active == null || active.file.length() + bytes.size > segmentBytes) {
-                val part = (active?.part ?: -1) + 1
-                Segment(File(directory, "$eventHour-$part.jsonl"), eventHour, part)
-            } else active
-            file.file.appendBytes(bytes)
-            activeSegments[file.hour] = file
+        var stream: BufferedOutputStream? = null
+        var current: Segment? = null
+        var length = 0L
+        try {
+            for ((hour, bytes) in records) {
+                if (hour * segmentPeriod < now - DIAGNOSTIC_RETENTION) continue
+                if (current?.hour != hour || length + bytes.size > segmentBytes) {
+                    stream?.close()
+                    val active = activeSegments[hour]
+                    val existing = active?.file?.length() ?: 0L
+                    val segment = if (current?.hour != hour && active != null && existing + bytes.size <= segmentBytes) {
+                        active
+                    } else {
+                        val part = (active?.part ?: -1) + 1
+                        Segment(File(directory, "$hour-$part.jsonl"), hour, part)
+                    }
+                    current = segment
+                    activeSegments[hour] = segment
+                    length = segment.file.length()
+                    stream = FileOutputStream(segment.file, true).buffered()
+                }
+                checkNotNull(stream).write(bytes)
+                length += bytes.size
+            }
+        } finally {
+            stream?.close()
         }
     }
 

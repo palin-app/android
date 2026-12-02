@@ -2,6 +2,7 @@ package org.persiansms.app.diagnostics
 
 import android.database.sqlite.SQLiteException
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.sms.classification.Classification
@@ -11,7 +12,7 @@ import java.io.IOException
 
 internal enum class DiagnosticSeverity { INFO, WARNING, ERROR, FATAL }
 
-internal enum class DiagnosticCategory { APP, SMS, DATABASE, PERMISSION, CLASSIFIER, PERFORMANCE }
+internal enum class DiagnosticCategory { APP, SMS, DATABASE, PERMISSION, CLASSIFIER, PERFORMANCE, NOTIFICATIONS, QUEUES, RECOVERY }
 
 internal enum class DiagnosticKind(val severity: DiagnosticSeverity, val category: DiagnosticCategory) {
     CRASH(DiagnosticSeverity.FATAL, DiagnosticCategory.APP),
@@ -27,9 +28,38 @@ internal enum class DiagnosticKind(val severity: DiagnosticSeverity, val categor
     CLASSIFIER_FAILED(DiagnosticSeverity.WARNING, DiagnosticCategory.CLASSIFIER),
     HISTORY_PROGRESS(DiagnosticSeverity.INFO, DiagnosticCategory.CLASSIFIER),
     SLOW_OPERATION(DiagnosticSeverity.WARNING, DiagnosticCategory.PERFORMANCE),
+    LIFECYCLE(DiagnosticSeverity.INFO, DiagnosticCategory.APP),
+    NAVIGATION(DiagnosticSeverity.INFO, DiagnosticCategory.APP),
+    SMS_OPERATION(DiagnosticSeverity.INFO, DiagnosticCategory.SMS),
+    NOTIFICATION(DiagnosticSeverity.INFO, DiagnosticCategory.NOTIFICATIONS),
+    DATABASE_OPERATION(DiagnosticSeverity.INFO, DiagnosticCategory.DATABASE),
+    PERMISSION_RESULT(DiagnosticSeverity.INFO, DiagnosticCategory.PERMISSION),
+    ADAPTIVE_OPERATION(DiagnosticSeverity.INFO, DiagnosticCategory.CLASSIFIER),
+    QUEUE_OPERATION(DiagnosticSeverity.INFO, DiagnosticCategory.QUEUES),
+    RECOVERY_OPERATION(DiagnosticSeverity.INFO, DiagnosticCategory.RECOVERY),
+    LOG_AGGREGATE(DiagnosticSeverity.INFO, DiagnosticCategory.PERFORMANCE),
 }
 
-internal enum class DiagnosticComponent { APP, ACCESS, DATABASE, TELEPHONY, TRANSPORT, HISTORY, CLASSIFIER, BACKUP, SETTINGS }
+internal enum class DiagnosticComponent {
+    APP, ACCESS, DATABASE, TELEPHONY, TRANSPORT, HISTORY, CLASSIFIER, BACKUP, SETTINGS,
+    NOTIFICATIONS, ADAPTIVE, UNSUBSCRIBE, RECOVERY,
+}
+
+internal enum class DiagnosticStage {
+    CREATE, FOREGROUND, BACKGROUND, INBOX, SPAM, SETTINGS, THREAD, COMPOSE,
+    ROLE, PERMISSIONS, RECEIVE, SEND, DELIVERY, READ, DELETE, ARCHIVE, RESTORE, ROUTE, POST, REPLY, COPY_CODE,
+    SCAN, FEEDBACK, RULE_UPDATE, LEARN, PREPARE, DISPATCH, RESUME, PAUSE, CANCEL, REPLAY, EXIT, BUFFER,
+}
+
+internal enum class DiagnosticResult {
+    STARTED, OK, FAILED, DENIED, REVOKED, CANCELLED, PAUSED, RETRY, SKIPPED, REJECTED, NO_SERVICE,
+    RADIO_OFF, LIMIT, SIM_UNAVAILABLE, TIMEOUT, INVALID_DESTINATION, NATIVE_CRASH, JAVA_CRASH, INITIALIZATION_FAILURE, ANR,
+}
+
+internal enum class DiagnosticMetric {
+    ROWS_PER_SECOND, WORKERS, CACHE_HITS, CACHE_LOOKUPS, DATABASE_MS, HEAP_MIB,
+    THROTTLED_PAGES, DROPPED, SUPPRESSED,
+}
 
 internal enum class DiagnosticError {
     PERMISSION, DATABASE, IO, INVALID_ARGUMENT, INVALID_STATE, OUT_OF_MEMORY, STACK_OVERFLOW, OTHER;
@@ -64,10 +94,15 @@ internal data class DiagnosticEvent(
     val durationMs: Long? = null,
     val count: Int? = null,
     val frame: String? = null,
+    val operationId: Long? = null,
+    val stage: DiagnosticStage? = null,
+    val result: DiagnosticResult? = null,
+    val metrics: Map<DiagnosticMetric, Long> = emptyMap(),
+    val stack: List<String> = emptyList(),
 ) {
     fun json() = JSONObject().apply {
         put("timestamp", timestamp)
-        put("severity", kind.severity.name)
+        put("severity", severity.name)
         put("category", kind.category.name)
         put("event", kind.name)
         put("component", component.name)
@@ -78,22 +113,41 @@ internal data class DiagnosticEvent(
         put("apiLevel", apiLevel)
         error?.let { put("error", it.name) }
         classification?.let { put("classification", it.name) }
-        if (rules.isNotEmpty()) put("rules", org.json.JSONArray(rules.map { it.name }))
+        if (rules.isNotEmpty()) put("rules", JSONArray(rules.map { it.name }))
         archived?.let { put("archived", it) }
         durationMs?.let { put("durationMs", it) }
         count?.let { put("count", it) }
         frame?.let { put("frame", it) }
+        operationId?.let { put("operationId", it.toString()) }
+        stage?.let { put("stage", it.name) }
+        result?.let { put("result", it.name) }
+        if (metrics.isNotEmpty()) put("metrics", JSONObject().apply { metrics.forEach { (key, value) -> put(key.name, value) } })
+        if (stack.isNotEmpty()) put("stack", JSONArray(stack))
     }
 
+    val severity: DiagnosticSeverity
+        get() = when {
+            kind.severity >= DiagnosticSeverity.ERROR -> kind.severity
+            result == DiagnosticResult.FAILED -> DiagnosticSeverity.ERROR
+            result in warningResults -> DiagnosticSeverity.WARNING
+            else -> kind.severity
+        }
+
     fun searchText() = listOfNotNull(
-        kind.name, kind.category.name, kind.severity.name, component.name,
+        kind.name, kind.category.name, severity.name, component.name, stage?.name, result?.name, operationId?.toString(),
         error?.name, classification?.name, rules.joinToString(" ") { it.name }, frame,
         appVersion, classifierVersion.toString(), deviceModel, androidVersion,
+        metrics.entries.joinToString(" ") { "${it.key.name}=${it.value}" }, stack.joinToString(" "),
     ).joinToString(" ")
 
     companion object {
         private val publicMetadata = Regex("[\\p{L}\\p{N} ._()+/-]{1,80}")
+        private val warningResults = setOf(
+            DiagnosticResult.DENIED, DiagnosticResult.REVOKED, DiagnosticResult.RETRY, DiagnosticResult.REJECTED, DiagnosticResult.NO_SERVICE,
+            DiagnosticResult.RADIO_OFF, DiagnosticResult.LIMIT, DiagnosticResult.SIM_UNAVAILABLE, DiagnosticResult.TIMEOUT,
+        )
         private val appFrame = Regex("org\\.persiansms\\.app\\.[A-Za-z0-9_$.]{1,145}:\\d{1,6}")
+        private val stackFrame = Regex("org\\.persiansms\\.app\\.[A-Za-z0-9_$.]{1,145}#[A-Za-z0-9_$<>-]{1,64}:\\d{1,6}")
         private val deviceModel = safeMetadata(Build.MODEL)
         private val androidVersion = safeMetadata(Build.VERSION.RELEASE)
 
@@ -107,14 +161,23 @@ internal data class DiagnosticEvent(
             archived: Boolean? = null,
             durationMs: Long? = null,
             count: Int? = null,
+            operationId: Long? = null,
+            stage: DiagnosticStage? = null,
+            result: DiagnosticResult? = null,
+            metrics: Map<DiagnosticMetric, Long> = emptyMap(),
+            failure: DiagnosticError? = error?.let { DiagnosticError.of(it) },
         ) = DiagnosticEvent(
             timestamp, kind, component, BuildConfig.VERSION_NAME, OfflineMessageClassifier.VERSION,
-            deviceModel, androidVersion, Build.VERSION.SDK_INT, error?.let { DiagnosticError.of(it) },
-            classification, rules.take(24), archived, durationMs, count,
-            if (kind == DiagnosticKind.CRASH) error?.stackTrace?.firstNotNullOfOrNull {
-                "${it.className}:${it.lineNumber}".takeIf(appFrame::matches)
-            } else null,
+            deviceModel, androidVersion, Build.VERSION.SDK_INT, failure,
+            classification, rules.take(24), archived, durationMs, count, null,
+            operationId, stage, result, metrics, sanitizedStack(error),
         )
+
+        private fun sanitizedStack(error: Throwable?): List<String> = runCatching {
+            error?.stackTrace?.asSequence()?.take(64)?.mapNotNull {
+                "${it.className}#${it.methodName}:${it.lineNumber}".takeIf(stackFrame::matches)
+            }?.take(8)?.toList().orEmpty()
+        }.getOrDefault(emptyList())
 
         fun decode(line: String): DiagnosticEvent? = runCatching {
             val json = JSONObject(line)
@@ -132,6 +195,15 @@ internal data class DiagnosticEvent(
                 json.optLong("durationMs", -1).takeIf { it >= 0 },
                 json.optInt("count", -1).takeIf { it >= 0 },
                 json.optString("frame").takeIf(appFrame::matches),
+                json.optString("operationId").toLongOrNull()?.takeIf { it > 0L },
+                enumValue<DiagnosticStage>(json.optString("stage")),
+                enumValue<DiagnosticResult>(json.optString("result")),
+                json.optJSONObject("metrics")?.let { values ->
+                    DiagnosticMetric.entries.mapNotNull { key -> values.optLong(key.name, -1).takeIf { it >= 0 }?.let { key to it } }.toMap()
+                }.orEmpty(),
+                json.optJSONArray("stack")?.let { frames ->
+                    (0 until minOf(frames.length(), 8)).mapNotNull { frames.optString(it).takeIf(stackFrame::matches) }
+                }.orEmpty(),
             )
         }.getOrNull()
 

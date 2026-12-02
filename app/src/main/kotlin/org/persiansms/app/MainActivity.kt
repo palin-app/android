@@ -30,6 +30,8 @@ import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
@@ -51,6 +53,10 @@ class MainActivity : AppCompatActivity() {
     }
     private val role = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         sms.refreshAccess()
+        Diagnostics.record(
+            DiagnosticKind.PERMISSION_RESULT, DiagnosticComponent.ACCESS, stage = DiagnosticStage.ROLE,
+            result = if (sms.state.value.access.held) DiagnosticResult.OK else DiagnosticResult.DENIED,
+        )
         if (initialAccessInProgress) {
             requestInitialPermissions()
         } else if (!sms.state.value.access.held) {
@@ -58,7 +64,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.any { !it }) Diagnostics.record(DiagnosticKind.PERMISSION_DENIED, DiagnosticComponent.ACCESS)
+        if (result.isNotEmpty()) Diagnostics.record(
+            DiagnosticKind.PERMISSION_RESULT, DiagnosticComponent.ACCESS, stage = DiagnosticStage.PERMISSIONS,
+            result = if (result.values.all { it }) DiagnosticResult.OK else DiagnosticResult.DENIED,
+        )
         sms.refreshAccess()
         if (Manifest.permission.POST_NOTIFICATIONS in result) model.onAction(AppAction.NotificationPermissionRequested)
         if (initialAccessInProgress) {
@@ -81,6 +90,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
         initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
         enableEdgeToEdge()
         if (savedInstanceState == null) sms.openIntent(intent)
@@ -130,6 +140,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.FOREGROUND)
         model.refreshLanguage()
         sms.setForeground(true)
         lifecycleScope.launch {
@@ -142,6 +153,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.BACKGROUND)
         sms.setForeground(false)
         super.onPause()
     }

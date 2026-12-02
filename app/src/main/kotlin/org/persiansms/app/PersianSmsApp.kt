@@ -68,6 +68,10 @@ import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
@@ -296,6 +300,14 @@ private fun AppShell(
         }
     }
     LaunchedEffect(selected) {
+        Diagnostics.record(
+            DiagnosticKind.NAVIGATION, DiagnosticComponent.APP,
+            stage = when (selected) {
+                Destination.Inbox -> DiagnosticStage.INBOX
+                Destination.Spam -> DiagnosticStage.SPAM
+                else -> DiagnosticStage.SETTINGS
+            },
+        )
         onSmsAction(
             SmsAction.SurfaceShown(
                 when (selected) {

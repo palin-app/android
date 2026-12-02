@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -48,6 +49,7 @@ import org.persiansms.app.design.AppSwitchIndicator
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.diagnostics.DiagnosticCategory
+import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticEvent
 import org.persiansms.app.diagnostics.DiagnosticFilter
 import org.persiansms.app.diagnostics.DiagnosticFormat
@@ -67,7 +69,6 @@ internal fun DiagnosticsSettings() {
     val context = LocalContext.current
     val store = remember(context) { Diagnostics.get(context) }
     val enabled by store.enabled.collectAsStateWithLifecycle()
-    val revision by store.revision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var filter by remember { mutableStateOf(DiagnosticFilter()) }
     var index by remember { mutableIntStateOf(0) }
@@ -118,14 +119,17 @@ internal fun DiagnosticsSettings() {
     val textExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) {
         receiveDestination(it, DiagnosticFormat.TXT)
     }
-    LaunchedEffect(filter, index, revision) {
+    LaunchedEffect(filter, index) {
         delay(150)
-        try {
-            page = store.page(filter, index, 30)
-            if (index > 0 && page?.events?.isEmpty() == true) index--
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            notice = R.string.diagnostics_action_failed
+        store.revision.collect {
+            try {
+                page = store.page(filter, index, 30)
+                if (index > 0 && page?.events?.isEmpty() == true) index--
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                notice = R.string.diagnostics_action_failed
+            }
+            delay(350)
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
@@ -156,6 +160,11 @@ internal fun DiagnosticsSettings() {
             stringResource(R.string.diagnostics_search), modifier = Modifier.fillMaxWidth(), kind = InputKind.Search,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+            DiagnosticFilterChip(
+                stringResource(filter.component?.label() ?: R.string.diagnostics_all_components),
+                filter.component != null, listOf<DiagnosticComponent?>(null) + DiagnosticComponent.entries,
+                { stringResource(it?.label() ?: R.string.diagnostics_all_components) },
+            ) { updateFilter(filter.copy(component = it)) }
             DiagnosticFilterChip(
                 stringResource(filter.severity?.label() ?: R.string.diagnostics_all_severities),
                 filter.severity != null, listOf<DiagnosticSeverity?>(null) + DiagnosticSeverity.entries,
@@ -218,10 +227,13 @@ internal fun DiagnosticsSettings() {
                 AppPanel {
                     results.events.forEachIndexed { row, event ->
                         if (row > 0) AppPanelDivider()
-                        val severity = stringResource(event.kind.severity.label())
+                        val severity = stringResource(event.severity.label())
                         SettingsRow(
                             event.kind.label(), R.drawable.ic_thread_category,
-                            stringResource(R.string.diagnostics_row_subtitle, severity, clock.format(Date(event.timestamp))),
+                            stringResource(
+                                R.string.diagnostics_row_context, severity, stringResource(event.component.label()),
+                                clock.format(Date(event.timestamp)),
+                            ),
                         ) { detail = event }
                     }
                 }
@@ -237,13 +249,21 @@ internal fun DiagnosticsSettings() {
         }
     }
     detail?.let { event ->
+        val structured = remember(event) { event.json().toString(2) }
         AppAlertDialog(
             onDismissRequest = { detail = null },
             title = { Text(stringResource(event.kind.label())) },
             text = {
                 SelectionContainer {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Text(event.json().toString(2), style = MaterialTheme.typography.bodySmall)
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Space.small),
+                    ) {
+                        Text(stringResource(
+                            R.string.diagnostics_row_context, stringResource(event.severity.label()),
+                            stringResource(event.component.label()), clock.format(Date(event.timestamp)),
+                        ), style = MaterialTheme.typography.labelLarge)
+                        Text(structured, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
                     }
                 }
             },
@@ -274,6 +294,7 @@ private fun DiagnosticFilter.toBundle() = Bundle().apply {
     putInt("severity", severity?.ordinal ?: -1)
     putInt("category", category?.ordinal ?: -1)
     putInt("period", period.ordinal)
+    putInt("component", component?.ordinal ?: -1)
 }
 
 private fun Bundle.toDiagnosticFilter() = DiagnosticFilter(
@@ -281,6 +302,7 @@ private fun Bundle.toDiagnosticFilter() = DiagnosticFilter(
     severity = DiagnosticSeverity.entries.getOrNull(getInt("severity", -1)),
     category = DiagnosticCategory.entries.getOrNull(getInt("category", -1)),
     period = DiagnosticPeriod.entries.getOrNull(getInt("period", -1)) ?: DiagnosticPeriod.WEEK,
+    component = DiagnosticComponent.entries.getOrNull(getInt("component", -1)),
 )
 
 @Composable
@@ -321,6 +343,26 @@ private fun DiagnosticCategory.label() = when (this) {
     DiagnosticCategory.PERMISSION -> R.string.sms_access_title
     DiagnosticCategory.CLASSIFIER -> R.string.diagnostics_classifier
     DiagnosticCategory.PERFORMANCE -> R.string.diagnostics_performance
+    DiagnosticCategory.NOTIFICATIONS -> R.string.notification_settings_title
+    DiagnosticCategory.QUEUES -> R.string.diagnostics_queue
+    DiagnosticCategory.RECOVERY -> R.string.diagnostics_recovery
+}
+
+@StringRes
+private fun DiagnosticComponent.label() = when (this) {
+    DiagnosticComponent.APP -> R.string.diagnostics_app
+    DiagnosticComponent.ACCESS -> R.string.sms_access_title
+    DiagnosticComponent.DATABASE -> R.string.diagnostics_database
+    DiagnosticComponent.TELEPHONY -> R.string.diagnostics_telephony
+    DiagnosticComponent.TRANSPORT -> R.string.diagnostics_transport
+    DiagnosticComponent.HISTORY -> R.string.diagnostics_history_progress
+    DiagnosticComponent.CLASSIFIER -> R.string.diagnostics_classifier
+    DiagnosticComponent.BACKUP -> R.string.sms_backup_title
+    DiagnosticComponent.SETTINGS -> R.string.settings_title
+    DiagnosticComponent.NOTIFICATIONS -> R.string.notification_settings_title
+    DiagnosticComponent.ADAPTIVE -> R.string.sms_adaptive_title
+    DiagnosticComponent.UNSUBSCRIBE -> R.string.diagnostics_queue
+    DiagnosticComponent.RECOVERY -> R.string.diagnostics_recovery
 }
 
 @StringRes
@@ -345,4 +387,14 @@ private fun DiagnosticKind.label() = when (this) {
     DiagnosticKind.CLASSIFIER_FAILED -> R.string.diagnostics_classifier_failed
     DiagnosticKind.HISTORY_PROGRESS -> R.string.diagnostics_history_progress
     DiagnosticKind.SLOW_OPERATION -> R.string.diagnostics_slow
+    DiagnosticKind.LIFECYCLE -> R.string.diagnostics_lifecycle
+    DiagnosticKind.NAVIGATION -> R.string.diagnostics_navigation
+    DiagnosticKind.SMS_OPERATION -> R.string.diagnostics_sms
+    DiagnosticKind.DATABASE_OPERATION -> R.string.diagnostics_database
+    DiagnosticKind.PERMISSION_RESULT -> R.string.sms_access_title
+    DiagnosticKind.NOTIFICATION -> R.string.notification_settings_title
+    DiagnosticKind.ADAPTIVE_OPERATION -> R.string.sms_adaptive_title
+    DiagnosticKind.QUEUE_OPERATION -> R.string.diagnostics_queue
+    DiagnosticKind.RECOVERY_OPERATION -> R.string.diagnostics_recovery
+    DiagnosticKind.LOG_AGGREGATE -> R.string.diagnostics_buffer
 }

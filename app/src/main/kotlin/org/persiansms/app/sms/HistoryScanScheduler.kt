@@ -18,6 +18,8 @@ internal class HistoryScanScheduler(context: Context? = null) {
     private val maxWorkers = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, if (lowRam) 2 else 4)
     private var workers = maxWorkers
     private var nextPowerCheck = 0L
+    var powerThrottled = false
+        private set
 
     val pageSize = if (lowRam) 64 else 128
     val hasIncoming: Boolean get() = incoming.value > 0
@@ -26,13 +28,10 @@ internal class HistoryScanScheduler(context: Context? = null) {
         val now = SystemClock.elapsedRealtime()
         if (now >= nextPowerCheck) {
             nextPowerCheck = now + 2_000
-            workers = when {
-                power?.isPowerSaveMode == true -> 1
+            powerThrottled = power?.isPowerSaveMode == true ||
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    (power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_MODERATE ->
-                    1
-                else -> maxWorkers
-            }
+                (power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_MODERATE
+            workers = if (powerThrottled) 1 else maxWorkers
         }
         return workers
     }
