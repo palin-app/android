@@ -259,6 +259,11 @@
     <string name="sms_thread_category_invalid">Enter a folder name.</string>
     <string name="sms_inbox_new_folder">New folder</string>
     <string name="sms_inbox_create_folder">Create</string>
+    <string name="sms_inbox_folder_actions">Folder options</string>
+    <string name="sms_inbox_rename_folder">Rename folder</string>
+    <string name="sms_inbox_delete_folder">Delete folder</string>
+    <string name="sms_inbox_delete_folder_confirm">Delete “%1$s”? Its conversations will still be available in All.</string>
+    <string name="sms_inbox_folder_duplicate">A folder with this name already exists.</string>
     <string name="sms_inbox_folder_empty">This folder is empty</string>
     <string name="sms_inbox_folder_empty_hint">Open a conversation and choose Folder from its options to add it here.</string>
     <string name="sms_thread_customization">Customize conversation</string>

@@ -431,6 +431,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SelectInboxSim -> selectInboxSim(action.id)
             is SmsAction.SelectInboxFolder -> openInboxFolder(action.name, create = false)
             is SmsAction.CreateInboxFolder -> openInboxFolder(action.name, create = true)
+            is SmsAction.RenameInboxFolder -> renameInboxFolder(action.name, action.replacement)
+            is SmsAction.DeleteInboxFolder -> saveInboxFolder { services.settings.deleteInboxFolder(action.name) }
             is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
             SmsAction.ClearInboxSelection -> clearInboxSelection()
             is SmsAction.LoadInboxBlockStatus -> loadInboxBlockStatus(action.target)
@@ -610,9 +612,24 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             return
         }
         if (!create && folder !in preferences.folderNames) return
+        saveInboxFolder { services.settings.openInboxFolder(folder, create) }
+    }
+
+    private fun renameInboxFolder(name: String, replacement: String) {
+        val cleaned = replacement.trim().take(40)
+        if (PersianSearch.normalize(cleaned).isBlank()) {
+            alert(R.string.sms_thread_category_invalid)
+            return
+        }
+        saveInboxFolder {
+            if (!services.settings.renameInboxFolder(name, cleaned)) alert(R.string.sms_inbox_folder_duplicate)
+        }
+    }
+
+    private fun saveInboxFolder(change: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                services.settings.openInboxFolder(folder)
+                change()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)

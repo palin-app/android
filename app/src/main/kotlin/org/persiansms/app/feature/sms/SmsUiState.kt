@@ -153,6 +153,8 @@ internal sealed interface SmsAction {
     data class SelectInboxSim(val id: Int?) : SmsAction
     data class SelectInboxFolder(val name: String) : SmsAction
     data class CreateInboxFolder(val name: String) : SmsAction
+    data class RenameInboxFolder(val name: String, val replacement: String) : SmsAction
+    data class DeleteInboxFolder(val name: String) : SmsAction
     data class SelectInboxThread(val target: InboxTarget) : SmsAction
     data object ClearInboxSelection : SmsAction
     data class LoadInboxBlockStatus(val target: InboxTarget) : SmsAction

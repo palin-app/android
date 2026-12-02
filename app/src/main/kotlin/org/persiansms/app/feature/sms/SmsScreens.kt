@@ -107,6 +107,7 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
@@ -569,6 +570,8 @@ private fun InboxToolbar(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     var creatingFolder by rememberSaveable { mutableStateOf(false) }
+    var renamingFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var deletingFolder by rememberSaveable { mutableStateOf<String?>(null) }
     val pinnedProgress = animateFloatAsState(
         targetValue = if (floating) 1f else 0f,
         animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
@@ -650,6 +653,19 @@ private fun InboxToolbar(
                     focusManager.clearFocus()
                     creatingFolder = true
                 }
+                val tabs: @Composable (Modifier) -> Unit = { modifier ->
+                    InboxTabs(
+                        state, container, openFolderDialog, onAction, modifier,
+                        onRenameFolder = {
+                            focusManager.clearFocus()
+                            renamingFolder = it
+                        },
+                        onDeleteFolder = {
+                            focusManager.clearFocus()
+                            deletingFolder = it
+                        },
+                    )
+                }
                 val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (maxWidth >= 328.dp * fontScale) {
@@ -658,7 +674,7 @@ private fun InboxToolbar(
                             horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            InboxTabs(state, container, openFolderDialog, onAction, Modifier.weight(1f))
+                            tabs(Modifier.weight(1f))
                             actionGroup(Modifier)
                         }
                     } else {
@@ -666,7 +682,7 @@ private fun InboxToolbar(
                             Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(Space.tiny),
                         ) {
-                            InboxTabs(state, container, openFolderDialog, onAction, Modifier.fillMaxWidth())
+                            tabs(Modifier.fillMaxWidth())
                             actionGroup(Modifier.fillMaxWidth())
                         }
                     }
@@ -682,12 +698,42 @@ private fun InboxToolbar(
             }
         }
     }
-    if (!spam && creatingFolder) {
-        NewInboxFolderDialog(
-            onDismiss = { creatingFolder = false },
-            onCreate = {
+    val folderToRename = renamingFolder
+    if (!spam && (creatingFolder || folderToRename != null)) {
+        InboxFolderNameDialog(
+            original = folderToRename,
+            folders = state.inboxPreferences?.folderNames.orEmpty(),
+            onDismiss = {
                 creatingFolder = false
-                onAction(SmsAction.CreateInboxFolder(it))
+                renamingFolder = null
+            },
+            onSave = {
+                creatingFolder = false
+                renamingFolder = null
+                onAction(
+                    if (folderToRename == null) SmsAction.CreateInboxFolder(it)
+                    else SmsAction.RenameInboxFolder(folderToRename, it),
+                )
+            },
+        )
+    }
+    val folderToDelete = deletingFolder
+    if (!spam && folderToDelete != null) {
+        AppAlertDialog(
+            onDismissRequest = { deletingFolder = null },
+            properties = ExplicitDismissDialogProperties,
+            title = { Text(stringResource(R.string.sms_inbox_delete_folder)) },
+            text = { Text(stringResource(R.string.sms_inbox_delete_folder_confirm, folderToDelete)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingFolder = null
+                    onAction(SmsAction.DeleteInboxFolder(folderToDelete))
+                }) {
+                    Text(stringResource(R.string.sms_inbox_delete_confirm_button), color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingFolder = null }) { Text(stringResource(R.string.sms_cancel_send)) }
             },
         )
     }
@@ -700,6 +746,8 @@ private fun InboxTabs(
     onAddFolder: () -> Unit,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier,
+    onRenameFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
 ) {
     val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
     val folders = state.inboxPreferences?.folderNames.orEmpty()
@@ -749,17 +797,52 @@ private fun InboxTabs(
                     ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
                 }
                 items(folders, key = { "folder-$it" }) { folder ->
-                    InboxTab(
-                        folder, folder,
+                    InboxFolderTab(
+                        folder,
                         selected = selectedFolder == folder,
                         enabled = enabled,
                         modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
-                    ) { onAction(SmsAction.SelectInboxFolder(folder)) }
+                        onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
+                        onRename = { onRenameFolder(folder) },
+                        onDelete = { onDeleteFolder(folder) },
+                    )
                 }
                 item("new-folder") {
                     SmsIconButton(R.drawable.ic_add, R.string.sms_inbox_new_folder, onAddFolder, enabled = enabled)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InboxFolderTab(
+    folder: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onSelect: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        InboxTab(folder, folder, selected, enabled, modifier, onLongClick = { menuOpen = true }, onClick = onSelect)
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.sms_inbox_rename_folder)) },
+                onClick = {
+                    menuOpen = false
+                    onRename()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.sms_inbox_delete_folder), color = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    menuOpen = false
+                    onDelete()
+                },
+            )
         }
     }
 }
@@ -771,6 +854,7 @@ private fun InboxTab(
     selected: Boolean,
     enabled: Boolean,
     modifier: Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -779,9 +863,20 @@ private fun InboxTab(
         tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
         label = "inbox tab background",
     )
+    val interaction = if (onLongClick == null) {
+        Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+    } else {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            role = Role.Tab,
+            onLongClickLabel = stringResource(R.string.sms_inbox_folder_actions),
+            onLongClick = onLongClick,
+            onClick = onClick,
+        ).semantics { this.selected = selected }
+    }
     Box(
         modifier = modifier.heightIn(min = Space.touch).clip(CircleShape)
-            .selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+            .then(interaction)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -801,23 +896,35 @@ private fun InboxTab(
 }
 
 @Composable
-private fun NewInboxFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
+private fun InboxFolderNameDialog(original: String?, folders: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable(original) { mutableStateOf(original.orEmpty()) }
+    val normalized = PersianSearch.normalize(name)
+    val duplicate = original != null && folders.any { it != original && PersianSearch.normalize(it) == normalized }
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.sms_inbox_new_folder)) },
+        title = {
+            Text(stringResource(if (original == null) R.string.sms_inbox_new_folder else R.string.sms_inbox_rename_folder))
+        },
         text = {
-            UnicodeTextField(
-                value = name,
-                onValueChange = { if (it.length <= 40) name = it },
-                label = stringResource(R.string.sms_thread_category_new),
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 1,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                UnicodeTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 40) name = it },
+                    label = stringResource(R.string.sms_thread_category_new),
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 1,
+                )
+                if (duplicate) {
+                    Text(stringResource(R.string.sms_inbox_folder_duplicate), color = MaterialTheme.colorScheme.error)
+                }
+            }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name) }, enabled = PersianSearch.normalize(name).isNotBlank()) {
-                Text(stringResource(R.string.sms_inbox_create_folder))
+            TextButton(
+                onClick = { onSave(name) },
+                enabled = normalized.isNotBlank() && !duplicate && name.trim() != original,
+            ) {
+                Text(stringResource(if (original == null) R.string.sms_inbox_create_folder else R.string.sms_thread_apply))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },

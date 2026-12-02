@@ -151,11 +151,52 @@ internal class SettingsRepository(context: Context) {
         }
     }
 
-    suspend fun openInboxFolder(name: String) {
+    suspend fun openInboxFolder(name: String, create: Boolean) {
         store.edit {
-            it[inboxFolderKey] = it.ensureInboxFolder(name)
+            val folder = if (create) it.ensureInboxFolder(name) else {
+                val saved = it.savedInboxFolders()
+                if (name !in saved) {
+                    if (name !in it[threadCategoriesKey].asJson().folderNames()) return@edit
+                    it[inboxFoldersKey] = JSONArray(saved + name).toString()
+                }
+                name
+            }
+            it[inboxFolderKey] = folder
             it.remove(inboxSimKey)
         }
+    }
+
+    suspend fun renameInboxFolder(name: String, replacement: String): Boolean =
+        replaceInboxFolder(name, replacement)
+
+    suspend fun deleteInboxFolder(name: String) {
+        replaceInboxFolder(name, replacement = null)
+    }
+
+    private suspend fun replaceInboxFolder(name: String, replacement: String?): Boolean {
+        var duplicate = false
+        store.edit {
+            val categories = it[threadCategoriesKey].asJson()
+            val folders = (it.savedInboxFolders() + categories.folderNames()).distinct()
+            if (name !in folders || name == replacement) return@edit
+            if (replacement != null) {
+                val normalized = PersianSearch.normalize(replacement)
+                duplicate = folders.any { folder -> folder != name && PersianSearch.normalize(folder) == normalized }
+                if (duplicate) return@edit
+            }
+            it[inboxFoldersKey] = JSONArray(folders.mapNotNull { folder ->
+                if (folder == name) replacement else folder
+            }).toString()
+            val members = categories.keys().asSequence().filter { key -> categories.optString(key) == name }.toList()
+            for (key in members) {
+                if (replacement == null) categories.remove(key) else categories.put(key, replacement)
+            }
+            it[threadCategoriesKey] = categories.toString()
+            if (it[inboxFolderKey] == name) {
+                if (replacement == null) it.remove(inboxFolderKey) else it[inboxFolderKey] = replacement
+            }
+        }
+        return !duplicate
     }
 
     suspend fun setThreadsPinned(ids: Set<Long>, pinned: Boolean) {
@@ -198,11 +239,13 @@ internal class SettingsRepository(context: Context) {
         val saved = savedInboxFolders()
         val categories = this[threadCategoriesKey].asJson()
         val normalized = PersianSearch.normalize(name)
-        val folder = (saved.asSequence() + categories.keys().asSequence().map { categories.optString(it) })
+        val folder = (saved.asSequence() + categories.folderNames())
             .firstOrNull { PersianSearch.normalize(it) == normalized } ?: name
         if (folder !in saved) this[inboxFoldersKey] = JSONArray(saved + folder).toString()
         return folder
     }
+
+    private fun JSONObject.folderNames() = keys().asSequence().map { optString(it) }.filter(String::isNotBlank)
 
     suspend fun forgetThreads(ids: Set<Long>) {
         store.edit {

@@ -259,6 +259,11 @@
     <string name="sms_thread_category_invalid">نام پوشه را وارد کنید.</string>
     <string name="sms_inbox_new_folder">پوشه جدید</string>
     <string name="sms_inbox_create_folder">ساختن</string>
+    <string name="sms_inbox_folder_actions">گزینه‌های پوشه</string>
+    <string name="sms_inbox_rename_folder">تغییر نام پوشه</string>
+    <string name="sms_inbox_delete_folder">حذف پوشه</string>
+    <string name="sms_inbox_delete_folder_confirm">پوشه «%1$s» حذف شود؟ گفت‌وگوهای این پوشه در فهرست «همه» می‌مانند.</string>
+    <string name="sms_inbox_folder_duplicate">پوشه‌ای با این نام وجود دارد.</string>
     <string name="sms_inbox_folder_empty">این پوشه خالی است</string>
     <string name="sms_inbox_folder_empty_hint">برای اضافه کردن گفت‌وگو، آن را باز کنید و از گزینه‌هایش «پوشه» را انتخاب کنید.</string>
     <string name="sms_thread_customization">شخصی‌سازی گفت‌وگو</string>

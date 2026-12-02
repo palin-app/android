@@ -19,6 +19,8 @@ The Conversations toolbar keeps the filter, search, and overflow controls beside
 
 The Conversations header counts incoming SMS in the device's current local day across all SIMs and list filters. While Conversations is visible, provider changes and archive changes refresh the two totals. The query pages through IDs and receive timestamps and joins each batch with archive routing metadata.
 
+Long-pressing a folder tab opens its rename and delete actions. DataStore updates the folder name, conversation memberships, and active selection together. Deleting a folder requires confirmation and only removes folder metadata.
+
 Shared Compose motion in `design/AppMotion.kt` animates navigation, icon feedback, and control visibility with the system animator duration scale. Peer destinations fade in, while deeper pages and multistep sheets move along the reading direction and reverse on return. Screen changes keep a single active destination so input, paging, and back handlers follow the current route. Stable inbox row keys support placement and removal animations. Modal sheets defer programmatic navigation until the hide animation completes, and centered dialogs use platform window animations.
 
 Initial list loading can show a static placeholder after a short delay. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
