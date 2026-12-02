@@ -116,7 +116,8 @@ internal class Diagnostics private constructor(private val context: Context) {
     init {
         scope.launch {
             runCatching {
-                val enabledSince = prefs.getLong(ENABLED_SINCE, 0)
+                val enabledSince = prefs.getLong(ENABLED_SINCE, -1L).takeIf { it >= 0L }
+                    ?: System.currentTimeMillis().also { prefs.edit().putLong(ENABLED_SINCE, it).apply() }
                 _enabled.value = enabledSince > 0L
                 maintain()
                 if (_enabled.value) {

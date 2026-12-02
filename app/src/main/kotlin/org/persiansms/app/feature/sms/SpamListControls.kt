@@ -74,7 +74,7 @@ internal fun SpamListControls(
                 onSearch,
             )
             InboxFilterMenu(state, onAction)
-            SmsIconButton(R.drawable.ic_spam, R.string.sms_spam_tools, onTools)
+            SmsIconButton(R.drawable.ic_tools, R.string.sms_spam_tools, onTools)
         }
     }
     ScrollAwareSpamListMode(state.spamByMessage, listState) { onAction(SmsAction.ToggleSpamListMode) }
