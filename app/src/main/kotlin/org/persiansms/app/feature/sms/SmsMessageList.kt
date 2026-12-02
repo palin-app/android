@@ -232,7 +232,6 @@ internal fun MessageList(
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
                     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
-                    val sidePadding = if (appearance == ThreadAppearance.Default) 0.dp else Space.small
                     if (preview == null && (target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
@@ -242,7 +241,7 @@ internal fun MessageList(
                         reverseLayout = true,
                         verticalArrangement = Arrangement.spacedBy(visual.spacing.dp, Alignment.Bottom),
                         contentPadding = PaddingValues(
-                            start = sidePadding, end = sidePadding,
+                            start = Space.compact, end = Space.compact,
                             top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
                         ),
                     ) {
