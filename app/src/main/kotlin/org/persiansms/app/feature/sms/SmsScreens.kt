@@ -567,30 +567,32 @@ private fun InboxToolbar(
                 }
             }
         } else {
-            val actionGroup: @Composable () -> Unit = {
-                Surface(shape = CircleShape, color = colors.surfaceContainer) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { actions() }
+            val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
+                Surface(modifier = modifier, shape = CircleShape, color = colors.surfaceContainer) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { actions() }
                 }
             }
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth >= 326.dp * fontScale) {
+                if (maxWidth >= 328.dp * fontScale) {
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Space.tiny, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InboxSimTabs(state, onAction, Modifier.weight(1f, fill = false))
-                        actionGroup()
+                        InboxSimTabs(state, onAction, Modifier.weight(1f))
+                        actionGroup(Modifier)
                     }
                 } else {
                     Column(
                         Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Space.tiny),
                     ) {
-                        InboxSimTabs(state, onAction)
-                        actionGroup()
+                        InboxSimTabs(state, onAction, Modifier.fillMaxWidth())
+                        actionGroup(Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -613,23 +615,28 @@ private fun InboxSimTabs(state: SmsUiState, onAction: (SmsAction) -> Unit, modif
     val selectedSim = state.inboxFilters.sim
     Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                InboxSimTab(
-                    stringResource(R.string.sms_sim_tab_all),
-                    stringResource(R.string.sms_filter_all_sims),
-                    selected = selectedSim == null,
-                    enabled = enabled,
-                ) { onAction(SmsAction.SelectInboxSim(null)) }
-                for (sim in sims) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val tabWidth = (maxWidth / (sims.size + 1)).coerceAtLeast(44.dp)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     InboxSimTab(
-                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                        simLabel(sim),
-                        selected = selectedSim == sim.id,
+                        stringResource(R.string.sms_sim_tab_all),
+                        stringResource(R.string.sms_filter_all_sims),
+                        selected = selectedSim == null,
                         enabled = enabled,
-                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                        modifier = Modifier.widthIn(min = tabWidth),
+                    ) { onAction(SmsAction.SelectInboxSim(null)) }
+                    for (sim in sims) {
+                        InboxSimTab(
+                            stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
+                            simLabel(sim),
+                            selected = selectedSim == sim.id,
+                            enabled = enabled,
+                            modifier = Modifier.widthIn(min = tabWidth),
+                        ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                    }
                 }
             }
             SmsIconButton(R.drawable.ic_add, R.string.sms_new, { onAction(SmsAction.Write) }, enabled = state.access.canSend)
@@ -638,7 +645,14 @@ private fun InboxSimTabs(state: SmsUiState, onAction: (SmsAction) -> Unit, modif
 }
 
 @Composable
-private fun InboxSimTab(label: String, description: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun InboxSimTab(
+    label: String,
+    description: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
         if (selected) colors.primaryContainer else Color.Transparent,
@@ -646,16 +660,18 @@ private fun InboxSimTab(label: String, description: String, selected: Boolean, e
         label = "SIM tab background",
     )
     Box(
-        modifier = Modifier.widthIn(min = 44.dp).heightIn(min = Space.touch).clip(CircleShape)
-            .background(background)
+        modifier = modifier.heightIn(min = Space.touch).clip(CircleShape)
             .selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(horizontal = Space.tiny),
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            Modifier.matchParentSize().padding(horizontal = 2.dp, vertical = Space.tiny)
+                .background(background, CircleShape),
+        )
         Text(
             label,
-            modifier = Modifier.clearAndSetSemantics {},
+            modifier = Modifier.padding(horizontal = Space.tiny).clearAndSetSemantics {},
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
             maxLines = 1,
