@@ -57,6 +57,9 @@ internal data class SmsUiState(
     val dailyInboxSection: DailyInboxSection? = null,
     val inboxUnread: Int = 0,
     val backupBusy: Boolean = false,
+    val backupProgress: Int? = null,
+    val backupStopping: Boolean = false,
+    val backupCancelled: Boolean = false,
     val backupResult: SmsBackupResult? = null,
     val backupRequest: SmsBackupRequest? = null,
     val spamSenders: List<String> = emptyList(),
@@ -150,6 +153,7 @@ internal sealed interface SmsAction {
     data class ImportBackup(val uri: Uri) : SmsAction
     class SubmitBackupPassword(val password: CharArray) : SmsAction
     data object DismissBackupPassword : SmsAction
+    data object CancelBackup : SmsAction
     data class SetSpamSender(val address: String, val enabled: Boolean) : SmsAction
     data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false, val spam: Boolean = false) : SmsAction
     data object ShowThreadDetails : SmsAction

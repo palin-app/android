@@ -422,10 +422,22 @@ internal class SmsProvider(context: Context) {
                 rows.all { it.first.smsId in (after + 1)..through } },
         ) { ArchivedPosition(it.getLong(0), it.getLong(1)) to it.getString(2).orEmpty() }
 
+    suspend fun countBackupRows(through: Long): Int = suspendCancellableCoroutine { continuation ->
+        val signal = CancellationSignal()
+        continuation.invokeOnCancellation { signal.cancel() }
+        continuation.resumeWith(runCatching {
+            continuation.context.ensureActive()
+            checkNotNull(resolver.query(
+                Sms.CONTENT_URI, arrayOf(BaseColumns._ID), backupSelection, arrayOf("0", through.toString()),
+                null, signal,
+            )).use { it.count }
+        })
+    }
+
     suspend fun backupRows(after: Long, through: Long, limit: Int): List<Pair<Long, SmsBackupMessage>> =
         queryWindow(
             backupProjection,
-            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)",
+            backupSelection,
             listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit,
             ordered = { rows -> rows.zipWithNext().all { (left, right) -> left.first < right.first } &&
                 rows.all { it.first in (after + 1)..through } },
@@ -705,6 +717,7 @@ internal class SmsProvider(context: Context) {
     }
 
     private companion object {
+        const val backupSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)"
         val backupProjection = arrayOf(
             BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.DATE_SENT,
             Columns.TYPE, Columns.READ, Columns.STATUS,

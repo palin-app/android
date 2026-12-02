@@ -47,6 +47,8 @@ Settings offers file exports for all completed SMS history or only messages curr
 
 Version 2 backups protect each ordered record and the end marker with AES-256-GCM. A per-file salt and PBKDF2-HMAC-SHA256 derive the key from the password, and a per-file random prefix and record counter form each nonce. The plaintext version 1 format remains importable.
 
+Backup progress counts scanned message rows during export and processed file bytes during import when the document supplies its size. Cancellation stops between records. A cancelled export may leave an incomplete file, while imported records that already committed remain in Telephony.
+
 Explicit sender rules use normalized sender IDs and a separate Room table introduced in database version 16. Enabling a rule archives existing matching messages and silences newly received SMS while the app holds the default role. Revoking a rule returns messages archived by that rule. Independently archived messages retain their provenance. Sender rules are independent of adaptive learning and system number blocking.
 
 The daily inbox and spam cards remain visible across conversation folders and SIM tabs and show totals across the inbox. They open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.

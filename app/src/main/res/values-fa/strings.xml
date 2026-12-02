@@ -21,6 +21,9 @@
     <string name="sms_backup_spam">خروجی فقط هرزنامه‌ها</string>
     <string name="sms_backup_export_note">فایل با پسوند \u2066.smsbackup\u2069 و با رمز عبور ذخیره می‌شود.</string>
     <string name="sms_backup_working">در حال پردازش فایل پشتیبان…</string>
+    <string name="sms_backup_stop">توقف</string>
+    <string name="sms_backup_stopping">در حال توقف…</string>
+    <string name="sms_backup_cancelled">عملیات متوقف شد. فایل خروجی ممکن است ناقص باشد. پیام‌های بازیابی‌شده در تاریخچه باقی می‌مانند.</string>
     <string name="sms_backup_encrypt">رمزگذاری فایل پشتیبان</string>
     <string name="sms_backup_unlock">باز کردن فایل پشتیبان</string>
     <string name="sms_backup_password">رمز فایل پشتیبان</string>

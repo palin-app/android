@@ -6,6 +6,7 @@ import java.io.BufferedReader
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,15 +63,21 @@ internal class SmsBackup(
     private val access: SmsAccessManager,
     private val classificationLock: Mutex,
 ) {
-    suspend fun export(uri: Uri, spamOnly: Boolean, password: CharArray): SmsBackupResult = withContext(Dispatchers.IO) {
+    suspend fun export(
+        uri: Uri, spamOnly: Boolean, password: CharArray, onProgress: (Int) -> Unit,
+    ): SmsBackupResult = withContext(Dispatchers.IO) {
         var saved = 0
         try {
             check(access.snapshot().read)
             require(password.size in 1..128 && password.any { it != ' ' } && password.all(::isBackupPasswordCharacter))
             val encryption = SmsBackupEncryption.create(password)
+            ensureActive()
+            val through = provider.latestSmsId()
+            val total = provider.countBackupRows(through).toLong()
+            var scanned = 0L
+            onProgress(0)
             checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
                 writer.appendLine(encryption.header)
-                val through = provider.latestSmsId()
                 var after = 0L
                 while (after < through) {
                     ensureActive()
@@ -82,6 +89,7 @@ internal class SmsBackup(
                     }
                     if (rows.isEmpty()) break
                     for ((_, message) in rows) {
+                        ensureActive()
                         if (!spamOnly || message.spam) {
                             check(saved < MAX_ROWS)
                             val line = message.encode()
@@ -90,10 +98,14 @@ internal class SmsBackup(
                             saved++
                         }
                     }
+                    scanned += rows.size
+                    onProgress(backupPercent(scanned, total))
                     after = rows.last().first
                 }
+                ensureActive()
                 writer.appendLine(encryption.encrypt(JSONObject().put("end", saved).toString()))
             }
+            onProgress(100)
             SmsBackupResult(importing = false, messages = saved)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -109,17 +121,29 @@ internal class SmsBackup(
         }
     }
 
-    suspend fun import(uri: Uri, password: CharArray? = null): SmsBackupResult = withContext(Dispatchers.IO) {
+    suspend fun import(
+        uri: Uri, password: CharArray? = null, onProgress: (Int) -> Unit,
+    ): SmsBackupResult = withContext(Dispatchers.IO) {
         var added = 0
         var duplicates = 0
         try {
             access.requireSmsWrite()
-            checkNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use { reader ->
+            val descriptor = checkNotNull(resolver.openAssetFileDescriptor(uri, "r"))
+            val total = descriptor.length
+            val stream = try {
+                descriptor.createInputStream()
+            } catch (error: Exception) {
+                descriptor.close()
+                throw error
+            }
+            stream.bufferedReader(Charsets.UTF_8).use { reader ->
                 val header = checkNotNull(reader.readBackupLine(limit = 128))
                 val encryption = if (password == null) {
                     require(header == BACKUP_HEADER)
                     null
                 } else SmsBackupEncryption.open(header, password)
+                var processed = header.length.toLong() + 1
+                if (total > 0) onProgress(0)
                 val lineLimit = if (encryption == null) MAX_LINE_LENGTH else MAX_ENCRYPTED_LINE_LENGTH
                 while (true) {
                     ensureActive()
@@ -134,21 +158,30 @@ internal class SmsBackup(
                     require(added + duplicates < MAX_ROWS)
                     val message = SmsBackupMessage.decode(record)
                     val inserted = classificationLock.withLock {
+                        ensureActive()
                         access.requireSmsWrite()
                         val previous = provider.findBackedUpSms(message)
                         if (previous != null) return@withLock false
-                        val id = provider.insertBackedUpSms(message)
-                        metadata.clearReusedMessageRouting(id)
-                        val senderRule = spamSenderKey(message.address)?.let { metadata.hasSpamSender(it) } == true
-                        if (message.spam || senderRule) {
-                            val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
-                            metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
+                        ensureActive()
+                        withContext(NonCancellable) {
+                            val id = provider.insertBackedUpSms(message)
+                            metadata.clearReusedMessageRouting(id)
+                            val senderRule = spamSenderKey(message.address)?.let { metadata.hasSpamSender(it) } == true
+                            if (message.spam || senderRule) {
+                                val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
+                                metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
+                            }
                         }
                         true
                     }
                     if (inserted) added++ else duplicates++
+                    if (total > 0) {
+                        processed += if (encryption != null) stored.length + 1 else stored.toByteArray(Charsets.UTF_8).size + 1
+                        onProgress(backupPercent(processed, total))
+                    }
                 }
             }
+            onProgress(100)
             SmsBackupResult(importing = true, messages = added, duplicates = duplicates)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -159,6 +192,9 @@ internal class SmsBackup(
         }
     }
 }
+
+private fun backupPercent(processed: Long, total: Long): Int =
+    if (total > 0) (100.0 * processed / total).toInt().coerceIn(0, 99) else 0
 
 private fun BufferedReader.readBackupLine(limit: Int): String? {
     val line = StringBuilder()

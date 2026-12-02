@@ -12,6 +12,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.map
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -59,6 +60,7 @@ import org.persiansms.app.sms.smsDestination
 import java.util.UUID
 
 internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
+    private var backupJob: Job? = null
     private val mutableState = MutableStateFlow(SmsUiState())
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val state = mutableState.asStateFlow()
@@ -396,6 +398,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.ImportBackup -> prepareBackupImport(action.uri)
             is SmsAction.SubmitBackupPassword -> submitBackupPassword(action.password)
             SmsAction.DismissBackupPassword -> mutableState.update { it.copy(backupRequest = null, backupResult = null) }
+            SmsAction.CancelBackup -> if (state.value.backupBusy && !state.value.backupStopping) {
+                mutableState.update { it.copy(backupStopping = true) }
+                backupJob?.cancel()
+            }
             is SmsAction.SetSpamSender -> setSpamSender(action)
             is SmsAction.OpenThread -> show(
                 SmsRoute.Thread(action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }, action.spam),
@@ -555,7 +561,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             if (encrypted) {
                 mutableState.update { it.copy(backupRequest = SmsBackupRequest(uri)) }
                 null
-            } else services.backup.import(uri)
+            } else services.backup.import(uri, onProgress = ::reportBackupProgress)
         }
     }
 
@@ -568,8 +574,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         runBackup {
             try {
                 val spamOnly = request.spamOnly
-                val result = if (spamOnly == null) services.backup.import(request.uri, password)
-                else services.backup.export(request.uri, spamOnly, password)
+                val result = if (spamOnly == null) services.backup.import(request.uri, password, ::reportBackupProgress)
+                else services.backup.export(request.uri, spamOnly, password, ::reportBackupProgress)
                 if (!result.passwordRejected) mutableState.update { it.copy(backupRequest = null) }
                 result
             } finally {
@@ -580,14 +586,27 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun runBackup(operation: suspend () -> SmsBackupResult?) {
         if (state.value.backupBusy) return
-        mutableState.update { it.copy(backupBusy = true, backupResult = null) }
-        viewModelScope.launch {
+        mutableState.update { it.copy(backupBusy = true, backupResult = null, backupProgress = null, backupCancelled = false) }
+        backupJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 val result = operation()
                 mutableState.update { it.copy(backupResult = result) }
             } finally {
-                mutableState.update { it.copy(backupBusy = false) }
+                mutableState.update {
+                    if (it.backupStopping) {
+                        it.copy(
+                            backupBusy = false, backupProgress = null, backupStopping = false,
+                            backupCancelled = true, backupRequest = null, backupResult = null,
+                        )
+                    } else it.copy(backupBusy = false, backupProgress = null)
+                }
             }
+        }
+    }
+
+    private fun reportBackupProgress(percent: Int) {
+        if (state.value.backupProgress != percent) mutableState.update {
+            if (it.backupStopping) it else it.copy(backupProgress = percent)
         }
     }
 

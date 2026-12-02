@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,15 +72,37 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
         if (state.backupBusy) {
             AppPanel(color = colors.secondaryContainer) {
                 Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                    Text(
-                        stringResource(R.string.sms_backup_working),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = colors.onSecondaryContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    InlineLoadingProgress(loading = true)
+                    val progress = state.backupProgress
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                        Text(
+                            stringResource(if (state.backupStopping) R.string.sms_backup_stopping else R.string.sms_backup_working),
+                            Modifier.weight(1f),
+                            color = colors.onSecondaryContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (progress != null) {
+                            val locale = org.persiansms.app.design.LocalAppLocale.current
+                            val percent = remember(progress, locale) { java.text.NumberFormat.getPercentInstance(locale).format(progress / 100.0) }
+                            Text(percent, color = colors.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    if (progress == null) InlineLoadingProgress(loading = true)
+                    else LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                    TextButton(
+                        onClick = { onAction(SmsAction.CancelBackup) },
+                        enabled = !state.backupStopping,
+                        modifier = Modifier.align(Alignment.End),
+                    ) { Text(stringResource(R.string.sms_backup_stop)) }
                 }
             }
+        }
+        if (state.backupCancelled) {
+            Text(
+                stringResource(R.string.sms_backup_cancelled),
+                Modifier.padding(horizontal = Space.small).semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         state.backupResult?.takeUnless { it.passwordRejected }?.let { result ->
             AppPanel(color = if (result.failed) colors.errorContainer else colors.secondaryContainer) {

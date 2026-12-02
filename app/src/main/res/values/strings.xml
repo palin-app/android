@@ -21,6 +21,9 @@
     <string name="sms_backup_spam">Export spam only</string>
     <string name="sms_backup_export_note">Backups are saved as password-protected .smsbackup files.</string>
     <string name="sms_backup_working">Working with the backup file…</string>
+    <string name="sms_backup_stop">Stop</string>
+    <string name="sms_backup_stopping">Stopping…</string>
+    <string name="sms_backup_cancelled">Operation stopped. An export may be incomplete. Messages already restored remain in your history.</string>
     <string name="sms_backup_encrypt">Encrypt backup</string>
     <string name="sms_backup_unlock">Unlock backup</string>
     <string name="sms_backup_password">Backup password</string>
