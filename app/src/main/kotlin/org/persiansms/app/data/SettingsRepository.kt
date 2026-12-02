@@ -137,10 +137,6 @@ internal class SettingsRepository(context: Context) {
 
     suspend fun setInboxFilters(filters: InboxFilters) {
         store.edit {
-            if (filters.sim == null) it.remove(inboxSimKey) else {
-                it[inboxSimKey] = filters.sim
-                it.remove(inboxFolderKey)
-            }
             it[inboxOrderKey] = filters.order.name
             it[inboxReadKey] = filters.read.name
             it[inboxPinnedOnlyKey] = filters.pinnedOnly

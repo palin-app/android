@@ -618,12 +618,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun applyInboxFilters(filters: InboxFilters) {
-        val current = state.value
-        val preferences = current.inboxPreferences ?: return
-        val sim = filters.sim?.takeIf { id -> id == preferences.filters.sim || current.sims.any { it.id == id } }
+        if (state.value.inboxPreferences == null) return
         viewModelScope.launch {
             try {
-                services.settings.setInboxFilters(filters.copy(sim = sim))
+                services.settings.setInboxFilters(filters)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)

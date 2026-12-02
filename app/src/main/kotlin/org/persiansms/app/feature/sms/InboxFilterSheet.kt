@@ -51,7 +51,7 @@ internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val active = state.inboxFilters != InboxFilters()
+    val active = state.inboxFilters.copy(sim = null) != InboxFilters()
     val description = stringResource(R.string.sms_inbox_filters_active)
     IconButton(
         onClick = {
@@ -74,11 +74,10 @@ internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 @Composable
 private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
     val applied = state.inboxFilters
-    var sim by rememberSaveable { mutableStateOf(state.inboxPreferences?.filters?.sim) }
     var order by rememberSaveable { mutableStateOf(applied.order) }
     var read by rememberSaveable { mutableStateOf(applied.read) }
     var pinnedOnly by rememberSaveable { mutableStateOf(applied.pinnedOnly) }
-    val draft = InboxFilters(sim, order, read, pinnedOnly)
+    val draft = InboxFilters(order = order, read = read, pinnedOnly = pinnedOnly)
     val colors = MaterialTheme.colorScheme
 
     SlidingSheet(onDismiss, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
@@ -94,17 +93,6 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                     }
                     FilterChoice(stringResource(R.string.sms_inbox_oldest_first), order == InboxOrder.Oldest) {
                         order = InboxOrder.Oldest
-                    }
-                }
-                FilterGroup(R.string.sms_sim_access_title) {
-                    FilterChoice(stringResource(R.string.sms_filter_all_sims), state.sims.none { it.id == sim }) { sim = null }
-                    state.sims.forEach { option ->
-                        FilterChoice(simLabel(option), sim == option.id) { sim = option.id }
-                    }
-                    if (state.access.available && !state.access.sims) {
-                        TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
-                            Text(stringResource(R.string.sms_sim_access_request))
-                        }
                     }
                 }
                 FilterGroup(R.string.sms_inbox_read_status) {
@@ -138,7 +126,6 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
             ) {
                 TextButton(
                     onClick = {
-                        sim = null
                         order = InboxOrder.Newest
                         read = InboxReadFilter.All
                         pinnedOnly = false

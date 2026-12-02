@@ -88,7 +88,7 @@ internal fun ThreadOptionsButton(
         }
     }
 
-    SmsIconButton(R.drawable.ic_thread_more, R.string.sms_thread_options, { panel = ThreadPanel.Menu })
+    SmsIconButton(R.drawable.ic_more, R.string.sms_thread_options, { panel = ThreadPanel.Menu })
     when (panel) {
         ThreadPanel.Menu -> ActionSheet(R.string.sms_thread_options, close, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
             Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {

@@ -13,6 +13,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -96,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -626,7 +628,7 @@ private fun InboxToolbar(
             onSearch,
         )
         SmsIconButton(
-            if (spam) R.drawable.ic_more else R.drawable.ic_thread_more,
+            R.drawable.ic_more,
             if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
             {
                 focusManager.clearFocus()
@@ -878,9 +880,26 @@ private fun InboxFolderTab(
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
     Box {
         InboxTab(folder, folder, selected, enabled, modifier, onLongClick = { menuOpen = true }, onClick = onSelect)
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.widthIn(min = 208.dp, max = 288.dp),
+            offset = DpOffset(0.dp, Space.tiny),
+            shape = MaterialTheme.shapes.large,
+            containerColor = colors.surfaceContainerHigh,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Text(
+                folder,
+                modifier = Modifier.padding(horizontal = Space.medium, vertical = Space.small).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sms_folder_add_conversations)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -891,13 +910,16 @@ private fun InboxFolderTab(
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sms_inbox_rename_folder)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onRename()
                 },
             )
+            HorizontalDivider(Modifier.padding(horizontal = Space.medium, vertical = Space.tiny), color = colors.outlineVariant)
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.sms_inbox_delete_folder), color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.sms_inbox_delete_folder), color = colors.error) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null, tint = colors.error) },
                 onClick = {
                     menuOpen = false
                     onDelete()
@@ -918,11 +940,7 @@ private fun InboxTab(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val background by animateColorAsState(
-        if (selected) colors.primaryContainer else Color.Transparent,
-        tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-        label = "inbox tab background",
-    )
+    val background = if (selected) colors.primaryContainer else Color.Transparent
     val interactions = remember { MutableInteractionSource() }
     val interaction = if (onLongClick == null) {
         Modifier.selectable(
