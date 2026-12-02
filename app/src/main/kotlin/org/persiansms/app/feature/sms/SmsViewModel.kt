@@ -123,9 +123,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         services.paging.thread(
             options.id, options.query, options.contacts, options.initialKey, spam,
             sendRefreshes = threadSendRefresh.filter { it == options.id && !spam }.map { Unit },
-            sentMessageKey = {
-                state.value.sentMessageScroll?.takeIf { it.threadId == options.id && !spam }?.key
-            },
         )
     }
 
@@ -399,7 +396,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.Search -> {
                 mutableState.update {
                     when {
-                        it.route is SmsRoute.Thread -> it.copy(threadQuery = action.query, sentMessageScroll = null)
+                        it.route is SmsRoute.Thread -> it.copy(threadQuery = action.query)
                         surface == SmsSurface.Spam -> it.copy(spamQuery = action.query)
                         else -> it.copy(query = action.query)
                     }
@@ -408,9 +405,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SearchContacts -> mutableState.update { it.copy(recipientQuery = action.query) }
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit(whileSending = true) { it.copy(body = action.body) }
-            is SmsAction.FinishThreadSendScroll -> mutableState.update {
-                if (it.sentMessageScroll?.key == action.key) it.copy(sentMessageScroll = null) else it
-            }
             is SmsAction.ApplyInboxFilters -> applyInboxFilters(action.filters)
             is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
             SmsAction.ClearInboxSelection -> clearInboxSelection()
@@ -498,7 +492,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 threadReplyAllowed = it.threadReplyAllowed.takeIf { _ ->
                     sameThread && nextThread?.address?.isNotBlank() == true
                 },
-                sentMessageScroll = null,
                 openInbox = if (external) System.nanoTime() else it.openInbox,
             )
         }
@@ -869,7 +862,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     route = thread.copy(searchMatch = null),
                     threadQuery = "",
                     draft = if (retry) it.draft else it.draft.copy(key = UUID.randomUUID().toString()),
-                    sentMessageScroll = SentMessageScroll(thread.id, message.key),
                 )
             }
             threadSendRefresh.tryEmit(thread.id)

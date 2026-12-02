@@ -44,11 +44,10 @@ internal class SmsPagingRepository(
         initialKey: SmsKey?,
         spam: Boolean,
         sendRefreshes: Flow<Unit>,
-        sentMessageKey: () -> SmsKey?,
     ) =
         seekPages(merge(changes, sendRefreshes).debounce(220), initialKey) {
             val search = MessageSearch(query, showContacts)
-            SeekPagingSource(keyOf = SmsMessageRow::key, preferredRefreshKey = sentMessageKey) { boundary, newer, inclusive, limit ->
+            SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     threadWindow(search, boundary, newer, inclusive, limit, id, spam)
                 }

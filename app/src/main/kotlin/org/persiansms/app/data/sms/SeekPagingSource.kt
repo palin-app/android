@@ -31,11 +31,10 @@ internal fun <K : Any, T : Any> seekPages(
 
 internal class SeekPagingSource<K : Any, T : Any>(
     private val keyOf: (T) -> K,
-    private val preferredRefreshKey: () -> K? = { null },
     private val read: suspend (boundary: K?, newer: Boolean, inclusive: Boolean, limit: Int) -> List<T>,
 ) : PagingSource<K, T>() {
     override fun getRefreshKey(state: PagingState<K, T>): K? =
-        preferredRefreshKey() ?: state.anchorPosition?.let(state::closestItemToPosition)?.let(keyOf)
+        state.anchorPosition?.let(state::closestItemToPosition)?.let(keyOf)
 
     override suspend fun load(params: LoadParams<K>): LoadResult<K, T> = try {
         val size = params.loadSize.coerceAtMost(smsPagingConfig.initialLoadSize)

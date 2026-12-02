@@ -32,8 +32,6 @@ internal data class SmsDraft(
     val key: String = UUID.randomUUID().toString(),
 )
 
-internal data class SentMessageScroll(val threadId: Long, val key: SmsKey)
-
 internal data class SmsUiState(
     val access: SmsAccess = SmsAccess(),
     val sims: List<SmsSim> = emptyList(),
@@ -62,7 +60,6 @@ internal data class SmsUiState(
     val threadActionRunning: Boolean = false,
     val notificationsEnabled: Boolean = false,
     val threadContactRevision: Long = 0,
-    val sentMessageScroll: SentMessageScroll? = null,
     val spamQuery: String = "",
     val spamByMessage: Boolean = false,
     val inboxStartRequest: Int = 0,
@@ -144,7 +141,6 @@ internal sealed interface SmsAction {
     data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
-    data class FinishThreadSendScroll(val key: SmsKey) : SmsAction
     data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction
     data class SelectInboxThread(val target: InboxTarget) : SmsAction
     data object ClearInboxSelection : SmsAction

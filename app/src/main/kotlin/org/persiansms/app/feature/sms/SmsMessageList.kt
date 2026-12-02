@@ -5,6 +5,7 @@ import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,10 +65,11 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.AppLanguage
@@ -86,8 +88,6 @@ import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.key as smsKey
 import java.util.Date
 
-private const val SENT_MESSAGE_SCROLL_TIMEOUT_MILLIS = 10_000L
-
 @Composable
 internal fun MessageList(
     state: SmsUiState,
@@ -101,22 +101,7 @@ internal fun MessageList(
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
     val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
-    val sent = state.sentMessageScroll?.takeIf { it.threadId == thread.id && !thread.spam }
     var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
-    if (sent != null) {
-        val dispatch by rememberUpdatedState(onAction)
-        LaunchedEffect(sent, messages, listState) {
-            val index = withTimeoutOrNull(SENT_MESSAGE_SCROLL_TIMEOUT_MILLIS) {
-                snapshotFlow {
-                    if (messages.loadState.refresh !is LoadState.NotLoading) return@snapshotFlow null
-                    val match = messages.itemSnapshotList.items.indexOfFirst { it.threadId == sent.threadId && it.smsKey == sent.key }
-                    if (match < 0) null else match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
-                }.filterNotNull().first()
-            }
-            if (index != null) listState.requestScrollToItem(index)
-            dispatch(SmsAction.FinishThreadSendScroll(sent.key))
-        }
-    }
     LaunchedEffect(target, messages, listState) {
         if (target != null && !positioned) {
             val index = snapshotFlow {
@@ -208,6 +193,7 @@ internal fun MessageList(
                     val textScale = state.threadPreferences.textScale ?: defaultTextScale
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
+                    val revealSpec = remember { tween<Float>(160) }
                     if ((target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
@@ -236,7 +222,9 @@ internal fun MessageList(
                                     calendar.timeInMillis = older
                                     day != calendar.get(Calendar.JULIAN_DAY)
                                 }
-                            Column {
+                            Column(
+                                Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
+                            ) {
                                 if (startsDay) {
                                     val date = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
                                         calendar.timeInMillis = message.date
@@ -472,8 +460,9 @@ internal fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat
 
 private data class VisibleMessages(
     val newest: SmsKey?,
-    val refreshing: Boolean,
+    val viewportReady: Boolean,
     val atStart: Boolean,
+    val scrolling: Boolean,
     val rows: List<VisibleSms>,
 )
 
@@ -492,35 +481,40 @@ private fun ObserveVisibleMessages(
             var lastVisible = emptySet<Long>()
             var previousNewest: SmsKey? = null
             var followedNewest = false
+            var followScroll: Job? = null
             snapshotFlow {
                 val page = messages.itemSnapshotList.items
-                val atNewest = messages.loadState.prepend.endOfPaginationReached
                 val prependRow = if (messages.loadState.prepend is LoadState.Error) 1 else 0
                 val retryRow = if (messages.loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
                 val layout = list.layoutInfo
+                val firstPlaced = layout.visibleItemsInfo.firstOrNull { it.key is Long }
+                val viewportReady = messages.loadState.refresh is LoadState.NotLoading &&
+                    firstPlaced != null && page.getOrNull(firstPlaced.index - prependRow - retryRow)?.id == firstPlaced.key
                 val rows = layout.visibleItemsInfo.mapNotNull { item ->
                     val index = item.index - prependRow - retryRow
                     page.getOrNull(index)?.takeIf { it.id == item.key && it.delivery == SmsDelivery.Received }
                         ?.let { VisibleSms(it.id, !it.read) }
                 }
                 VisibleMessages(
-                    newest = page.firstOrNull()?.smsKey?.takeIf { atNewest },
-                    refreshing = messages.loadState.refresh is LoadState.Loading,
+                    newest = page.firstOrNull()?.smsKey?.takeIf {
+                        query.isBlank() && messages.loadState.prepend.endOfPaginationReached
+                    },
+                    viewportReady = viewportReady,
                     atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
+                    scrolling = list.isScrollInProgress,
                     rows = rows,
                 )
-            }.collect { (newest, refreshing, atStart, rows) ->
+            }.collect { (newest, viewportReady, atStart, scrolling, rows) ->
                 val fresh = rows.filter { it.id !in lastVisible }
                 lastVisible = rows.mapTo(HashSet(), VisibleSms::id)
                 if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
-                if (!refreshing) {
+                if (viewportReady) {
                     val before = previousNewest
-                    if (query.isBlank() && followedNewest && newest != null && before != null &&
+                    if (followedNewest && !atStart && !scrolling && newest != null && before != null &&
                         (newest.date > before.date || newest.date == before.date && newest.id > before.id)
                     ) {
-                        list.scrollToItem(0)
-                        followedNewest = true
-                    } else {
+                        followScroll = launch { list.animateScrollToItem(0) }
+                    } else if (followScroll?.isActive != true) {
                         followedNewest = newest != null && atStart
                     }
                     previousNewest = newest
