@@ -104,7 +104,7 @@ internal fun FolderConversationPicker(
             ) {
                 when {
                     updating || waiting ->
-                        item("loading") { LoadingListPlaceholder() }
+                        item("loading") { LoadingListPlaceholder(inSelectionPanel = true) }
                     page.items.isEmpty() && refresh is LoadState.Error ->
                         item("retry") { ErrorRow(conversations::retry) }
                     showEmpty -> item("empty", "empty") {

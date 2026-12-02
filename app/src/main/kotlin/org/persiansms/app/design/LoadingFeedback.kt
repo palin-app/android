@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -58,30 +60,38 @@ internal fun InlineLoadingProgress(
 }
 
 @Composable
-internal fun LoadingListPlaceholder() {
+internal fun LoadingListPlaceholder(inSelectionPanel: Boolean = false) {
     if (!showLoadingFeedback(true)) return
     val colors = MaterialTheme.colorScheme
     val placeholder = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHighest
-    val shape = MaterialTheme.shapes.medium
+    val panel = if (inSelectionPanel) Modifier
+    else Modifier.background(colors.surfaceContainerLow, MaterialTheme.shapes.large)
     val description = stringResource(R.string.app_loading)
     Column(
-        Modifier.fillMaxWidth().semantics {
+        Modifier.fillMaxWidth().then(panel).semantics {
             contentDescription = description
             progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
         },
-        verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
-        repeat(3) {
+        repeat(3) { index ->
             Row(
-                Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(Space.compact),
+                Modifier.fillMaxWidth().heightIn(min = if (inSelectionPanel) 60.dp else 72.dp)
+                    .padding(horizontal = Space.medium, vertical = Space.small),
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(Space.extraLarge).background(placeholder, CircleShape))
+                Box(Modifier.size(if (inSelectionPanel) Space.large else Space.extraLarge).background(placeholder, CircleShape))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.small)) {
                     Box(Modifier.fillMaxWidth(0.42f).height(12.dp).background(placeholder, CircleShape))
                     Box(Modifier.fillMaxWidth(0.7f).height(Space.small).background(placeholder, CircleShape))
                 }
+                if (inSelectionPanel) Box(Modifier.size(22.dp).background(placeholder, CircleShape))
+            }
+            if (index < 2) {
+                HorizontalDivider(
+                    Modifier.padding(start = if (inSelectionPanel) 56.dp else 68.dp, end = Space.medium),
+                    color = colors.outlineVariant.copy(alpha = 0.6f),
+                )
             }
         }
     }
