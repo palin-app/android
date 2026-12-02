@@ -38,7 +38,7 @@ internal fun AboutSettings() {
                 )
             }
         }
-        SettingsSection(R.string.about_project_owner) {
+        SettingsSection(R.string.about_project_developer) {
             Column(Modifier.fillMaxWidth().padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                 Text(stringResource(R.string.about_owner_name), style = MaterialTheme.typography.titleMedium)
             }

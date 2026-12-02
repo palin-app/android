@@ -156,7 +156,7 @@
     <string name="theme_amoled">Pure black</string>
     <string name="about_title">About</string>
     <string name="about_project_description">PersianSMS is an Android messaging app with offline spam filtering designed for Persian SMS. Review or restore filtered messages from Spam, organize conversations in folders, and keep encrypted backups.</string>
-    <string name="about_project_owner">Project owner</string>
+    <string name="about_project_developer">Developer</string>
     <string name="about_owner_name" translatable="false">MohammadFL</string>
     <string name="about_owner_github">GitHub profile</string>
     <string name="about_github_error">Could not open GitHub on this device.</string>
