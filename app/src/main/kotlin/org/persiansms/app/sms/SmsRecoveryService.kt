@@ -16,13 +16,12 @@ class SmsRecoveryService : JobService() {
     private val recoveries = mutableMapOf<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (params.jobId != SMS_JOB_ID) return false
         val services = SmsServices.get(this)
         recoveries[params.jobId] = services.background.launch {
             val recovery = coroutineContext[Job]
             val retry = try {
-                val smsStored = services.transport.replayPending()
-                val mmsStored = params.jobId == SMS_JOB_ID || services.mms.replayNotices()
-                !smsStored || !mmsStored
+                !services.transport.replayPending()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 true
@@ -43,8 +42,6 @@ class SmsRecoveryService : JobService() {
     }
 
     companion object {
-        internal fun schedule(context: Context) = schedule(context, JOB_ID)
-
         internal fun scheduleSms(context: Context) = schedule(context, SMS_JOB_ID)
 
         internal fun cancelSms(context: Context) {
@@ -62,7 +59,6 @@ class SmsRecoveryService : JobService() {
             scheduler.schedule(job)
         }
 
-        private const val JOB_ID = 8301
         private const val SMS_JOB_ID = 8302
     }
 }

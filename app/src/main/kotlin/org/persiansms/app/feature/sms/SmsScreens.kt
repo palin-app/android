@@ -136,8 +136,6 @@ internal fun SmsInboxScreen(
     ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual")
     ResetListOnChange(threadScroll, state.threadQuery, reposition = state.sentMessageScroll == null)
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
-    ScreenLoading(!spam && state.sending && state.draft.image != null, label = R.string.sms_sending)
-    ScreenLoading(!spam && state.preparingMms, label = R.string.mms_preparing_image)
     when (route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
             val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
@@ -216,7 +214,6 @@ internal fun SmsInboxScreen(
                 }
             }
         }
-        SmsRoute.Media -> MediaList(state, onAction)
         is SmsRoute.Thread -> key(route.id) {
             MessageList(
                 state, route, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
@@ -383,24 +380,23 @@ private fun ConversationList(
         }
     }
     if (!spam && inboxMenuOpen) {
-        InboxActionsSheet(menu, onDismiss = { inboxMenuOpen = false }, onOpenMedia = { onAction(SmsAction.Media) })
+        InboxActionsSheet(menu, onDismiss = { inboxMenuOpen = false })
     }
 }
 
 @Composable
-private fun InboxActionsSheet(destinations: List<SmsMenuItem>, onDismiss: () -> Unit, onOpenMedia: () -> Unit) {
+private fun InboxActionsSheet(destinations: List<SmsMenuItem>, onDismiss: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ActionSheet(R.string.sms_more_options, onDismiss) { enabled, select ->
         Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
             Column {
-                destinations.forEach { destination ->
+                destinations.forEachIndexed { index, destination ->
                     DestinationRow(destination.label, destination.description, destination.icon, enabled) {
                         select(destination.onClick)
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
-                }
-                DestinationRow(R.string.mms_title, R.string.mms_menu_description, R.drawable.ic_attach_image, enabled) {
-                    select(onOpenMedia)
+                    if (index < destinations.lastIndex) {
+                        HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
+                    }
                 }
             }
         }

@@ -23,20 +23,16 @@ internal data class SmsAccess(
     val read: Boolean = false,
     val send: Boolean = false,
     val receive: Boolean = false,
-    val receiveMms: Boolean = false,
-    val receiveWap: Boolean = false,
     val contacts: Boolean = false,
     val sims: Boolean = false,
     val notifications: Boolean = false,
 ) {
-    val canSend: Boolean get() = roleReady && held && read && send && receive && receiveMms && receiveWap
+    val canSend: Boolean get() = roleReady && held && read && send && receive
 
     fun missingSmsPermissions(): Array<String> = buildList {
         if (!read) add(Manifest.permission.READ_SMS)
         if (!send) add(Manifest.permission.SEND_SMS)
         if (!receive) add(Manifest.permission.RECEIVE_SMS)
-        if (!receiveMms) add(Manifest.permission.RECEIVE_MMS)
-        if (!receiveWap) add(Manifest.permission.RECEIVE_WAP_PUSH)
     }.toTypedArray()
 }
 
@@ -72,8 +68,6 @@ internal class SmsAccessManager(private val context: Context) {
         read = has(Manifest.permission.READ_SMS),
         send = has(Manifest.permission.SEND_SMS),
         receive = has(Manifest.permission.RECEIVE_SMS),
-        receiveMms = has(Manifest.permission.RECEIVE_MMS),
-        receiveWap = has(Manifest.permission.RECEIVE_WAP_PUSH),
         contacts = has(Manifest.permission.READ_CONTACTS),
         sims = has(Manifest.permission.READ_PHONE_STATE),
         notifications = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS),

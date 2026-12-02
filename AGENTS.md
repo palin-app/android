@@ -3,7 +3,7 @@
 ## Project and workflow
 
 - Read this file before changing the repository. Inspect the affected code, preserve user changes, and make the smallest coherent change. Reuse existing code and keep architecture documentation current.
-- PersianSMS is a native, privacy-first Android SMS/MMS project focused on offline Persian spam protection. Keep API 24 as the minimum. Use Kotlin, Jetpack Compose, stable Material 3, ViewModel, read-only StateFlow, Room, DataStore, and Paging 3.
+- PersianSMS is a native, privacy-first Android SMS project focused on offline Persian spam protection. Keep API 24 as the minimum. Use Kotlin, Jetpack Compose, stable Material 3, ViewModel, read-only StateFlow, Room, DataStore, and Paging 3.
 - Maintain feature packages, unidirectional UI state, and structured concurrency. Keep Android integration out of the rule engine and UI out of data sources. Avoid unrelated rewrites, speculative modules, and permanent workarounds.
 - Keep identifiers, comments, documentation, scripts, and Conventional Commit messages in English. Use comments for invariants and decisions that need explanation. Provide development updates and final reports in Persian.
 - Use the Gradle wrapper, JDK 17 for app compilation, the committed Gradle daemon JVM configuration, Android SDK Platform 37.2, and the pnpm scripts in `package.json`. Keep versions centralized, justify dependency changes, prefer official repositories, and maintain affected locks.
@@ -11,7 +11,8 @@
 ## Privacy, security, and data
 
 - Keep the app offline. Prohibit INTERNET permission, telemetry, tracking, ads, cloud dependencies, machine learning, and external AI services. Keep app cloud backup and device transfer disabled.
-- Treat messages, contacts, attachments, backups, links, URIs, and IPC as untrusted. Use least privilege, private app storage, narrowly scoped exported components, explicit intents, immutable callbacks by default, and bounded processing. Keep the default SMS role debug-only. Enable it in release only after SMS/MMS reception and durable storage are verified and the developer explicitly approves the policy change.
+- Treat messages, contacts, backups, links, URIs, and IPC as untrusted. Use least privilege, private app storage, narrowly scoped exported components, explicit intents, immutable callbacks by default, and bounded processing. Keep the default SMS role debug-only. Enable it in release only after SMS reception and durable storage are verified and the developer explicitly approves the policy change.
+- Keep messaging text-only. The protected WAP receiver exists solely to satisfy Android's default SMS role and performs no work. Preserve legacy multimedia data on upgrade without exposing it through the app.
 - Maintain Telephony as the source for SMS bodies. Keep Room metadata, DataStore preferences, drafts, notification settings, and manual overrides compatible. Use migrations when necessary and preserve data. Require explicit user confirmation for destructive user actions.
 - Keep sensitive content out of logs, exceptions shown to users, Git, screenshots, and reports. Never commit secrets, signing material, private messages, datasets, backups, or generated artifacts. Local release APKs are unsigned.
 

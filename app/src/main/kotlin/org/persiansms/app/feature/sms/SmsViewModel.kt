@@ -41,9 +41,7 @@ import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.messageTextScaleRange
-import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.data.sms.ScanStatus
-import org.persiansms.app.sms.MMS_RETRY_AFTER_MILLIS
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsComposeRequest
@@ -82,7 +80,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var inboxBlockLoad: Job? = null
     private val threadDrafts = mutableMapOf<Long, ThreadDraft>()
     private val draftWrites = mutableMapOf<Long, Job>()
-    private val obsoleteDraftImages = mutableMapOf<Long, MutableSet<String>>()
     private var pendingSmsRetry: SmsMessageRow? = null
 
     val conversations = conversationPages(spam = false)
@@ -174,23 +171,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
                 .collect { preferences -> mutableState.update { it.copy(inboxPreferences = preferences) } }
         }
-        viewModelScope.launch {
-            services.mms.observe()
-                .catch { if (it is CancellationException) throw it else alert(R.string.sms_read_error) }
-                .collectLatest { media ->
-                    mutableState.update { it.copy(media = media) }
-                    val earliest = media.filter { it.state == "sending" }.minOfOrNull(MmsRecord::startedAt)
-                    if (earliest != null) {
-                        delay((earliest + MMS_RETRY_AFTER_MILLIS - System.currentTimeMillis()).coerceAtLeast(0))
-                        try {
-                            services.mms.expirePendingSends()
-                        } catch (error: Exception) {
-                            if (error is CancellationException) throw error
-                            alert(R.string.sms_storage_error)
-                        }
-                    }
-                }
-        }
     }
 
     fun roleRequest(): Intent? = services.access.roleRequest()
@@ -263,10 +243,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         if (pendingRecovery?.isActive != true) {
             pendingRecovery = viewModelScope.launch {
                 try {
-                    val mmsStored = services.mms.replayNotices()
                     val smsStored = !access.held || services.transport.replayPending()
                     withContext(Dispatchers.IO) { services.notifications.reconcile() }
-                    if (!smsStored || !mmsStored) alert(R.string.sms_storage_error)
+                    if (!smsStored) alert(R.string.sms_storage_error)
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     alert(R.string.sms_storage_error)
@@ -285,11 +264,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 when (parts.firstOrNull()) {
                     "thread" -> parts.getOrNull(1)?.toLongOrNull()?.takeIf { parts.size == 2 && it > 0 }?.let { id ->
                         show(SmsRoute.Thread(id, ""), SmsDraft(), external = true)
-                    }
-                    "media" -> {
-                        if (parts.size != 2) return
-                        services.notifications.dismissMms(parts[1])
-                        show(SmsRoute.Media, SmsDraft(), external = true)
                     }
                     "inbox" -> if (parts == listOf("inbox", "0")) show(SmsRoute.Inbox, SmsDraft(), external = true)
                     "unsubscribe" -> if (parts.size == 1) {
@@ -329,17 +303,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.RecipientPickFailed -> alert(R.string.sms_contact_pick_failed)
-            SmsAction.Media -> {
-                show(SmsRoute.Media, SmsDraft())
-                viewModelScope.launch {
-                    try {
-                        services.mms.replayNotices()
-                    } catch (error: Exception) {
-                        if (error is CancellationException) throw error
-                        alert(R.string.sms_storage_error)
-                    }
-                }
-            }
             SmsAction.Back -> {
                 val current = mutableState.value
                 if (current.threadSelectionMode) {
@@ -473,11 +436,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
             is SmsAction.Unsubscribe -> unsubscribe.onAction(action)
-            is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
-            SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
             is SmsAction.RetryFailedSms -> {
                 val current = state.value
-                if (current.access.canSend && !current.sending && !current.preparingMms && current.sendSimOptions.isEmpty() &&
+                if (current.access.canSend && !current.sending && current.sendSimOptions.isEmpty() &&
                     (current.route as? SmsRoute.Thread)?.id == action.message.threadId
                 ) {
                     if (!current.access.sims) {
@@ -486,43 +447,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     }
                     pendingSmsRetry = action.message
                     send()
-                }
-            }
-            is SmsAction.PreviewMms -> viewModelScope.launch {
-                try {
-                    val preview = services.mms.preview(action.key)
-                    if (state.value.route == SmsRoute.Media) {
-                        if (preview == null) alert(R.string.mms_preview_unavailable)
-                        else mutableState.update { it.copy(mmsPreview = preview) }
-                    }
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    alert(R.string.mms_preview_unavailable)
-                }
-            }
-            SmsAction.CloseMmsPreview -> mutableState.update { it.copy(mmsPreview = null) }
-            is SmsAction.RetryMms -> viewModelScope.launch {
-                try {
-                    if (!services.mms.retrySend(action.key)) alert(R.string.mms_send_error)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    alert(if (error is SmsSimUnavailable) R.string.sms_sim_required else R.string.mms_send_error)
-                }
-            }
-            is SmsAction.DownloadMms -> viewModelScope.launch {
-                try {
-                    if (!services.mms.download(action.key)) alert(R.string.mms_download_error)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    alert(if (error is SmsSimUnavailable) R.string.sms_sim_required else R.string.mms_download_error)
-                }
-            }
-            is SmsAction.ExportMms -> viewModelScope.launch {
-                try {
-                    if (!services.mms.export(action.key, action.target)) alert(R.string.mms_export_error)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    alert(R.string.mms_export_error)
                 }
             }
             SmsAction.RequestRole, SmsAction.RequestInitialAccess,
@@ -552,18 +476,15 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val leaving = (current.route as? SmsRoute.Thread)?.takeUnless { it.spam }
         val entering = (route as? SmsRoute.Thread)?.takeUnless { it.spam }
         if (leaving != null) saveDraft(leaving.id, immediate = true)
-        if (leaving == null && !current.sending && current.draft.image != null && current.draft.image != draft.image) {
-            viewModelScope.launch { services.mms.removeDraftImage(checkNotNull(current.draft.image)) }
-        }
         pendingSmsRetry = null
         val saved = entering?.let { threadDrafts[it.id] }
-        val restored = if (saved == null) draft else draft.copy(body = saved.body, image = saved.image)
+        val restored = if (saved == null) draft else draft.copy(body = saved.body)
         mutableState.update {
             val previousThread = (it.route as? SmsRoute.Thread) ?: (it.route as? SmsRoute.Composer)?.parent
             val nextThread = (route as? SmsRoute.Thread) ?: (route as? SmsRoute.Composer)?.parent
             val sameThread = nextThread != null && nextThread == previousThread
             it.copy(
-                route = route, draft = restored, sendSimOptions = emptyList(), mmsPreview = null,
+                route = route, draft = restored, sendSimOptions = emptyList(),
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
                 threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
                 threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false,
@@ -588,7 +509,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     if (state.value.draft.key != restored.key || entering.id in threadDrafts) return@launch
                     if (stored != ThreadDraft()) {
                         threadDrafts[entering.id] = stored
-                        mutableState.update { it.copy(draft = it.draft.copy(body = stored.body, image = stored.image)) }
+                        mutableState.update { it.copy(draft = it.draft.copy(body = stored.body)) }
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -729,11 +650,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val next = update(current.draft)
         mutableState.update { it.copy(draft = next) }
         val thread = current.route as? SmsRoute.Thread
-        val imageChanged = next.image != current.draft.image
-        if (imageChanged) current.draft.image?.let { discardDraftImage(thread?.id, it) }
-        if (thread != null && (next.body != current.draft.body || imageChanged)) {
-            threadDrafts[thread.id] = ThreadDraft(next.body, next.image)
-            saveDraft(thread.id, immediate = imageChanged)
+        if (thread != null && next.body != current.draft.body) {
+            threadDrafts[thread.id] = ThreadDraft(next.body)
+            saveDraft(thread.id)
         }
     }
 
@@ -744,39 +663,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             if (!immediate) delay(250)
             try {
                 services.settings.saveThreadDraft(id, draft)
-                if (threadDrafts[id] == draft) {
-                    obsoleteDraftImages.remove(id)?.forEach { services.mms.removeDraftImage(it) }
-                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)
-            }
-        }
-    }
-
-    private fun discardDraftImage(id: Long?, image: String) {
-        if (id == null) viewModelScope.launch { services.mms.removeDraftImage(image) }
-        else obsoleteDraftImages.getOrPut(id) { mutableSetOf() }.add(image)
-    }
-
-    private fun pickMmsImage(uri: Uri) {
-        val snapshot = state.value
-        if (snapshot.sending || snapshot.preparingMms || !snapshot.access.canSend) return
-        mutableState.update { it.copy(preparingMms = true) }
-        viewModelScope.launch {
-            try {
-                val image = services.mms.stageImage(uri)
-                val current = state.value
-                if (current.draft.key == snapshot.draft.key && !current.sending) {
-                    edit { it.copy(image = image) }
-                } else {
-                    services.mms.removeDraftImage(image)
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                alert(R.string.mms_pick_error)
-            } finally {
-                mutableState.update { it.copy(preparingMms = false) }
             }
         }
     }
@@ -899,8 +788,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun send(selectedSim: Int? = null) {
         val snapshot = mutableState.value
         val retry = pendingSmsRetry
-        if (!snapshot.access.canSend || !snapshot.access.sims || snapshot.sending || snapshot.preparingMms) return
-        if (retry == null && snapshot.draft.body.isBlank() && snapshot.draft.image == null) return
+        if (!snapshot.access.canSend || !snapshot.access.sims || snapshot.sending) return
+        if (retry == null && snapshot.draft.body.isBlank()) return
         if (retry == null && snapshot.route is SmsRoute.Thread && snapshot.threadReplyAllowed != true) return
         if (selectedSim != null && snapshot.sendSimOptions.none { it.id == selectedSim }) return
         if (selectedSim == null && snapshot.sendSimOptions.isNotEmpty()) return
@@ -945,32 +834,20 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     mutableState.update { it.copy(sendSimOptions = sims) }
                     return@launch
                 }
-                if (draft.image != null) {
-                    val submitted = services.mms.send(draft.address, draft.body, draft.image, sim.id, draft.key)
-                    if (submitted) {
-                        clearSubmittedDraft(snapshot)
-                        renewDraftKey(snapshot)
-                        alert(R.string.mms_sending)
-                    } else {
-                        renewDraftKey(snapshot)
-                        alert(R.string.mms_send_error)
-                    }
+                val message = services.transport.send(draft.address, draft.body, sim.id, draft.key)
+                if (message.delivery == SmsDelivery.Failed) {
+                    if (retry == null) renewDraftKey(snapshot)
+                    alert(R.string.sms_send_error)
                 } else {
-                    val message = services.transport.send(draft.address, draft.body, sim.id, draft.key)
-                    if (message.delivery == SmsDelivery.Failed) {
-                        if (retry == null) renewDraftKey(snapshot)
-                        alert(R.string.sms_send_error)
-                    } else {
-                        finishSmsSend(snapshot, message, retry != null)
-                    }
+                    finishSmsSend(snapshot, message, retry != null)
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(
                     when (error) {
                         is SmsSimUnavailable -> R.string.sms_sim_required
-                        else -> if (draft.image != null) R.string.mms_send_error
-                            else if (error is IllegalArgumentException) R.string.sms_invalid_message else R.string.sms_send_error
+                        is IllegalArgumentException -> R.string.sms_invalid_message
+                        else -> R.string.sms_send_error
                     },
                 )
             } finally {
@@ -1003,20 +880,17 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun clearSubmittedDraft(snapshot: SmsUiState) {
         val thread = snapshot.route as? SmsRoute.Thread
-        val submitted = ThreadDraft(snapshot.draft.body, snapshot.draft.image)
+        val submitted = ThreadDraft(snapshot.draft.body)
         fun matches(current: SmsDraft) =
-            current.key == snapshot.draft.key && current.body == submitted.body && current.image == submitted.image
+            current.key == snapshot.draft.key && current.body == submitted.body
         if (thread != null && (threadDrafts[thread.id] == submitted ||
                 threadDrafts[thread.id] == null && matches(state.value.draft))
         ) {
-            snapshot.draft.image?.let { discardDraftImage(thread.id, it) }
             threadDrafts[thread.id] = ThreadDraft()
             saveDraft(thread.id, immediate = true)
-        } else if (thread == null) {
-            snapshot.draft.image?.let { discardDraftImage(null, it) }
         }
         mutableState.update {
-            if (matches(it.draft)) it.copy(draft = it.draft.copy(body = "", image = null)) else it
+            if (matches(it.draft)) it.copy(draft = it.draft.copy(body = "")) else it
         }
     }
 

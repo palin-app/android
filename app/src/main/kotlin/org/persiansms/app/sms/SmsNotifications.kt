@@ -97,6 +97,7 @@ internal class SmsNotifications(
 
     suspend fun reconcile(refresh: Boolean = false, repliedThread: Long? = null) = mutex.withLock {
         val snapshot = manager.activeNotifications
+        snapshot.filter { it.id == ID && it.tag?.startsWith("mms-") == true }.forEach { manager.cancel(it.tag, it.id) }
         val active = activeThreads(snapshot)
         if (!access.isDefault()) {
             active.forEach { manager.cancel(it.notification.tag, ID) }
@@ -135,24 +136,12 @@ internal class SmsNotifications(
         reconcile(repliedThread = threadId.takeIf { replied })
     }
 
-    fun mmsSendFailed(key: String) {
-        postNotice("mms-$key", R.string.mms_title, R.string.mms_send_error, "media", key)
-    }
-
-    fun mms(key: String) {
-        postNotice("mms-$key", R.string.mms_title, R.string.mms_received_notification, "media", key)
-    }
-
     fun problem() {
         postNotice("sms-storage", R.string.sms_notification_title, R.string.sms_storage_error, "inbox", "0")
     }
 
     fun replyFailed(threadId: Long) {
         postNotice("sms-reply-$threadId", R.string.sms_notification_title, R.string.sms_send_error, "thread", threadId.toString())
-    }
-
-    fun dismissMms(key: String) {
-        manager.cancel("mms-$key", ID)
     }
 
     private data class UnreadWindow(

@@ -80,8 +80,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="sms" />
                 <data android:scheme="smsto" />
-                <data android:scheme="mms" />
-                <data android:scheme="mmsto" />
             </intent-filter>
         </activity-alias>
         <receiver
@@ -94,7 +92,7 @@
             </intent-filter>
         </receiver>
         <receiver
-            android:name=".sms.MmsDeliverReceiver"
+            android:name=".sms.SmsRoleCompatibilityReceiver"
             android:enabled="@bool/sms_role_ready"
             android:exported="true"
             android:permission="android.permission.BROADCAST_WAP_PUSH">
@@ -113,7 +111,6 @@
                 android:value="Sends a user-confirmed batch of carrier SMS unsubscribe requests and waits for each send result." />
         </service>
         <receiver android:name=".sms.SmsNotificationActionReceiver" android:exported="false" />
-        <receiver android:name=".sms.MmsResultReceiver" android:exported="false" />
         <service
             android:name=".sms.SmsRecoveryService"
             android:exported="false"
@@ -137,17 +134,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="sms" />
                 <data android:scheme="smsto" />
-                <data android:scheme="mms" />
-                <data android:scheme="mmsto" />
             </intent-filter>
         </service>
-        <provider
-            android:name=".sms.MmsFileProvider"
-            android:authorities="${applicationId}.mms-files"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_paths" />
-        </provider>
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
             android:enabled="false"

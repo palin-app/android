@@ -38,33 +38,8 @@ class SmsDeliverReceiver : BroadcastReceiver() {
     }
 }
 
-class MmsDeliverReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intents.WAP_PUSH_DELIVER_ACTION || intent.type != "application/vnd.wap.mms-message") return
-        val services = SmsServices.get(context)
-        if (!services.access.isDefault()) return
-        val ordered = isOrderedBroadcast
-        val pending = goAsync()
-        services.background.launch {
-            var result = Intents.RESULT_SMS_GENERIC_ERROR
-            try {
-                val payload = intent.getByteArrayExtra("data")
-                if (payload == null || payload.isEmpty()) {
-                    services.notifications.problem()
-                } else {
-                    services.mms.receive(payload, intent.incomingSubscription())
-                    result = Intents.RESULT_SMS_HANDLED
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                SmsRecoveryService.schedule(context)
-                services.notifications.problem()
-            } finally {
-                if (ordered) pending.resultCode = result
-                pending.finish()
-            }
-        }
-    }
+class SmsRoleCompatibilityReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Unit
 }
 
 class SmsStatusReceiver : BroadcastReceiver() {
@@ -92,32 +67,7 @@ class SmsRoleChangeReceiver : BroadcastReceiver() {
             val services = SmsServices.get(context)
             services.updateNotificationAccess()
             services.roleChanges.tryEmit(Unit)
-            if (services.access.isDefault()) SmsRecoveryService.schedule(context)
-        }
-    }
-}
-
-class MmsResultReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val uri = intent.data?.takeIf { it.scheme == "persiansms" } ?: return
-        val paths = uri.pathSegments
-        if (paths.size != 2 || uri.authority !in setOf("mms-send", "mms-result")) return
-        val result = resultCode
-        val services = SmsServices.get(context)
-        val pending = goAsync()
-        services.background.launch {
-            try {
-                if (uri.authority == "mms-send") {
-                    services.mms.completeSend(paths[0], paths[1], result, intent.getByteArrayExtra(android.telephony.SmsManager.EXTRA_MMS_DATA))
-                } else {
-                    services.mms.complete(paths[0], paths[1], result)
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                services.notifications.problem()
-            } finally {
-                pending.finish()
-            }
+            if (services.access.isDefault()) SmsRecoveryService.scheduleSms(context)
         }
     }
 }

@@ -5,9 +5,7 @@ import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
-import org.persiansms.app.data.sms.MmsRecord
 import org.persiansms.app.data.sms.UnsubscribeSource
-import org.persiansms.app.sms.MmsPreview
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsKey
@@ -24,7 +22,6 @@ internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
     data object Inbox : SmsRoute
-    data object Media : SmsRoute
     data class Thread(val id: Long, val address: String, val searchMatch: SmsKey? = null, val spam: Boolean = false) : SmsRoute
     data class Composer(val parent: Thread? = null) : SmsRoute
 }
@@ -32,7 +29,6 @@ internal sealed interface SmsRoute {
 internal data class SmsDraft(
     val address: String = "",
     val body: String = "",
-    val image: String? = null,
     val key: String = UUID.randomUUID().toString(),
 )
 
@@ -44,9 +40,6 @@ internal data class SmsUiState(
     val recipients: List<SmsRecipient>? = null,
     val recipientsFailed: Boolean = false,
     val recipientQuery: String = "",
-    val media: List<MmsRecord> = emptyList(),
-    val mmsPreview: MmsPreview? = null,
-    val preparingMms: Boolean = false,
     val route: SmsRoute = SmsRoute.Inbox,
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
@@ -97,7 +90,7 @@ internal data class SmsUiState(
             )
         }
 
-    val canEditWhileSending: Boolean get() = route is SmsRoute.Thread && draft.image == null
+    val canEditWhileSending: Boolean get() = route is SmsRoute.Thread
 }
 
 internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long)
@@ -119,7 +112,6 @@ internal sealed interface SmsAction {
     data class WriteTo(val number: String) : SmsAction
     data class PickRecipient(val uri: Uri) : SmsAction
     data object RecipientPickFailed : SmsAction
-    data object Media : SmsAction
     data object Back : SmsAction
     data object Send : SmsAction
     data object Retry : SmsAction
@@ -189,14 +181,7 @@ internal sealed interface SmsAction {
         data class Start(val reviewed: List<UnsubscribeApproval>) : Unsubscribe
         data class Change(val control: UnsubscribeControl) : Unsubscribe
     }
-    data class PickMmsImage(val uri: Uri) : SmsAction
-    data object RemoveMmsImage : SmsAction
-    data class PreviewMms(val key: String) : SmsAction
-    data object CloseMmsPreview : SmsAction
-    data class RetryMms(val key: String) : SmsAction
     data class RetryFailedSms(val message: SmsMessageRow) : SmsAction
-    data class DownloadMms(val key: String) : SmsAction
-    data class ExportMms(val key: String, val target: Uri) : SmsAction
 }
 
 internal data class VisibleSms(val id: Long, val unread: Boolean)

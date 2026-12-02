@@ -98,38 +98,11 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
                 },
             )
         }
-        // Re-enable this image picker and its MMS attachment button only when the user asks.
-        // val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        //     if (uri != null) onAction(SmsAction.PickMmsImage(uri))
-        // }
-        if (draft.image != null) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.small),
-            ) {
-                Icon(painterResource(R.drawable.ic_attach_image), contentDescription = null)
-                Text(stringResource(R.string.mms_image_attached), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                SmsIconButton(R.drawable.ic_close, R.string.mms_remove_image, { onAction(SmsAction.RemoveMmsImage) }, !state.sending)
-            }
-        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Re-enable only when the user asks to show the MMS attachment button again.
-            // SmsIconButton(
-            //     R.drawable.ic_attach_image, R.string.mms_attach_image,
-            //     {
-            //         try {
-            //             pickImage.launch("image/*")
-            //         } catch (_: ActivityNotFoundException) {
-            //             onAction(SmsAction.ThreadSettingsUnavailable)
-            //         }
-            //     },
-            //     enabled = !state.sending && !state.preparingMms,
-            // )
             UnicodeTextField(
                 value = draft.body,
                 onValueChange = { onAction(SmsAction.EditBody(it)) },
@@ -144,13 +117,13 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
                 onClick = {
                     if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
-                enabled = !state.sending && !state.preparingMms &&
-                    (draft.body.isNotBlank() || draft.image != null) && draft.address.isNotBlank(),
+                enabled = !state.sending &&
+                    draft.body.isNotBlank() && draft.address.isNotBlank(),
                 modifier = Modifier.size(56.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
             ) {
-                if (state.sending && draft.image == null) {
+                if (state.sending) {
                     val sending = stringResource(R.string.sms_sending)
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp).semantics { contentDescription = sending },

@@ -63,18 +63,6 @@ internal data class OutgoingSync(
     val delivered: Boolean,
 )
 
-@Entity(tableName = "incoming_mms")
-internal data class MmsRecord(
-    @PrimaryKey val key: String,
-    val receivedAt: Long,
-    val subscriptionId: Int,
-    val state: String = "pending",
-    val attempt: String? = null,
-    val startedAt: Long = 0,
-) {
-    val outgoing: Boolean get() = key.startsWith("out-")
-}
-
 @Dao
 internal abstract class SmsMetadataDao {
     @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
@@ -272,38 +260,7 @@ internal abstract class SmsMetadataDao {
     @Query("UPDATE outgoing_parts SET syncPending = 0 WHERE smsId IN (:ids) AND syncPending = 1")
     abstract suspend fun finishOutgoingUpdates(ids: List<Long>)
 
-    @Query("SELECT * FROM incoming_mms ORDER BY receivedAt DESC")
-    abstract fun observeMms(): Flow<List<MmsRecord>>
 
-    @Query("SELECT `key` FROM incoming_mms")
-    abstract suspend fun mmsKeys(): List<String>
-
-    @Query("SELECT * FROM incoming_mms WHERE `key` = :key")
-    abstract suspend fun mms(key: String): MmsRecord?
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun rememberMms(row: MmsRecord): Long
-
-    @Query(
-        "UPDATE incoming_mms SET state = 'downloading', attempt = :attempt, startedAt = :now " +
-            "WHERE `key` = :key AND state <> 'ready' AND (state <> 'downloading' OR startedAt < :expiredBefore)",
-    )
-    abstract suspend fun startMmsDownload(key: String, attempt: String, now: Long, expiredBefore: Long): Int
-
-    @Query("UPDATE incoming_mms SET state = :state WHERE `key` = :key AND attempt = :attempt")
-    abstract suspend fun finishMmsDownload(key: String, attempt: String, state: String)
-
-    @Query(
-        "UPDATE incoming_mms SET state = 'sending', attempt = :attempt, startedAt = :now " +
-            "WHERE `key` = :key AND (state = 'send_failed' OR (state = 'sending' AND startedAt < :expiredBefore))",
-    )
-    abstract suspend fun retryMmsSend(key: String, attempt: String, now: Long, expiredBefore: Long): Int
-
-    @Query("UPDATE incoming_mms SET state = 'send_failed' WHERE state = 'sending' AND startedAt <= :expiredBefore")
-    abstract suspend fun expireMmsSends(expiredBefore: Long)
-
-    @Query("UPDATE incoming_mms SET state = 'ready', attempt = :attempt WHERE `key` = :key AND state <> 'ready'")
-    abstract suspend fun rememberDownloadedMms(key: String, attempt: String): Int
 }
 
 @Database(
@@ -313,7 +270,6 @@ internal abstract class SmsMetadataDao {
         IncomingReceipt::class,
         OutgoingRequest::class,
         OutgoingPart::class,
-        MmsRecord::class,
         SmsFeedback::class,
         SmsArchiveOverride::class,
         SmsScan::class,
@@ -331,7 +287,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -345,6 +301,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addMigrations(MIGRATION_14_15)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -569,6 +526,10 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE VIEW `unsubscribe_eligible_candidates` AS $UNSUBSCRIBE_ELIGIBLE_QUERY")
             }
+        }
+
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) = Unit
         }
 
         private val MIGRATION_13_14 = object : Migration(13, 14) {

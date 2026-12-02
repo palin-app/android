@@ -44,7 +44,6 @@ internal class SmsServices private constructor(context: Context) {
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(context, access, provider, database, notifications, classificationLock, adaptiveSpam)
     val bulkUnsubscribe = BulkUnsubscribeRepository(context, database, access, provider, transport)
-    val mms = MmsInbox(context, access, metadata, notifications)
     val blockedNumbers = SmsBlockedNumbers(context)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
