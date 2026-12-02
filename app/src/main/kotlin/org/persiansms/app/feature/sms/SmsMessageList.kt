@@ -167,7 +167,6 @@ internal fun MessageList(
                     MessageSearchField(
                         state.threadQuery,
                         onAction,
-                        filled = true,
                         modifier = Modifier.padding(top = Space.small),
                         onClose = closeSearch,
                         autoFocus = showSearch,

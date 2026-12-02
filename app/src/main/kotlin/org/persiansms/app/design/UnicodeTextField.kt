@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
-internal enum class InputKind { Message, Search, Phone }
+internal enum class InputKind { Message, Search, Phone, Name }
 
 @Composable
 internal fun UnicodeTextField(
@@ -57,7 +57,6 @@ internal fun UnicodeTextField(
     maxLines: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
     filled: Boolean = false,
-    compactSearch: Boolean = false,
     compactMessage: Boolean = false,
     autoFocus: Boolean = false,
     trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
@@ -95,38 +94,55 @@ internal fun UnicodeTextField(
     val options = when (kind) {
         InputKind.Phone -> KeyboardOptions(keyboardType = KeyboardType.Phone)
         InputKind.Search -> KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Search)
+        InputKind.Name -> KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done)
         InputKind.Message -> KeyboardOptions(keyboardType = KeyboardType.Text)
     }
     val edit: (TextFieldValue) -> Unit = { next ->
         editing = next
         if (next.text != value) onValueChange(next.text)
     }
-    if (compactSearch) {
+    val icon: (@Composable () -> Unit)? = trailingIcon?.let { content ->
+        {
+            content { inserted ->
+                if (enabled) {
+                    val field = editing
+                    val start = field.selection.min
+                    val text = field.text.replaceRange(start, field.selection.max, inserted)
+                    edit(TextFieldValue(text, TextRange(start + inserted.length)))
+                }
+            }
+        }
+    }
+    if (kind == InputKind.Search) {
         val colors = MaterialTheme.colorScheme
         val container = if (LocalAppDarkTheme.current) Modifier.glassSurface(CircleShape, colors.surfaceContainer)
         else Modifier.background(colors.surfaceContainerHigh, CircleShape)
+        val contentAlpha = if (enabled) 1f else 0.38f
         BasicTextField(
             value = current,
             onValueChange = edit,
             modifier = fieldModifier.semantics { contentDescription = label },
             enabled = enabled,
-            textStyle = style.copy(color = colors.onSurface),
+            textStyle = style.copy(color = colors.onSurface.copy(alpha = contentAlpha)),
             keyboardOptions = options,
             singleLine = true,
             cursorBrush = SolidColor(colors.primary),
             decorationBox = { input ->
-                Box(
+                Row(
                     Modifier.fillMaxWidth().heightIn(min = Space.touch)
                         .then(container)
-                        .padding(horizontal = Space.medium, vertical = Space.small),
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(start = Space.medium, end = if (icon == null) Space.medium else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (current.text.isEmpty()) {
-                        Text(label, style = style, color = colors.onSurfaceVariant, maxLines = 1)
+                    Box(Modifier.weight(1f).padding(vertical = Space.small), contentAlignment = Alignment.CenterStart) {
+                        if (current.text.isEmpty()) {
+                            Text(label, style = style, color = colors.onSurfaceVariant.copy(alpha = contentAlpha), maxLines = 1)
+                        }
+                        Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+                            input()
+                        }
                     }
-                    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
-                        input()
-                    }
+                    icon?.invoke()
                 }
             },
         )
@@ -134,18 +150,6 @@ internal fun UnicodeTextField(
     }
     if (filled || compactMessage) {
         val colors = MaterialTheme.colorScheme
-        val icon: (@Composable () -> Unit)? = trailingIcon?.let { content ->
-            {
-                content { inserted ->
-                    if (enabled) {
-                        val field = editing
-                        val start = field.selection.min
-                        val text = field.text.replaceRange(start, field.selection.max, inserted)
-                        edit(TextFieldValue(text, TextRange(start + inserted.length)))
-                    }
-                }
-            }
-        }
         if (compactMessage) {
             val containerColor = when {
                 !enabled -> colors.surfaceContainerLow

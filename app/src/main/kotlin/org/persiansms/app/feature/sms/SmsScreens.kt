@@ -733,14 +733,9 @@ private fun InboxToolbar(
                 }
             }
             if (searching) {
-                if (spam) {
-                    MessageSearchField(query, onAction, filled = true, autoFocus = focusSearch)
-                    InlineLoadingProgress(updatingResults)
-                } else {
-                    Box(Modifier.fillMaxWidth().clip(CircleShape)) {
-                        MessageSearchField(query, onAction, compact = true, autoFocus = focusSearch)
-                        InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
-                    }
+                Box(Modifier.fillMaxWidth().clip(CircleShape)) {
+                    MessageSearchField(query, onAction, autoFocus = focusSearch)
+                    InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
@@ -1264,10 +1259,8 @@ internal fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 internal fun MessageSearchField(
     query: String,
     onAction: (SmsAction) -> Unit,
-    filled: Boolean = false,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
-    compact: Boolean = false,
     autoFocus: Boolean = false,
 ) {
     UnicodeTextField(
@@ -1276,8 +1269,6 @@ internal fun MessageSearchField(
         label = stringResource(R.string.sms_search),
         modifier = modifier.fillMaxWidth(),
         kind = InputKind.Search,
-        filled = filled,
-        compactSearch = compact,
         autoFocus = autoFocus,
         trailingIcon = if (onClose == null) null else {
             { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }

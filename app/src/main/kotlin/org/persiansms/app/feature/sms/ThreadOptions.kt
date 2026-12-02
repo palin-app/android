@@ -277,7 +277,7 @@ private fun CategoryDialog(selected: String?, categories: List<String>, close: (
                 }
                 UnicodeTextField(
                     value = name, onValueChange = { if (it.length <= 40) name = it },
-                    label = stringResource(R.string.sms_thread_category_new), modifier = Modifier.fillMaxWidth(), kind = InputKind.Search,
+                    label = stringResource(R.string.sms_thread_category_new), modifier = Modifier.fillMaxWidth(), kind = InputKind.Name,
                 )
             }
         },

@@ -86,7 +86,6 @@ internal fun FolderConversationPicker(
                 label = stringResource(R.string.sms_search),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.medium),
                 kind = InputKind.Search,
-                filled = true,
                 enabled = enabled,
             )
             LazyColumn(

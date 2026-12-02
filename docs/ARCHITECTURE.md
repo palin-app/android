@@ -29,7 +29,7 @@ Empty lists and search results use a shared illustrated state centered in the av
 
 Shared Compose motion in `design/AppMotion.kt` animates navigation, icon feedback, and control visibility with the system animator duration scale. Peer destinations fade in, while deeper pages and multistep sheets move along the reading direction and reverse on return. Screen changes keep a single active destination so input, paging, and back handlers follow the current route. Stable inbox row keys support placement and removal animations. Modal sheets defer programmatic navigation until the hide animation completes, and centered dialogs use platform window animations.
 
-Initial list loading can show a static placeholder after a short delay. Opening search focuses the field and requests the software keyboard. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
+Initial list loading can show a static placeholder after a short delay. Inbox, spam, conversation, and folder-picker searches share a compact pill field with a glass surface in dark mode. Opening search from a toolbar or menu focuses the field and requests the software keyboard. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
 
 ## Message paths
 
