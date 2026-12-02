@@ -89,6 +89,27 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val spamConversations = conversationPages(spam = true)
     val messages = threadPages(spam = false)
     val spamMessages = threadPages(spam = true)
+    val folderPickerPages = pages(
+        options = { state ->
+            val picker = state.folderPicker
+            state.inboxPreferences?.let { preferences ->
+                picker?.let {
+                    FolderPickerOptions(
+                        it.query,
+                        state.access.contacts,
+                        preferences.threadsByFolder[it.folder].orEmpty(),
+                    )
+                }
+            }
+        },
+        query = FolderPickerOptions::query,
+        presentation = { it.copy(contacts = false, members = emptySet()) },
+        searchDelay = 160,
+    ) {
+        services.paging.conversations(
+            it.query, it.contacts, InboxFilters(), emptySet(), spam = false, excludedFolderThreads = it.members,
+        )
+    }
 
     private fun conversationPages(spam: Boolean): Flow<PagingData<SmsConversation>> = pages(
         options = { state ->
@@ -99,7 +120,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     if (spam) state.spamStartRequest else state.inboxStartRequest,
                     spam && state.spamByMessage,
                     folder,
-                    folder?.let { name -> it.categories.filterValues { category -> category == name }.keys },
+                    folder?.let { name -> it.threadsByFolder[name].orEmpty() },
                 )
             }
         },
@@ -246,6 +267,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 simsLoaded = !access.sims || old.sims && current.simsLoaded,
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
                 dailyInbox = current.dailyInbox.takeIf { access.read },
+                folderPicker = current.folderPicker.takeIf { access.read },
                 inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
                 inboxDelete = current.inboxDelete.takeIf { access.read && access.held }.orEmpty(),
                 threadSelectionMode = current.threadSelectionMode && access.read,
@@ -348,6 +370,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     surface = action.surface
                     inboxVisible.value = foreground && surface == SmsSurface.Inbox
                     clearInboxSelection()
+                    if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null) }
                     if (surface == SmsSurface.Contacts) refreshRecipients()
                 }
             }
@@ -433,6 +456,22 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.CreateInboxFolder -> openInboxFolder(action.name, create = true)
             is SmsAction.RenameInboxFolder -> renameInboxFolder(action.name, action.replacement)
             is SmsAction.DeleteInboxFolder -> saveInboxFolder { services.settings.deleteInboxFolder(action.name) }
+            is SmsAction.OpenFolderPicker -> mutableState.update {
+                if (!it.access.read || it.folderPicker != null || action.folder !in it.inboxPreferences?.folderNames.orEmpty()) it
+                else it.copy(folderPicker = FolderPicker(action.folder))
+            }
+            is SmsAction.SearchFolderPicker -> updateFolderPicker { it.copy(query = action.query) }
+            is SmsAction.ToggleFolderPickerThread -> updateFolderPicker {
+                val selection = if (action.id in it.selected) it.selected - action.id else it.selected + action.id
+                it.copy(selected = selection)
+            }
+            SmsAction.ConfirmFolderPicker -> confirmFolderPicker()
+            SmsAction.CloseFolderPicker -> mutableState.update {
+                if (it.folderPicker?.saving == true) it else it.copy(folderPicker = null)
+            }
+            is SmsAction.RemoveThreadFromFolder -> saveInboxFolder {
+                services.settings.removeThreadFromFolder(action.folder, action.id)
+            }
             is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
             SmsAction.ClearInboxSelection -> clearInboxSelection()
             is SmsAction.LoadInboxBlockStatus -> loadInboxBlockStatus(action.target)
@@ -515,6 +554,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             it.copy(
                 route = route, draft = restored, sendSimOptions = emptyList(), openingMessage = openingMessage,
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
+                folderPicker = null,
                 threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
                 threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false,
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
@@ -633,6 +673,31 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)
+            }
+        }
+    }
+
+    private fun updateFolderPicker(change: (FolderPicker) -> FolderPicker) {
+        mutableState.update { current ->
+            val picker = current.folderPicker ?: return@update current
+            if (picker.saving || picker.saved) current else current.copy(folderPicker = change(picker).copy(saveFailed = false))
+        }
+    }
+
+    private fun confirmFolderPicker() {
+        val picker = state.value.folderPicker ?: return
+        if (picker.saving || picker.saved || picker.selected.isEmpty()) return
+        val pending = picker.copy(saving = true, saveFailed = false)
+        mutableState.update { it.copy(folderPicker = pending) }
+        viewModelScope.launch {
+            val saved = try {
+                services.settings.addThreadsToFolder(picker.folder, picker.selected)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                false
+            }
+            mutableState.update {
+                if (it.folderPicker != pending) it else it.copy(folderPicker = picker.copy(saved = saved, saveFailed = !saved))
             }
         }
     }
@@ -1177,5 +1242,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val contacts: Boolean,
         val initialKey: SmsKey?,
     )
+
+    private data class FolderPickerOptions(val query: String, val contacts: Boolean, val members: Set<Long>)
 
 }

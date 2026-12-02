@@ -77,6 +77,9 @@ internal data class InboxPreferences(
     val selectedFolder: String? = null,
 ) {
     val folderNames: List<String> = (folders + categories.values).filter(String::isNotBlank).distinct()
+    val threadsByFolder: Map<String, Set<Long>> by lazy {
+        categories.entries.groupBy({ it.value }, { it.key }).mapValues { (_, ids) -> ids.toSet() }
+    }
 }
 
 internal data class ThreadDraft(val body: String = "")
@@ -171,6 +174,32 @@ internal class SettingsRepository(context: Context) {
 
     suspend fun deleteInboxFolder(name: String) {
         replaceInboxFolder(name, replacement = null)
+    }
+
+    suspend fun addThreadsToFolder(folder: String, ids: Set<Long>): Boolean {
+        var exists = false
+        store.edit {
+            val categories = it[threadCategoriesKey].asJson()
+            val saved = it.savedInboxFolders()
+            exists = folder in saved || folder in categories.folderNames()
+            if (!exists) return@edit
+            if (folder !in saved) it[inboxFoldersKey] = JSONArray(saved + folder).toString()
+            ids.forEach { id -> categories.put(id.toString(), folder) }
+            it[threadCategoriesKey] = categories.toString()
+        }
+        return exists
+    }
+
+    suspend fun removeThreadFromFolder(folder: String, id: Long) {
+        store.edit {
+            val categories = it[threadCategoriesKey].asJson()
+            val key = id.toString()
+            if (categories.optString(key) != folder) return@edit
+            val saved = it.savedInboxFolders()
+            if (folder !in saved) it[inboxFoldersKey] = JSONArray(saved + folder).toString()
+            categories.remove(key)
+            it[threadCategoriesKey] = categories.toString()
+        }
     }
 
     private suspend fun replaceInboxFolder(name: String, replacement: String?): Boolean {

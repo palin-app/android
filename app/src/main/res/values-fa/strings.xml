@@ -264,8 +264,15 @@
     <string name="sms_inbox_delete_folder">حذف پوشه</string>
     <string name="sms_inbox_delete_folder_confirm">پوشه «%1$s» حذف شود؟ گفت‌وگوهای این پوشه در فهرست «همه» می‌مانند.</string>
     <string name="sms_inbox_folder_duplicate">پوشه‌ای با این نام وجود دارد.</string>
-    <string name="sms_inbox_folder_empty">این پوشه خالی است</string>
-    <string name="sms_inbox_folder_empty_hint">برای اضافه کردن گفت‌وگو، آن را باز کنید و از گزینه‌هایش «پوشه» را انتخاب کنید.</string>
+    <string name="sms_folder_add_conversations">افزودن گفت‌وگو</string>
+    <string name="sms_folder_remove_conversation">برداشتن از این پوشه</string>
+    <string name="sms_folder_no_available_conversations">گفت‌وگوی دیگری برای افزودن نیست</string>
+    <string name="sms_folder_current_location">در پوشه «%1$s»</string>
+    <string name="sms_folder_move_notice">گفت‌وگوهای انتخاب‌شده از پوشه‌های دیگر به این پوشه منتقل می‌شوند.</string>
+    <plurals name="sms_folder_add_selected">
+        <item quantity="one">افزودن %1$s گفت‌وگو</item>
+        <item quantity="other">افزودن %1$s گفت‌وگو</item>
+    </plurals>
     <string name="sms_thread_customization">شخصی‌سازی گفت‌وگو</string>
     <string name="sms_thread_appearance_default">پوسته برنامه</string>
     <string name="sms_thread_appearance_calm">رنگ‌های ملایم</string>

@@ -264,8 +264,15 @@
     <string name="sms_inbox_delete_folder">Delete folder</string>
     <string name="sms_inbox_delete_folder_confirm">Delete “%1$s”? Its conversations will still be available in All.</string>
     <string name="sms_inbox_folder_duplicate">A folder with this name already exists.</string>
-    <string name="sms_inbox_folder_empty">This folder is empty</string>
-    <string name="sms_inbox_folder_empty_hint">Open a conversation and choose Folder from its options to add it here.</string>
+    <string name="sms_folder_add_conversations">Add conversations</string>
+    <string name="sms_folder_remove_conversation">Remove from this folder</string>
+    <string name="sms_folder_no_available_conversations">No more conversations to add</string>
+    <string name="sms_folder_current_location">In %1$s</string>
+    <string name="sms_folder_move_notice">Selected conversations in other folders will move to this folder.</string>
+    <plurals name="sms_folder_add_selected">
+        <item quantity="one">Add %1$s conversation</item>
+        <item quantity="other">Add %1$s conversations</item>
+    </plurals>
     <string name="sms_thread_customization">Customize conversation</string>
     <string name="sms_thread_appearance_default">App theme</string>
     <string name="sms_thread_appearance_calm">Soft tones</string>

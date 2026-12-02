@@ -59,6 +59,18 @@ internal fun InboxConversationMenu(
             onDismiss()
             onAction(SmsAction.ApplyInboxOperation(it, target))
         }
+        val folder = conversation.folder.takeIf { !spam && it == state.inboxFolder }
+        if (folder != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.sms_folder_remove_conversation)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
+                enabled = !state.inboxActionRunning,
+                onClick = {
+                    onDismiss()
+                    onAction(SmsAction.RemoveThreadFromFolder(folder, target.threadId))
+                },
+            )
+        }
         if (!spam) {
             InboxOperationItem(if (conversation.unread > 0) InboxOperation.Read else InboxOperation.Unread, state, apply)
             InboxOperationItem(if (conversation.pinned) InboxOperation.Unpin else InboxOperation.Pin, state, apply)

@@ -43,6 +43,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -142,6 +144,7 @@ internal fun SmsInboxScreen(
     spamScan: Flow<SmsScan?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     bottomOverlay: Dp = 0.dp,
+    folderPickerPages: Flow<PagingData<SmsConversation>> = emptyFlow(),
 ) {
     val route = state.route.takeIf {
         when (it) {
@@ -185,6 +188,10 @@ internal fun SmsInboxScreen(
                         outdated || conversations.itemCount == 0 &&
                         query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
                 )
+                val emptyFolder = folder != null && state.access.read && query.isBlank() &&
+                    !waitingForSearch && conversations.itemCount == 0 &&
+                    conversations.loadState.refresh is LoadState.NotLoading &&
+                    conversations.loadState.append.endOfPaginationReached
                 LaunchedEffect(returnPosition, waitingForSearch) {
                     val position = returnPosition ?: return@LaunchedEffect
                     if (waitingForSearch) return@LaunchedEffect
@@ -201,7 +208,7 @@ internal fun SmsInboxScreen(
                 }
                 ConversationList(
                     state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
-                    spamScan, adaptiveSpam, bottomOverlay,
+                    spamScan, adaptiveSpam, bottomOverlay, emptyFolder,
                 ) { action ->
                     if (action is SmsAction.OpenThread) {
                         val index = inboxScroll.firstVisibleItemIndex
@@ -209,6 +216,37 @@ internal fun SmsInboxScreen(
                         returnPosition = anchor?.let { ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset) }
                     }
                     onAction(action)
+                }
+                if (emptyFolder) {
+                    Box(
+                        Modifier.fillMaxSize().padding(top = Space.touch, bottom = bottomOverlay),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Button(
+                            onClick = { onAction(SmsAction.OpenFolderPicker(folder)) },
+                            modifier = Modifier.heightIn(min = Space.touch),
+                            shapes = ButtonDefaults.shapes(
+                                shape = CircleShape,
+                                pressedShape = MaterialTheme.shapes.medium,
+                            ),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(Space.small),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(painterResource(R.drawable.ic_add), contentDescription = null)
+                                Text(stringResource(R.string.sms_folder_add_conversations))
+                            }
+                        }
+                    }
+                }
+                if (!spam) {
+                    state.folderPicker?.let { picker ->
+                        FolderConversationPicker(
+                            picker, folderPickerPages, contacts, state.access.contacts,
+                            state.inboxPreferences?.categories.orEmpty(), onAction,
+                        )
+                    }
                 }
                 val scrolled by remember(inboxScroll) {
                     derivedStateOf { inboxScroll.firstVisibleItemIndex > 0 || inboxScroll.firstVisibleItemScrollOffset > 0 }
@@ -249,7 +287,7 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-                val showCompose = !spam && state.access.canSend && state.inboxSelection.isEmpty()
+                val showCompose = !spam && !emptyFolder && state.access.canSend && state.inboxSelection.isEmpty()
                 AnimatedVisibility(
                     visible = showCompose,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = bottomOverlay + Space.small),
@@ -309,6 +347,7 @@ private fun ConversationList(
     spamScan: Flow<SmsScan?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     bottomOverlay: Dp,
+    emptyFolder: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -359,7 +398,7 @@ private fun ConversationList(
                             SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { inboxMenuOpen = true })
                         }
                     }
-                    DailyInboxCards(state.dailyInbox?.counts)
+                    if (state.inboxFolder == null) DailyInboxCards(state.dailyInbox?.counts)
                 }
                 if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
                     SmsAccessPanel(state, onAction)
@@ -393,6 +432,7 @@ private fun ConversationList(
             state.access.read && (waitingForSearch || conversations.isLoadingFirstPage()) ->
                 item("inbox-placeholder", "placeholder") { LoadingListPlaceholder() }
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
+            emptyFolder -> Unit
             state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
                 when {
                     query.isNotBlank() -> MessageEmptyState(
@@ -405,11 +445,7 @@ private fun ConversationList(
                         Modifier.padding(Space.medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    !spam && state.inboxFolder != null -> MessageEmptyState(
-                        icon = R.drawable.ic_inbox,
-                        title = stringResource(R.string.sms_inbox_folder_empty),
-                        description = stringResource(R.string.sms_inbox_folder_empty_hint),
-                    )
+                    !spam && state.inboxFolder != null -> Unit
                     else -> MessageEmptyState(
                         icon = if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
                         title = stringResource(if (spam) R.string.spam_empty_title else R.string.inbox_empty_title),
@@ -817,6 +853,7 @@ private fun InboxTabs(
                         enabled = enabled,
                         modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
                         onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
+                        onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
                         onRename = { onRenameFolder(folder) },
                         onDelete = { onDeleteFolder(folder) },
                     )
@@ -836,6 +873,7 @@ private fun InboxFolderTab(
     enabled: Boolean,
     modifier: Modifier,
     onSelect: () -> Unit,
+    onAdd: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -843,6 +881,14 @@ private fun InboxFolderTab(
     Box {
         InboxTab(folder, folder, selected, enabled, modifier, onLongClick = { menuOpen = true }, onClick = onSelect)
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.sms_folder_add_conversations)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onAdd()
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sms_inbox_rename_folder)) },
                 onClick = {

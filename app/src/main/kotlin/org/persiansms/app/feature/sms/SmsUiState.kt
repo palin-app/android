@@ -33,6 +33,15 @@ internal data class SmsDraft(
     val key: String = UUID.randomUUID().toString(),
 )
 
+internal data class FolderPicker(
+    val folder: String,
+    val query: String = "",
+    val selected: Set<Long> = emptySet(),
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+    val saveFailed: Boolean = false,
+)
+
 internal data class SmsUiState(
     val access: SmsAccess = SmsAccess(),
     val sims: List<SmsSim> = emptyList(),
@@ -45,6 +54,7 @@ internal data class SmsUiState(
     val query: String = "",
     val simsLoaded: Boolean = false,
     val inboxPreferences: InboxPreferences? = null,
+    val folderPicker: FolderPicker? = null,
     val dailyInbox: DailyInboxSummary? = null,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
@@ -155,6 +165,12 @@ internal sealed interface SmsAction {
     data class CreateInboxFolder(val name: String) : SmsAction
     data class RenameInboxFolder(val name: String, val replacement: String) : SmsAction
     data class DeleteInboxFolder(val name: String) : SmsAction
+    data class OpenFolderPicker(val folder: String) : SmsAction
+    data class SearchFolderPicker(val query: String) : SmsAction
+    data class ToggleFolderPickerThread(val id: Long) : SmsAction
+    data object ConfirmFolderPicker : SmsAction
+    data object CloseFolderPicker : SmsAction
+    data class RemoveThreadFromFolder(val folder: String, val id: Long) : SmsAction
     data class SelectInboxThread(val target: InboxTarget) : SmsAction
     data object ClearInboxSelection : SmsAction
     data class LoadInboxBlockStatus(val target: InboxTarget) : SmsAction

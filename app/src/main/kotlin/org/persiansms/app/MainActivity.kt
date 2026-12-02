@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
                     onAction = model::onAction,
                     smsState = smsState,
                     inboxPages = sms.conversations,
+                    folderPickerPages = sms.folderPickerPages,
                     threadPages = sms.messages,
                     spamPages = sms.spamConversations,
                     spamThreadPages = sms.spamMessages,
