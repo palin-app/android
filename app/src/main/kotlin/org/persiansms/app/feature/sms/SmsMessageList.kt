@@ -2,7 +2,6 @@ package org.persiansms.app.feature.sms
 
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
-import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -207,18 +206,12 @@ internal fun MessageList(
                 }
                 else -> {
                     val dateLocale = LocalAppDateLocale.current
+                    val rtlDate = dateLocale.language == AppLanguage.Persian.tag
                     val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
-                    val persianDate = dateLocale.language == AppLanguage.Persian.tag
                     calendar.timeInMillis = System.currentTimeMillis()
                     val currentYear = calendar.get(Calendar.YEAR)
-                    val dayWithoutYear = remember(dateLocale, persianDate) {
-                        if (persianDate) SimpleDateFormat("EEEE، d MMMM", dateLocale)
-                        else LocalizedDateFormat.getInstanceForSkeleton("MMMMEEEEd", dateLocale)
-                    }
-                    val dayWithYear = remember(dateLocale, persianDate) {
-                        if (persianDate) SimpleDateFormat("EEEE، d MMMM y", dateLocale)
-                        else LocalizedDateFormat.getInstanceForSkeleton("yMMMMEEEEd", dateLocale)
-                    }
+                    val dayWithoutYear = rememberSmsDateFormatter("MMMMEEEEd", "EEEE، d MMMM")
+                    val dayWithYear = rememberSmsDateFormatter("yMMMMEEEEd", "EEEE، d MMMM y")
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
@@ -272,7 +265,7 @@ internal fun MessageList(
                                         date,
                                         modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium).semantics { heading() },
                                         style = MaterialTheme.typography.labelMedium.copy(
-                                            textDirection = if (persianDate) TextDirection.Rtl else TextDirection.Ltr,
+                                            textDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr,
                                         ),
                                         textAlign = TextAlign.Center,
                                         color = chatPalette().metadata,

@@ -37,6 +37,7 @@ import org.persiansms.app.AppAction
 import org.persiansms.app.R
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
+import org.persiansms.app.data.CalendarMode
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
@@ -51,6 +52,7 @@ import org.persiansms.app.feature.sms.localizedNumber
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
     Language(R.string.language_title, R.drawable.ic_language),
+    Calendar(R.string.calendar_title, R.drawable.ic_calendar),
     Notifications(R.string.notification_settings_title, R.drawable.ic_bell),
     Backup(R.string.sms_backup_title, R.drawable.ic_copy),
     SpamSenders(R.string.sms_spam_senders_title, R.drawable.ic_spam),
@@ -104,6 +106,10 @@ internal fun SettingsScreen(
             AppPanelDivider()
             SettingsRow(SettingsPage.Language.title, SettingsPage.Language.icon, stringResource(language.label())) {
                 onOpen(SettingsPage.Language)
+            }
+            AppPanelDivider()
+            SettingsRow(SettingsPage.Calendar.title, SettingsPage.Calendar.icon, stringResource(settings.calendar.label())) {
+                onOpen(SettingsPage.Calendar)
             }
             AppPanelDivider()
             SettingsRow(
@@ -169,6 +175,18 @@ internal fun LanguageSettings(language: AppLanguage, onAction: (AppAction) -> Un
                 option.label(), selected = language == option,
                 leading = { TonalIcon(if (option == AppLanguage.Device) R.drawable.ic_device else R.drawable.ic_language) },
             ) { onAction(AppAction.ChooseLanguage(option)) }
+        }
+    }
+}
+
+@Composable
+internal fun CalendarSettings(calendar: CalendarMode, onAction: (AppAction) -> Unit) {
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+        CalendarMode.entries.forEach { option ->
+            SettingsChoice(
+                option.label(), selected = calendar == option,
+                leading = { TonalIcon(if (option == CalendarMode.Automatic) R.drawable.ic_language else R.drawable.ic_calendar) },
+            ) { onAction(AppAction.ChooseCalendar(option)) }
         }
     }
 }
@@ -270,6 +288,13 @@ private fun AppLanguage.label(): Int = when (this) {
     AppLanguage.Persian -> R.string.language_persian
     AppLanguage.English -> R.string.language_english
     AppLanguage.Device -> R.string.language_system
+}
+
+@StringRes
+private fun CalendarMode.label(): Int = when (this) {
+    CalendarMode.Automatic -> R.string.calendar_automatic
+    CalendarMode.Persian -> R.string.calendar_persian
+    CalendarMode.Gregorian -> R.string.calendar_gregorian
 }
 
 @StringRes

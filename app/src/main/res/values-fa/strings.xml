@@ -177,6 +177,10 @@
     </plurals>
     <string name="settings_title">تنظیمات</string>
     <string name="language_title">زبان برنامه</string>
+    <string name="calendar_title">تقویم</string>
+    <string name="calendar_automatic">مطابق زبان برنامه</string>
+    <string name="calendar_persian">هجری شمسی</string>
+    <string name="calendar_gregorian">میلادی</string>
     <string name="language_persian">فارسی</string>
     <string name="language_english">English</string>
     <string name="language_system">زبان دستگاه</string>

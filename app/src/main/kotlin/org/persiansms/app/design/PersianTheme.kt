@@ -223,13 +223,21 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
             .firstNotNullOfOrNull { index -> configuredLocales[index]?.takeIf { it.language == language } }
             ?: Locale.forLanguageTag(language)
     }
+    val dateLocale = remember(locale, settings.calendar) {
+        val type = settings.calendar.calendarType
+        when {
+            locale.language == "fa" && (type == null || type == "persian") -> persianDateLocale
+            type == null -> locale
+            else -> Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("ca", type).build()
+        }
+    }
     val isRtl = TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val type = remember(locale, isRtl) { typography(locale, isRtl) }
 
     CompositionLocalProvider(
         LocalAppLocale provides locale,
-        LocalAppDateLocale provides if (locale.language == "fa") persianDateLocale else locale,
+        LocalAppDateLocale provides dateLocale,
         LocalAppDarkTheme provides isDark,
         LocalLayoutDirection provides layoutDirection,
     ) {

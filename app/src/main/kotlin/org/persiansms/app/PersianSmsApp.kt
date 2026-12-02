@@ -91,6 +91,7 @@ import org.persiansms.app.feature.settings.DiagnosticsSettings
 import org.persiansms.app.feature.sms.ClassificationReportSheet
 import org.persiansms.app.feature.settings.AppearanceSettings
 import org.persiansms.app.feature.settings.LanguageSettings
+import org.persiansms.app.feature.settings.CalendarSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsInboxScreen
@@ -125,6 +126,7 @@ private enum class Destination(
     Settings(R.string.tab_settings, R.string.sms_settings_menu_description, depth = 1),
     Appearance(SettingsPage.Appearance.title, depth = 2, settingsPage = SettingsPage.Appearance),
     Language(SettingsPage.Language.title, depth = 2, settingsPage = SettingsPage.Language),
+    Calendar(SettingsPage.Calendar.title, depth = 2, settingsPage = SettingsPage.Calendar),
     Notifications(SettingsPage.Notifications.title, depth = 2, settingsPage = SettingsPage.Notifications),
     Backup(SettingsPage.Backup.title, depth = 2, settingsPage = SettingsPage.Backup),
     SpamSenders(SettingsPage.SpamSenders.title, depth = 2, settingsPage = SettingsPage.SpamSenders),
@@ -368,6 +370,7 @@ private fun AppShell(
                                             }
                                             SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
                                             SettingsPage.Language -> LanguageSettings(language, onAction)
+                                            SettingsPage.Calendar -> CalendarSettings(settings.calendar, onAction)
                                             SettingsPage.Notifications -> NotificationSettingsScreen(
                                                 settings.notifications, smsState, onAction, onSmsAction,
                                             )

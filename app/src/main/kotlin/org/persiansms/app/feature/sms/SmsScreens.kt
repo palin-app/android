@@ -2,6 +2,7 @@ package org.persiansms.app.feature.sms
 
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -1402,10 +1403,30 @@ internal fun localizedNumber(number: Int): String {
 }
 
 @Composable
-internal fun rememberSmsDateFormatter(skeleton: String): LocalizedDateFormat {
+internal fun rememberSmsDateFormatter(skeleton: String, persianPattern: String? = null): LocalizedDateFormat {
     val locale = LocalAppDateLocale.current
-    return remember(skeleton, locale) { LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale) }
+    return remember(skeleton, locale, persianPattern) {
+        val pattern = when {
+            locale.hasEnglishPersianDates() -> when (skeleton) {
+                "MMMd" -> "d MMM"
+                "yMMMd" -> "d MMM y"
+                "yMMMMd" -> "d MMMM y"
+                "MMMMEEEEd" -> "EEEE, d MMMM"
+                "yMMMMEEEEd" -> "EEEE, d MMMM y"
+                "yMMMdHm" -> "d MMM y, HH:mm"
+                "yMMMdhm" -> "d MMM y, h:mm a"
+                else -> null
+            }
+            locale.language == "fa" -> persianPattern
+            else -> null
+        }
+        if (pattern == null) LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale)
+        else SimpleDateFormat(pattern, locale)
+    }
 }
+
+private fun java.util.Locale.hasEnglishPersianDates(): Boolean =
+    language == "en" && getUnicodeLocaleType("ca") == "persian"
 
 @Composable
 internal fun rememberMessageClock(): LocalizedDateFormat {
@@ -1423,6 +1444,11 @@ internal fun rememberMessageClipboard(): ClipboardManager? {
 @Composable
 internal fun smsTime(timestamp: Long): String {
     val locale = LocalAppDateLocale.current
+    if (locale.hasEnglishPersianDates()) {
+        val skeleton = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "yMMMdHm" else "yMMMdhm"
+        val formatter = rememberSmsDateFormatter(skeleton)
+        return remember(timestamp, formatter) { formatter.format(Date(timestamp)) }
+    }
     return remember(timestamp, locale) {
         LocalizedDateFormat.getDateTimeInstance(LocalizedDateFormat.SHORT, LocalizedDateFormat.SHORT, locale)
             .format(Date(timestamp))

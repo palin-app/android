@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
+import org.persiansms.app.data.CalendarMode
 import org.persiansms.app.data.NotificationOption
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -29,6 +30,7 @@ internal sealed interface AppAction {
     data object CompleteOnboarding : AppAction
     data class ChooseTheme(val theme: ThemeMode) : AppAction
     data class ChooseLanguage(val language: AppLanguage) : AppAction
+    data class ChooseCalendar(val calendar: CalendarMode) : AppAction
     data class SetNotificationOption(val option: NotificationOption, val enabled: Boolean) : AppAction
     data object NotificationPermissionRequested : AppAction
     data object DismissNotice : AppAction
@@ -60,6 +62,7 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
         when (action) {
             AppAction.CompleteOnboarding -> save(repository::completeOnboarding)
             is AppAction.ChooseTheme -> save { repository.setTheme(action.theme) }
+            is AppAction.ChooseCalendar -> save { repository.setCalendar(action.calendar) }
             is AppAction.ChooseLanguage -> {
                 if (mutableState.value.settings.languageInitialized) {
                     setLanguage(action.language)

@@ -37,7 +37,7 @@ Spam keeps its SIM scope, search, filters, and tools in the list toolbar. A segm
 
 The Spam tools sheet has separate entries for history scanning, adaptive filtering, and bulk unsubscribe. It shows the current scan and learning status when available. The menu and its tool pages share one sheet, with only the active page visible during transitions and animated height changes. Back from these tools returns to the menu. Bulk unsubscribe still opens directly from its notification. The list toolbar owns the view mode.
 
-Settings opens on an overview with SMS access status, current appearance and language, notification status, backup, and sender rules. Each category has its own page and returns to the overview with Back. Theme previews use the app palettes, and settings retain their existing storage and system permission flows.
+Settings opens on an overview with SMS access status, current appearance, language and calendar, notification status, backup, and sender rules. Each category has its own page and returns to the overview with Back. The date calendar follows the app language by default and can independently use Solar Hijri or Gregorian. Message timestamps and the app layout use their existing sources. Theme previews use the app palettes, and settings retain their existing storage and system permission flows.
 
 The About page uses the shared app branding and version and opens the developer's GitHub profile in an external app.
 

@@ -28,6 +28,12 @@ internal enum class ThemeMode(val key: String) {
 
 private val defaultTheme = ThemeMode.Dark
 
+internal enum class CalendarMode(val key: String, val calendarType: String?) {
+    Automatic("automatic", null),
+    Persian("persian", "persian"),
+    Gregorian("gregorian", "gregory"),
+}
+
 internal data class AppSettings(
     val onboardingComplete: Boolean = false,
     val theme: ThemeMode = defaultTheme,
@@ -35,6 +41,7 @@ internal data class AppSettings(
     val messageTextScale: Float = 1f,
     val notifications: NotificationSettings = NotificationSettings(),
     val notificationPermissionRequested: Boolean = false,
+    val calendar: CalendarMode = CalendarMode.Automatic,
 )
 
 internal data class NotificationSettings(
@@ -100,6 +107,7 @@ internal val messageTextScaleRange = 0.875f..2f
 private val Context.settingsStore by preferencesDataStore(name = "settings")
 private val onboardingKey = booleanPreferencesKey("onboarding_complete")
 private val themeKey = stringPreferencesKey("theme_mode")
+private val calendarKey = stringPreferencesKey("calendar_mode")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
 private val threadCategoriesKey = stringPreferencesKey("thread_categories")
@@ -331,6 +339,9 @@ internal class SettingsRepository(
     suspend fun setTheme(theme: ThemeMode): AppSettings =
         store.edit { it[themeKey] = theme.key }.toSettings()
 
+    suspend fun setCalendar(calendar: CalendarMode): AppSettings =
+        store.edit { it[calendarKey] = calendar.key }.toSettings()
+
     suspend fun markLanguageInitialized(): AppSettings =
         store.edit { it[languageInitializedKey] = true }.toSettings()
 
@@ -362,6 +373,7 @@ internal class SettingsRepository(
     private fun Preferences.toSettings(): AppSettings = AppSettings(
         onboardingComplete = this[onboardingKey] ?: false,
         theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: defaultTheme,
+        calendar = CalendarMode.entries.find { it.key == this[calendarKey] } ?: CalendarMode.Automatic,
         languageInitialized = this[languageInitializedKey] ?: false,
         messageTextScale = this[messageTextScaleKey]?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange) ?: 1f,
         notifications = NotificationSettings(

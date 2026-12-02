@@ -177,6 +177,10 @@
     </plurals>
     <string name="settings_title">Settings</string>
     <string name="language_title">App language</string>
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_automatic">Follow app language</string>
+    <string name="calendar_persian">Persian (Solar Hijri)</string>
+    <string name="calendar_gregorian">Gregorian</string>
     <string name="language_persian">فارسی</string>
     <string name="language_english">English</string>
     <string name="language_system">System default</string>
