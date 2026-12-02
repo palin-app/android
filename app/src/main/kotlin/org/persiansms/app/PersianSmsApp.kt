@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -239,7 +242,7 @@ private fun AppShell(
             (visibleDestination != Destination.Inbox || smsState.route == SmsRoute.Inbox)
         val showBottomNavigation = !wide && primary
         val density = LocalDensity.current
-        var navigationHeight by remember(density) { mutableStateOf(72.dp) }
+        var navigationHeight by remember(density) { mutableStateOf(84.dp) }
         val bottomOverlay = if (showBottomNavigation) navigationHeight else 0.dp
         val menu = menuDestinations.map { destination ->
             SmsMenuItem(destination.title, destination.icon, destination.description) {
@@ -308,6 +311,18 @@ private fun AppShell(
                 }
             }
             if (showBottomNavigation) {
+                val background = MaterialTheme.colorScheme.background
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to background.copy(alpha = 0f),
+                                0.5f to background.copy(alpha = 0.45f),
+                                0.875f to background,
+                                1f to background,
+                            ),
+                        ),
+                )
                 BottomNavigation(
                     visibleDestination,
                     Modifier.align(Alignment.BottomCenter).onSizeChanged {
@@ -324,7 +339,8 @@ private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     Surface(
-        modifier = modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
+        modifier = modifier.widthIn(max = 420.dp).fillMaxWidth()
+            .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp),
         color = colors.surfaceContainer,
         shape = MaterialTheme.shapes.large,
     ) {

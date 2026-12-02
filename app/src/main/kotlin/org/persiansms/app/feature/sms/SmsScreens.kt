@@ -269,7 +269,7 @@ internal fun SmsInboxScreen(
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomOverlay + Space.small),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = Space.compact, bottom = bottomOverlay + Space.small),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
