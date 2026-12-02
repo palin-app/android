@@ -449,12 +449,30 @@ internal class SmsProvider(context: Context) {
             )
         }
 
-    suspend fun findBackedUpSms(message: SmsBackupMessage): Long? = queryWindow(
-        arrayOf(BaseColumns._ID),
-        "${Columns.ADDRESS}=? AND ${Columns.BODY}=? AND ${Columns.DATE}=? AND ${Columns.TYPE}=?",
-        listOf(message.address, message.body, message.date.toString(), message.type.toString()),
-        "${BaseColumns._ID} ASC", 1,
-    ) { it.getLong(0) }.firstOrNull()
+    suspend fun existingBackupMessages(keys: Set<SmsBackupIdentity>): HashSet<SmsBackupIdentity> =
+        suspendCancellableCoroutine { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            continuation.resumeWith(runCatching {
+                continuation.context.ensureActive()
+                val dates = keys.map(SmsBackupIdentity::date).distinct()
+                val matches = HashSet<SmsBackupIdentity>()
+                val selection = "${inClause(Columns.DATE, dates.size)} AND ${Columns.TYPE} IN (1, 2, 5)"
+                checkNotNull(resolver.query(
+                    Sms.CONTENT_URI, backupIdentityProjection, selection,
+                    dates.map(Long::toString).toTypedArray(), null, signal,
+                )).use { cursor ->
+                    while (matches.size < keys.size && cursor.moveToNext()) {
+                        continuation.context.ensureActive()
+                        val key = SmsBackupIdentity(
+                            cursor.getString(0).orEmpty(), cursor.getString(1).orEmpty(), cursor.getLong(2), cursor.getInt(3),
+                        )
+                        if (key in keys) matches.add(key)
+                    }
+                }
+                matches
+            })
+        }
 
     fun insertBackedUpSms(message: SmsBackupMessage): Long {
         val values = baseValues(message.address, message.body, message.date, subscriptionId = -1).apply {
@@ -718,6 +736,7 @@ internal class SmsProvider(context: Context) {
 
     private companion object {
         const val backupSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)"
+        val backupIdentityProjection = arrayOf(Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.TYPE)
         val backupProjection = arrayOf(
             BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.DATE_SENT,
             Columns.TYPE, Columns.READ, Columns.STATUS,

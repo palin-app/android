@@ -26,6 +26,7 @@ internal class SmsBackupEncryption private constructor(
         }
     }
     private val context = header.toByteArray(Charsets.US_ASCII)
+    private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     private var record = 0
 
     fun encrypt(value: String): String = base64(crypt(Cipher.ENCRYPT_MODE, value.toByteArray(Charsets.UTF_8)))
@@ -36,7 +37,7 @@ internal class SmsBackupEncryption private constructor(
     private fun crypt(mode: Int, bytes: ByteArray): ByteArray {
         check(record < Int.MAX_VALUE)
         val nonce = ByteBuffer.allocate(12).put(noncePrefix).putInt(record++).array()
-        return Cipher.getInstance("AES/GCM/NoPadding").run {
+        return cipher.run {
             init(mode, key, GCMParameterSpec(128, nonce))
             updateAAD(context)
             doFinal(bytes)

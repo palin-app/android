@@ -72,6 +72,15 @@ internal class SmsPlatformRegression(private val context: Context) {
                 val scanner = ClassificationRepository(db, access, provider, contacts, lock, scope, adaptive)
                 settings.setNotificationOption(NotificationOption.Previews, true)
                 val incoming = receiveMultipart(transport, sim.id)
+                val backup = SmsBackupMessage(incoming.address, incoming.body, incoming.date, 0, 1, false, -1)
+                val candidates = setOf(
+                    backup.identity,
+                    backup.copy(read = true, spam = true).identity,
+                    backup.copy(date = incoming.date - 1).identity,
+                    backup.copy(type = 2).identity,
+                    backup.copy(body = "Different synthetic message").identity,
+                )
+                check(provider.existingBackupMessages(candidates) == setOf(backup.identity))
                 checkNotification(incoming, notifications, settings)
                 checkOutgoingCallbacks(transport, sim)
                 check(submissions == listOf(outgoingBody))

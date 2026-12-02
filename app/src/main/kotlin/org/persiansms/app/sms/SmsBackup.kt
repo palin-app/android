@@ -6,6 +6,7 @@ import java.io.BufferedReader
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -25,6 +26,8 @@ internal data class SmsBackupMessage(
     val status: Int,
     val spam: Boolean = false,
 ) {
+    val identity: SmsBackupIdentity get() = SmsBackupIdentity(address, body, date, type)
+
     fun encode(): String = JSONObject()
         .put("address", address)
         .put("body", body)
@@ -47,6 +50,8 @@ internal data class SmsBackupMessage(
         }
     }
 }
+
+internal data class SmsBackupIdentity(val address: String, val body: String, val date: Long, val type: Int)
 
 internal data class SmsBackupResult(
     val importing: Boolean,
@@ -143,6 +148,18 @@ internal class SmsBackup(
                     null
                 } else SmsBackupEncryption.open(header, password)
                 var processed = header.length.toLong() + 1
+                val pending = ArrayList<SmsBackupMessage>(PAGE_SIZE)
+                var pendingBytes = 0L
+                suspend fun flush() {
+                    if (pending.isEmpty()) return
+                    restoreBatch(pending) { inserted ->
+                        if (inserted) added++ else duplicates++
+                    }
+                    processed += pendingBytes
+                    if (total > 0) onProgress(backupPercent(processed, total))
+                    pending.clear()
+                    pendingBytes = 0L
+                }
                 if (total > 0) onProgress(0)
                 val lineLimit = if (encryption == null) MAX_LINE_LENGTH else MAX_ENCRYPTED_LINE_LENGTH
                 while (true) {
@@ -152,33 +169,14 @@ internal class SmsBackup(
                     require(json.length <= MAX_LINE_LENGTH)
                     val record = JSONObject(json)
                     if (record.has("end")) {
-                        require(record.getInt("end") == added + duplicates && reader.read() == -1)
+                        require(record.getInt("end") == added + duplicates + pending.size && reader.read() == -1)
+                        flush()
                         break
                     }
-                    require(added + duplicates < MAX_ROWS)
-                    val message = SmsBackupMessage.decode(record)
-                    val inserted = classificationLock.withLock {
-                        ensureActive()
-                        access.requireSmsWrite()
-                        val previous = provider.findBackedUpSms(message)
-                        if (previous != null) return@withLock false
-                        ensureActive()
-                        withContext(NonCancellable) {
-                            val id = provider.insertBackedUpSms(message)
-                            metadata.clearReusedMessageRouting(id)
-                            val senderRule = spamSenderKey(message.address)?.let { metadata.hasSpamSender(it) } == true
-                            if (message.spam || senderRule) {
-                                val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
-                                metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
-                            }
-                        }
-                        true
-                    }
-                    if (inserted) added++ else duplicates++
-                    if (total > 0) {
-                        processed += if (encryption != null) stored.length + 1 else stored.toByteArray(Charsets.UTF_8).size + 1
-                        onProgress(backupPercent(processed, total))
-                    }
+                    require(added + duplicates + pending.size < MAX_ROWS)
+                    pending += SmsBackupMessage.decode(record)
+                    pendingBytes += if (encryption != null) stored.length + 1 else stored.toByteArray(Charsets.UTF_8).size + 1
+                    if (pending.size >= PAGE_SIZE || pendingBytes >= MAX_BATCH_BYTES) flush()
                 }
             }
             onProgress(100)
@@ -189,6 +187,36 @@ internal class SmsBackup(
                 importing = true, messages = added, duplicates = duplicates, failed = true,
                 passwordRejected = error is AEADBadTagException && added + duplicates == 0,
             )
+        }
+    }
+
+    private suspend fun restoreBatch(messages: List<SmsBackupMessage>, onRestored: (Boolean) -> Unit) {
+        classificationLock.withLock {
+            access.requireSmsWrite()
+            val candidates = messages.mapTo(HashSet(), SmsBackupMessage::identity)
+            val seen = provider.existingBackupMessages(candidates)
+            val senderRules = HashMap<String, Boolean>()
+            for (message in messages) {
+                currentCoroutineContext().ensureActive()
+                if (!seen.add(message.identity)) {
+                    onRestored(false)
+                    continue
+                }
+                val senderRule = spamSenderKey(message.address)?.let { sender ->
+                    senderRules.getOrPut(sender) { metadata.hasSpamSender(sender) }
+                } == true
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable) {
+                    access.requireSmsWrite()
+                    val id = provider.insertBackedUpSms(message)
+                    metadata.clearReusedMessageRouting(id)
+                    if (message.spam || senderRule) {
+                        val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
+                        metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
+                    }
+                    onRestored(true)
+                }
+            }
         }
     }
 }
@@ -210,6 +238,7 @@ private fun BufferedReader.readBackupLine(limit: Int): String? {
 private const val BACKUP_HEADER = "PersianSMS Backup 1"
 internal fun isBackupPasswordCharacter(character: Char): Boolean = character in ' '..'~'
 private const val PAGE_SIZE = 100
+private const val MAX_BATCH_BYTES = 2_000_000L
 private const val MAX_ROWS = 500_000
 private const val MAX_LINE_LENGTH = 2_000_000
 private const val MAX_ENCRYPTED_LINE_LENGTH = ((MAX_LINE_LENGTH * 3 + 16 + 2) / 3) * 4
