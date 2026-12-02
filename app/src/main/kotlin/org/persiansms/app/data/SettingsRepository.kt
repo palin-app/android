@@ -3,6 +3,7 @@ package org.persiansms.app.data
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -13,7 +14,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import org.json.JSONArray
 import org.json.JSONObject
+import org.persiansms.app.text.PersianSearch
 
 internal enum class ThemeMode(val key: String) {
     System("system"),
@@ -70,7 +73,11 @@ internal data class InboxPreferences(
     val pinned: Set<Long> = emptySet(),
     val muted: Set<Long> = emptySet(),
     val categories: Map<Long, String> = emptyMap(),
-)
+    val folders: List<String> = emptyList(),
+    val selectedFolder: String? = null,
+) {
+    val folderNames: List<String> = (folders + categories.values).filter(String::isNotBlank).distinct()
+}
 
 internal data class ThreadDraft(val body: String = "")
 
@@ -92,6 +99,8 @@ private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
 private val threadCategoriesKey = stringPreferencesKey("thread_categories")
+private val inboxFoldersKey = stringPreferencesKey("inbox_folders")
+private val inboxFolderKey = stringPreferencesKey("inbox_folder")
 private val inboxSimKey = intPreferencesKey("inbox_sim")
 private val inboxOrderKey = stringPreferencesKey("inbox_order")
 private val inboxReadKey = stringPreferencesKey("inbox_read_filter")
@@ -118,12 +127,17 @@ internal class SettingsRepository(context: Context) {
                     key.toLongOrNull()?.let { id -> id to categories.optString(key) }
                 }.toMap()
             },
+            folders = it.savedInboxFolders(),
+            selectedFolder = it[inboxFolderKey],
         )
     }.distinctUntilChanged()
 
     suspend fun setInboxFilters(filters: InboxFilters) {
         store.edit {
-            if (filters.sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = filters.sim
+            if (filters.sim == null) it.remove(inboxSimKey) else {
+                it[inboxSimKey] = filters.sim
+                it.remove(inboxFolderKey)
+            }
             it[inboxOrderKey] = filters.order.name
             it[inboxReadKey] = filters.read.name
             it[inboxPinnedOnlyKey] = filters.pinnedOnly
@@ -131,7 +145,17 @@ internal class SettingsRepository(context: Context) {
     }
 
     suspend fun setInboxSim(sim: Int?) {
-        store.edit { if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim }
+        store.edit {
+            if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim
+            it.remove(inboxFolderKey)
+        }
+    }
+
+    suspend fun openInboxFolder(name: String) {
+        store.edit {
+            it[inboxFolderKey] = it.ensureInboxFolder(name)
+            it.remove(inboxSimKey)
+        }
     }
 
     suspend fun setThreadsPinned(ids: Set<Long>, pinned: Boolean) {
@@ -159,9 +183,25 @@ internal class SettingsRepository(context: Context) {
     suspend fun setThreadCategory(id: Long, value: String?) {
         store.edit {
             val categories = it[threadCategoriesKey].asJson()
-            if (value == null) categories.remove(id.toString()) else categories.put(id.toString(), value)
+            if (value == null) categories.remove(id.toString()) else categories.put(id.toString(), it.ensureInboxFolder(value))
             it[threadCategoriesKey] = categories.toString()
         }
+    }
+
+    private fun Preferences.savedInboxFolders(): List<String> {
+        val saved = this[inboxFoldersKey] ?: return emptyList()
+        val array = runCatching { JSONArray(saved) }.getOrNull() ?: return emptyList()
+        return List(array.length()) { index -> array.optString(index) }.filter(String::isNotBlank)
+    }
+
+    private fun MutablePreferences.ensureInboxFolder(name: String): String {
+        val saved = savedInboxFolders()
+        val categories = this[threadCategoriesKey].asJson()
+        val normalized = PersianSearch.normalize(name)
+        val folder = (saved.asSequence() + categories.keys().asSequence().map { categories.optString(it) })
+            .firstOrNull { PersianSearch.normalize(it) == normalized } ?: name
+        if (folder !in saved) this[inboxFoldersKey] = JSONArray(saved + folder).toString()
+        return folder
     }
 
     suspend fun forgetThreads(ids: Set<Long>) {

@@ -21,6 +21,7 @@ internal data class SmsConversation(
     val pinned: Boolean = false,
     val filters: InboxFilters = InboxFilters(),
     val individual: Boolean = false,
+    val folder: String? = null,
 ) {
     val listId: Long get() = if (individual) latest.id else latest.threadId
 }

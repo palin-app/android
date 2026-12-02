@@ -10,6 +10,7 @@ import androidx.paging.LoadState
 import androidx.paging.LoadStates
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,19 +93,29 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun conversationPages(spam: Boolean): Flow<PagingData<SmsConversation>> = pages(
         options = { state ->
             state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
+                val folder = state.inboxFolder.takeUnless { spam }
                 InboxOptions(
                     if (spam) state.spamQuery else state.query, state.access.contacts, state.inboxFilters, it.pinned,
                     if (spam) state.spamStartRequest else state.inboxStartRequest,
                     spam && state.spamByMessage,
+                    folder,
+                    folder?.let { name -> it.categories.filterValues { category -> category == name }.keys },
                 )
             }
         },
         query = InboxOptions::query,
-        presentation = { it.copy(contacts = false, pinned = emptySet()) },
+        presentation = { it.copy(contacts = false, pinned = emptySet(), folderThreads = null) },
         searchDelay = 160,
-    ) {
-        if (it.individual) services.paging.spamMessages(it.query, it.contacts, it.filters, it.pinned)
-        else services.paging.conversations(it.query, it.contacts, it.filters, it.pinned, spam)
+    ) { options ->
+        if (options.individual) {
+            services.paging.spamMessages(options.query, options.contacts, options.filters, options.pinned)
+        } else {
+            val conversations = services.paging.conversations(
+                options.query, options.contacts, options.filters, options.pinned, spam, options.folderThreads,
+            )
+            if (options.folder == null) conversations
+            else conversations.map { page -> page.map { it.copy(folder = options.folder) } }
+        }
     }
 
     private fun threadPages(spam: Boolean): Flow<PagingData<SmsMessageRow>> = pages(
@@ -374,10 +385,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     alert(R.string.sms_thread_category_invalid)
                     return
                 }
-                val existing = state.value.inboxPreferences?.categories.orEmpty().values.firstOrNull {
-                    PersianSearch.normalize(it) == normalized
-                }
-                saveThreadSetting(thread.id) { services.settings.setThreadCategory(thread.id, existing ?: cleaned) }
+                saveThreadSetting(thread.id) { services.settings.setThreadCategory(thread.id, cleaned) }
             }
             is SmsAction.SetThreadAppearance -> {
                 val thread = state.value.route as? SmsRoute.Thread ?: return
@@ -421,6 +429,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.EditBody -> edit(whileSending = true) { it.copy(body = action.body) }
             is SmsAction.ApplyInboxFilters -> applyInboxFilters(action.filters)
             is SmsAction.SelectInboxSim -> selectInboxSim(action.id)
+            is SmsAction.SelectInboxFolder -> openInboxFolder(action.name, create = false)
+            is SmsAction.CreateInboxFolder -> openInboxFolder(action.name, create = true)
             is SmsAction.SelectInboxThread -> toggleInboxSelection(action.target)
             SmsAction.ClearInboxSelection -> clearInboxSelection()
             is SmsAction.LoadInboxBlockStatus -> loadInboxBlockStatus(action.target)
@@ -585,6 +595,24 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch {
             try {
                 services.settings.setInboxSim(id)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.settings_write_error)
+            }
+        }
+    }
+
+    private fun openInboxFolder(name: String, create: Boolean) {
+        val preferences = state.value.inboxPreferences ?: return
+        val folder = if (create) name.trim().take(40) else name
+        if (create && PersianSearch.normalize(folder).isBlank()) {
+            alert(R.string.sms_thread_category_invalid)
+            return
+        }
+        if (!create && folder !in preferences.folderNames) return
+        viewModelScope.launch {
+            try {
+                services.settings.openInboxFolder(folder)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)
@@ -1123,6 +1151,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val pinned: Set<Long>,
         val startRequest: Int,
         val individual: Boolean,
+        val folder: String?,
+        val folderThreads: Set<Long>?,
     )
     private data class ThreadOptions(
         val id: Long,

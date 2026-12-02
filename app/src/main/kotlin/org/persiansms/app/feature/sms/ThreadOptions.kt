@@ -172,7 +172,7 @@ internal fun ThreadOptionsButton(
                 }
             }
         }
-        ThreadPanel.Category -> CategoryDialog(category, inbox?.categories.orEmpty().values.distinct(), close) {
+        ThreadPanel.Category -> CategoryDialog(category, inbox?.folderNames.orEmpty(), close) {
             onAction(SmsAction.SetThreadCategory(it))
             close()
         }

@@ -15,7 +15,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,15 +34,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,6 +102,7 @@ import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
@@ -117,6 +118,7 @@ import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.text.PersianSearch
 import java.text.NumberFormat
 import java.util.Date
 
@@ -141,11 +143,12 @@ internal fun SmsInboxScreen(
     } ?: SmsRoute.Inbox
     val query = if (spam) state.spamQuery else state.query
     val individual = spam && state.spamByMessage
+    val folder = state.inboxFolder.takeUnless { spam }
     val inboxScroll = rememberLazyListState()
     val conversations = inboxPages.collectAsLazyPagingItems()
     val scope = rememberCoroutineScope()
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
-    var returnPosition by remember(query, state.inboxFilters, startRequest, individual) {
+    var returnPosition by remember(query, state.inboxFilters, startRequest, individual, folder) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
     val textCache = remember(state.access.read) { SmsTextCache() }
@@ -155,7 +158,7 @@ internal fun SmsInboxScreen(
         else -> null
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
-    ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual")
+    ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual:$folder")
     ResetListOnChange(threadScroll, state.threadQuery)
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     AnimatedPage(
@@ -167,7 +170,7 @@ internal fun SmsInboxScreen(
         when (visibleRoute) {
             SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
                 val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
-                    it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual
+                    it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual || it.folder != folder
                 } == true
                 val waitingForSearch = state.access.read && (
                     state.inboxPreferences == null || !state.simsLoaded ||
@@ -238,6 +241,29 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
+                val showCompose = !spam && state.access.canSend && state.inboxSelection.isEmpty()
+                AnimatedVisibility(
+                    visible = showCompose,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
+                    enter = AppMotion.controlEnter,
+                    exit = AppMotion.controlExit,
+                ) {
+                    val interactions = remember { MutableInteractionSource() }
+                    FloatingActionButton(
+                        onClick = { if (showCompose) onAction(SmsAction.Write) },
+                        modifier = if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        interactionSource = interactions,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.sms_new),
+                            modifier = Modifier.pressFeedback(interactions, showCompose),
+                        )
+                    }
+                }
             }
             is SmsRoute.Thread -> key(visibleRoute.id) {
                 MessageList(
@@ -289,6 +315,12 @@ private fun ConversationList(
         onAction(SmsAction.Search(""))
     }
     val selecting = state.inboxSelection.isNotEmpty()
+    val toolbarPinned by remember(listState) {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            layout.visibleItemsInfo.any { it.key == "inbox-controls" && it.offset <= layout.viewportStartOffset }
+        }
+    }
     BackHandler(searching && !selecting, onBack = closeSearch)
     BackHandler(selecting) { onAction(SmsAction.ClearInboxSelection) }
 
@@ -332,6 +364,7 @@ private fun ConversationList(
                             state = state,
                             updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
                             spam = spam,
+                            floating = !spam && toolbarPinned,
                             onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
                             searching = searching,
                             query = query,
@@ -359,6 +392,11 @@ private fun ConversationList(
                         stringResource(R.string.sms_inbox_filters_empty),
                         Modifier.padding(Space.medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    !spam && state.inboxFolder != null -> MessageEmptyState(
+                        icon = R.drawable.ic_inbox,
+                        title = stringResource(R.string.sms_inbox_folder_empty),
+                        description = stringResource(R.string.sms_inbox_folder_empty_hint),
                     )
                     else -> MessageEmptyState(
                         icon = if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
@@ -514,6 +552,7 @@ private fun InboxToolbar(
     state: SmsUiState,
     updatingResults: Boolean,
     spam: Boolean,
+    floating: Boolean,
     onMenu: () -> Unit,
     searching: Boolean,
     query: String,
@@ -523,6 +562,7 @@ private fun InboxToolbar(
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
+    var creatingFolder by rememberSaveable { mutableStateOf(false) }
     val actions: @Composable () -> Unit = {
         InboxFilterMenu(state, onAction)
         SmsIconButton(
@@ -540,7 +580,8 @@ private fun InboxToolbar(
         )
     }
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = Space.small)
+        Modifier.fillMaxWidth().background(if (spam || searching) colors.background else Color.Transparent)
+            .padding(bottom = Space.small)
             .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
         verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
@@ -567,13 +608,22 @@ private fun InboxToolbar(
                 }
             }
         } else {
+            val container by animateColorAsState(
+                if (floating) colors.surfaceContainerHigh.copy(alpha = 0.94f) else Color.Transparent,
+                tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+                label = "sticky toolbar container",
+            )
             val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
-                Surface(modifier = modifier, shape = CircleShape, color = colors.surfaceContainer) {
+                Surface(modifier = modifier, shape = CircleShape, color = container) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) { actions() }
                 }
+            }
+            val openFolderDialog = {
+                focusManager.clearFocus()
+                creatingFolder = true
             }
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -583,7 +633,7 @@ private fun InboxToolbar(
                         horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InboxSimTabs(state, onAction, Modifier.weight(1f))
+                        InboxTabs(state, container, openFolderDialog, onAction, Modifier.weight(1f))
                         actionGroup(Modifier)
                     }
                 } else {
@@ -591,7 +641,7 @@ private fun InboxToolbar(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(Space.tiny),
                     ) {
-                        InboxSimTabs(state, onAction, Modifier.fillMaxWidth())
+                        InboxTabs(state, container, openFolderDialog, onAction, Modifier.fillMaxWidth())
                         actionGroup(Modifier.fillMaxWidth())
                     }
                 }
@@ -606,46 +656,90 @@ private fun InboxToolbar(
             }
         }
     }
+    if (!spam && creatingFolder) {
+        NewInboxFolderDialog(
+            onDismiss = { creatingFolder = false },
+            onCreate = {
+                creatingFolder = false
+                onAction(SmsAction.CreateInboxFolder(it))
+            },
+        )
+    }
 }
 
 @Composable
-private fun InboxSimTabs(state: SmsUiState, onAction: (SmsAction) -> Unit, modifier: Modifier = Modifier) {
+private fun InboxTabs(
+    state: SmsUiState,
+    container: Color,
+    onAddFolder: () -> Unit,
+    onAction: (SmsAction) -> Unit,
+    modifier: Modifier,
+) {
     val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
+    val folders = state.inboxPreferences?.folderNames.orEmpty()
     val enabled = state.inboxPreferences != null
     val selectedSim = state.inboxFilters.sim
-    Surface(modifier = modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val tabWidth = (maxWidth / (sims.size + 1)).coerceAtLeast(44.dp)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InboxSimTab(
+    val selectedFolder = state.inboxFolder
+    val tabs = rememberLazyListState()
+    val selectedIndex = when {
+        selectedFolder != null -> 1 + sims.size + folders.indexOf(selectedFolder)
+        selectedSim != null -> 1 + sims.indexOfFirst { it.id == selectedSim }
+        else -> 0
+    }
+    LaunchedEffect(selectedFolder, selectedSim, selectedIndex) {
+        val layout = tabs.layoutInfo
+        val selected = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+        if (selected == null || selected.offset < layout.viewportStartOffset ||
+            selected.offset + selected.size > layout.viewportEndOffset
+        ) {
+            tabs.animateScrollToItem(selectedIndex)
+        }
+    }
+    Surface(modifier = modifier, shape = CircleShape, color = container) {
+        BoxWithConstraints {
+            val tabWidth = ((maxWidth - Space.touch) / (sims.size + folders.size + 1)).coerceAtLeast(44.dp)
+            val tab = Modifier.widthIn(min = tabWidth)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                state = tabs,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item("all") {
+                    InboxTab(
                         stringResource(R.string.sms_sim_tab_all),
                         stringResource(R.string.sms_filter_all_sims),
-                        selected = selectedSim == null,
+                        selected = selectedSim == null && selectedFolder == null,
                         enabled = enabled,
-                        modifier = Modifier.widthIn(min = tabWidth),
+                        modifier = tab,
                     ) { onAction(SmsAction.SelectInboxSim(null)) }
-                    for (sim in sims) {
-                        InboxSimTab(
-                            stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                            simLabel(sim),
-                            selected = selectedSim == sim.id,
-                            enabled = enabled,
-                            modifier = Modifier.widthIn(min = tabWidth),
-                        ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
-                    }
+                }
+                items(sims, key = { "sim-${it.id}" }) { sim ->
+                    InboxTab(
+                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
+                        simLabel(sim),
+                        selected = selectedFolder == null && selectedSim == sim.id,
+                        enabled = enabled,
+                        modifier = tab,
+                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                }
+                items(folders, key = { "folder-$it" }) { folder ->
+                    InboxTab(
+                        folder, folder,
+                        selected = selectedFolder == folder,
+                        enabled = enabled,
+                        modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
+                    ) { onAction(SmsAction.SelectInboxFolder(folder)) }
+                }
+                item("new-folder") {
+                    SmsIconButton(R.drawable.ic_add, R.string.sms_inbox_new_folder, onAddFolder, enabled = enabled)
                 }
             }
-            SmsIconButton(R.drawable.ic_add, R.string.sms_new, { onAction(SmsAction.Write) }, enabled = state.access.canSend)
         }
     }
 }
 
 @Composable
-private fun InboxSimTab(
+private fun InboxTab(
     label: String,
     description: String,
     selected: Boolean,
@@ -657,7 +751,7 @@ private fun InboxSimTab(
     val background by animateColorAsState(
         if (selected) colors.primaryContainer else Color.Transparent,
         tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-        label = "SIM tab background",
+        label = "inbox tab background",
     )
     Box(
         modifier = modifier.heightIn(min = Space.touch).clip(CircleShape)
@@ -675,8 +769,33 @@ private fun InboxSimTab(
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun NewInboxFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sms_inbox_new_folder)) },
+        text = {
+            UnicodeTextField(
+                value = name,
+                onValueChange = { if (it.length <= 40) name = it },
+                label = stringResource(R.string.sms_thread_category_new),
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name) }, enabled = PersianSearch.normalize(name).isNotBlank()) {
+                Text(stringResource(R.string.sms_inbox_create_folder))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
+    )
 }
 
 @Composable
