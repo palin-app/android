@@ -376,6 +376,9 @@
         <item quantity="other">پیامک‌های صندوق ورودی در %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
     <string name="sms_thread_options">گزینه‌های گفت‌وگو</string>
+    <string name="sms_thread_style_summary">تم، رنگ‌ها و پس‌زمینه</string>
+    <string name="sms_thread_mute_toggle">بی‌صدا</string>
+    <string name="sms_thread_pin_toggle">سنجاق</string>
     <string name="sms_thread_sound">صدای اعلان</string>
     <string name="sms_thread_sound_default">صدای پیش‌فرض</string>
     <string name="sms_thread_sound_custom">صدای اختصاصی</string>

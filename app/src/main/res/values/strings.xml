@@ -377,6 +377,9 @@
         <item quantity="other">Permanently delete the Inbox messages in the %1$s selected conversations?</item>
     </plurals>
     <string name="sms_thread_options">Conversation options</string>
+    <string name="sms_thread_style_summary">Theme, colors and wallpaper</string>
+    <string name="sms_thread_mute_toggle">Mute</string>
+    <string name="sms_thread_pin_toggle">Pin</string>
     <string name="sms_thread_sound">Notification sound</string>
     <string name="sms_thread_sound_default">Default sound</string>
     <string name="sms_thread_sound_custom">Custom sound</string>
