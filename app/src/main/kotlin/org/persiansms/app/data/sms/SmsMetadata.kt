@@ -321,20 +321,24 @@ internal abstract class SmsMetadataDao {
         AdaptiveRule::class,
         AdaptiveFeedback::class,
         AdaptiveCandidate::class,
+        UnsubscribeCandidate::class,
+        UnsubscribeAttempt::class,
+        UnsubscribeBatch::class,
     ],
     views = [SmsReview::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
     abstract fun metadata(): SmsMetadataDao
     abstract fun classifications(): ClassificationDao
     abstract fun adaptiveSpam(): AdaptiveSpamDao
+    abstract fun bulkUnsubscribe(): BulkUnsubscribeDao
 
     companion object {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -418,6 +422,27 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE adaptive_candidates ADD COLUMN intentKey TEXT")
                 db.execSQL("CREATE INDEX index_adaptive_candidates_intentKey ON adaptive_candidates(intentKey)")
                 db.execSQL("UPDATE adaptive_preferences SET indexedThrough = 0")
+            }
+        }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_candidates (sim INTEGER NOT NULL, recipient TEXT NOT NULL,
+                        address TEXT NOT NULL, messageCount INTEGER NOT NULL, PRIMARY KEY(sim, recipient))""",
+                )
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_attempts (`key` TEXT NOT NULL PRIMARY KEY, batch TEXT NOT NULL,
+                        sim INTEGER NOT NULL, recipient TEXT NOT NULL, address TEXT NOT NULL, messageCount INTEGER NOT NULL,
+                        state TEXT NOT NULL, startedAt INTEGER, incomingThrough INTEGER, sentResult INTEGER,
+                        delivered INTEGER, confirmedAt INTEGER)""",
+                )
+                db.execSQL("CREATE UNIQUE INDEX index_unsubscribe_attempts_sim_recipient ON unsubscribe_attempts(sim, recipient)")
+                db.execSQL("CREATE INDEX index_unsubscribe_attempts_batch_state_key ON unsubscribe_attempts(batch, state, `key`)")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_batch (id INTEGER NOT NULL PRIMARY KEY, token TEXT NOT NULL,
+                        sim INTEGER NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL, stopReason TEXT)""",
+                )
             }
         }
     }

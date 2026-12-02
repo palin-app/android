@@ -65,6 +65,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         .catch { if (it is CancellationException) throw it else alert(R.string.sms_storage_error) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val contacts = services.contacts
+    private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
     private var surface = SmsSurface.Other
     private var foreground = false
     private var pendingRecovery: Job? = null
@@ -140,6 +141,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }.cachedIn(viewModelScope)
 
     init {
+        viewModelScope.launch {
+            unsubscribe.state.collect { bulk -> mutableState.update { it.copy(unsubscribe = bulk) } }
+        }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
         observeThreadPreferences()
@@ -443,6 +447,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
             is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
+            is SmsAction.Unsubscribe -> unsubscribe.onAction(action, state.value.sims.singleOrNull()?.id)
             is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
             SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
             is SmsAction.RetryFailedSms -> {
@@ -881,6 +886,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             try {
                 if (retry != null) {
                     if (services.failedSms(retry.id) == null) return@launch
+                    if (services.isBulkUnsubscribeSms(retry.id)) {
+                        alert(R.string.sms_unsubscribe_retry_blocked)
+                        return@launch
+                    }
                 }
                 val sims = withContext(Dispatchers.IO) { services.access.activeSims() }
                 if (sims.isEmpty()) throw SmsSimUnavailable()

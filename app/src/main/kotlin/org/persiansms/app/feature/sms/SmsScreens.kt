@@ -255,6 +255,7 @@ private fun ConversationList(
             },
             SmsMenuItem(R.string.sms_scan_title) { scanOpen = true },
             SmsMenuItem(R.string.sms_adaptive_title) { adaptiveOpen = true },
+            SmsMenuItem(R.string.sms_unsubscribe_title) { onAction(SmsAction.Unsubscribe.Open) },
         )
         else -> emptyList()
     }
@@ -266,6 +267,9 @@ private fun ConversationList(
     }
     if (adaptiveOpen && spam && state.access.read) {
         AdaptiveSpamDialog(adaptiveSpam, state.adaptiveSpamBusy, onDismiss = { adaptiveOpen = false }, onAction = onAction)
+    }
+    if (spam && state.unsubscribe.open) {
+        BulkUnsubscribeDialog(state, onAction)
     }
     val closeSearch = {
         searchOpen = false

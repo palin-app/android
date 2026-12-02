@@ -340,9 +340,9 @@ internal class SmsProvider(context: Context) {
         read = { it.getLong(0) },
     )
 
-    suspend fun incomingScanPage(after: Long, through: Long, limit: Int): List<ScanSms> =
+    suspend fun incomingScanPage(after: Long, through: Long, limit: Int, includeSim: Boolean = false): List<ScanSms> =
         queryWindow(
-            scanProjection,
+            if (includeSim) scanProjectionWithSim else scanProjection,
             "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
             listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
             ordered = { rows ->
@@ -354,7 +354,10 @@ internal class SmsProvider(context: Context) {
                 }
             },
         ) {
-            ScanSms(it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3))
+            ScanSms(
+                it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3),
+                if (includeSim) it.subscriptionId(4) else null,
+            )
         }
 
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
@@ -485,6 +488,7 @@ internal class SmsProvider(context: Context) {
 
     private companion object {
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
+        val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
             Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,

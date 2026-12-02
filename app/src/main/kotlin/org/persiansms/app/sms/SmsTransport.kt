@@ -16,6 +16,7 @@ import android.telephony.SmsMessage
 import android.telephony.SubscriptionManager
 import android.util.AtomicFile
 import androidx.core.content.IntentCompat
+import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -27,7 +28,7 @@ import org.json.JSONObject
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.OutgoingRequest
 import org.persiansms.app.data.sms.OutgoingSync
-import org.persiansms.app.data.sms.SmsMetadataDao
+import org.persiansms.app.data.sms.SmsMetadataDatabase
 import java.io.File
 import java.io.IOException
 import java.io.Serializable
@@ -44,12 +45,14 @@ internal class SmsTransport(
     private val context: Context,
     private val access: SmsAccessManager,
     private val provider: SmsProvider,
-    private val metadata: SmsMetadataDao,
+    private val database: SmsMetadataDatabase,
     private val notifications: SmsNotifications,
     private val classificationLock: Mutex,
     private val adaptiveSpam: AdaptiveSpamRepository,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
+    private val metadata = database.metadata()
+    private val bulkUnsubscribe = database.bulkUnsubscribe()
     private val mutex = Mutex()
     private val recoveryMutex = Mutex()
     private var recoveryGeneration = 0L
@@ -251,7 +254,8 @@ internal class SmsTransport(
         val id = path[0].toLongOrNull()?.takeIf { it > 0 } ?: return@withContext
         val part = path[1].toIntOrNull()?.takeIf { it in 0 until 255 } ?: return@withContext
         mutex.withLock {
-            if (path.size == 3 && metadata.outgoingRequestKey(id) != path[2]) return@withLock
+            val requestKey = path.getOrNull(2)
+            if (requestKey != null && metadata.outgoingRequestKey(id) != requestKey) return@withLock
             val sent = intent.action == SENT
             val success = when (intent.action) {
                 SENT -> result == Activity.RESULT_OK
@@ -260,7 +264,7 @@ internal class SmsTransport(
             }
             val canSync = access.isDefault()
             recoverOnInterrupt(schedule = canSync) {
-                val changed = if (sent) metadata.recordSent(id, part, success) else metadata.recordDelivery(id, part, success)
+                val changed = storeStatus(id, part, sent, success, result, requestKey)
                 if (changed == 0) return@recoverOnInterrupt true
                 if (!canSync) return@recoverOnInterrupt false
                 val update = metadata.pendingOutgoingUpdates(id - 1, id, 1).singleOrNull()
@@ -270,6 +274,19 @@ internal class SmsTransport(
                 }
                 true
             }
+        }
+    }
+
+    private suspend fun storeStatus(id: Long, part: Int, sent: Boolean, success: Boolean, result: Int, key: String?): Int {
+        val store: suspend () -> Int = {
+            if (sent) metadata.recordSent(id, part, success) else metadata.recordDelivery(id, part, success)
+        }
+        if (key == null || !key.startsWith(BULK_UNSUBSCRIBE_PREFIX) || part != 0) return store()
+        return database.withTransaction {
+            val changed = store()
+            if (sent) bulkUnsubscribe.recordUnsubscribeSent(key, result)
+            else bulkUnsubscribe.recordDelivery(key, success)
+            changed
         }
     }
 
@@ -295,12 +312,14 @@ internal class SmsTransport(
     }
 
     private suspend fun persist(message: IncomingSms, journal: AtomicFile, recover: Boolean = true): Boolean {
+        var storedId: Long? = null
         val complete = classificationLock.withLock {
             val receiptId = if (recover) metadata.receivedSmsId(message.key) else null
             val recovered = if (recover) provider.recoverIncoming(message) else null
             if (receiptId != null && recovered?.id != receiptId) return@withLock true
             val id = recovered?.id ?: traceSmsWork("PersianSMS.incomingTelephony") { provider.insertIncoming(message) }
             val inserted = recovered == null
+            storedId = id
             val excluded = try {
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
@@ -326,6 +345,18 @@ internal class SmsTransport(
                 }
             }
             excluded != null
+        }
+        val id = storedId
+        if (id != null && message.subscriptionId >= 0) {
+            try {
+                if (unsubscribeEvidence(message.body).confirmation) {
+                    smsDestination(message.address)?.let { address ->
+                        bulkUnsubscribe.confirm(message.subscriptionId, unsubscribeRecipient(address), id, message.receivedAt)
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
         }
         if (!complete) return false
         journal.delete()

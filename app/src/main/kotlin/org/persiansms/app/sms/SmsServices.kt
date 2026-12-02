@@ -42,7 +42,8 @@ internal class SmsServices private constructor(context: Context) {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
-    val transport = SmsTransport(context, access, provider, metadata, notifications, classificationLock, adaptiveSpam)
+    val transport = SmsTransport(context, access, provider, database, notifications, classificationLock, adaptiveSpam)
+    val bulkUnsubscribe = BulkUnsubscribeRepository(database, access, provider, transport, background)
     val mms = MmsInbox(context, access, metadata, notifications)
     val blockedNumbers = SmsBlockedNumbers(context)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
@@ -197,6 +198,9 @@ internal class SmsServices private constructor(context: Context) {
     suspend fun failedSms(id: Long): SmsMessageRow? = withContext(Dispatchers.IO) {
         provider.get(id)?.takeIf { it.delivery == SmsDelivery.Failed || it.delivery == SmsDelivery.DeliveryFailed }
     }
+
+    suspend fun isBulkUnsubscribeSms(id: Long): Boolean =
+        metadata.outgoingRequestKey(id)?.startsWith(BULK_UNSUBSCRIBE_PREFIX) == true
 
     suspend fun deleteInboxThreads(threads: Set<Long>) = classificationLock.withLock {
         forEachThreadBatch(threads, inSpam = false) { provider.deleteMessages(it.map(ArchivedPosition::smsId)) }

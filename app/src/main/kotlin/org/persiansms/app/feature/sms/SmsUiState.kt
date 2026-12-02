@@ -13,6 +13,7 @@ import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.UnsubscribeControl
 import org.persiansms.app.sms.key
 import java.util.UUID
 
@@ -70,6 +71,7 @@ internal data class SmsUiState(
     val inboxStartRequest: Int = 0,
     val spamStartRequest: Int = 0,
     val adaptiveSpamBusy: Boolean = false,
+    val unsubscribe: BulkUnsubscribeUiState = BulkUnsubscribeUiState(),
     val restoringSpamNotices: Boolean = false,
     val restoredSpamNoticeCount: Int? = null,
     val sending: Boolean = false,
@@ -159,6 +161,17 @@ internal sealed interface SmsAction {
         data object Reset : Adaptive
     }
     data object PauseSpamHistory : SmsAction
+    sealed interface Unsubscribe : SmsAction {
+        data object Open : Unsubscribe
+        data object Close : Unsubscribe
+        data object Scan : Unsubscribe
+        data class SelectSim(val id: Int) : Unsubscribe
+        data class Toggle(val recipient: String) : Unsubscribe
+        data object TogglePage : Unsubscribe
+        data class Page(val next: Boolean) : Unsubscribe
+        data object Start : Unsubscribe
+        data class Change(val control: UnsubscribeControl) : Unsubscribe
+    }
     data class PickMmsImage(val uri: Uri) : SmsAction
     data object RemoveMmsImage : SmsAction
     data class PreviewMms(val key: String) : SmsAction

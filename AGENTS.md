@@ -38,6 +38,7 @@
 
 - Verify an exhausted provider window independently before completing a history scan. Reconcile stale routing when the provider row date identifies a different message.
 - Batch SMS recovery, retain interrupted work until storage is confirmed, and coalesce redundant retries.
+- Require explicit approval for each bulk unsubscribe batch. Persist each recipient and SIM before sending exactly `11`, wait for the SENT result, and space attempts by at least one second. Stop on platform restrictions, network rejection, or uncertainty. Keep delivery receipts separate from sender confirmation.
 
 ## Verification and Git
 
