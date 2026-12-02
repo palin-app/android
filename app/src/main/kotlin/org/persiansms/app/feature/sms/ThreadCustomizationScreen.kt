@@ -444,7 +444,7 @@ private fun StylePreview(
                     }
                 }
                 Box(
-                    Modifier.fillMaxWidth().height(messageAreaHeight).clipToBounds().background(background)
+                    Modifier.fillMaxWidth().height(messageAreaHeight).roundedMessagePane(style).clipToBounds().background(background)
                         .then(if (!crop) Modifier else Modifier.pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
                                 latestCrop(zoom, 2 * pan.x / size.width.coerceAtLeast(1), 2 * pan.y / size.height.coerceAtLeast(1))

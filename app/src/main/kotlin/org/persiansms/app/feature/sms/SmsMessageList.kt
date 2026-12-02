@@ -42,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -149,10 +148,10 @@ internal fun MessageList(
     val palette = chatPalette()
     val footerColor = visual.background?.let { readableColor(Color(it), palette.metadata) } ?: palette.metadata
     val backplate = palette.background.takeIf { visual.photo != null }
-    val conversationSurface = when (appearance) {
-        ThreadAppearance.Default -> Modifier
-        ThreadAppearance.Calm -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerLow)
-        ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
+    val paneColor = visual.background?.let(::Color) ?: when (appearance) {
+        ThreadAppearance.Default -> null
+        ThreadAppearance.Calm -> scheme.surfaceContainerLow
+        ThreadAppearance.Contrast -> scheme.surfaceContainer
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         Column(Modifier.fillMaxWidth()) {
@@ -181,8 +180,8 @@ internal fun MessageList(
             }
         }
         Box(
-            Modifier.weight(1f).fillMaxWidth().then(conversationSurface)
-                .then(visual.background?.let { Modifier.background(Color(it)) } ?: Modifier),
+            Modifier.weight(1f).fillMaxWidth().roundedMessagePane(visual)
+                .then(paneColor?.let { Modifier.background(it) } ?: Modifier),
         ) {
             ConversationWallpaper(visual, Modifier.matchParentSize())
             when {

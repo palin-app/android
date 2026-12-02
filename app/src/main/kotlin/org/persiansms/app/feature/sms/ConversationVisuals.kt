@@ -12,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -66,6 +67,12 @@ internal fun ConversationHeaderColor(argb: Int?, content: @Composable () -> Unit
         )
     }
 }
+
+@Composable
+internal fun Modifier.roundedMessagePane(style: ConversationStyle): Modifier =
+    if (style.background != null || style.photo != null || style.appearance != ThreadAppearance.Default) {
+        clip(MaterialTheme.shapes.large)
+    } else this
 
 internal data class BubbleColors(val background: Color, val content: Color, val link: Color)
 
