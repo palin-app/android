@@ -41,7 +41,7 @@ Settings opens on an overview with SMS access status, current appearance and lan
 
 The About page uses the shared app branding and version and opens the developer's GitHub profile in an external app.
 
-Diagnostics is opt-in. A bounded queue flushes structured events to private rotating segments off the main thread. The settings page reads matching events in pages and writes explicitly requested exports. Android 11 and later use historical process-exit metadata for fatal crashes and fatal ANRs. Earlier Android versions use a best-effort Java crash marker with a short deadline on the fatal path. Slow SMS operations, routing decisions, history progress, and handled errors emit technical event codes.
+Diagnostics is enabled by default and can be disabled in Settings. A bounded queue flushes structured events to private rotating segments off the main thread. The settings page reads matching events in pages and writes explicitly requested exports. Android 11 and later use historical process-exit metadata for fatal crashes and fatal ANRs. Earlier Android versions use a best-effort Java crash marker with a short deadline on the fatal path. Slow SMS operations, routing decisions, history progress, and handled errors emit technical event codes.
 
 Classification reports rerun the current built-in classifier without changing the message or training the adaptive filter. The preview distinguishes the current classifier decision, the message's observed location, and the user's expected classification. Only an explicitly opted-in excerpt is included, with all words outside a small common-word allowlist replaced.
 

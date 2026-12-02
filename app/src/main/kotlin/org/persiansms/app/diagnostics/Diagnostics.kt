@@ -51,6 +51,8 @@ internal data class DiagnosticFilter(
 
 internal data class DiagnosticPage(val events: List<DiagnosticEvent>, val hasNextPage: Boolean)
 
+private const val ENABLED_SINCE = "enabled_since"
+
 internal class Diagnostics private constructor(private val context: Context) {
     private val worker = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + worker)
@@ -70,9 +72,11 @@ internal class Diagnostics private constructor(private val context: Context) {
     init {
         scope.launch {
             runCatching {
-                _enabled.value = prefs.getLong("enabled_since", 0) > 0L
+                val enabledSince = prefs.getLong(ENABLED_SINCE, -1L).takeIf { it >= 0L }
+                    ?: System.currentTimeMillis().also { check(prefs.edit().putLong(ENABLED_SINCE, it).commit()) }
+                _enabled.value = enabledSince > 0L
                 maintain()
-                if (_enabled.value) recoverExits()
+                if (_enabled.value) recoverExits(enabledSince)
             }
             _revision.update { it + 1 }
             for (first in queue) {
@@ -102,7 +106,7 @@ internal class Diagnostics private constructor(private val context: Context) {
     suspend fun setEnabled(enabled: Boolean) = withContext(worker) {
         if (_enabled.value == enabled) return@withContext
         generation++
-        check(prefs.edit().putLong("enabled_since", if (enabled) System.currentTimeMillis() else 0L).commit())
+        check(prefs.edit().putLong(ENABLED_SINCE, if (enabled) System.currentTimeMillis() else 0L).commit())
         _enabled.value = enabled
     }
 
@@ -225,9 +229,9 @@ internal class Diagnostics private constructor(private val context: Context) {
         file.delete()
     }
 
-    private fun recoverExits() {
+    private fun recoverExits(enabledSince: Long) {
         if (Build.VERSION.SDK_INT >= 30) {
-            recoverSystemExits()
+            recoverSystemExits(enabledSince)
         } else {
             val event = runCatching { DiagnosticEvent.decode(pendingCrash.readFully().toString(Charsets.UTF_8)) }.getOrNull()
             if (event != null && event.timestamp > prefs.getLong("last_exit", 0L)) files.append(listOf(event))
@@ -236,10 +240,10 @@ internal class Diagnostics private constructor(private val context: Context) {
     }
 
     @RequiresApi(30)
-    private fun recoverSystemExits() {
+    private fun recoverSystemExits(enabledSince: Long) {
         val manager = context.getSystemService(ActivityManager::class.java) ?: return
         val since = maxOf(
-            prefs.getLong("enabled_since", 0), prefs.getLong("last_exit", 0),
+            enabledSince, prefs.getLong("last_exit", 0),
             System.currentTimeMillis() - DIAGNOSTIC_RETENTION,
         )
         val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 32).filter { it.timestamp > since }
