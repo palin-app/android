@@ -157,7 +157,6 @@
     <string name="about_title">درباره برنامه</string>
     <string name="about_project_description">پیام‌رسان برنامه پیامک اندروید با فیلتر آفلاین هرزنامه‌های فارسی است. می‌توانید پیام‌های فیلترشده را در بخش هرزنامه ببینید یا برگردانید، گفت‌وگوها را در پوشه‌ها مرتب کنید و از پیامک‌ها پشتیبان رمزدار بگیرید.</string>
     <string name="about_project_owner">صاحب پروژه</string>
-    <string name="about_owner_name">محمدرضا فلاح‌فعال</string>
     <string name="about_owner_github">پروفایل گیت‌هاب</string>
     <string name="about_github_error">گیت‌هاب روی این دستگاه باز نشد.</string>
     <string name="about_version">نسخه %1$s</string>
