@@ -291,6 +291,7 @@
     <string name="sms_unsubscribe_description">Review numbers that ask you to reply with 11. Replies use the SIM that received each message when it can be verified.</string>
     <string name="sms_unsubscribe_access">Sending requires PersianSMS to be the default SMS app with SMS permissions.</string>
     <string name="sms_unsubscribe_scan">Scan SMS history</string>
+    <string name="sms_unsubscribe_rescan">Scan again</string>
     <string name="sms_unsubscribe_scanning">Checking incoming SMS history…</string>
     <string name="sms_unsubscribe_empty">No matching recipients or previous attempts.</string>
     <string name="sms_unsubscribe_choose_sim">Choose a SIM for these messages</string>
@@ -302,6 +303,7 @@
     <string name="sms_unsubscribe_received_on">Received on %1$s</string>
     <string name="sms_unsubscribe_send_from">Send from %1$s</string>
     <string name="sms_unsubscribe_attempt_sim">Last attempt from %1$s</string>
+    <string name="sms_unsubscribe_date_time">%1$s · %2$s</string>
     <string name="sms_unsubscribe_matching_count">Messages with unsubscribe instructions: %1$s</string>
     <plurals name="sms_unsubscribe_card_count">
         <item quantity="one">%1$s message</item>
@@ -361,16 +363,19 @@
     <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
     <string name="sms_unsubscribe_skipped">Skipped</string>
     <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>
-    <string name="sms_unsubscribe_scanned_total">Incoming messages scanned: %1$s</string>
-    <string name="sms_unsubscribe_raw_senders">Distinct senders before validation: %1$s</string>
+    <string name="sms_unsubscribe_scanned_total">Incoming SMS scanned</string>
+    <string name="sms_unsubscribe_matching_total">SMS with unsubscribe instructions</string>
+    <string name="sms_unsubscribe_raw_senders">Unique senders before validation</string>
     <string name="sms_unsubscribe_eligible_short">Eligible</string>
     <string name="sms_unsubscribe_excluded_short">Excluded</string>
     <string name="sms_unsubscribe_show_stats">Scan details</string>
-    <string name="sms_unsubscribe_hide_stats">Hide scan details</string>
-    <string name="sms_unsubscribe_excluded_individual">Individual confirmation required: %1$s</string>
-    <string name="sms_unsubscribe_excluded_ambiguous">Ambiguous instruction: %1$s</string>
-    <string name="sms_unsubscribe_excluded_no_reply">Reply prohibited by the message: %1$s</string>
-    <string name="sms_unsubscribe_excluded_invalid">Invalid or unsupported destination: %1$s</string>
+    <string name="sms_unsubscribe_stats_expanded">Expanded</string>
+    <string name="sms_unsubscribe_stats_collapsed">Collapsed</string>
+    <string name="sms_unsubscribe_exclusion_reasons">Exclusion reasons</string>
+    <string name="sms_unsubscribe_excluded_individual">Individual approval</string>
+    <string name="sms_unsubscribe_excluded_ambiguous">Ambiguous instruction</string>
+    <string name="sms_unsubscribe_excluded_no_reply">No reply allowed</string>
+    <string name="sms_unsubscribe_excluded_invalid">Invalid destination</string>
     <string name="sms_unsubscribe_selected">Selected</string>
     <string name="sms_unsubscribe_no_reply">The instruction conflicts with a no-reply notice.</string>
 </resources>
