@@ -303,13 +303,7 @@ internal class SmsPagingRepository(
 
         suspend fun collectMatches(candidates: List<SmsMessageRow>) {
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
-            if (boundary == null && !newer) {
-                for (row in candidates) {
-                    if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
-                }
-            } else {
-                resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam)
-            }
+            resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam)
             val representatives = candidates.filter { heads[it.threadId] == it.key }
             if (newer) representatives.mapTo(excluded, SmsMessageRow::threadId) else excluded += threads
             while (excluded.size > 256) excluded.remove(excluded.first())

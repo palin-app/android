@@ -210,7 +210,8 @@ internal fun SmsInboxScreen(
                     if (waitingForSearch) return@LaunchedEffect
                     val index = snapshotFlow {
                         if (conversations.loadState.refresh is LoadState.Loading) null
-                        else conversations.itemSnapshotList.items.indexOfFirst { it.listId == position.id }
+                        else conversations.itemSnapshotList.items.distinctBy(SmsConversation::listId)
+                            .indexOfFirst { it.listId == position.id }
                     }.filterNotNull().first()
                     if (index >= 0) {
                         val retryRows = listOf(conversations.loadState.refresh, conversations.loadState.prepend)
@@ -397,7 +398,10 @@ private fun ConversationList(
     val fullDate = rememberSmsDateFormatter("yMMMd")
     val clock = rememberMessageClock()
     val page = conversations.itemSnapshotList
-    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsConversation::listId) }
+    val visibleIndices = remember(page) {
+        val duplicates = duplicateRowIndices(page.items, SmsConversation::listId)
+        page.indices.filterNot(duplicates::contains)
+    }
     val folder = state.inboxFolder.takeUnless { spam }
     val bottomPadding = if (state.access.read && !selecting && (!showEmpty || showCompose)) 88.dp else Space.medium
     LazyColumn(
@@ -498,13 +502,18 @@ private fun ConversationList(
             state.access.read -> {
                 pagingBoundary(conversations, newer = true)
                 items(
-                    page.size,
-                    key = { index -> if (index in duplicates) "inbox-duplicate-$index" else page[index]?.listId ?: "inbox-placeholder-$index" },
-                    contentType = { index -> page[index]?.let { if (it.individual) "message" else "conversation" } },
+                    visibleIndices.size,
+                    key = { index -> page[visibleIndices[index]]?.listId ?: "inbox-placeholder-$index" },
+                    contentType = { index -> page[visibleIndices[index]]?.let { if (it.individual) "message" else "conversation" } },
                 ) { index ->
-                    val conversation = (if (conversations.itemSnapshotList === page) conversations[index] else page[index])
-                        ?: return@items
-                    if (index in duplicates) return@items
+                    val sourceIndex = visibleIndices[index]
+                    val conversation = if (conversations.itemSnapshotList === page) {
+                        if (index == visibleIndices.lastIndex && sourceIndex < page.lastIndex) {
+                            conversations[page.lastIndex]
+                        }
+                        conversations[sourceIndex]
+                    } else page[sourceIndex]
+                    if (conversation == null) return@items
                     val itemMotion = Modifier.animateItem(
                         fadeInSpec = null,
                         placementSpec = spring(
@@ -528,14 +537,14 @@ private fun ConversationList(
                         )
                         return@items
                     }
-                    val previous = if (index > 0) page[index - 1] else null
-                    val next = if (index + 1 < page.size) page[index + 1] else null
+                    val previous = visibleIndices.getOrNull(index - 1)?.let(page::get)
+                    val next = visibleIndices.getOrNull(index + 1)?.let(page::get)
                     val sectionGap = previous != null && previous.pinned != conversation.pinned
                     val startsSection = sectionGap || index == 0 && conversations.loadState.prepend.endOfPaginationReached
                     val endsSection = if (next != null) {
                         next.pinned != conversation.pinned
                     } else {
-                        index == page.size - 1 && conversations.loadState.append.endOfPaginationReached
+                        index == visibleIndices.lastIndex && conversations.loadState.append.endOfPaginationReached
                     }
                     ConversationRow(
                         conversation = conversation,
@@ -552,6 +561,9 @@ private fun ConversationList(
                     )
                 }
                 pagingBoundary(conversations, newer = false)
+                if (conversations.loadState.append is LoadState.Loading) {
+                    item("inbox-older-loading", "loading") { InlineLoadingProgress(loading = true) }
+                }
             }
         }
     }
