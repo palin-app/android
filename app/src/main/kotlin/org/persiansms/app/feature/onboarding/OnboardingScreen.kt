@@ -31,14 +31,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
@@ -60,7 +58,6 @@ internal fun OnboardingScreen(
     onRequestAccess: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
     val scope = rememberCoroutineScope()
@@ -95,7 +92,6 @@ internal fun OnboardingScreen(
             }
             HorizontalPager(
                 state = pager,
-                reverseLayout = rtl,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) { page ->
@@ -149,8 +145,7 @@ internal fun OnboardingScreen(
                 ) {
                     if (step != OnboardingStep.Spam) {
                         AppIconButton(
-                            if (rtl) R.drawable.ic_arrow_forward else R.drawable.ic_back,
-                            R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
+                            R.drawable.ic_back, R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
                         )
                     }
                     Button(
@@ -174,7 +169,7 @@ internal fun OnboardingScreen(
                         )
                         if (!last) {
                             Box(Modifier.padding(start = Space.small)) {
-                                AppIcon(if (rtl) R.drawable.ic_back else R.drawable.ic_arrow_forward)
+                                AppIcon(R.drawable.ic_arrow_forward)
                             }
                         }
                     }
