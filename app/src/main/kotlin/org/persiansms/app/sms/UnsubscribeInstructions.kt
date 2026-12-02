@@ -247,7 +247,7 @@ private const val routeMarker = """(?:به(?: ?(?:سر ?شماره|شماره|ک
 private const val self = """(?:همین ?شماره|این ?شماره|this (?:number|sender)|هذا ?الرقم)"""
 private const val targetValue = """(?:$self(?![\p{L}\p{N}])|[^\s،|؛!?؟]{1,64})"""
 private const val routeValue = """$routeMarker[ :=،]{0,12}$targetValue"""
-private val route = Regex("""^$routeGap(?:$sendAction$routeGap)?$routeMarker[ :=،]{0,12}($targetValue)?""")
+private val route = Regex("""^$routeGap(?:$sendAction$routeGap|را +)?$routeMarker[ :=،]{0,12}($targetValue)?""")
 private val sameSender = Regex(self)
 private val replyAction = Regex("""^$contextGap$sendAction(?![\p{L}\p{N}])""")
 private val domainSuffix = Regex("""^(?:[a-z][^\s،؛|]*|\.[a-z][^\s،؛|]*|/(?![0-9])[^\s،؛|]*)""")

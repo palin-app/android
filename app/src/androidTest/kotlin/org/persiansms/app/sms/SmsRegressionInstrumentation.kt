@@ -16,13 +16,21 @@ import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.SmsFeedback
 import org.persiansms.app.data.sms.SmsMetadataDatabase
+import org.persiansms.app.data.sms.UnsubscribeAttempt
+import org.persiansms.app.data.sms.UnsubscribeBatch
+import org.persiansms.app.data.sms.UnsubscribeCandidate
+import org.persiansms.app.data.sms.UnsubscribeSenderEvidence
+import kotlinx.coroutines.flow.first
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.text.PersianSearch
 
 class SmsRegressionInstrumentation : Instrumentation() {
+    private var selectedTest: String? = null
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        selectedTest = arguments?.getString("case")
         start()
     }
 
@@ -35,7 +43,9 @@ class SmsRegressionInstrumentation : Instrumentation() {
             "recoveredIdClearsRouting" to suspend { recoveredIdClearsRouting() },
             "historyTailKeepsCheckpoint" to suspend { historyTailKeepsCheckpoint() },
             "essentialMessagesAndSearch" to suspend { essentialMessagesAndSearch() },
-        )
+            "unsubscribeInstructions" to suspend { unsubscribeFixtures() },
+            "unsubscribeRoom" to suspend { unsubscribeRoom() },
+        ).filter { selectedTest == null || it.first == selectedTest }
         val failures = tests.mapNotNull { (name, test) ->
             try {
                 test()
@@ -49,6 +59,59 @@ class SmsRegressionInstrumentation : Instrumentation() {
             putInt("passed", tests.size - failures.size)
             putString("failures", failures.joinToString())
         })
+    }
+
+    private fun unsubscribeFixtures() {
+        val sender = "10001234"
+        val texts = listOf(
+            "لغو11", "لغو ۱۱", "لَغْو‌ ١١", "لغو: ۱ ۱", "لغو １１",
+            "برای لغو عدد ۱۱ را بفرستید", "عدد ۱۱ را برای لغو بفرستید",
+            "unsubscribe: reply 11", "reply 11 to unsubscribe", "لإلغاء الاشتراك أرسل ١١",
+        )
+        for ((i, body) in texts.withIndex()) {
+            check(unsubscribeInstructions(body, sender).any { it.command == "11" && it.eligibility == UnsubscribeEligibility.Bulk }) {
+                "Positive fixture ${i + 1}"
+            }
+        }
+        for ((i, body) in listOf("کد تایید ۱۱", "شماره لغو: ۱۱", "لغو ۱۱۰", "لغو ۱۱.۵", "لغو ۱۱ تومان", "لغو off", "لغو https://example.invalid", "به این پیامک پاسخ ندهید. لغو ۱۱").withIndex()) {
+            check(unsubscribeInstructions(body, sender).none { it.eligibility != UnsubscribeEligibility.Review }) { "Negative fixture ${i + 1}" }
+        }
+        check(unsubscribeInstructions("برای لغو ۱۱ را به شماره ۳۰۰۰۱۲۳۴ ارسال کنید", sender).any { it.eligibility == UnsubscribeEligibility.Individual }) { "Explicit destination" }
+        check(unsubscribeAddress("000000") == null)
+        check(unsubscribeRecipient("+989120000000") == unsubscribeRecipient("09120000000"))
+        check(confirmsUnsubscribe("اشتراک شما لغو شد"))
+        check(!confirmsUnsubscribe("برای لغو عضویت ۱۱ ارسال کنید"))
+    }
+
+    private suspend fun unsubscribeRoom() {
+        val db = Room.inMemoryDatabaseBuilder(targetContext, SmsMetadataDatabase::class.java).build()
+        try {
+            val dao = db.bulkUnsubscribe()
+            dao.saveSenderEvidence(listOf(
+                UnsubscribeSenderEvidence(1, "1000", false, true),
+                UnsubscribeSenderEvidence(2, "1000", true, false),
+                UnsubscribeSenderEvidence(1, "2000", true, true),
+            ))
+            dao.saveCandidates(listOf(1 to "1000", 2 to "1000", 1 to "2000").map { (sim, key) ->
+                UnsubscribeCandidate(sim, key, key, 1, key, key, key, 1, 1, 0, 4, "bulk")
+            })
+            dao.excludeNonPromotionalCandidates()
+            dao.recommendPromotionalCandidates()
+            check(dao.selectionCatalog().map { it.sourceSim to it.recommended } == listOf(1 to false, 2 to true))
+            dao.saveBatch(UnsubscribeBatch(token = "fixture", total = 2))
+            dao.addAttempts((1..2).map { UnsubscribeAttempt("attempt-$it", "fixture", it, "1000", "1000", 1, it) })
+            check(dao.begin("attempt-1", 10, 4) == 1)
+            check(dao.begin("attempt-1", 11, 4) == 0)
+            dao.recover()
+            check(dao.progress().first()?.let { it.status == "stopped" && it.uncertain == 1 } == true)
+            dao.recordUnsubscribeSent("attempt-1", Activity.RESULT_OK)
+            dao.recordDelivery("attempt-1", true)
+            check(dao.progress().first()?.let { it.sent == 1 && it.uncertain == 0 } == true)
+            check(dao.cancel("fixture"))
+            check(dao.next("fixture") == null)
+        } finally {
+            db.close()
+        }
     }
 
     private suspend fun reusedIdClearsRouting() = withRepository { db, repository ->

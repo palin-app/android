@@ -249,7 +249,13 @@ internal class BulkUnsubscribeRepository(
                     }
                     true
                 }
-                UnsubscribeControl.Cancel -> dao.cancel(batch.token)
+                UnsubscribeControl.Cancel -> {
+                    val cancelled = dao.cancel(batch.token)
+                    if (cancelled && foregroundToken == null) {
+                        BulkUnsubscribeService.request(context, batch.token, action)
+                    }
+                    cancelled
+                }
             }
         }
     }
