@@ -66,6 +66,15 @@ internal val LocalAppDarkTheme = staticCompositionLocalOf { false }
 internal val DarkUnreadBadge = Color(0xFFC44E1E)
 private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
+internal object DarkChatColors {
+    val incoming = Color(0xFF454545)
+    val outgoing = Color(0xFF00806B)
+    val link = Color(0xFF85B6FF)
+    val metadata = Color(0xFF9E9E9E)
+    val composer = Color(0xFF262626)
+    val sim = Color(0xFFFFB33A)
+}
+
 private fun typography(locale: Locale, isRtl: Boolean): Typography {
     val persian = locale.language == "fa"
     val font = if (persian) vazirmatn else FontFamily.Default

@@ -145,6 +145,11 @@ internal fun UnicodeTextField(
             }
         }
         if (compactMessage) {
+            val containerColor = when {
+                !enabled -> colors.surfaceContainerLow
+                LocalAppDarkTheme.current -> DarkChatColors.composer
+                else -> colors.surfaceContainerHigh
+            }
             BasicTextField(
                 value = current,
                 onValueChange = edit,
@@ -158,10 +163,7 @@ internal fun UnicodeTextField(
                 decorationBox = { input ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                            .background(
-                                if (enabled) colors.surfaceContainerHigh else colors.surfaceContainerLow,
-                                MaterialTheme.shapes.medium,
-                            )
+                            .background(containerColor, MaterialTheme.shapes.medium)
                             .padding(start = Space.compact, end = if (icon == null) Space.compact else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
