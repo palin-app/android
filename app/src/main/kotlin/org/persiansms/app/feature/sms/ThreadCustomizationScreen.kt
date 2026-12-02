@@ -453,7 +453,7 @@ private fun StylePreview(
                     ConversationWallpaper(style, Modifier.matchParentSize(), preview = true)
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = style.messageSideInset, vertical = Space.tiny)
+                        Modifier.fillMaxSize().padding(horizontal = Space.small, vertical = Space.tiny)
                             .verticalScroll(rememberScrollState(), enabled = !crop),
                         verticalArrangement = Arrangement.spacedBy(style.spacing.dp, Alignment.CenterVertically),
                     ) {
