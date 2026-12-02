@@ -492,10 +492,9 @@ private fun DailyInboxCard(
         contentColor = contentColor,
     ) {
         Column(
-            Modifier.padding(Space.medium).semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(Space.tiny),
+            Modifier.padding(horizontal = Space.compact, vertical = Space.small).semantics(mergeDescendants = true) {},
         ) {
-            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.small),
@@ -508,7 +507,7 @@ private fun DailyInboxCard(
                 Text(
                     if (count == null) "—" else localizedNumber(count),
                     modifier = Modifier.weight(1f).then(countModifier),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleLarge,
                 )
                 Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(Space.gutter))
             }
