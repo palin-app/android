@@ -62,8 +62,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.itemContentType
-import androidx.paging.compose.itemKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
@@ -77,7 +75,6 @@ import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
-import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.copySensitive
@@ -127,8 +124,13 @@ internal fun MessageList(
     }
     BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
-    val staleMessages = messages.itemCount > 0 && messages.peek(0)?.threadId != thread.id
-    ScreenLoading(state.access.read && (staleMessages || messages.isLoadingFirstPage() || state.threadActionRunning))
+    val messageCount = messages.itemCount
+    val staleMessages = messageCount > 0 && messages.peek(0)?.threadId != thread.id
+    val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
+    val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
+    if (openingMessage != null && !staleMessages && messageCount > 0) {
+        LaunchedEffect(openingMessage.id) { onAction(SmsAction.ThreadHistoryLoaded(openingMessage.id)) }
+    }
     val appearance = state.threadPreferences.appearance
     val scheme = MaterialTheme.colorScheme
     val conversationSurface = when (appearance) {
@@ -159,10 +161,9 @@ internal fun MessageList(
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
-                staleMessages -> Unit
-                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Loading -> Unit
-                messages.itemCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
-                messages.itemCount == 0 -> Text(
+                preview == null && (staleMessages || messageCount == 0 && messages.loadState.refresh is LoadState.Loading) -> Unit
+                preview == null && messageCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
+                preview == null && messageCount == 0 -> Text(
                     stringResource(
                         when {
                             state.threadQuery.isNotBlank() -> R.string.sms_no_matches
@@ -194,7 +195,7 @@ internal fun MessageList(
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
                     val revealSpec = remember { tween<Float>(160) }
-                    if ((target == null || positioned) && !state.threadSelectionMode) {
+                    if (preview == null && (target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
                     LazyColumn(
@@ -207,15 +208,15 @@ internal fun MessageList(
                             vertical = Space.small,
                         ),
                     ) {
-                        pagingBoundary(messages, newer = true)
+                        if (preview == null) pagingBoundary(messages, newer = true)
                         items(
-                            messages.itemCount,
-                            key = messages.itemKey(SmsMessageRow::id),
-                            contentType = messages.itemContentType { it.delivery == SmsDelivery.Received },
+                            if (preview != null) 1 else messageCount,
+                            key = { index -> (preview ?: messages.peek(index))?.id ?: "placeholder-$index" },
+                            contentType = { index -> (preview ?: messages.peek(index))?.delivery == SmsDelivery.Received },
                         ) { index ->
-                            val message = messages[index] ?: return@items
-                            val older = if (index + 1 < messages.itemCount) messages.peek(index + 1)?.date else null
-                            val startsDay = if (older == null) messages.loadState.append.endOfPaginationReached else
+                            val message = preview ?: messages[index] ?: return@items
+                            val older = if (preview == null && index + 1 < messageCount) messages.peek(index + 1)?.date else null
+                            val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
                                 remember(calendar, message.date, older) {
                                     calendar.timeInMillis = message.date
                                     val day = calendar.get(Calendar.JULIAN_DAY)
@@ -251,16 +252,20 @@ internal fun MessageList(
                                 )
                             }
                         }
-                        pagingBoundary(messages, newer = false)
+                        if (preview == null) {
+                            pagingBoundary(messages, newer = false)
+                        } else if (!staleMessages && messages.loadState.refresh is LoadState.Error) {
+                            item("opening-retry", "retry") { ErrorRow(messages::retry) }
+                        }
                     }
-                    if (target == null || positioned) {
+                    if (preview == null && (target == null || positioned)) {
                         ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
                     }
                 }
             }
         }
-        if (!thread.spam && state.access.canSend && state.threadReplyAllowed == true && !state.threadSelectionMode) {
-            ComposeControls(state, onAction, editRecipient = false)
+        if (!thread.spam && state.access.canSend && state.threadReplyAllowed != false && !state.threadSelectionMode) {
+            ComposeControls(state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true)
         }
     }
 }

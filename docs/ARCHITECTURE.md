@@ -19,6 +19,8 @@ Modal sheets use Material motion and defer programmatic navigation until the hid
 
 ## Message paths
 
+The first send opens the conversation with its persisted outgoing row already visible and replaces it by the same item key when history arrives. The composer stays visible while reply eligibility loads, and send stays disabled until that check succeeds.
+
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.
 
 - `SmsTransport` journals an incoming delivery in private storage before writing it to Telephony. Room records the receipt and routing metadata. A fresh insert clears routing owned by an earlier message if Telephony reused its ID. Recovery replays pending operations using receipt keys and provider checks and preserves routing already assigned to the recovered message. The journal is removed after metadata completion. Replay streams journal names when platform support is available, processes outgoing status in bounded batches, and checks that a stored receipt still identifies the matching provider row. A conflicting provider date on archived routing also identifies reuse during replay or a history scan.

@@ -424,6 +424,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.DismissInboxDelete -> mutableState.update { it.copy(inboxDelete = emptyList()) }
             is SmsAction.MessagesVisible -> markVisible(action)
+            is SmsAction.ThreadHistoryLoaded -> mutableState.update {
+                if (it.openingMessage?.id == action.openingMessageId) it.copy(openingMessage = null) else it
+            }
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
             SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
@@ -465,7 +468,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun show(route: SmsRoute, draft: SmsDraft, external: Boolean = false) {
+    private fun show(
+        route: SmsRoute,
+        draft: SmsDraft,
+        external: Boolean = false,
+        openingMessage: SmsMessageRow? = null,
+    ) {
         val current = state.value
         val leaving = (current.route as? SmsRoute.Thread)?.takeUnless { it.spam }
         val entering = (route as? SmsRoute.Thread)?.takeUnless { it.spam }
@@ -478,7 +486,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             val nextThread = (route as? SmsRoute.Thread) ?: (route as? SmsRoute.Composer)?.parent
             val sameThread = nextThread != null && nextThread == previousThread
             it.copy(
-                route = route, draft = restored, sendSimOptions = emptyList(),
+                route = route, draft = restored, sendSimOptions = emptyList(), openingMessage = openingMessage,
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
                 threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
                 threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false,
@@ -866,7 +874,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             threadSendRefresh.tryEmit(thread.id)
         } else if (!retry) {
-            show(SmsRoute.Thread(message.threadId, message.address), SmsDraft(address = message.address))
+            show(
+                SmsRoute.Thread(message.threadId, message.address),
+                SmsDraft(address = message.address),
+                openingMessage = message,
+            )
         }
     }
 

@@ -39,6 +39,7 @@ internal data class SmsUiState(
     val recipientsFailed: Boolean = false,
     val recipientQuery: String = "",
     val route: SmsRoute = SmsRoute.Inbox,
+    val openingMessage: SmsMessageRow? = null,
     val draft: SmsDraft = SmsDraft(),
     val query: String = "",
     val simsLoaded: Boolean = false,
@@ -149,6 +150,7 @@ internal sealed interface SmsAction {
     data object ConfirmInboxDelete : SmsAction
     data object DismissInboxDelete : SmsAction
     data class MessagesVisible(val threadId: Long, val rows: List<VisibleSms>) : SmsAction
+    data class ThreadHistoryLoaded(val openingMessageId: Long) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction
     data object RestoreSpamNotices : SmsAction

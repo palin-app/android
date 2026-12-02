@@ -67,7 +67,12 @@ internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 }
 
 @Composable
-internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, editRecipient: Boolean) {
+internal fun ComposeControls(
+    state: SmsUiState,
+    onAction: (SmsAction) -> Unit,
+    editRecipient: Boolean,
+    sendAllowed: Boolean = true,
+) {
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
     val editingMessage = !state.sending || state.canEditWhileSending
@@ -117,7 +122,7 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
                 onClick = {
                     if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
-                enabled = !state.sending &&
+                enabled = sendAllowed && !state.sending &&
                     draft.body.isNotBlank() && draft.address.isNotBlank(),
                 modifier = Modifier.size(56.dp),
                 shape = MaterialTheme.shapes.medium,
