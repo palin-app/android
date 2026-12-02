@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,7 @@ import org.persiansms.app.data.NotificationSettings
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.AppSwitchIndicator
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.feature.sms.SmsAction
@@ -99,10 +99,6 @@ private fun NotificationToggle(@StringRes label: Int, checked: Boolean, enabled:
         horizontalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
         Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-        )
+        AppSwitchIndicator(checked, enabled)
     }
 }

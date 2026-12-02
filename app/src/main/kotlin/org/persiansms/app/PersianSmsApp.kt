@@ -71,7 +71,6 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
-import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.unreadBadgeColor
 import org.persiansms.app.design.DestinationRow
@@ -146,7 +145,10 @@ private enum class HomeItem(
     Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
 }
 
-private val menuDestinations = listOf(Destination.Spam, Destination.Settings)
+private val menuDestinations = listOf(
+    Destination.Spam to R.drawable.ic_spam,
+    Destination.Settings to R.drawable.ic_settings,
+)
 
 @Composable
 internal fun PersianSmsApp(
@@ -423,11 +425,9 @@ private fun AppShell(
                     maxWidth = 480.dp,
                     showDragHandle = true,
                 ) { enabled, dismissThen ->
-                    for (destination in menuDestinations) {
-                        AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
-                            DestinationRow(destination.title, destination.description, icon = null, enabled = enabled) {
-                                dismissThen { selected = destination }
-                            }
+                    for ((destination, icon) in menuDestinations) {
+                        DestinationRow(destination.title, destination.description, icon, enabled = enabled, card = true) {
+                            dismissThen { selected = destination }
                         }
                     }
                 }

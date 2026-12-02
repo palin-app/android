@@ -103,8 +103,8 @@
     <string name="sms_expand_message">Show full message</string>
     <string name="sms_collapse_message">Show message preview</string>
     <string name="sms_more_options">More options</string>
-    <string name="sms_spam_menu_description">Review filtered messages and manage spam tools</string>
-    <string name="sms_settings_menu_description">Change appearance, language, and notifications</string>
+    <string name="sms_spam_menu_description">Filtered messages and spam tools</string>
+    <string name="sms_settings_menu_description">Appearance, language, calendar, and notifications</string>
     <string name="sms_close_search">Close search</string>
     <string name="sms_filter_unread">Unread</string>
     <string name="sms_pick_contact">Pick a contact</string>

@@ -19,7 +19,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
+import org.persiansms.app.design.AppSwitchIndicator
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.data.sms.AdaptiveSpamState
@@ -274,6 +274,6 @@ private fun AdaptiveToggle(title: String, description: String, checked: Boolean,
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        AppSwitchIndicator(checked, enabled)
     }
 }

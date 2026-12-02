@@ -21,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
+import org.persiansms.app.design.AppSwitchIndicator
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
@@ -133,7 +133,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        Switch(checked = pinnedOnly, onCheckedChange = null)
+                        AppSwitchIndicator(pinnedOnly)
                     }
                 }
             }

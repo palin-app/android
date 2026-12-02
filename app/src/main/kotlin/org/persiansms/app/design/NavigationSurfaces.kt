@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -233,23 +234,40 @@ internal fun DestinationRow(
     @StringRes description: Int?,
     @DrawableRes icon: Int?,
     enabled: Boolean = true,
+    card: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, color = Color.Transparent, contentColor = colors.onSurface) {
+    val shape = if (card) MaterialTheme.shapes.large else RectangleShape
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = shape,
+        color = if (card) colors.surfaceContainer else Color.Transparent,
+        contentColor = colors.onSurface,
+        border = if (card) BorderStroke(1.dp, colors.outlineVariant) else null,
+    ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                .padding(horizontal = Space.medium, vertical = Space.small),
+                .padding(horizontal = Space.medium, vertical = if (card) Space.compact else Space.small),
             horizontalArrangement = Arrangement.spacedBy(Space.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
-                Icon(painterResource(icon), null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                if (card) TonalIcon(icon)
+                else Icon(painterResource(icon), null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             }
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (card) Space.tiny else 0.dp),
+            ) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
                 if (description != null) {
-                    Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text(
+                        stringResource(description),
+                        style = if (card) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
                 }
             }
             Icon(

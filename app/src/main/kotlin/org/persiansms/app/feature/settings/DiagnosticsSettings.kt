@@ -12,21 +12,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,13 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -53,6 +44,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
+import org.persiansms.app.design.AppSwitchIndicator
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.diagnostics.DiagnosticCategory
@@ -67,7 +59,6 @@ import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.feature.sms.rememberSmsDateFormatter
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.UnicodeTextField
-import org.persiansms.app.design.unreadBadgeColor
 import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,7 +80,6 @@ internal fun DiagnosticsSettings() {
     var pendingEnabled by remember { mutableStateOf<Boolean?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     val colors = MaterialTheme.colorScheme
-    val recordingAccent = unreadBadgeColor()
     val recording = pendingEnabled ?: enabled
     val clock = rememberSmsDateFormatter("yMMMdHm")
 
@@ -158,20 +148,7 @@ internal fun DiagnosticsSettings() {
                     Text(stringResource(R.string.diagnostics_enable), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.diagnostics_retention), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Switch(
-                        checked = recording,
-                        onCheckedChange = null,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = recordingAccent,
-                            checkedThumbColor = Color.White,
-                            checkedIconColor = recordingAccent,
-                        ),
-                        thumbContent = if (recording) {
-                            { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) }
-                        } else null,
-                    )
-                }
+                AppSwitchIndicator(recording)
             }
         }
         UnicodeTextField(
