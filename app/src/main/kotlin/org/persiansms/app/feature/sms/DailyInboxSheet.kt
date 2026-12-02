@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import java.util.Date
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
@@ -63,6 +63,8 @@ internal fun DailyInboxSheet(
     onDismiss: () -> Unit,
 ) {
     val messages = pages.collectAsLazyPagingItems()
+    val page = messages.itemSnapshotList
+    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsMessageRow::id) }
     val clock = rememberMessageClock()
     val summary = state.dailyInbox
     val colors = MaterialTheme.colorScheme
@@ -76,7 +78,7 @@ internal fun DailyInboxSheet(
             contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
-            if (messages.itemCount == 0) {
+            if (page.isEmpty()) {
                 item("status", "status") {
                     when (refresh) {
                         is LoadState.Loading -> LoadingListPlaceholder(inSelectionPanel = true)
@@ -89,8 +91,13 @@ internal fun DailyInboxSheet(
                 }
             } else {
                 pagingBoundary(messages, newer = true)
-                items(messages.itemCount, key = messages.itemKey(SmsMessageRow::id), contentType = { "message" }) { index ->
-                    val message = messages[index] ?: return@items
+                items(
+                    page.size,
+                    key = { index -> if (index in duplicates) "daily-duplicate-$index" else page[index]?.id ?: "daily-placeholder-$index" },
+                    contentType = { "message" },
+                ) { index ->
+                    val message = (if (messages.itemSnapshotList === page) messages[index] else page[index]) ?: return@items
+                    if (index in duplicates) return@items
                     val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision)
                     val expanded = expandedId == message.id
                     val shape = MaterialTheme.shapes.large

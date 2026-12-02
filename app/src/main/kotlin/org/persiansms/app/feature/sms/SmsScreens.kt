@@ -191,7 +191,7 @@ internal fun SmsInboxScreen(
     ) { visibleRoute ->
         when (visibleRoute) {
             SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
-                val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
+                val outdated = conversations.itemSnapshotList.items.firstOrNull()?.let {
                     it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual || it.folder != folder
                 } == true
                 val waitingForSearch = state.access.read && (
@@ -397,6 +397,7 @@ private fun ConversationList(
     val fullDate = rememberSmsDateFormatter("yMMMd")
     val clock = rememberMessageClock()
     val page = conversations.itemSnapshotList
+    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsConversation::listId) }
     val folder = state.inboxFolder.takeUnless { spam }
     val bottomPadding = if (state.access.read && !selecting && (!showEmpty || showCompose)) 88.dp else Space.medium
     LazyColumn(
@@ -498,11 +499,12 @@ private fun ConversationList(
                 pagingBoundary(conversations, newer = true)
                 items(
                     page.size,
-                    key = { index -> page[index]?.listId ?: "inbox-placeholder-$index" },
+                    key = { index -> if (index in duplicates) "inbox-duplicate-$index" else page[index]?.listId ?: "inbox-placeholder-$index" },
                     contentType = { index -> page[index]?.let { if (it.individual) "message" else "conversation" } },
                 ) { index ->
                     val conversation = (if (conversations.itemSnapshotList === page) conversations[index] else page[index])
                         ?: return@items
+                    if (index in duplicates) return@items
                     val itemMotion = Modifier.animateItem(
                         fadeInSpec = null,
                         placementSpec = spring(
@@ -1447,6 +1449,11 @@ internal fun smsTime(timestamp: Long): String {
         LocalizedDateFormat.getDateTimeInstance(LocalizedDateFormat.SHORT, LocalizedDateFormat.SHORT, locale)
             .format(Date(timestamp))
     }
+}
+
+internal fun <T> duplicateRowIndices(rows: List<T>, id: (T) -> Long): Set<Int> = buildSet {
+    val seen = HashSet<Long>(rows.size)
+    rows.forEachIndexed { index, row -> if (!seen.add(id(row))) add(index) }
 }
 
 internal fun LazyPagingItems<*>.isLoadingFirstPage(): Boolean =

@@ -131,6 +131,7 @@ internal fun MessageList(
     BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val page = messages.itemSnapshotList
+    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsMessageRow::id) }
     val messageCount = page.size
     val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
@@ -242,11 +243,14 @@ internal fun MessageList(
                         if (preview == null) pagingBoundary(messages, newer = true)
                         items(
                             if (preview != null) 1 else messageCount,
-                            key = { index -> (preview ?: page[index])?.id ?: "placeholder-$index" },
+                            key = { index ->
+                                if (preview == null && index in duplicates) "message-duplicate-$index"
+                                else (preview ?: page[index])?.id ?: "placeholder-$index"
+                            },
                             contentType = { index -> (preview ?: page[index])?.delivery == SmsDelivery.Received },
                         ) { index ->
                             val message = preview ?: if (messages.itemSnapshotList === page) messages[index] else page[index]
-                            if (message == null) return@items
+                            if (message == null || preview == null && index in duplicates) return@items
                             val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
                             val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
                                 remember(calendar, message.date, older) {
