@@ -1,4 +1,23 @@
-# Static security review
+# Security review
+
+## 2 December 2026 follow-up
+
+The review used MASVS-PLATFORM, STORAGE, PRIVACY, NETWORK and CODE for the source and build checks. The review included the merged manifests, SMS permission boundaries, notification actions, provider queries, inbound parsing, the unsubscribe queue and recovery, and app-owned storage. [OWASP MASVS](https://mas.owasp.org/MASVS/) [OWASP MASTG](https://mas.owasp.org/MASTG/) [Android security risks](https://developer.android.com/privacy-and-security/risks/)
+
+| Severity | Finding and change |
+| --- | --- |
+| Medium | Debug Compose preview tooling exposed an unprotected activity. The debug manifest now requires Android's `DUMP` permission for that entry point. |
+| Medium | The SMS send path checked access before asynchronous work. It now rechecks immediately before dispatch. Confirmed deletions also check the current default SMS role and read permission at the service boundary before provider writes. |
+| Medium | An outgoing callback without a request key could be accepted for a keyed SMS record. Callbacks now require the stored request identity to match. Delivery reports also enforce supported formats and input size before decoding. |
+| Low | A redacted notification still offered an OTP clipboard action. With previews disabled, the app now omits it and checks the current preview preference before honoring an existing copy action. |
+
+The source review found parameter bindings in the examined Room and Telephony queries. SMS bodies live in Telephony, with pending receipts temporarily in private no-backup files. Drafts and queue metadata use private DataStore and Room storage. A scan of the current tracked source found no matches for the tested credential patterns. OSV returned no advisory matches for the 363 distinct locked Maven and npm package versions queried. The wrapper JAR matched Gradle's published SHA-256. [OSV query API](https://google.github.io/osv.dev/post-v1-querybatch/) [Gradle checksums](https://gradle.org/release-checksums/)
+
+Eight JVM tests passed. Fourteen instrumentation cases passed on each of API 24 and API 37 using isolated emulators, synthetic fixtures, and mocked SMS submission. The compiled APK checks confirmed API 24 support, no `INTERNET` permission, and backup and device-transfer exclusions. The unsigned release APK had SMS role components disabled and omitted the SMS send and receive permissions. `pnpm dev` installed and launched debug on API 37.
+
+Residual risks include clipboard access on Android 7 through 9, device or platform compromise, and carrier or OEM differences. Cross-app attack execution, targeted input fuzzing and classifier evasion, permission revocation during a live operation, real carrier operations, backup restore on OEM devices, and production signing were outside the executed checks. [Android clipboard handling](https://developer.android.com/privacy-and-security/risks/secure-clipboard-handling)
+
+## Earlier static review
 
 The review covered Android entry points, callbacks, message transport, file handling, notifications, private storage, Room queries and migrations, build inputs, and local Git history. It used the MASVS platform, storage, code and privacy areas as a review baseline. [OWASP MASVS](https://mas.owasp.org/MASVS/03-Using_the_MASVS/).
 

@@ -313,12 +313,17 @@ internal class SmsServices private constructor(context: Context) {
         metadata.outgoingRequestKey(id)?.startsWith(BULK_UNSUBSCRIBE_PREFIX) == true
 
     suspend fun deleteInboxThreads(threads: Set<Long>) = classificationLock.withLock {
-        forEachThreadBatch(threads, inSpam = false) { provider.deleteMessages(it.map(ArchivedPosition::smsId)) }
+        access.requireSmsWrite()
+        forEachThreadBatch(threads, inSpam = false) {
+            access.requireSmsWrite()
+            provider.deleteMessages(it.map(ArchivedPosition::smsId))
+        }
     }
 
     suspend fun deleteInboxMessages(threadId: Long, ids: Set<Long>) = classificationLock.withLock {
         for (batch in ids.chunked(100)) {
             val archived = metadata.archivedIds(batch).toHashSet()
+            access.requireSmsWrite()
             provider.deleteMessages(threadId, batch.filterNot(archived::contains).toSet())
         }
     }

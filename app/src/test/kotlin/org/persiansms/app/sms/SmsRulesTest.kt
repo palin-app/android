@@ -3,10 +3,20 @@ package org.persiansms.app.sms
 import org.junit.Test
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.classification.Classification
+import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.text.PersianSearch
 
 class SmsRulesTest {
+    @Test(timeout = 2_000)
+    fun oversizedTextDoesNotTriggerSensitiveActions() {
+        val text = "ن".repeat(MAX_OUTGOING_SMS_LENGTH + 1)
+        check(text.length > ClassificationText.MAX_LENGTH)
+        check(!OfflineMessageClassifier.classify(text, "fixture").archive)
+        check(AuthenticationDetector.codeForCopy(text) == null)
+        check(analyzeUnsubscribe(text, "1000").let { !it.confirmation && it.instructions.isEmpty() })
+    }
+
     @Test
     fun campaignRegressions() {
         val affected = listOf(

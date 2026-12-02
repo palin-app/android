@@ -33,6 +33,7 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     COPY -> {
+                        if (!services.settings.load().notifications.previews) return@launch
                         val message = path[1].toLongOrNull()?.takeIf { it > 0 }?.let(services.provider::get)
                         if (message?.threadId != threadId || message.delivery != SmsDelivery.Received) return@launch
                         if (services.metadata.notificationExcludedIds(listOf(message.id)).isNotEmpty()) return@launch
@@ -93,7 +94,10 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
 }
 
 internal fun ClipboardManager.copySensitive(label: String, value: String) {
-    val clip = ClipData.newPlainText(label, value)
-    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-    setPrimaryClip(clip)
+    setPrimaryClip(sensitiveClip(label, value))
 }
+
+internal fun sensitiveClip(label: String, value: String): ClipData =
+    ClipData.newPlainText(label, value).apply {
+        description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    }

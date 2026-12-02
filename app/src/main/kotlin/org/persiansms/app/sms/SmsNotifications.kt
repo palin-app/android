@@ -289,7 +289,7 @@ internal class SmsNotifications(
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
                 .build(),
         )
-        if (AuthenticationDetector.codeForCopy(latest.body) != null) {
+        if (options.previews && AuthenticationDetector.codeForCopy(latest.body) != null) {
             builder.addAction(
                 action(localized.getString(R.string.sms_copy_otp), SmsNotificationActionReceiver.COPY, threadId, latest.id.toString()).build(),
             )

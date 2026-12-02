@@ -84,6 +84,14 @@ internal class SmsAccessManager(private val context: Context) {
         }
     }
 
+    fun requireSmsWrite() {
+        if (!isDefault() || !has(Manifest.permission.READ_SMS)) throw SecurityException()
+    }
+
+    fun requireSmsSend() {
+        if (!snapshot().canSend) throw SecurityException()
+    }
+
     fun activeSims(): List<SmsSim> {
         if (!has(Manifest.permission.READ_PHONE_STATE)) return emptyList()
         return context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()

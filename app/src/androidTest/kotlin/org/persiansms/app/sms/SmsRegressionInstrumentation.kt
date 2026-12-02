@@ -1,10 +1,15 @@
 package org.persiansms.app.sms
 
+import android.Manifest
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Bundle
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -66,6 +71,8 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "migrationPreservesArchive" to suspend { migrationPreservesArchive() },
                 "settingsAndDrafts" to suspend { settingsAndDrafts() },
                 "adaptiveFeedback" to suspend { adaptiveFeedback() },
+                "platformDeclarations" to suspend { platformDeclarations() },
+                "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
             ))
             if (syntheticTelephony) {
                 add("syntheticTelephony" to suspend { SmsPlatformRegression(targetContext).run() })
@@ -326,6 +333,50 @@ class SmsRegressionInstrumentation : Instrumentation() {
         check(repository.state.first().rules.single().protects)
         check(!repository.completeIncoming(IncomingReceipt("promo-veto", 73), analysis, row.address, 3))
         check(db.metadata().archivedIds(listOf(73)).isEmpty())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun platformDeclarations() {
+        val context = targetContext
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_ACTIVITIES or PackageManager.GET_RECEIVERS or PackageManager.GET_SERVICES or
+                PackageManager.GET_PROVIDERS or PackageManager.GET_PERMISSIONS or PackageManager.MATCH_DISABLED_COMPONENTS,
+        )
+        val prefix = "${context.packageName}."
+        val activities = info.activities.orEmpty().filter { it.exported }.associate { it.name.removePrefix(prefix) to it.permission }
+        check(activities == mapOf(
+            "PersianLauncher" to null,
+            "EnglishLauncher" to null,
+            "DeviceLanguageLauncher" to null,
+            "ComposeSmsActivity" to null,
+            "androidx.compose.ui.tooling.PreviewActivity" to Manifest.permission.DUMP,
+        ))
+        val receivers = info.receivers.orEmpty().filter { it.name.startsWith(prefix) && it.exported }
+            .associate { it.name.removePrefix(prefix) to it.permission }
+        check(receivers == mapOf(
+            "sms.SmsDeliverReceiver" to Manifest.permission.BROADCAST_SMS,
+            "sms.SmsRoleCompatibilityReceiver" to Manifest.permission.BROADCAST_WAP_PUSH,
+            "sms.SmsRoleChangeReceiver" to Manifest.permission.BROADCAST_SMS,
+        ))
+        val services = info.services.orEmpty().filter { it.name.startsWith(prefix) && it.exported }
+            .associate { it.name.removePrefix(prefix) to it.permission }
+        check(services == mapOf("sms.RespondViaMessageService" to Manifest.permission.SEND_RESPOND_VIA_MESSAGE))
+        check(info.providers.orEmpty().none { it.exported || it.grantUriPermissions })
+        check(Manifest.permission.INTERNET !in info.requestedPermissions.orEmpty())
+        check(checkNotNull(info.applicationInfo).flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0)
+    }
+
+    private fun composeAndClipboardLimits() {
+        val text = "متن آزمایشی ۴۲"
+        val request = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", "+15550100101", null))
+            .putExtra(Intent.EXTRA_TEXT, text)
+        check(SmsComposeRequest.from(request)?.body == text)
+        check(SmsComposeRequest.from(Intent(request).setAction(Intent.ACTION_VIEW)) == null)
+        check(SmsComposeRequest.from(Intent(request).putExtra(Intent.EXTRA_TEXT, "x".repeat(MAX_OUTGOING_SMS_LENGTH + 1))) == null)
+        val clip = sensitiveClip("Synthetic code", "۱۲۳۴۵۶")
+        check(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        check(clip.getItemAt(0).text == "۱۲۳۴۵۶")
     }
 
     private fun otpAnalysis() = OfflineMessageClassifier.analyze(

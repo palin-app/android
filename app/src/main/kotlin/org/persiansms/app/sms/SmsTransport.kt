@@ -213,7 +213,7 @@ internal class SmsTransport(
             mutex.withLock {
                 val normalized = requireNotNull(smsDestination(address))
                 require(body.length <= MAX_OUTGOING_SMS_LENGTH && body.isNotBlank())
-                check(access.snapshot().canSend)
+                access.requireSmsSend()
                 val subscriptionId = access.resolveSim(selectedSim) ?: throw SmsSimUnavailable()
                 val manager = access.manager(subscriptionId)
                 val parts = manager.divideMessage(body)
@@ -235,6 +235,7 @@ internal class SmsTransport(
                     val sent = ArrayList(parts.indices.map { callback(id, it, false, requestKey) })
                     val delivered = ArrayList(parts.indices.map { callback(id, it, true, requestKey) })
                     if (validateSim?.invoke() == false) throw SmsSimUnavailable()
+                    access.requireSmsSend()
                     submit(manager, normalized, parts, sent, delivered)
                     message
                 } catch (error: Exception) {
@@ -262,7 +263,7 @@ internal class SmsTransport(
         val part = path[1].toIntOrNull()?.takeIf { it in 0 until 255 } ?: return@withContext
         mutex.withLock {
             val requestKey = path.getOrNull(2)
-            if (requestKey != null && metadata.outgoingRequestKey(id) != requestKey) return@withLock
+            if (metadata.outgoingRequestKey(id) != requestKey) return@withLock
             val sent = intent.action == SENT
             val success = when (intent.action) {
                 SENT -> result == Activity.RESULT_OK
@@ -403,8 +404,8 @@ internal class SmsTransport(
 
     private fun deliveryResult(intent: Intent, result: Int): Boolean? {
         if (result != Activity.RESULT_OK) return false
-        val pdu = intent.getByteArrayExtra("pdu") ?: return null
-        val format = intent.getStringExtra("format") ?: return null
+        val pdu = intent.getByteArrayExtra("pdu")?.takeIf { it.size in 1..MAX_SMS_PDU_BYTES } ?: return null
+        val format = intent.getStringExtra("format")?.takeIf { it == "3gpp" || it == "3gpp2" } ?: return null
         val report = SmsMessage.createFromPdu(pdu, format) ?: return null
         val status = report.status
         return if (format == "3gpp2") {
