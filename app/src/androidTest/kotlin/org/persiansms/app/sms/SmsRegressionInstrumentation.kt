@@ -73,6 +73,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "adaptiveFeedback" to suspend { adaptiveFeedback() },
                 "platformDeclarations" to suspend { platformDeclarations() },
                 "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
+                "encryptedBackup" to suspend { encryptedBackup() },
             ))
             if (syntheticTelephony) {
                 add("syntheticTelephony" to suspend { SmsPlatformRegression(targetContext).run() })
@@ -372,6 +373,26 @@ class SmsRegressionInstrumentation : Instrumentation() {
         check(info.providers.orEmpty().none { it.exported || it.grantUriPermissions })
         check(Manifest.permission.INTERNET !in info.requestedPermissions.orEmpty())
         check(checkNotNull(info.applicationInfo).flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0)
+    }
+
+    private fun encryptedBackup() {
+        val vector = backupKeyApi24("password".toCharArray(), "salt".toByteArray(), rounds = 2)
+        check(vector.joinToString("") { "%02x".format(it) } ==
+            "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43")
+        val password = "رمز پشتیبان آزمایشی".toCharArray()
+        val writer = SmsBackupEncryption.create(password)
+        val message = """{"body":"پیام آزمایشی"}"""
+        val first = writer.encrypt(message)
+        val end = writer.encrypt("""{"end":1}""")
+        check(!first.contains("آزمایشی"))
+        val reader = SmsBackupEncryption.open(writer.header, password)
+        check(reader.decrypt(first) == message)
+        check(reader.decrypt(end) == """{"end":1}""")
+        val reordered = SmsBackupEncryption.open(writer.header, password)
+        check(runCatching { reordered.decrypt(end) }.exceptionOrNull() is javax.crypto.AEADBadTagException)
+        val wrongPassword = SmsBackupEncryption.open(writer.header, "Incorrect password".toCharArray())
+        check(runCatching { wrongPassword.decrypt(first) }.exceptionOrNull() is javax.crypto.AEADBadTagException)
+        password.fill('\u0000')
     }
 
     private fun composeAndClipboardLimits() {

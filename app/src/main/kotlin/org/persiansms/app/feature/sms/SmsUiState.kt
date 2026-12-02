@@ -58,6 +58,7 @@ internal data class SmsUiState(
     val inboxUnread: Int = 0,
     val backupBusy: Boolean = false,
     val backupResult: SmsBackupResult? = null,
+    val backupRequest: SmsBackupRequest? = null,
     val spamSenders: List<String> = emptyList(),
     val updatingSpamSender: Boolean = false,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
@@ -112,6 +113,10 @@ internal data class SmsUiState(
         }
 }
 
+internal data class SmsBackupRequest(val uri: Uri, val spamOnly: Boolean? = null) {
+    val importing: Boolean get() = spamOnly == null
+}
+
 internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long)
 
 internal fun SmsConversation.inboxTarget() = InboxTarget(latest.threadId, latest.address, latest.id)
@@ -143,6 +148,8 @@ internal sealed interface SmsAction {
     data object PickBackupSource : SmsAction
     data class ExportBackup(val uri: Uri, val spamOnly: Boolean) : SmsAction
     data class ImportBackup(val uri: Uri) : SmsAction
+    class SubmitBackupPassword(val password: CharArray) : SmsAction
+    data object DismissBackupPassword : SmsAction
     data class SetSpamSender(val address: String, val enabled: Boolean) : SmsAction
     data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false, val spam: Boolean = false) : SmsAction
     data object ShowThreadDetails : SmsAction

@@ -45,6 +45,8 @@ Opening a conversation marks its existing messages as read in the current inbox 
 
 Settings offers file exports for all completed SMS history or only messages currently in Spam. The versioned file streams SMS text, timestamps, direction, read and delivery state, and Spam membership. Import appends supported inbox, sent, and failed rows to Telephony and skips existing matches. Device-specific SIM IDs, drafts, and pending sends are excluded. Imports require the default SMS role and use an explicit Android document selection.
 
+Version 2 backups protect each ordered record and the end marker with AES-256-GCM. A per-file salt and PBKDF2-HMAC-SHA256 derive the key from the password, and a per-file random prefix and record counter form each nonce. The plaintext version 1 format remains importable.
+
 Explicit sender rules use normalized sender IDs and a separate Room table introduced in database version 16. Enabling a rule archives existing matching messages and silences newly received SMS while the app holds the default role. Revoking a rule returns messages archived by that rule. Independently archived messages retain their provenance. Sender rules are independent of adaptive learning and system number blocking.
 
 The daily inbox and spam cards remain visible across conversation folders and SIM tabs and show totals across the inbox. They open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.

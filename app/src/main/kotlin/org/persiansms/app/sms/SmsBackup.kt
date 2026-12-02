@@ -3,6 +3,7 @@ package org.persiansms.app.sms
 import android.content.ContentResolver
 import android.net.Uri
 import java.io.BufferedReader
+import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -46,7 +47,13 @@ internal data class SmsBackupMessage(
     }
 }
 
-internal data class SmsBackupResult(val importing: Boolean, val messages: Int, val duplicates: Int = 0, val failed: Boolean = false)
+internal data class SmsBackupResult(
+    val importing: Boolean,
+    val messages: Int,
+    val duplicates: Int = 0,
+    val failed: Boolean = false,
+    val passwordRejected: Boolean = false,
+)
 
 internal class SmsBackup(
     private val resolver: ContentResolver,
@@ -55,12 +62,14 @@ internal class SmsBackup(
     private val access: SmsAccessManager,
     private val classificationLock: Mutex,
 ) {
-    suspend fun export(uri: Uri, spamOnly: Boolean): SmsBackupResult = withContext(Dispatchers.IO) {
+    suspend fun export(uri: Uri, spamOnly: Boolean, password: CharArray): SmsBackupResult = withContext(Dispatchers.IO) {
         var saved = 0
         try {
             check(access.snapshot().read)
+            require(password.size in 12..128)
+            val encryption = SmsBackupEncryption.create(password)
             checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.appendLine(BACKUP_HEADER)
+                writer.appendLine(encryption.header)
                 val through = provider.latestSmsId()
                 var after = 0L
                 while (after < through) {
@@ -77,13 +86,13 @@ internal class SmsBackup(
                             check(saved < MAX_ROWS)
                             val line = message.encode()
                             check(line.length <= MAX_LINE_LENGTH)
-                            writer.appendLine(line)
+                            writer.appendLine(encryption.encrypt(line))
                             saved++
                         }
                     }
                     after = rows.last().first
                 }
-                writer.appendLine(JSONObject().put("end", saved).toString())
+                writer.appendLine(encryption.encrypt(JSONObject().put("end", saved).toString()))
             }
             SmsBackupResult(importing = false, messages = saved)
         } catch (error: Exception) {
@@ -92,18 +101,34 @@ internal class SmsBackup(
         }
     }
 
-    suspend fun import(uri: Uri): SmsBackupResult = withContext(Dispatchers.IO) {
+    suspend fun requiresPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        checkNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use { reader ->
+            val header = checkNotNull(reader.readBackupLine(limit = 128))
+            require(header == BACKUP_HEADER || header.startsWith(SmsBackupEncryption.PREFIX))
+            header != BACKUP_HEADER
+        }
+    }
+
+    suspend fun import(uri: Uri, password: CharArray? = null): SmsBackupResult = withContext(Dispatchers.IO) {
         var added = 0
         var duplicates = 0
         try {
             access.requireSmsWrite()
             checkNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use { reader ->
-                require(reader.readBackupLine() == BACKUP_HEADER)
+                val header = checkNotNull(reader.readBackupLine(limit = 128))
+                val encryption = if (password == null) {
+                    require(header == BACKUP_HEADER)
+                    null
+                } else SmsBackupEncryption.open(header, password)
+                val lineLimit = if (encryption == null) MAX_LINE_LENGTH else MAX_ENCRYPTED_LINE_LENGTH
                 while (true) {
                     ensureActive()
-                    val record = JSONObject(checkNotNull(reader.readBackupLine()))
+                    val stored = checkNotNull(reader.readBackupLine(lineLimit))
+                    val json = encryption?.decrypt(stored) ?: stored
+                    require(json.length <= MAX_LINE_LENGTH)
+                    val record = JSONObject(json)
                     if (record.has("end")) {
-                        require(record.getInt("end") == added + duplicates && reader.readBackupLine() == null)
+                        require(record.getInt("end") == added + duplicates && reader.read() == -1)
                         break
                     }
                     require(added + duplicates < MAX_ROWS)
@@ -127,18 +152,21 @@ internal class SmsBackup(
             SmsBackupResult(importing = true, messages = added, duplicates = duplicates)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            SmsBackupResult(importing = true, messages = added, duplicates = duplicates, failed = true)
+            SmsBackupResult(
+                importing = true, messages = added, duplicates = duplicates, failed = true,
+                passwordRejected = error is AEADBadTagException && added + duplicates == 0,
+            )
         }
     }
 }
 
-private fun BufferedReader.readBackupLine(): String? {
+private fun BufferedReader.readBackupLine(limit: Int): String? {
     val line = StringBuilder()
     while (true) {
         val next = read()
         if (next == -1) return line.takeIf { it.isNotEmpty() }?.toString()?.removeSuffix("\r")
         if (next == '\n'.code) return line.toString().removeSuffix("\r")
-        require(line.length < MAX_LINE_LENGTH)
+        require(line.length < limit)
         line.append(next.toChar())
     }
 }
@@ -147,4 +175,5 @@ private const val BACKUP_HEADER = "PersianSMS Backup 1"
 private const val PAGE_SIZE = 100
 private const val MAX_ROWS = 500_000
 private const val MAX_LINE_LENGTH = 2_000_000
+private const val MAX_ENCRYPTED_LINE_LENGTH = ((MAX_LINE_LENGTH * 3 + 16 + 2) / 3) * 4
 private const val MAX_TIMESTAMP = 253_402_300_799_999L

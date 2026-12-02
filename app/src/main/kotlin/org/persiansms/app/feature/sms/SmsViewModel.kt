@@ -390,8 +390,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
-            is SmsAction.ExportBackup -> runBackup { services.backup.export(action.uri, action.spamOnly) }
-            is SmsAction.ImportBackup -> runBackup { services.backup.import(action.uri) }
+            is SmsAction.ExportBackup -> mutableState.update {
+                if (it.backupBusy) it else it.copy(backupRequest = SmsBackupRequest(action.uri, action.spamOnly), backupResult = null)
+            }
+            is SmsAction.ImportBackup -> prepareBackupImport(action.uri)
+            is SmsAction.SubmitBackupPassword -> submitBackupPassword(action.password)
+            SmsAction.DismissBackupPassword -> mutableState.update { it.copy(backupRequest = null, backupResult = null) }
             is SmsAction.SetSpamSender -> setSpamSender(action)
             is SmsAction.OpenThread -> show(
                 SmsRoute.Thread(action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }, action.spam),
@@ -540,7 +544,41 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { it.copy(notice = message) }
     }
 
-    private fun runBackup(operation: suspend () -> SmsBackupResult) {
+    private fun prepareBackupImport(uri: Uri) {
+        runBackup {
+            val encrypted = try {
+                services.backup.requiresPassword(uri)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                return@runBackup SmsBackupResult(importing = true, messages = 0, failed = true)
+            }
+            if (encrypted) {
+                mutableState.update { it.copy(backupRequest = SmsBackupRequest(uri)) }
+                null
+            } else services.backup.import(uri)
+        }
+    }
+
+    private fun submitBackupPassword(password: CharArray) {
+        val request = state.value.backupRequest
+        if (request == null || state.value.backupBusy || password.size !in 12..128) {
+            password.fill('\u0000')
+            return
+        }
+        runBackup {
+            try {
+                val spamOnly = request.spamOnly
+                val result = if (spamOnly == null) services.backup.import(request.uri, password)
+                else services.backup.export(request.uri, spamOnly, password)
+                if (!result.passwordRejected) mutableState.update { it.copy(backupRequest = null) }
+                result
+            } finally {
+                password.fill('\u0000')
+            }
+        }
+    }
+
+    private fun runBackup(operation: suspend () -> SmsBackupResult?) {
         if (state.value.backupBusy) return
         mutableState.update { it.copy(backupBusy = true, backupResult = null) }
         viewModelScope.launch {

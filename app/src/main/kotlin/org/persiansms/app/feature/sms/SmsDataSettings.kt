@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -12,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +24,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppPanel
@@ -76,7 +80,7 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                 }
             }
         }
-        state.backupResult?.let { result ->
+        state.backupResult?.takeUnless { it.passwordRejected }?.let { result ->
             AppPanel(color = if (result.failed) colors.errorContainer else colors.secondaryContainer) {
                 val count = localizedNumber(result.messages)
                 val duplicates = localizedNumber(result.duplicates)
@@ -108,6 +112,61 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
             dismissButton = { TextButton(onClick = { confirmImport = false }) { Text(stringResource(R.string.sms_cancel_send)) } },
         )
     }
+    val request = state.backupRequest
+    if (request != null && !state.backupBusy) {
+        BackupPasswordDialog(request.importing, state.backupResult?.passwordRejected == true, onAction)
+    }
+}
+
+@Composable
+private fun BackupPasswordDialog(importing: Boolean, rejected: Boolean, onAction: (SmsAction) -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    val mismatch = !importing && confirmation.isNotEmpty() && password != confirmation
+    val dismiss = { onAction(SmsAction.DismissBackupPassword) }
+    AppAlertDialog(
+        onDismissRequest = dismiss,
+        properties = ExplicitDismissDialogProperties,
+        title = { Text(stringResource(if (importing) R.string.sms_backup_unlock else R.string.sms_backup_encrypt)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                Text(stringResource(if (importing) R.string.sms_backup_unlock_note else R.string.sms_backup_encrypt_note))
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it.take(128) },
+                    label = { Text(stringResource(R.string.sms_backup_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = rejected, singleLine = true,
+                )
+                if (!importing) {
+                    OutlinedTextField(
+                        value = confirmation, onValueChange = { confirmation = it.take(128) },
+                        label = { Text(stringResource(R.string.sms_backup_password_repeat)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        isError = mismatch, singleLine = true,
+                    )
+                }
+                if (rejected || mismatch) {
+                    Text(
+                        stringResource(if (rejected) R.string.sms_backup_password_rejected else R.string.sms_backup_password_mismatch),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = password.length >= 12 && (importing || password == confirmation),
+                onClick = {
+                    onAction(SmsAction.SubmitBackupPassword(password.toCharArray()))
+                    password = ""
+                    confirmation = ""
+                },
+            ) { Text(stringResource(if (importing) R.string.sms_backup_import else R.string.sms_backup_encrypt)) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
+    )
 }
 
 @Composable

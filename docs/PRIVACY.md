@@ -13,7 +13,7 @@ PersianSMS applies deterministic rules on the device. Application code has no ne
 
 Telephony owns SMS bodies. Room holds local indexes and operation metadata. DataStore holds settings and drafts. Pending SMS delivery journals live in private app storage. Previously saved multimedia files remain in private storage after an upgrade. Both backup rule formats exclude app data, including device transfer. Device behavior for system-managed messages and data held by a carrier is outside the app's backup policy.
 
-Manually exported SMS backup files contain plaintext SMS content and sender addresses. Android writes them to the destination selected by the user. The app does not export sender rules, contacts, settings, or adaptive evidence. Explicit sender rules store normalized sender identifiers locally in Room and apply only after user confirmation.
+Android writes manually exported SMS backup files to the destination selected by the user. New exports encrypt message text and sender addresses with the password supplied at export. The app does not retain the password. Existing version 1 backup files remain readable and contain plaintext SMS. The app does not export sender rules, contacts, settings, or adaptive evidence. Explicit sender rules store normalized sender identifiers locally in Room and apply only after user confirmation.
 
 Adaptive filtering derives salted fingerprints on the device and stores those fingerprints with local message IDs and feedback. Its tables contain no plaintext SMS content, phone numbers, links, or codes. The Spam settings control whether the app records new learning evidence and whether it applies rule changes to older messages automatically.
 
