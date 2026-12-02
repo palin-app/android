@@ -31,12 +31,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
@@ -58,6 +60,7 @@ internal fun OnboardingScreen(
     onRequestAccess: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
     val scope = rememberCoroutineScope()
@@ -92,6 +95,7 @@ internal fun OnboardingScreen(
             }
             HorizontalPager(
                 state = pager,
+                reverseLayout = rtl,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) { page ->
@@ -143,11 +147,15 @@ internal fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(Space.small),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (step != OnboardingStep.Spam) {
-                        AppIconButton(
-                            R.drawable.ic_back, R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
-                        )
+                    val previous: @Composable () -> Unit = {
+                        if (step != OnboardingStep.Spam) {
+                            AppIconButton(
+                                if (rtl) R.drawable.ic_arrow_forward else R.drawable.ic_back,
+                                R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
+                            )
+                        }
                     }
+                    if (!rtl) previous()
                     Button(
                         onClick = {
                             when {
@@ -159,6 +167,9 @@ internal fun OnboardingScreen(
                         enabled = !pager.isScrollInProgress,
                         modifier = Modifier.weight(1f).heightIn(min = Space.touch),
                     ) {
+                        if (!last && rtl) {
+                            Box(Modifier.padding(end = Space.small)) { AppIcon(R.drawable.ic_back) }
+                        }
                         Text(
                             stringResource(when {
                                 !last -> R.string.onboarding_next
@@ -167,12 +178,11 @@ internal fun OnboardingScreen(
                             }),
                             textAlign = TextAlign.Center,
                         )
-                        if (!last) {
-                            Box(Modifier.padding(start = Space.small)) {
-                                AppIcon(R.drawable.ic_arrow_forward)
-                            }
+                        if (!last && !rtl) {
+                            Box(Modifier.padding(start = Space.small)) { AppIcon(R.drawable.ic_arrow_forward) }
                         }
                     }
+                    if (rtl) previous()
                 }
                 if (!last || needsSetup) {
                     TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
@@ -191,6 +201,7 @@ internal fun OnboardingScreen(
 private fun OnboardingProgress(page: Int, count: Int) {
     val colors = MaterialTheme.colorScheme
     val progress = stringResource(R.string.onboarding_progress, page + 1, count)
+    val activeIndicator = if (LocalLayoutDirection.current == LayoutDirection.Rtl) count - 1 - page else page
     Row(
         Modifier.clearAndSetSemantics {
             contentDescription = progress
@@ -199,7 +210,7 @@ private fun OnboardingProgress(page: Int, count: Int) {
         horizontalArrangement = Arrangement.spacedBy(Space.tiny),
     ) {
         repeat(count) { index ->
-            val selected = index == page
+            val selected = index == activeIndicator
             val width by animateDpAsState(
                 targetValue = if (selected) 24.dp else 8.dp,
                 animationSpec = tween(AppMotion.layoutMillis, easing = AppMotion.standard),
