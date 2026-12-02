@@ -5,9 +5,16 @@ import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +80,6 @@ import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemContentType
-import androidx.paging.compose.itemKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -82,6 +88,8 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.AnimatedPage
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
@@ -90,6 +98,7 @@ import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
@@ -135,92 +144,127 @@ internal fun SmsInboxScreen(
     ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual")
     ResetListOnChange(threadScroll, state.threadQuery)
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
-    when (route) {
-        SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
-            val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
-                it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual
-            } == true
-            val waitingForSearch = state.access.read && (
-                state.inboxPreferences == null || !state.simsLoaded ||
-                    outdated || conversations.itemCount == 0 &&
-                    query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
-            )
-            LaunchedEffect(returnPosition, waitingForSearch) {
-                val position = returnPosition ?: return@LaunchedEffect
-                if (waitingForSearch) return@LaunchedEffect
-                val index = snapshotFlow {
-                    if (conversations.loadState.refresh is LoadState.Loading) null
-                    else conversations.itemSnapshotList.items.indexOfFirst { it.listId == position.id }
-                }.filterNotNull().first()
-                if (index >= 0) {
-                    val retryRows = listOf(conversations.loadState.refresh, conversations.loadState.prepend)
-                        .count { it is LoadState.Error }
-                    inboxScroll.requestScrollToItem(index + 2 + retryRows, position.offset)
+    AnimatedPage(
+        page = route,
+        modifier = Modifier.fillMaxSize(),
+        contentKey = { if (it is SmsRoute.Thread) it.id else it::class },
+        direction = { from, to -> to.motionDepth.compareTo(from.motionDepth) },
+    ) { visibleRoute ->
+        when (visibleRoute) {
+            SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
+                val outdated = (if (conversations.itemCount > 0) conversations.peek(0) else null)?.let {
+                    it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual
+                } == true
+                val waitingForSearch = state.access.read && (
+                    state.inboxPreferences == null || !state.simsLoaded ||
+                        outdated || conversations.itemCount == 0 &&
+                        query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
+                )
+                LaunchedEffect(returnPosition, waitingForSearch) {
+                    val position = returnPosition ?: return@LaunchedEffect
+                    if (waitingForSearch) return@LaunchedEffect
+                    val index = snapshotFlow {
+                        if (conversations.loadState.refresh is LoadState.Loading) null
+                        else conversations.itemSnapshotList.items.indexOfFirst { it.listId == position.id }
+                    }.filterNotNull().first()
+                    if (index >= 0) {
+                        val retryRows = listOf(conversations.loadState.refresh, conversations.loadState.prepend)
+                            .count { it is LoadState.Error }
+                        inboxScroll.requestScrollToItem(index + 2 + retryRows, position.offset)
+                    }
+                    returnPosition = null
                 }
-                returnPosition = null
-            }
-            ConversationList(
-                state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
-                spamScan, adaptiveSpam,
-            ) { action ->
-                if (action is SmsAction.OpenThread) {
-                    val index = inboxScroll.firstVisibleItemIndex
-                    val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
-                    returnPosition = anchor?.let { ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset) }
+                ConversationList(
+                    state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
+                    spamScan, adaptiveSpam,
+                ) { action ->
+                    if (action is SmsAction.OpenThread) {
+                        val index = inboxScroll.firstVisibleItemIndex
+                        val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
+                        returnPosition = anchor?.let { ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset) }
+                    }
+                    onAction(action)
                 }
-                onAction(action)
-            }
-            val scrolled by remember(inboxScroll) {
-                derivedStateOf { inboxScroll.firstVisibleItemIndex > 0 || inboxScroll.firstVisibleItemScrollOffset > 0 }
-            }
-            val hasEarlierPages = !conversations.loadState.prepend.endOfPaginationReached
-            if (state.access.read && conversations.itemCount > 0 && !waitingForSearch &&
-                state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
-            ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        returnPosition = null
-                        if (hasEarlierPages) {
-                            inboxScroll.requestScrollToItem(0)
-                            onAction(SmsAction.JumpToConversationStart(spam))
-                        } else {
-                            scope.launch { inboxScroll.animateScrollToItem(0) }
-                        }
-                    },
+                val scrolled by remember(inboxScroll) {
+                    derivedStateOf { inboxScroll.firstVisibleItemIndex > 0 || inboxScroll.firstVisibleItemScrollOffset > 0 }
+                }
+                val hasEarlierPages = !conversations.loadState.prepend.endOfPaginationReached
+                val showJump = state.access.read && conversations.itemCount > 0 && !waitingForSearch &&
+                    state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
+                AnimatedVisibility(
+                    visible = showJump,
                     modifier = Modifier.align(Alignment.BottomStart).padding(end = Space.medium, bottom = Space.small),
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    enter = AppMotion.controlEnter,
+                    exit = AppMotion.controlExit,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chevron_down),
-                        contentDescription = stringResource(R.string.sms_scroll_to_top),
-                        modifier = Modifier.rotate(180f),
-                    )
+                    val interactions = remember { MutableInteractionSource() }
+                    SmallFloatingActionButton(
+                        onClick = {
+                            if (showJump) {
+                                returnPosition = null
+                                if (hasEarlierPages) {
+                                    inboxScroll.requestScrollToItem(0)
+                                    onAction(SmsAction.JumpToConversationStart(spam))
+                                } else {
+                                    scope.launch { inboxScroll.animateScrollToItem(0) }
+                                }
+                            }
+                        },
+                        modifier = if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        interactionSource = interactions,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = stringResource(R.string.sms_scroll_to_top),
+                            modifier = Modifier.pressFeedback(interactions, showJump).rotate(180f),
+                        )
+                    }
                 }
-            }
-            if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-            if (!spam && state.access.canSend && state.inboxSelection.isEmpty()) {
-                FloatingActionButton(
-                    onClick = { onAction(SmsAction.Write) },
+                if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
+                val showCompose = !spam && state.access.canSend && state.inboxSelection.isEmpty()
+                AnimatedVisibility(
+                    visible = showCompose,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    enter = AppMotion.controlEnter,
+                    exit = AppMotion.controlExit,
                 ) {
-                    Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.sms_new))
+                    val interactions = remember { MutableInteractionSource() }
+                    FloatingActionButton(
+                        onClick = { if (showCompose) onAction(SmsAction.Write) },
+                        modifier = if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        interactionSource = interactions,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.sms_new),
+                            modifier = Modifier.pressFeedback(interactions, showCompose),
+                        )
+                    }
                 }
             }
+            is SmsRoute.Thread -> key(visibleRoute.id) {
+                MessageList(
+                    state, visibleRoute, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
+                    textCache, defaultTextScale, onAction,
+                )
+            }
+            is SmsRoute.Composer -> Composer(state, onAction)
         }
-        is SmsRoute.Thread -> key(route.id) {
-            MessageList(
-                state, route, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
-                textCache, defaultTextScale, onAction,
-            )
-        }
-        is SmsRoute.Composer -> Composer(state, onAction)
     }
 }
+
+private val SmsRoute.motionDepth: Int
+    get() = when (this) {
+        SmsRoute.Inbox -> 0
+        is SmsRoute.Thread -> 1
+        is SmsRoute.Composer -> if (parent == null) 1 else 2
+    }
 
 private data class ConversationScrollPosition(val id: Long, val offset: Int)
 
@@ -263,6 +307,7 @@ private fun ConversationList(
     val shortDate = rememberSmsDateFormatter("MMMd")
     val fullDate = rememberSmsDateFormatter("yMMMd")
     val clock = rememberMessageClock()
+    val page = conversations.itemSnapshotList
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -287,20 +332,22 @@ private fun ConversationList(
         }
         if (state.access.read) {
             stickyHeader(key = "inbox-controls", contentType = "controls") {
-                if (selecting) {
-                    InboxSelectionToolbar(state, spam, onAction)
-                } else {
-                    InboxToolbar(
-                        state = state,
-                        updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
-                        menuLabel = if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
-                        onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
-                        searching = searching,
-                        query = query,
-                        focusSearch = searchOpen,
-                        onSearch = { if (searching) closeSearch() else searchOpen = true },
-                        onAction = onAction,
-                    )
+                AnimatedPage(selecting, Modifier.fillMaxWidth()) { selectionMode ->
+                    if (selectionMode) {
+                        InboxSelectionToolbar(state, spam, onAction)
+                    } else {
+                        InboxToolbar(
+                            state = state,
+                            updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
+                            menuLabel = if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
+                            onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
+                            searching = searching,
+                            query = query,
+                            focusSearch = searchOpen,
+                            onSearch = { if (searching) closeSearch() else searchOpen = true },
+                            onAction = onAction,
+                        )
+                    }
                 }
             }
         }
@@ -331,11 +378,20 @@ private fun ConversationList(
             state.access.read -> {
                 pagingBoundary(conversations, newer = true)
                 items(
-                    conversations.itemCount,
-                    key = conversations.itemKey(SmsConversation::listId),
-                    contentType = conversations.itemContentType { if (it.individual) "message" else "conversation" },
+                    page.size,
+                    key = { index -> page[index]?.listId ?: "inbox-placeholder-$index" },
+                    contentType = { index -> page[index]?.let { if (it.individual) "message" else "conversation" } },
                 ) { index ->
-                    val conversation = conversations[index] ?: return@items
+                    val conversation = (if (conversations.itemSnapshotList === page) conversations[index] else page[index])
+                        ?: return@items
+                    val itemMotion = Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        fadeOutSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+                    )
                     val message = conversation.latest
                     val contact = contactFor(message.address, contacts, state.access.contacts)
                     val timestamp = message.date
@@ -345,17 +401,20 @@ private fun ConversationList(
                         formatter.format(Date(timestamp))
                     }
                     if (conversation.individual) {
-                        SpamMessageListRow(message, contact, date, clock, textScale, textCache, !state.threadActionRunning, onAction)
+                        SpamMessageListRow(
+                            message, contact, date, clock, textScale, textCache, !state.threadActionRunning,
+                            onAction, modifier = itemMotion,
+                        )
                         return@items
                     }
-                    val previous = if (index > 0) conversations.peek(index - 1) else null
-                    val next = if (index + 1 < conversations.itemCount) conversations.peek(index + 1) else null
+                    val previous = if (index > 0) page[index - 1] else null
+                    val next = if (index + 1 < page.size) page[index + 1] else null
                     val sectionGap = previous != null && previous.pinned != conversation.pinned
                     val startsSection = sectionGap || index == 0 && conversations.loadState.prepend.endOfPaginationReached
                     val endsSection = if (next != null) {
                         next.pinned != conversation.pinned
                     } else {
-                        index == conversations.itemCount - 1 && conversations.loadState.append.endOfPaginationReached
+                        index == page.size - 1 && conversations.loadState.append.endOfPaginationReached
                     }
                     ConversationRow(
                         conversation = conversation,
@@ -368,6 +427,7 @@ private fun ConversationList(
                         state = state,
                         spam = spam,
                         onAction = onAction,
+                        modifier = itemMotion,
                     )
                 }
                 pagingBoundary(conversations, newer = false)
@@ -397,7 +457,8 @@ private fun InboxToolbar(
     onAction: (SmsAction) -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = Space.small),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = Space.small)
+            .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
         verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
         Surface(
@@ -452,12 +513,13 @@ private fun SpamMessageListRow(
     textCache: SmsTextCache,
     restoreEnabled: Boolean,
     onAction: (SmsAction) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     var menuOpen by remember(message.id) { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(bottom = Space.small).clip(shape).combinedClickable(
+        modifier = modifier.fillMaxWidth().padding(bottom = Space.small).clip(shape).combinedClickable(
             onClickLabel = stringResource(R.string.sms_spam_open_conversation),
             onLongClickLabel = stringResource(R.string.sms_message_actions),
             onLongClick = { menuOpen = true },
@@ -528,6 +590,7 @@ private fun ConversationRow(
     state: SmsUiState,
     spam: Boolean,
     onAction: (SmsAction) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val row = conversation.latest
     val target = conversation.inboxTarget()
@@ -542,8 +605,17 @@ private fun ConversationRow(
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val container by animateColorAsState(
+        when {
+            checked -> colors.secondaryContainer
+            conversation.pinned -> colors.surfaceContainer
+            else -> colors.surfaceContainerLow
+        },
+        tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+        label = "conversation selection",
+    )
     Surface(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .padding(top = if (sectionGap) Space.medium else 0.dp)
             .clip(shape)
             .then(if (selecting) Modifier.semantics { selected = checked } else Modifier)
@@ -560,11 +632,7 @@ private fun ConversationRow(
                     else onAction(SmsAction.OpenThread(row, fromSearch = conversation.searchQuery.isNotBlank(), spam = spam))
                 },
             ),
-        color = when {
-            checked -> colors.secondaryContainer
-            conversation.pinned -> colors.surfaceContainer
-            else -> colors.surfaceContainerLow
-        },
+        color = container,
         shape = shape,
     ) {
         Column {

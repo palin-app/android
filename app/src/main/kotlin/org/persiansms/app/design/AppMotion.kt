@@ -1,33 +1,151 @@
 package org.persiansms.app.design
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import org.persiansms.app.R
 
-internal fun navigationMotion(direction: Int = 0): ContentTransform {
-    val enter = tween<Float>(220, delayMillis = 35, easing = LinearOutSlowInEasing)
-    val exit = tween<Float>(150, easing = FastOutLinearInEasing)
-    if (direction == 0) return fadeIn(enter) togetherWith fadeOut(exit)
-    val arriving = fadeIn(enter) + slideInHorizontally(tween(220, easing = LinearOutSlowInEasing)) {
+internal object AppMotion {
+    val standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val enter = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val exit = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    const val feedbackMillis = 160
+    const val layoutMillis = 220
+    const val pageMillis = 260
+
+    val controlEnter = fadeIn(tween(feedbackMillis, easing = standard)) +
+        scaleIn(tween(layoutMillis, easing = enter), initialScale = 0.9f)
+    val controlExit = fadeOut(tween(110, easing = standard)) +
+        scaleOut(tween(feedbackMillis, easing = standard), targetScale = 0.96f)
+}
+
+internal fun navigationMotion(direction: Int): ContentTransform {
+    val arriving = fadeIn(tween(AppMotion.layoutMillis, easing = AppMotion.enter)) +
+        slideInHorizontally(tween(AppMotion.pageMillis, easing = AppMotion.enter)) {
         it * direction / 12
     }
-    val leaving = fadeOut(exit) + slideOutHorizontally(tween(150, easing = FastOutLinearInEasing)) {
+    val leaving = fadeOut(tween(AppMotion.feedbackMillis, easing = AppMotion.exit)) +
+        slideOutHorizontally(tween(AppMotion.feedbackMillis, easing = AppMotion.exit)) {
         -it * direction / 12
     }
     return arriving togetherWith leaving
+}
+
+@Composable
+internal fun <T> AnimatedPage(
+    page: T,
+    modifier: Modifier = Modifier,
+    contentKey: (T) -> Any? = { it },
+    direction: (T, T) -> Int = { _, _ -> 0 },
+    content: @Composable (T) -> Unit,
+) {
+    val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val maxOffset = with(LocalDensity.current) { 28.dp.roundToPx() }
+    val activeKey = contentKey(page)
+    AnimatedContent(
+        targetState = page,
+        modifier = modifier.clipToBounds(),
+        contentKey = contentKey,
+        transitionSpec = {
+            val travel = direction(initialState, targetState) * forward
+            val fade = fadeIn(tween(AppMotion.layoutMillis, easing = AppMotion.enter), initialAlpha = 0.82f)
+            val enter = if (travel == 0) fade else {
+                fade + slideInHorizontally(tween(AppMotion.pageMillis, easing = AppMotion.enter)) {
+                    minOf(it / 10, maxOffset) * travel
+                }
+            }
+            (enter togetherWith ExitTransition.None).using(null)
+        },
+        label = "page transition",
+    ) { visiblePage ->
+        if (contentKey(visiblePage) == activeKey) content(page)
+    }
+}
+
+@Composable
+internal fun Modifier.pressFeedback(interactions: InteractionSource, enabled: Boolean = true): Modifier {
+    val pressed = interactions.collectIsPressedAsState()
+    val active = enabled && pressed.value
+    val scale = animateFloatAsState(
+        targetValue = if (active) 0.93f else 1f,
+        animationSpec = tween(if (active) 90 else AppMotion.feedbackMillis, easing = AppMotion.standard),
+        label = "press scale",
+    )
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+@Composable
+internal fun Modifier.chevronMotion(expanded: Boolean): Modifier {
+    val rotation = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(AppMotion.layoutMillis, easing = AppMotion.standard),
+        label = "chevron rotation",
+    )
+    return graphicsLayer { rotationZ = rotation.value }
+}
+
+@Composable
+internal fun AppIconButton(
+    @DrawableRes icon: Int,
+    @StringRes label: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val description = stringResource(label)
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactions,
+        modifier = Modifier.semantics { contentDescription = description },
+    ) {
+        AnimatedContent(
+            targetState = icon,
+            modifier = Modifier.pressFeedback(interactions, enabled),
+            transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
+            label = "action icon",
+        ) { currentIcon ->
+            Icon(painterResource(currentIcon), contentDescription = null)
+        }
+    }
 }
 
 @Composable

@@ -1,6 +1,10 @@
 package org.persiansms.app.feature.sms
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -79,6 +84,7 @@ import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.chevronMotion
 import org.persiansms.app.feature.sms.SmsAction.Unsubscribe
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimIdentity
@@ -460,7 +466,9 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
                 UnsubscribeMetric(excluded, R.string.sms_unsubscribe_excluded_short, Modifier.weight(1f))
             }
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
-                Column(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
+                ) {
                     val expansion = stringResource(
                         if (expanded) R.string.sms_unsubscribe_stats_expanded else R.string.sms_unsubscribe_stats_collapsed,
                     )
@@ -477,7 +485,7 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
                         Icon(
                             painterResource(R.drawable.ic_chevron_down),
                             contentDescription = null,
-                            modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                            modifier = Modifier.chevronMotion(expanded),
                         )
                     }
                     if (expanded) {
@@ -643,7 +651,7 @@ private fun UnsubscribeSimAssignment(
                 Icon(
                     painterResource(R.drawable.ic_chevron_down),
                     contentDescription = null,
-                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                    modifier = Modifier.chevronMotion(expanded),
                 )
             }
         }
@@ -718,7 +726,12 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, canCancel: B
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (progress.status == "running" || progress.status == "paused") {
-                LinearProgressIndicator(progress = { progress.finished.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
+                val fraction = animateFloatAsState(
+                    targetValue = progress.finished.toFloat() / progress.total.coerceAtLeast(1),
+                    animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+                    label = "unsubscribe progress",
+                )
+                LinearProgressIndicator(progress = { fraction.value }, modifier = Modifier.fillMaxWidth())
             }
             if (reason != null) Text(stringResource(reason), color = colors.error)
             if (progress.status == "running" || progress.status == "paused") {
@@ -738,10 +751,15 @@ private fun UnsubscribeRecipientRow(
     inspect: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (checked) colors.secondaryContainer else colors.surfaceContainer,
+        animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+        label = "recipient selection",
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = if (checked) colors.secondaryContainer else colors.surfaceContainer,
+        color = container,
         contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
     ) {
         val available = row.selectable && bulk.destinationFor(row)?.let(bulk.available::containsKey) == true
@@ -1090,7 +1108,8 @@ private fun UnsubscribeHistoryMessage(message: UnsubscribeMessage, latest: Boole
     val showFull = latest || expanded
     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
         Column(
-            Modifier.fillMaxWidth().padding(Space.medium),
+            Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))
+                .padding(Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.compact),
         ) {
             UnsubscribeTimestamp(message.date, style = MaterialTheme.typography.labelMedium)

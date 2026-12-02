@@ -6,6 +6,9 @@ import android.content.Intent
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,10 +29,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,11 +42,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.sms.SmsSim
 
 @Composable
@@ -119,24 +126,32 @@ internal fun ComposeControls(
                 filled = true,
                 trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
             )
+            val interactions = remember { MutableInteractionSource() }
+            val busy = showLoadingFeedback(state.sending)
+            val enabled = sendAllowed && !state.sending && draft.body.isNotBlank() && draft.address.isNotBlank()
+            val label = stringResource(if (busy) R.string.sms_sending else R.string.sms_send)
             FilledIconButton(
                 onClick = {
                     if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
-                enabled = sendAllowed && !state.sending &&
-                    draft.body.isNotBlank() && draft.address.isNotBlank(),
-                modifier = Modifier.size(56.dp),
+                enabled = enabled,
+                modifier = Modifier.size(56.dp).semantics { contentDescription = label },
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
+                interactionSource = interactions,
             ) {
-                if (showLoadingFeedback(state.sending)) {
-                    val sending = stringResource(R.string.sms_sending)
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp).semantics { contentDescription = sending },
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
+                AnimatedContent(
+                    targetState = busy,
+                    modifier = Modifier.size(24.dp).pressFeedback(interactions, enabled).clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
+                    label = "send status",
+                ) { sending ->
+                    if (sending) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(painterResource(R.drawable.ic_send), contentDescription = null)
+                    }
                 }
             }
         }

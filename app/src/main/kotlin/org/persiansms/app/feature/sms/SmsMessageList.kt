@@ -5,6 +5,7 @@ import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -69,7 +70,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -140,24 +143,31 @@ internal fun MessageList(
         ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        if (state.threadSelectionMode) {
-            ThreadSelectionBar(state, thread, onAction)
-        } else {
-            ThreadHeader(
-                thread, contact, state, searching, defaultTextScale,
-                { if (searching) closeSearch() else showSearch = true }, onAction,
-            )
-        }
-        if (state.access.read && searching && !state.threadSelectionMode) {
-            val focus = remember { FocusRequester() }
-            MessageSearchField(
-                state.threadQuery,
-                onAction,
-                filled = true,
-                modifier = Modifier.focusRequester(focus),
-                onClose = closeSearch,
-            )
-            LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+        Column(
+            Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
+            verticalArrangement = Arrangement.spacedBy(Space.small),
+        ) {
+            AnimatedPage(state.threadSelectionMode, Modifier.fillMaxWidth()) { selecting ->
+                if (selecting) {
+                    ThreadSelectionBar(state, thread, onAction)
+                } else {
+                    ThreadHeader(
+                        thread, contact, state, searching, defaultTextScale,
+                        { if (searching) closeSearch() else showSearch = true }, onAction,
+                    )
+                }
+            }
+            if (state.access.read && searching && !state.threadSelectionMode) {
+                val focus = remember { FocusRequester() }
+                MessageSearchField(
+                    state.threadQuery,
+                    onAction,
+                    filled = true,
+                    modifier = Modifier.focusRequester(focus),
+                    onClose = closeSearch,
+                )
+                LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
             when {
@@ -195,7 +205,7 @@ internal fun MessageList(
                     val textScale = state.threadPreferences.textScale ?: defaultTextScale
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
-                    val revealSpec = remember { tween<Float>(160) }
+                    val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
                     if (preview == null && (target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }

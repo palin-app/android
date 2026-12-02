@@ -19,7 +19,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -51,9 +50,7 @@ internal fun PageToolbar(@StringRes title: Int, onBack: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Space.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.sms_back))
-        }
+        AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack)
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
@@ -74,9 +71,7 @@ internal fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack, enabled = enabled) {
-                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.sms_back))
-            }
+            AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, enabled)
         }
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },

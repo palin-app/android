@@ -3,7 +3,8 @@ package org.persiansms.app
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,10 +51,11 @@ import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppIcon
+import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.showLoadingFeedback
-import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
@@ -75,16 +77,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
+private enum class AppPage { Loading, Onboarding, Main }
+
 private enum class Destination(
     @StringRes val title: Int,
     @DrawableRes val icon: Int,
     @StringRes val description: Int? = null,
+    val depth: Int = 0,
 ) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
-    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description),
-    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description),
-    Notifications(R.string.notification_settings_title, R.drawable.ic_settings),
+    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 1),
+    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 1),
+    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 2),
 }
 
 private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
@@ -115,31 +120,42 @@ internal fun PersianSmsApp(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            when {
-                state.loading -> if (showLoadingFeedback(true)) {
-                    val loading = stringResource(R.string.app_loading)
-                    BrandLockup(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { stateDescription = loading })
+            val page = when {
+                state.loading -> AppPage.Loading
+                state.settings.onboardingComplete -> AppPage.Main
+                else -> AppPage.Onboarding
+            }
+            AnimatedPage(page, Modifier.fillMaxSize(), direction = { from, _ ->
+                if (from == AppPage.Onboarding) 1 else 0
+            }) { visiblePage ->
+                Box(Modifier.fillMaxSize()) {
+                    when (visiblePage) {
+                        AppPage.Loading -> if (showLoadingFeedback(true)) {
+                            val loading = stringResource(R.string.app_loading)
+                            BrandLockup(Modifier.align(Alignment.Center).semantics(mergeDescendants = true) { stateDescription = loading })
+                        }
+                        AppPage.Onboarding -> OnboardingScreen(
+                            smsRoleHeld = smsState.access.held,
+                            smsRoleAvailable = smsState.access.roleReady && smsState.access.available,
+                            onRequestAccess = { onSmsAction(SmsAction.RequestInitialAccess) },
+                            onSkip = { onAction(AppAction.CompleteOnboarding) },
+                        )
+                        AppPage.Main -> AppShell(
+                            settings = state.settings,
+                            language = state.language,
+                            onAction = onAction,
+                            smsState = smsState,
+                            inboxPages = inboxPages,
+                            threadPages = threadPages,
+                            spamPages = spamPages,
+                            spamThreadPages = spamThreadPages,
+                            spamScan = spamScan,
+                            adaptiveSpam = adaptiveSpam,
+                            onSmsAction = onSmsAction,
+                            contacts = contacts,
+                        )
+                    }
                 }
-                !state.settings.onboardingComplete -> OnboardingScreen(
-                    smsRoleHeld = smsState.access.held,
-                    smsRoleAvailable = smsState.access.roleReady && smsState.access.available,
-                    onRequestAccess = { onSmsAction(SmsAction.RequestInitialAccess) },
-                    onSkip = { onAction(AppAction.CompleteOnboarding) },
-                )
-                else -> AppShell(
-                    settings = state.settings,
-                    language = state.language,
-                    onAction = onAction,
-                    smsState = smsState,
-                    inboxPages = inboxPages,
-                    threadPages = threadPages,
-                    spamPages = spamPages,
-                    spamThreadPages = spamThreadPages,
-                    spamScan = spamScan,
-                    adaptiveSpam = adaptiveSpam,
-                    onSmsAction = onSmsAction,
-                    contacts = contacts,
-                )
             }
             SnackbarHost(
                 hostState = snackbars,
@@ -218,11 +234,10 @@ private fun AppShell(
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                    AnimatedContent(
-                        targetState = selected,
+                    AnimatedPage(
+                        page = selected,
                         modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
-                        transitionSpec = { navigationMotion().using(null) },
-                        label = "destination",
+                        direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
                             val scrollable = destination == Destination.Settings || destination == Destination.Notifications
@@ -289,11 +304,16 @@ private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> U
         ) {
             mainDestinations.forEach { destination ->
                 val active = selected == destination
+                val indicator by animateColorAsState(
+                    if (active) colors.primaryContainer else colors.surfaceContainer,
+                    tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+                    label = "tab indicator",
+                )
                 Surface(
                     modifier = Modifier.weight(1f).clip(shape)
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(destination) }),
                     shape = shape,
-                    color = if (active) colors.primaryContainer else colors.surfaceContainer,
+                    color = indicator,
                     contentColor = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
                 ) {
                     Row(
