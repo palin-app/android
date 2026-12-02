@@ -386,6 +386,20 @@ internal class SmsProvider(context: Context) {
         read = { it.getLong(0) },
     )
 
+    suspend fun incomingPositions(start: Long, end: Long, after: Long, through: Long, limit: Int): List<ArchivedPosition> =
+        queryWindow(
+            arrayOf(BaseColumns._ID, Columns.DATE),
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.DATE} >= ? AND ${Columns.DATE} < ?",
+            listOf(after.toString(), through.toString(), start.toString(), end.toString()),
+            "${BaseColumns._ID} ASC",
+            limit,
+            Sms.Inbox.CONTENT_URI,
+            ordered = { rows ->
+                var previous = after
+                rows.all { row -> (row.smsId > previous && row.smsId <= through).also { previous = row.smsId } }
+            },
+        ) { ArchivedPosition(it.getLong(0), it.getLong(1)) }
+
     suspend fun incomingScanPage(after: Long, through: Long, limit: Int, includeSim: Boolean = false): List<ScanSms> =
         queryWindow(
             if (includeSim) scanProjectionWithSim else scanProjection,

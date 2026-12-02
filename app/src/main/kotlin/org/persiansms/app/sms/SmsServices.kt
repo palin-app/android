@@ -1,6 +1,12 @@
 package org.persiansms.app.sms
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.icu.util.Calendar
+import android.icu.util.GregorianCalendar
+import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -8,10 +14,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -19,6 +28,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -29,6 +39,9 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
+
+internal data class DailyInboxCounts(val messages: Int, val spam: Int)
+internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SmsServices private constructor(context: Context) {
@@ -61,6 +74,20 @@ internal class SmsServices private constructor(context: Context) {
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
     private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
+    private val inboxDays = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(InboxDay.today())
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        trySend(InboxDay.today())
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.distinctUntilChanged()
 
     init {
         adaptiveSpam.schedule()
@@ -93,6 +120,48 @@ internal class SmsServices private constructor(context: Context) {
         observeSms.value = state.held && state.read
         observeContacts.value = state.read && state.contacts
         if (state.read) adaptiveSpam.schedule()
+    }
+
+    fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
+        database.invalidationTracker.createFlow("archive")
+            .combine(providerChanges) { _, _ -> Unit }
+            .conflate()
+            .map {
+                val counts = try {
+                    countIncoming(day)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    null
+                }
+                DailyInboxSummary(day.start, counts)
+            }
+            .onStart { emit(DailyInboxSummary(day.start)) }
+            .distinctUntilChanged()
+    }
+
+    private suspend fun countIncoming(day: InboxDay): DailyInboxCounts = withContext(Dispatchers.IO) {
+        val through = provider.latestSmsId()
+        val routing = database.adaptiveSpam()
+        var after = 0L
+        var messages = 0
+        var spam = 0
+        while (after < through) {
+            val positions = classificationLock.withLock {
+                val page = provider.incomingPositions(day.start, day.end, after, through, 100)
+                if (page.isNotEmpty()) {
+                    val routes = routing.archives(page.map(ArchivedPosition::smsId)).associateBy(ArchivedMessage::smsId)
+                    for (position in page) {
+                        val route = routes[position.smsId]
+                        if (route != null && (route.smsDate == null || route.smsDate == position.smsDate)) spam++
+                        else messages++
+                    }
+                }
+                page
+            }
+            if (positions.isEmpty()) break
+            after = positions.last().smsId
+        }
+        DailyInboxCounts(messages, spam)
     }
 
     suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
@@ -228,6 +297,25 @@ internal class SmsServices private constructor(context: Context) {
                 if (scoped.isNotEmpty()) consume(scoped)
                 if (positions.size < 100) break
                 after = positions.last().smsId
+            }
+        }
+    }
+
+    private data class InboxDay(val start: Long, val end: Long) {
+        companion object {
+            fun today(): InboxDay {
+                val now = System.currentTimeMillis()
+                fun midnight(offset: Int) = GregorianCalendar().apply {
+                    timeInMillis = now
+                    setRepeatedWallTimeOption(Calendar.WALLTIME_FIRST)
+                    setSkippedWallTimeOption(Calendar.WALLTIME_NEXT_VALID)
+                    add(Calendar.DAY_OF_MONTH, offset)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                return InboxDay(midnight(0), midnight(1))
             }
         }
     }

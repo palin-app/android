@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -73,6 +74,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
     private var surface = SmsSurface.Other
     private var foreground = false
+    private val inboxVisible = MutableStateFlow(false)
     private var pendingRecovery: Job? = null
     private var contactLoad: Job? = null
     private var simLoad: Job? = null
@@ -166,6 +168,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
+        watchDailyInbox()
         observeThreadPreferences()
         viewModelScope.launch {
             services.settings.inboxPreferences
@@ -206,6 +209,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun setForeground(active: Boolean) {
         foreground = active
+        inboxVisible.value = active && surface == SmsSurface.Inbox
         if (active) {
             contacts.invalidate()
             mutableState.update {
@@ -230,6 +234,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 access = access,
                 simsLoaded = !access.sims || old.sims && current.simsLoaded,
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
+                dailyInbox = current.dailyInbox.takeIf { access.read },
                 inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
                 inboxDelete = current.inboxDelete.takeIf { access.read && access.held }.orEmpty(),
                 threadSelectionMode = current.threadSelectionMode && access.read,
@@ -330,6 +335,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SurfaceShown -> {
                 if (surface != action.surface) {
                     surface = action.surface
+                    inboxVisible.value = foreground && surface == SmsSurface.Inbox
                     clearInboxSelection()
                     if (surface == SmsSurface.Contacts) refreshRecipients()
                 }
@@ -1003,6 +1009,25 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun spamContactProtectionMessage(): Int =
         if (services.access.snapshot().contacts) R.string.sms_spam_contact_protected
         else R.string.sms_spam_contacts_permission
+
+    private fun watchDailyInbox() = viewModelScope.launch {
+        state.map { it.access.read && it.route == SmsRoute.Inbox }
+            .distinctUntilChanged()
+            .combine(inboxVisible) { canReadInbox, visible -> canReadInbox && visible }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (!visible) return@collectLatest
+                services.dailyInboxSummary().collect { summary ->
+                    mutableState.update { current ->
+                        if (!current.access.read || summary.counts == null && current.dailyInbox?.dayStart == summary.dayStart) {
+                            current
+                        } else {
+                            current.copy(dailyInbox = summary)
+                        }
+                    }
+                }
+            }
+    }
 
     private fun watchThreadReplies() = viewModelScope.launch {
         state.map { snapshot ->

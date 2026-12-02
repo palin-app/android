@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -17,7 +18,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -99,6 +105,7 @@ import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.pressFeedback
+import org.persiansms.app.sms.DailyInboxCounts
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
@@ -319,11 +326,12 @@ private fun ConversationList(
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 if (!spam) {
-                    SmsMasthead(R.string.inbox_title) {
-                        if (!state.access.read) {
+                    if (!state.access.read) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { inboxMenuOpen = true })
                         }
                     }
+                    DailyInboxCards(state.dailyInbox?.counts)
                 }
                 if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
                     SmsAccessPanel(state, onAction)
@@ -441,6 +449,70 @@ private fun ConversationList(
     }
     if (!spam && inboxMenuOpen) {
         SmsNavigationSheet(menu, onDismiss = { inboxMenuOpen = false })
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DailyInboxCards(counts: DailyInboxCounts?) {
+    val colors = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (maxWidth >= 280.dp * fontScale) 2 else 1,
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalArrangement = Arrangement.spacedBy(Space.small),
+        ) {
+            DailyInboxCard(
+                R.string.sms_today_inbox, R.drawable.ic_inbox, counts?.messages,
+                colors.primaryContainer, colors.onPrimaryContainer, Modifier.weight(1f).fillMaxRowHeight(),
+            )
+            DailyInboxCard(
+                R.string.sms_today_spam, R.drawable.ic_spam, counts?.spam,
+                colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f).fillMaxRowHeight(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyInboxCard(
+    @StringRes label: Int,
+    @DrawableRes icon: Int,
+    count: Int?,
+    color: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = color,
+        contentColor = contentColor,
+    ) {
+        Column(
+            Modifier.padding(Space.medium).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(Space.tiny),
+        ) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val countModifier = if (count == null) {
+                    val unavailable = stringResource(R.string.sms_today_count_unavailable)
+                    Modifier.clearAndSetSemantics { contentDescription = unavailable }
+                } else Modifier
+                Text(
+                    if (count == null) "—" else localizedNumber(count),
+                    modifier = Modifier.weight(1f).then(countModifier),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(Space.gutter))
+            }
+        }
     }
 }
 

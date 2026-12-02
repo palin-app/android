@@ -13,7 +13,9 @@
     <string name="sms_adaptive_menu_description">Manage how Spam learns from your corrections</string>
     <string name="sms_unsubscribe_menu_description">Send opt-out requests to promotional senders</string>
     <string name="tab_settings">Settings</string>
-    <string name="inbox_title">Conversations</string>
+    <string name="sms_today_inbox">Inbox messages today</string>
+    <string name="sms_today_spam">Spam messages today</string>
+    <string name="sms_today_count_unavailable">Count unavailable</string>
     <string name="sms_more_options">More options</string>
     <string name="sms_spam_menu_description">Review filtered messages and manage spam tools</string>
     <string name="sms_settings_menu_description">Change appearance, language, and notifications</string>

@@ -13,7 +13,9 @@
     <string name="sms_adaptive_menu_description">تنظیم یادگیری فیلتر از انتخاب‌های شما</string>
     <string name="sms_unsubscribe_menu_description">ارسال درخواست لغو به فرستنده‌های تبلیغاتی</string>
     <string name="tab_settings">تنظیمات</string>
-    <string name="inbox_title">گفت‌وگوها</string>
+    <string name="sms_today_inbox">پیام‌های ورودی امروز</string>
+    <string name="sms_today_spam">هرزنامه‌های امروز</string>
+    <string name="sms_today_count_unavailable">تعداد در دسترس نیست</string>
     <string name="sms_more_options">گزینه‌های بیشتر</string>
     <string name="sms_spam_menu_description">بررسی پیام‌های فیلترشده و دسترسی به ابزارهای هرزنامه</string>
     <string name="sms_settings_menu_description">تغییر ظاهر، زبان و اعلان‌های برنامه</string>

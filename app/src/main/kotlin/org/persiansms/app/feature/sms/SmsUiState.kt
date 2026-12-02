@@ -6,6 +6,7 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.UnsubscribeSource
+import org.persiansms.app.sms.DailyInboxSummary
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsKey
@@ -44,6 +45,7 @@ internal data class SmsUiState(
     val query: String = "",
     val simsLoaded: Boolean = false,
     val inboxPreferences: InboxPreferences? = null,
+    val dailyInbox: DailyInboxSummary? = null,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
     val inboxActionRunning: Boolean = false,
