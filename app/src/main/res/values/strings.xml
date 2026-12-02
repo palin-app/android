@@ -16,10 +16,6 @@
     <string name="sms_today_inbox">Inbox messages today</string>
     <string name="sms_today_spam">Spam messages today</string>
     <string name="sms_today_count_unavailable">Count unavailable</string>
-    <plurals name="sms_today_message_count">
-        <item quantity="one">%1$s message</item>
-        <item quantity="other">%1$s messages</item>
-    </plurals>
     <string name="sms_today_empty_inbox">No inbox messages today</string>
     <string name="sms_today_empty_spam">No spam messages today</string>
     <string name="sms_expand_message">Show full message</string>

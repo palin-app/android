@@ -16,10 +16,6 @@
     <string name="sms_today_inbox">پیام‌های ورودی امروز</string>
     <string name="sms_today_spam">هرزنامه‌های امروز</string>
     <string name="sms_today_count_unavailable">تعداد در دسترس نیست</string>
-    <plurals name="sms_today_message_count">
-        <item quantity="one">%1$s پیام</item>
-        <item quantity="other">%1$s پیام</item>
-    </plurals>
     <string name="sms_today_empty_inbox">امروز پیام ورودی ندارید</string>
     <string name="sms_today_empty_spam">امروز هرزنامه‌ای ندارید</string>
     <string name="sms_expand_message">نمایش متن کامل پیام</string>

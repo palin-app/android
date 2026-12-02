@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
@@ -65,9 +64,7 @@ internal fun DailyInboxSheet(
 ) {
     val messages = pages.collectAsLazyPagingItems()
     val clock = rememberMessageClock()
-    val dateFormatter = rememberSmsDateFormatter("yMMMMEEEEd")
     val summary = state.dailyInbox
-    val count = section.count(summary?.counts)
     val colors = MaterialTheme.colorScheme
     val spam = section == DailyInboxSection.Spam
     val refresh = messages.loadState.refresh
@@ -79,32 +76,6 @@ internal fun DailyInboxSheet(
             contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
-            item("day", "day") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = colors.tertiaryContainer,
-                    contentColor = colors.onTertiaryContainer,
-                ) {
-                    Row(
-                        Modifier.padding(Space.medium),
-                        horizontalArrangement = Arrangement.spacedBy(Space.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(section.icon), contentDescription = null)
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                            Text(
-                                if (count == null) stringResource(R.string.sms_today_count_unavailable)
-                                else pluralStringResource(R.plurals.sms_today_message_count, count, localizedNumber(count)),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            summary?.dayStart?.let { day ->
-                                Text(dateFormatter.format(Date(day)), style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                }
-            }
             if (messages.itemCount == 0) {
                 item("status", "status") {
                     when (refresh) {
