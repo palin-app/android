@@ -14,7 +14,7 @@
 | `pnpm release` | Assemble a minimized, unsigned release APK |
 | `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
 
-On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name and version come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `org.persiansms.app` is the stable application ID.
+On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. `org.persiansms.app` is the stable application ID.
 
 ## SMS regression tests
 

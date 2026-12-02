@@ -3,6 +3,7 @@ package org.persiansms.app.design
 import android.text.BidiFormatter
 import android.text.TextDirectionHeuristics
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,13 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.drawable.toBitmap
 import java.text.DecimalFormatSymbols
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
@@ -45,15 +51,7 @@ internal fun BrandLockup(modifier: Modifier = Modifier, showVersion: Boolean = f
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.compact),
     ) {
-        Surface(
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-            shape = MaterialTheme.shapes.small,
-        ) {
-            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
-                AppIcon(R.drawable.ic_mark)
-            }
-        }
+        BrandIcon()
         Column {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
             if (showVersion) {
@@ -65,6 +63,16 @@ internal fun BrandLockup(modifier: Modifier = Modifier, showVersion: Boolean = f
             }
         }
     }
+}
+
+@Composable
+internal fun BrandIcon(size: Dp = Space.extraLarge) {
+    val context = LocalContext.current
+    val pixels = with(LocalDensity.current) { size.roundToPx() }
+    val bitmap = remember(context, pixels) {
+        requireNotNull(context.getDrawable(R.mipmap.ic_launcher)).toBitmap(pixels, pixels).asImageBitmap()
+    }
+    Image(bitmap, contentDescription = null, modifier = Modifier.size(size))
 }
 
 @Composable
@@ -113,13 +121,17 @@ internal fun DetailRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(Space.compact),
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = MaterialTheme.shapes.small,
-        ) {
-            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
-                AppIcon(icon)
+        if (icon == R.drawable.ic_launcher_art) {
+            BrandIcon()
+        } else {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
+                    AppIcon(icon)
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {

@@ -1,5 +1,7 @@
 import org.gradle.api.tasks.CacheableTask
+import java.awt.image.BufferedImage
 import java.util.Properties
+import javax.imageio.ImageIO
 import javax.xml.stream.XMLOutputFactory
 
 plugins {
@@ -10,6 +12,11 @@ plugins {
 
 val brandingFile = rootProject.layout.projectDirectory.file("config/branding.properties")
 val branding = Properties().apply { load(providers.fileContents(brandingFile).asText.get().reader()) }
+val brandingIconFile = rootProject.layout.projectDirectory.file(
+    requireNotNull(branding.getProperty("APP_ICON")?.trim()?.takeIf(String::isNotEmpty)) {
+        "config/branding.properties must contain APP_ICON"
+    },
+)
 val appVersionName = requireNotNull(branding.getProperty("APP_VERSION_NAME")?.trim()?.takeIf(String::isNotEmpty)) {
     "config/branding.properties must contain APP_VERSION_NAME"
 }
@@ -64,6 +71,7 @@ androidComponents {
     onVariants { variant ->
         val branding = tasks.register<GenerateBranding>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}Branding") {
             config.set(brandingFile)
+            icon.set(brandingIconFile)
             outputDirectory.set(layout.buildDirectory.dir("generated/branding/${variant.name}"))
         }
         variant.sources.res?.addGeneratedSourceDirectory(branding, GenerateBranding::outputDirectory)
@@ -75,6 +83,10 @@ abstract class GenerateBranding : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val config: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val icon: RegularFileProperty
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
@@ -98,6 +110,33 @@ abstract class GenerateBranding : DefaultTask() {
             "app_name_launcher_en" to english,
         ))
         writeNames("values-fa", mapOf("app_name" to persian))
+        writeIcons()
+    }
+
+    private fun writeIcons() {
+        val source = icon.get().asFile
+        val artwork = requireNotNull(ImageIO.read(source)) { "APP_ICON must point to a readable PNG" }
+        require(source.extension.equals("png", ignoreCase = true) && artwork.width == artwork.height && artwork.colorModel.hasAlpha()) {
+            "APP_ICON must be a square PNG with transparency"
+        }
+        val output = outputDirectory.dir("drawable-xxxhdpi").get().asFile.apply { mkdirs() }
+        source.copyTo(output.resolve("ic_launcher_art.png"), overwrite = true)
+
+        val size = artwork.width
+        val pixels = artwork.getRGB(0, 0, size, size, null, 0, size)
+        for (index in pixels.indices) {
+            val pixel = pixels[index]
+            val red = (pixel ushr 16) and 255
+            val green = (pixel ushr 8) and 255
+            val blue = pixel and 255
+            val luminance = (54 * red + 183 * green + 19 * blue) / 256
+            val opacity = ((luminance - 75) * 255 / 130).coerceIn(0, 255)
+            val alpha = (pixel ushr 24) * opacity / 255
+            pixels[index] = (alpha shl 24) or 0x00FFFFFF
+        }
+        val monochrome = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        monochrome.setRGB(0, 0, size, size, pixels, 0, size)
+        check(ImageIO.write(monochrome, "png", output.resolve("ic_mark.png")))
     }
 
     private fun writeNames(directory: String, names: Map<String, String>) {

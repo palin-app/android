@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
+import org.persiansms.app.design.BrandIcon
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.glassSurface
 
@@ -55,7 +56,7 @@ internal fun OnboardingPreview(spam: Boolean, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 PreviewRow(
-                    R.drawable.ic_mark, colors.secondaryContainer, colors.onSecondaryContainer,
+                    R.drawable.ic_launcher_art, colors.secondaryContainer, colors.onSecondaryContainer,
                     Modifier.fillMaxWidth(0.82f),
                 )
                 PreviewRow(
@@ -86,8 +87,12 @@ private fun PreviewRow(
             horizontalArrangement = Arrangement.spacedBy(Space.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, Modifier.size(20.dp), tint = foreground)
+            if (icon == R.drawable.ic_launcher_art) {
+                BrandIcon(size = 36.dp)
+            } else {
+                Box(Modifier.size(36.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(20.dp), tint = foreground)
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                 Box(Modifier.fillMaxWidth(0.54f).height(5.dp).background(colors.outline, CircleShape))

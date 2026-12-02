@@ -293,7 +293,7 @@ private fun PermissionsStep(
     val permissions = buildList {
         if (needsMessages) {
             add(OnboardingDetail(
-                icon = R.drawable.ic_mark,
+                icon = R.drawable.ic_launcher_art,
                 title = R.string.onboarding_sms_title,
                 description = if (canChooseRole) R.string.onboarding_sms_description else R.string.onboarding_sms_held_description,
             ))
