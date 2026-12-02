@@ -52,24 +52,24 @@ internal fun BrandLockup(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PageHeading(title: String, description: String? = null) {
+internal fun PageHeading(title: String, description: String? = null, centered: Boolean = true) {
     Column(
-        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = (if (centered) Modifier.widthIn(max = 360.dp) else Modifier).fillMaxWidth(),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
         Text(
             title,
             style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.semantics { heading() },
-            textAlign = TextAlign.Center,
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         )
         if (description != null) {
             Text(
                 description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             )
         }
     }
@@ -82,32 +82,28 @@ internal fun DetailRow(
     description: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.widthIn(max = 360.dp).fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(Space.compact),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shape = MaterialTheme.shapes.small,
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                shape = MaterialTheme.shapes.extraSmall,
-            ) {
-                Box(Modifier.size(Space.large), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-                }
+            Box(Modifier.size(Space.extraLarge), contentAlignment = Alignment.Center) {
+                AppIcon(icon)
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         }
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

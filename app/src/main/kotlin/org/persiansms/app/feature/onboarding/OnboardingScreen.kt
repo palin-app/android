@@ -99,14 +99,15 @@ internal fun OnboardingScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) { page ->
+                val accessPage = steps[page] == OnboardingStep.Access
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                             .padding(horizontal = Space.gutter, vertical = Space.medium),
-                        verticalArrangement = Arrangement.spacedBy(Space.gutter, Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(Space.gutter, if (accessPage) Alignment.Top else Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        if (steps[page] == OnboardingStep.Access) {
+                        if (accessPage) {
                             PermissionsStep(
                                 canChooseRole = canChooseRole,
                                 messagesUnavailable = !access.held && !canChooseRole,
@@ -237,6 +238,7 @@ private fun PermissionsStep(
 ) {
     PageHeading(
         title = stringResource(R.string.onboarding_access_title),
+        centered = false,
         description = stringResource(
             when {
                 messagesUnavailable -> R.string.onboarding_sms_unavailable
@@ -247,7 +249,6 @@ private fun PermissionsStep(
     )
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.compact),
     ) {
         if (needsMessages) {
