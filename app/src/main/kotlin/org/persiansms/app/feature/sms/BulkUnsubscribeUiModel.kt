@@ -8,26 +8,36 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.UnsubscribeProgress
+import org.persiansms.app.data.sms.UnsubscribeMatch
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.data.sms.UnsubscribeRecipientCount
 import org.persiansms.app.data.sms.UnsubscribeSelection
 import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.BULK_UNSUBSCRIBE_PAGE
 import org.persiansms.app.sms.BulkUnsubscribeRepository
+import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimIdentity
 import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
 import org.persiansms.app.sms.UnsubscribeDestination
+import org.persiansms.app.sms.UnsubscribeMessage
+import org.persiansms.app.sms.UnsubscribeMessagePage
 import org.persiansms.app.sms.UnsubscribeScanSummary
 import org.persiansms.app.sms.verifiedSubscriptions
 
 internal data class UnsubscribeInspection(
     val row: UnsubscribeRecipient,
     val target: SmsSimIdentity?,
-    val excerpt: String? = null,
-    val loading: Boolean = true,
-)
+    val history: UnsubscribeMessagePage? = null,
+    val before: SmsKey? = null,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+) {
+    val canApprove: Boolean get() = !loading && before == null && history?.messages?.firstOrNull()?.let {
+        it.id == row.sourceId && it.date == row.sourceDate
+    } == true
+}
 
 internal data class BulkUnsubscribeUiState(
     val open: Boolean = false,
@@ -44,6 +54,7 @@ internal data class BulkUnsubscribeUiState(
     val available: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
     val eligibleBySim: Map<Int, Int> = emptyMap(),
     val rows: List<UnsubscribeRecipient>? = null,
+    val previews: Map<UnsubscribeMatch, UnsubscribeMessage>? = null,
     val hasNextPage: Boolean = false,
     val hasPreviousPage: Boolean = false,
     val selected: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
@@ -72,6 +83,7 @@ internal class BulkUnsubscribeUiModel(
     val state = mutableState.asStateFlow()
     private val startOfList = UnsubscribeSource(Int.MIN_VALUE, "")
     private val pages = mutableListOf(startOfList)
+    private var messagePages = listOf<SmsKey?>(null)
     private var catalog = emptyList<UnsubscribeSelection>()
     private var observing: Job? = null
     private var reviewing: Job? = null
@@ -89,6 +101,8 @@ internal class BulkUnsubscribeUiModel(
             SmsAction.Unsubscribe.ToggleAll -> toggleAll()
             is SmsAction.Unsubscribe.Page -> page(action.next)
             is SmsAction.Unsubscribe.Inspect -> inspect(action.recipient)
+            is SmsAction.Unsubscribe.MessagePage -> messagePage(action.next)
+            SmsAction.Unsubscribe.RetryInspection -> loadMessages(messagePages)
             SmsAction.Unsubscribe.CloseInspection -> closeInspection()
             SmsAction.Unsubscribe.ConfirmIndividual -> startIndividual()
             is SmsAction.Unsubscribe.Start -> start(action.reviewed)
@@ -132,7 +146,7 @@ internal class BulkUnsubscribeUiModel(
         reviewing?.cancel()
         counting?.cancel()
         closeInspection()
-        mutableState.update { it.copy(open = false) }
+        mutableState.update { it.copy(open = false, previews = null) }
     }
 
     private fun scan() {
@@ -193,7 +207,7 @@ internal class BulkUnsubscribeUiModel(
     private fun resetPages() {
         pages.clear()
         pages.add(startOfList)
-        mutableState.update { it.copy(rows = null, hasPreviousPage = false, hasNextPage = false) }
+        mutableState.update { it.copy(rows = null, previews = null, hasPreviousPage = false, hasNextPage = false) }
     }
 
     private fun page(next: Boolean) {
@@ -214,12 +228,30 @@ internal class BulkUnsubscribeUiModel(
         if (current.scanning) return
         val after = pages.last()
         val hasPrevious = pages.size > 1
-        mutableState.update { it.copy(rows = null, hasPreviousPage = hasPrevious, hasNextPage = false) }
+        mutableState.update { it.copy(rows = null, previews = null, hasPreviousPage = hasPrevious, hasNextPage = false) }
         reviewing = scope.launch {
+            var displayedMatches: List<UnsubscribeMatch>? = null
             try {
                 repository.review(after).collect { rows ->
+                    val displayed = rows.take(BULK_UNSUBSCRIBE_PAGE)
+                    val matches = displayed.mapNotNull(UnsubscribeRecipient::latestMatch)
+                    val previewsChanged = displayedMatches != matches
                     mutableState.update {
-                        it.copy(rows = rows.take(BULK_UNSUBSCRIBE_PAGE), hasNextPage = rows.size > BULK_UNSUBSCRIBE_PAGE)
+                        it.copy(
+                            rows = displayed,
+                            previews = it.previews.takeUnless { previewsChanged },
+                            hasNextPage = rows.size > BULK_UNSUBSCRIBE_PAGE,
+                        )
+                    }
+                    if (previewsChanged) {
+                        val previews = try {
+                            repository.previews(matches)
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            emptyMap()
+                        }
+                        displayedMatches = matches
+                        mutableState.update { it.copy(previews = previews) }
                     }
                 }
             } catch (error: Exception) {
@@ -291,22 +323,42 @@ internal class BulkUnsubscribeUiModel(
         val row = current.rows?.firstOrNull { it.key == source && it.sourceId != null } ?: return
         closeInspection()
         mutableState.update { it.copy(inspection = UnsubscribeInspection(row, current.routeFor(row.sourceSim))) }
+        loadMessages(messagePages)
+    }
+
+    private fun messagePage(next: Boolean) {
+        val inspection = state.value.inspection ?: return
+        val cursors = if (next) {
+            messagePages + (inspection.history?.next ?: return)
+        } else {
+            if (messagePages.size <= 1) return
+            messagePages.dropLast(1)
+        }
+        loadMessages(cursors)
+    }
+
+    private fun loadMessages(cursors: List<SmsKey?>) {
+        val inspection = state.value.inspection ?: return
+        if (inspection.loading) return
+        val before = cursors.last()
+        mutableState.update { it.copy(inspection = inspection.copy(loading = true, failed = false)) }
         inspecting = scope.launch {
-            val excerpt = try {
-                repository.excerpt(row)
+            try {
+                val history = repository.messageHistory(inspection.row.key, before)
+                messagePages = cursors
+                mutableState.update {
+                    it.copy(inspection = inspection.copy(history = history, before = before))
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                null
-            }
-            mutableState.update {
-                it.copy(inspection = it.inspection?.takeIf { inspection -> inspection.row == row }
-                    ?.copy(excerpt = excerpt, loading = false))
+                mutableState.update { it.copy(inspection = inspection.copy(failed = true)) }
             }
         }
     }
 
     private fun closeInspection() {
         inspecting?.cancel()
+        messagePages = listOf(null)
         mutableState.update { it.copy(inspection = null) }
     }
 
@@ -316,7 +368,7 @@ internal class BulkUnsubscribeUiModel(
         val row = inspection.row
         val sim = inspection.target ?: return
         val selection = row.selection() ?: return
-        if (!canSelect(current) || !row.individual || inspection.loading || inspection.excerpt == null) return
+        if (!canSelect(current) || !row.individual || !inspection.canApprove) return
         if (current.routeFor(row.sourceSim) != sim) return
         closeInspection()
         operation {

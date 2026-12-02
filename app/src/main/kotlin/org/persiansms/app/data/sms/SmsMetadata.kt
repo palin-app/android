@@ -322,12 +322,13 @@ internal abstract class SmsMetadataDao {
         AdaptiveFeedback::class,
         AdaptiveCandidate::class,
         UnsubscribeCandidate::class,
+        UnsubscribeMatch::class,
         UnsubscribeAttempt::class,
         UnsubscribeBatch::class,
         UnsubscribeServiceSender::class,
     ],
     views = [SmsReview::class],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -340,7 +341,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                .addMigrations(MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -515,6 +516,16 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 )
                 db.execSQL("DROP TABLE unsubscribe_batch")
                 db.execSQL("ALTER TABLE unsubscribe_batch_new RENAME TO unsubscribe_batch")
+            }
+        }
+
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_matches (sim INTEGER NOT NULL, recipient TEXT NOT NULL,
+                        sourceDate INTEGER NOT NULL, sourceId INTEGER NOT NULL,
+                        PRIMARY KEY (sim, recipient, sourceDate, sourceId))""",
+                )
             }
         }
     }

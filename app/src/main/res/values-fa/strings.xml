@@ -302,7 +302,7 @@
     <string name="sms_unsubscribe_received_on">روی %1$s دریافت شد</string>
     <string name="sms_unsubscribe_send_from">ارسال از %1$s</string>
     <string name="sms_unsubscribe_attempt_sim">آخرین تلاش از %1$s</string>
-    <string name="sms_unsubscribe_matching_count">پیامک‌های منطبق: %1$s</string>
+    <string name="sms_unsubscribe_matching_count">پیامک‌های دارای دستور لغو: %1$s</string>
     <string name="sms_unsubscribe_recipients">شماره‌ها</string>
     <string name="sms_unsubscribe_select_all">انتخاب همهٔ واجد شرایط</string>
     <string name="sms_unsubscribe_clear_all">پاک کردن انتخاب‌ها</string>
@@ -340,7 +340,11 @@
     <string name="sms_unsubscribe_error">درخواست انجام نشد. وضعیت صف و سیم‌کارت را بررسی کنید.</string>
     <string name="sms_unsubscribe_retry_blocked">تلاش دوباره را در بخش لغو گروهی پیامک‌ها بررسی و تأیید کنید.</string>
     <string name="sms_unsubscribe_inspect">بازبینی دستور</string>
-    <string name="sms_unsubscribe_inspect_title">دستور لغو پیامک</string>
+    <string name="sms_unsubscribe_inspect_title">پیامک‌های دارای دستور لغو</string>
+    <string name="sms_unsubscribe_view_messages">مشاهدهٔ پیامک‌ها</string>
+    <string name="sms_unsubscribe_expand_message">نمایش متن کامل</string>
+    <string name="sms_unsubscribe_collapse_message">نمایش پیش‌نمایش</string>
+    <string name="sms_unsubscribe_messages_error">بارگیری پیامک‌ها انجام نشد.</string>
     <string name="sms_unsubscribe_instruction_source">فرستندهٔ اصلی</string>
     <string name="sms_unsubscribe_instruction_destination">مقصد این پیامک</string>
     <string name="sms_unsubscribe_individual_required">مقصد متفاوت است و تأیید جداگانه لازم دارد.</string>

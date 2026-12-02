@@ -32,6 +32,14 @@ internal data class UnsubscribeCandidate(
     @ColumnInfo(defaultValue = "0") val mixedUse: Boolean = false,
 )
 
+@Entity(tableName = "unsubscribe_matches", primaryKeys = ["sim", "recipient", "sourceDate", "sourceId"])
+internal data class UnsubscribeMatch(
+    val sim: Int,
+    val recipient: String,
+    val sourceDate: Long,
+    val sourceId: Long,
+)
+
 @Entity(tableName = "unsubscribe_service_senders")
 internal data class UnsubscribeServiceSender(@PrimaryKey val recipient: String)
 
@@ -105,6 +113,12 @@ internal data class UnsubscribeRecipient(
     val individual: Boolean get() = kind == "individual"
     val key: UnsubscribeSource get() = UnsubscribeSource(sourceSim, recipient)
 
+    fun latestMatch(): UnsubscribeMatch? {
+        val date = sourceDate ?: return null
+        val id = sourceId ?: return null
+        return UnsubscribeMatch(sourceSim, recipient, date, id)
+    }
+
     fun selection(): UnsubscribeSelection? = destinationKey?.let {
         UnsubscribeSelection(sourceSim, recipient, it, address, mixedUse, kind)
     }
@@ -129,6 +143,19 @@ internal data class UnsubscribeRecipientCount(val sourceSim: Int, val kind: Stri
 internal abstract class BulkUnsubscribeDao {
     @Query("DELETE FROM unsubscribe_candidates")
     abstract suspend fun clearCandidates()
+
+    @Query("DELETE FROM unsubscribe_matches")
+    abstract suspend fun clearMatches()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun saveMatches(matches: List<UnsubscribeMatch>)
+
+    @Query(
+        """SELECT * FROM unsubscribe_matches WHERE sim = :sim AND recipient = :recipient
+            AND sourceDate <= :beforeDate AND (sourceDate < :beforeDate OR sourceId < :beforeId)
+            ORDER BY sourceDate DESC, sourceId DESC LIMIT :limit""",
+    )
+    abstract suspend fun matches(sim: Int, recipient: String, beforeDate: Long, beforeId: Long, limit: Int): List<UnsubscribeMatch>
 
     @Query("DELETE FROM unsubscribe_service_senders")
     abstract suspend fun clearServiceSenders()

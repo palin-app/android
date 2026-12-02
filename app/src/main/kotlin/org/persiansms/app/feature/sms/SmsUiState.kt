@@ -172,6 +172,8 @@ internal sealed interface SmsAction {
         data object ToggleAll : Unsubscribe
         data class Page(val next: Boolean) : Unsubscribe
         data class Inspect(val recipient: UnsubscribeSource) : Unsubscribe
+        data class MessagePage(val next: Boolean) : Unsubscribe
+        data object RetryInspection : Unsubscribe
         data object CloseInspection : Unsubscribe
         data object ConfirmIndividual : Unsubscribe
         data class Start(val reviewed: List<UnsubscribeApproval>) : Unsubscribe

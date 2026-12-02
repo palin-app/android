@@ -21,6 +21,7 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.UnsubscribeAttempt
 import org.persiansms.app.data.sms.UnsubscribeBatch
 import org.persiansms.app.data.sms.UnsubscribeCandidate
+import org.persiansms.app.data.sms.UnsubscribeMatch
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.data.sms.UnsubscribeSelection
 import org.persiansms.app.data.sms.UnsubscribeServiceSender
@@ -36,6 +37,29 @@ internal const val BULK_UNSUBSCRIBE_PAGE = 30
 internal enum class UnsubscribeControl { Pause, Resume, Cancel }
 
 internal data class UnsubscribeScanSummary(val scanned: Int, val matching: Int, val rawSenders: Int)
+
+internal data class UnsubscribeMessage(
+    val id: Long,
+    val date: Long,
+    val body: String,
+    val instruction: IntRange,
+) {
+    fun preview(): UnsubscribeMessage {
+        var start = (instruction.first - 36).coerceAtLeast(0)
+        var end = (start + 200).coerceAtMost(body.length)
+        if (body[start].isLowSurrogate()) start--
+        if (end < body.length && body[end].isLowSurrogate()) end++
+        val prefix = if (start > 0) "…" else ""
+        val text = body.substring(start, end).replace('\n', ' ').replace('\r', ' ')
+        val suffix = if (end < body.length) "…" else ""
+        return copy(
+            body = prefix + text + suffix,
+            instruction = (instruction.first - start + prefix.length)..(minOf(instruction.last, end - 1) - start + prefix.length),
+        )
+    }
+}
+
+internal data class UnsubscribeMessagePage(val messages: List<UnsubscribeMessage>, val next: SmsKey?)
 
 internal data class UnsubscribeSelectAll(
     val recipients: List<UnsubscribeSelection>,
@@ -108,6 +132,7 @@ internal class BulkUnsubscribeRepository(
         val through = provider.latestIncomingId()
         database.withTransaction {
             dao.clearCandidates()
+            dao.clearMatches()
             dao.clearServiceSenders()
         }
         val rawSenders = hashSetOf<String>()
@@ -132,14 +157,30 @@ internal class BulkUnsubscribeRepository(
         return UnsubscribeScanSummary(scanned, matching, rawSenders.size)
     }
 
-    suspend fun excerpt(row: UnsubscribeRecipient): String? = withContext(Dispatchers.IO) {
-        val id = row.sourceId ?: return@withContext null
-        val source = sourceMessage(id)?.takeIf { (it.sim ?: -1) == row.sourceSim && it.date == row.sourceDate }
-            ?: return@withContext null
-        val start = row.spanStart ?: return@withContext null
-        val end = row.spanEnd ?: return@withContext null
-        if (start !in source.body.indices || end !in (start + 1)..source.body.length) return@withContext null
-        source.body.substring(start, minOf(source.body.length, end + 100, start + 320))
+    suspend fun previews(matches: List<UnsubscribeMatch>): Map<UnsubscribeMatch, UnsubscribeMessage> =
+        withContext(Dispatchers.IO) { readMatches(matches).mapValues { (_, message) -> message.preview() } }
+
+    suspend fun messageHistory(source: UnsubscribeSource, before: SmsKey?): UnsubscribeMessagePage = withContext(Dispatchers.IO) {
+        scanLock.withLock {
+            val matches = dao.matches(source.sim, source.recipient, before?.date ?: Long.MAX_VALUE, before?.id ?: Long.MAX_VALUE, HISTORY_PAGE + 1)
+            val page = matches.take(HISTORY_PAGE)
+            val next = if (matches.size > HISTORY_PAGE) page.last().let { SmsKey(it.sourceDate, it.sourceId) } else null
+            UnsubscribeMessagePage(readMatches(page).values.toList(), next)
+        }
+    }
+
+    private suspend fun readMatches(matches: List<UnsubscribeMatch>): Map<UnsubscribeMatch, UnsubscribeMessage> {
+        val sources = provider.incomingScanMessages(matches.map(UnsubscribeMatch::sourceId).distinct())
+        return buildMap {
+            for (match in matches) {
+                val source = sources[match.sourceId]?.takeIf { it.date == match.sourceDate && (it.sim ?: -1) == match.sim } ?: continue
+                val sender = unsubscribeSenderKey(source.address).orEmpty()
+                val instruction = unsubscribeInstructions(source.body, source.address).firstOrNull {
+                    candidate(source, match.sim, sender, it).recipient == match.recipient
+                } ?: continue
+                put(match, UnsubscribeMessage(source.id, source.date, source.body, instruction.span))
+            }
+        }
     }
 
     suspend fun start(
@@ -255,6 +296,9 @@ internal class BulkUnsubscribeRepository(
         if (matches.isEmpty() && confirmations.isEmpty() && serviceSenders.isEmpty()) return matchingMessages
         database.withTransaction {
             if (serviceSenders.isNotEmpty()) dao.saveServiceSenders(serviceSenders.map(::UnsubscribeServiceSender))
+            if (matches.isNotEmpty()) {
+                dao.saveMatches(matches.map { UnsubscribeMatch(it.sim, it.recipient, it.sourceDate, it.sourceId) })
+            }
             for ((sim, rows) in matches.groupBy(UnsubscribeCandidate::sim)) {
                 val byRecipient = rows.groupBy(UnsubscribeCandidate::recipient)
                 val previous = dao.candidates(sim, byRecipient.keys).associateBy(UnsubscribeCandidate::recipient)
@@ -408,6 +452,7 @@ internal class BulkUnsubscribeRepository(
 
     private companion object {
         const val SCAN_PAGE = 128
+        const val HISTORY_PAGE = 20
         const val APPROVAL_PAGE = 200
         const val SEND_INTERVAL = 1_000L
         const val SENT_TIMEOUT = 120_000L

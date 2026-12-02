@@ -41,6 +41,7 @@
 - Require explicit approval for each bulk unsubscribe batch. Persist each recipient and SIM before sending exactly `11`, wait for the SENT result, and space attempts by at least one second. Stop on platform restrictions, network rejection, or uncertainty. Keep delivery receipts separate from sender confirmation.
 - Use valid unsubscribe instructions across all incoming SMS. Keep ambiguous and alternative commands review-only, require individual approval for a different destination, and recheck the approved instruction before dispatch. Warn about mixed-use senders and deduplicate only within each approved batch.
 - Bulk Unsubscribe routes each reply by the original SMS subscription ID. Require manual SIM assignment for unresolved subscriptions and revalidate the approved SIM before dispatch. Select all eligible recipients across the completed scan, deduplicate by destination and sending subscription, and show counts by SIM. Page only the displayed rows and keep scan and selection totals separate from queue progress.
+- Load Bulk Unsubscribe previews in batches for the displayed recipient page. Highlight the original instruction and page matching SMS by recipient and receiving subscription. Keep message bodies in Telephony.
 
 ## Verification and Git
 

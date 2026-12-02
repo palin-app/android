@@ -353,12 +353,15 @@ internal class SmsProvider(context: Context) {
                     ordered
                 }
             },
-        ) {
-            ScanSms(
-                it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3),
-                if (includeSim) it.subscriptionId(4) else null,
-            )
-        }
+        ) { it.toScanSms(includeSim) }
+
+    suspend fun incomingScanMessages(ids: List<Long>): Map<Long, ScanSms> =
+        rowsByIds(ids, scanProjectionWithSim, Sms.Inbox.CONTENT_URI) { it.toScanSms(includeSim = true) }.associateBy(ScanSms::id)
+
+    private fun Cursor.toScanSms(includeSim: Boolean) = ScanSms(
+        getLong(0), getString(1).orEmpty(), getString(2).orEmpty(), getLong(3),
+        if (includeSim) subscriptionId(4) else null,
+    )
 
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 

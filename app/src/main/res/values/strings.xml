@@ -302,7 +302,7 @@
     <string name="sms_unsubscribe_received_on">Received on %1$s</string>
     <string name="sms_unsubscribe_send_from">Send from %1$s</string>
     <string name="sms_unsubscribe_attempt_sim">Last attempt from %1$s</string>
-    <string name="sms_unsubscribe_matching_count">Matching messages: %1$s</string>
+    <string name="sms_unsubscribe_matching_count">Messages with unsubscribe instructions: %1$s</string>
     <string name="sms_unsubscribe_recipients">Recipients</string>
     <string name="sms_unsubscribe_select_all">Select all eligible</string>
     <string name="sms_unsubscribe_clear_all">Clear selection</string>
@@ -340,7 +340,11 @@
     <string name="sms_unsubscribe_error">Could not complete the request. Check the queue and SIM status.</string>
     <string name="sms_unsubscribe_retry_blocked">Use Bulk Unsubscribe to review and approve another attempt.</string>
     <string name="sms_unsubscribe_inspect">Review instruction</string>
-    <string name="sms_unsubscribe_inspect_title">Unsubscribe instruction</string>
+    <string name="sms_unsubscribe_inspect_title">Messages with unsubscribe instructions</string>
+    <string name="sms_unsubscribe_view_messages">View messages</string>
+    <string name="sms_unsubscribe_expand_message">Show full message</string>
+    <string name="sms_unsubscribe_collapse_message">Show preview</string>
+    <string name="sms_unsubscribe_messages_error">Could not load messages.</string>
     <string name="sms_unsubscribe_instruction_source">Original sender</string>
     <string name="sms_unsubscribe_instruction_destination">Destination for this SMS</string>
     <string name="sms_unsubscribe_individual_required">Different destination. Individual confirmation required.</string>
