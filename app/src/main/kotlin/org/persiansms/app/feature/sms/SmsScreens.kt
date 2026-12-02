@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -238,17 +237,19 @@ internal fun SmsInboxScreen(
                 val hasEarlierPages = !conversations.loadState.prepend.endOfPaginationReached
                 val showJump = state.access.read && conversations.itemCount > 0 && !waitingForSearch &&
                     state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
-                val jumpBottom = if (bottomOverlay > 0.dp) bottomOverlay - Space.compact else Space.small
+                val composeSize = 56.dp
+                val actionsBottom = if (bottomOverlay > 0.dp) bottomOverlay - 14.dp else Space.tiny
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = jumpBottom),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = actionsBottom + (composeSize - Space.touch) / 2),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
                     val dark = LocalAppDarkTheme.current
-                    val tint = MaterialTheme.colorScheme.secondaryContainer
-                    val glass = if (dark) Modifier.glassSurface(CircleShape, tint) else Modifier
+                    val colors = MaterialTheme.colorScheme
+                    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh) else Modifier
                     FilledTonalIconButton(
                         onClick = {
                             if (showJump) {
@@ -265,38 +266,43 @@ internal fun SmsInboxScreen(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ).then(glass),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (dark) Color.Transparent else tint,
+                            containerColor = if (dark) Color.Transparent else colors.secondaryContainer,
+                            contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
                         ),
                         shape = CircleShape,
                         interactionSource = interactions,
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_chevron_down),
+                            painterResource(R.drawable.ic_scroll_top),
                             contentDescription = stringResource(R.string.sms_scroll_to_top),
-                            modifier = Modifier.pressFeedback(interactions, showJump).rotate(180f),
+                            modifier = Modifier.pressFeedback(interactions, showJump),
                         )
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = Space.compact, bottom = bottomOverlay + Space.small),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = actionsBottom),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
+                    val dark = LocalAppDarkTheme.current
+                    val colors = MaterialTheme.colorScheme
                     FloatingActionButton(
                         onClick = { if (showCompose) onAction(SmsAction.Write) },
-                        modifier = if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        modifier = Modifier.size(composeSize).then(
+                            if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        ),
                         shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = if (dark) colors.surfaceContainerHigh else colors.primary,
+                        contentColor = if (dark) colors.onSurface else colors.onPrimary,
                         interactionSource = interactions,
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_add),
+                            painterResource(R.drawable.ic_new_message),
                             contentDescription = stringResource(R.string.sms_new),
-                            modifier = Modifier.pressFeedback(interactions, showCompose),
+                            modifier = Modifier.size(Space.large).pressFeedback(interactions, showCompose),
                         )
                     }
                 }
