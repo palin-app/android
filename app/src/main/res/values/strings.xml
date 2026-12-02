@@ -443,6 +443,8 @@
     <string name="thread_style_font">Message text size</string>
     <string name="thread_style_percent">%1$s%%</string>
     <string name="thread_style_hex">Color code (#RRGGBB)</string>
+    <string name="thread_style_color_preview">Color preview</string>
+    <string name="thread_style_palette_presets">Color palette</string>
     <string name="thread_style_hex_error">Enter six hex digits, for example #008473.</string>
     <string name="thread_style_preview">Live preview</string>
     <string name="thread_style_preview_received">How does it look?</string>

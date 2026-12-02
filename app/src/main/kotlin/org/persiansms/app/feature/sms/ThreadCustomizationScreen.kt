@@ -247,9 +247,8 @@ internal fun ThreadCustomizationScreen(
         }
     }
     colorTarget?.let { target ->
-        StyleColorDialog(target, style.color(target), onDismiss = { colorTarget = null }) { color ->
+        StyleColorSheet(target, style.color(target), onDismiss = { colorTarget = null }) { color ->
             update(currentStyle().withColor(target, color))
-            colorTarget = null
         }
     }
 }

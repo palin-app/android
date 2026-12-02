@@ -442,6 +442,8 @@
     <string name="thread_style_font">اندازه متن پیام</string>
     <string name="thread_style_percent">%1$s٪</string>
     <string name="thread_style_hex">کد رنگ (Hex)</string>
+    <string name="thread_style_color_preview">پیش‌نمایش رنگ</string>
+    <string name="thread_style_palette_presets">پالت رنگ</string>
     <string name="thread_style_hex_error">۶ نویسه هگز وارد کنید، مثل #008473.</string>
     <string name="thread_style_preview">پیش‌نمایش زنده</string>
     <string name="thread_style_preview_received">چطور شده؟</string>

@@ -20,7 +20,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,6 +50,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
@@ -55,14 +60,16 @@ import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadTheme
 import org.persiansms.app.data.messageTextScaleRange
-import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LocalAppDarkTheme
+import org.persiansms.app.design.SheetHeader
+import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chatPalette
+import org.persiansms.app.design.primaryButtonColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -424,26 +431,58 @@ private val rgbHex = Regex("[0-9A-Fa-f]{6}")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StyleColorDialog(target: ColorTarget, initial: Int?, onDismiss: () -> Unit, onApply: (Int?) -> Unit) {
+internal fun StyleColorSheet(target: ColorTarget, initial: Int?, onDismiss: () -> Unit, onApply: (Int?) -> Unit) {
     var hex by rememberSaveable(target) { mutableStateOf(initial?.rgbHex().orEmpty()) }
     val parsed = hex.removePrefix("#").takeIf(rgbHex::matches)?.toIntOrNull(16)?.or(0xff000000.toInt())
     val invalid = hex.isNotEmpty() && parsed == null
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(target.title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+    val colors = MaterialTheme.colorScheme
+    SlidingSheet(onDismiss, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
+        val focus = LocalFocusManager.current
+        val close = {
+            focus.clearFocus()
+            dismissThen {}
+        }
+        val apply: (Int?) -> Unit = { color ->
+            focus.clearFocus()
+            dismissThen { onApply(color) }
+        }
+        SheetHeader(target.title, onClose = close, enabled = enabled)
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = Space.medium, end = Space.medium, bottom = Space.medium),
+            verticalArrangement = Arrangement.spacedBy(Space.medium),
+        ) {
+            val preview = parsed ?: initial
+            val previewColor = preview?.let(::Color) ?: colors.surfaceContainerHigh
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = previewColor,
+                contentColor = if (preview == null) colors.onSurface else readableColor(previewColor),
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    Text(stringResource(R.string.thread_style_color_preview), style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        preview?.rgbHex() ?: stringResource(R.string.thread_style_default),
+                        style = if (preview == null) MaterialTheme.typography.titleLarge
+                        else MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Ltr),
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                StyleGroupHeading(R.string.thread_style_palette_presets)
                 FlowRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(Space.tiny),
-                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.small),
+                    verticalArrangement = Arrangement.spacedBy(Space.small),
                 ) {
                     for (preset in styleSwatches) {
                         val color = preset or 0xff000000.toInt()
                         val label = color.rgbHex()
                         Surface(
                             modifier = Modifier.size(Space.touch).clip(CircleShape)
-                                .selectable(parsed == color, role = Role.RadioButton) { hex = label }
+                                .selectable(parsed == color, enabled = enabled, role = Role.RadioButton) { hex = label }
                                 .semantics { contentDescription = label },
                             shape = CircleShape,
                             color = Color(color),
@@ -456,24 +495,38 @@ internal fun StyleColorDialog(target: ColorTarget, initial: Int?, onDismiss: () 
                         }
                     }
                 }
-                OutlinedTextField(
-                    hex, { hex = it.take(7) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.thread_style_hex)) },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                    leadingIcon = { parsed?.let { ColorSwatch(Color(it)) } },
-                    isError = invalid,
-                    supportingText = if (invalid) {
-                        { Text(stringResource(R.string.thread_style_hex_error)) }
-                    } else null,
-                )
-                TextButton(onClick = { onApply(null) }) { Text(stringResource(R.string.thread_style_default)) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(parsed) }, enabled = parsed != null) { Text(stringResource(R.string.sms_thread_apply)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
-    )
+            OutlinedTextField(
+                hex, { hex = it.take(7) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.thread_style_hex)) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                isError = invalid,
+                supportingText = if (invalid) {
+                    { Text(stringResource(R.string.thread_style_hex_error)) }
+                } else null,
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = Space.medium, end = Space.medium, bottom = Space.medium),
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = { parsed?.let(apply) },
+                enabled = enabled && parsed != null,
+                modifier = Modifier.weight(1f).heightIn(min = Space.touch),
+                shape = MaterialTheme.shapes.medium,
+                colors = primaryButtonColors(),
+            ) { Text(stringResource(R.string.sms_thread_apply)) }
+            TextButton(
+                onClick = { apply(null) },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = Space.touch),
+            ) { Text(stringResource(R.string.thread_style_default)) }
+        }
+    }
 }
 
 @Composable
