@@ -32,6 +32,8 @@
 
 ## Localization and performance
 
+- Read [the UI/UX guide](docs/UI_UX.md) before changing any UI or UX. Reuse existing components and design tokens, and update the guide in the same change whenever the design system changes.
+
 - Write Persian UI copy in plain, modern Persian. Omit optional Arabic vowel marks, tanwin, sukun, shadda, combining hamza, and written ezafe after final heh. Preserve legitimate Persian letters, spelling, half-spaces, and RTL behavior. Apply this convention to app-authored text and format strings only. Keep SMS content, contact names, user input, and stored data intact.
 
 - Support Persian, English, and device language through Android per-app localization with API 24 compatibility. Persian is the first-launch default. Put UI and accessibility strings in Android resources for both languages. Preserve themes, large font sizes, locale-aware formats, RTL/LTR mirroring, and native text direction.

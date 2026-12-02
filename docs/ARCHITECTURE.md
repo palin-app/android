@@ -1,5 +1,7 @@
 # Architecture
 
+[UI and UX](UI_UX.md) is the source of truth for the design system, component values and screen conventions.
+
 The single `:app` module keeps package boundaries explicit. Compose renders state and sends user actions to ViewModels. ViewModels expose immutable state through StateFlow. The Activity handles system launchers and permission requests. The process-scoped `SmsServices` assembles Android adapters and repositories with the application context.
 
 | Package | Responsibility |
@@ -11,7 +13,7 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 | `sms/` | SMS transport, provider, contacts, SIM access, notifications, recovery and orchestration |
 | `data/`, `data/sms/` | DataStore settings, Room metadata, and keyset paging infrastructure |
 
-First launch uses a Compose pager to introduce spam separation and explain permissions. Users can skip the introduction and go directly to permissions. Android prompts start only after the user acts, with default SMS role selection ahead of SMS permissions. The final step uses the same resumable offline history scan as Spam tools. When scanning is supported, entry is enabled as soon as the scan request is persisted, and scanning continues in the background. The pager follows the app theme, which defaults to the system appearance. The launcher aliases forward to the main activity in a separate task, so switching the launcher language keeps the open screen.
+First launch uses a Compose pager to introduce spam separation and explain permissions. Users can skip the introduction and go directly to permissions. Android prompts start only after the user acts, with default SMS role selection ahead of SMS permissions. The final step uses the same resumable offline history scan as Spam tools. When scanning is supported, entry is enabled as soon as the scan request is persisted, and scanning continues in the background. The pager follows the app theme. The launcher aliases forward to the main activity in a separate task, so switching the launcher language keeps the open screen.
 
 Dark is the default until a theme preference is saved. Light and dark appearances use fixed neutral palettes and share the same layout. Light appearance uses a soft gray backdrop and near-white list and settings panels. Dark appearance uses black screen edges and charcoal panels. Both use a rounded translucent treatment for the pinned inbox toolbar, bottom navigation, scroll-to-top button, and search fields. Unread counts use an orange badge. Default conversations use gray incoming bubbles, teal outgoing bubbles, blue incoming links, and a neutral composer in both themes. Follow device selects the light or dark palette from the system appearance.
 

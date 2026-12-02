@@ -1,0 +1,146 @@
+# PersianSMS UI and UX
+
+This is the canonical design reference for the Android app. It records the current Jetpack Compose and Material 3 implementation. Source links are relative to this document. Read this guide before changing UI, reuse the existing tokens and components, and update this guide in the same change when a design-system value or behavior changes.
+
+## Theme and design tokens
+
+[PersianTheme.kt](../app/src/main/kotlin/org/persiansms/app/design/PersianTheme.kt) installs a fixed color scheme, shared shapes and localized typography. `ThemeMode` in [SettingsRepository.kt](../app/src/main/kotlin/org/persiansms/app/data/SettingsRepository.kt) persists System, Light, Dark or Amoled. The default is Dark. System selects the light or dark palette from Android. `MainActivity` matches edge-to-edge system bar icon colors to the active app or conversation appearance.
+
+Use `MaterialTheme.colorScheme` for standard surfaces and their paired foregrounds. Panels use surface container roles, secondary text uses `onSurfaceVariant`, primary actions use `primaryContainer` with `onPrimaryContainer`, and destructive text uses `error`. `floatingBarTint()` is `#38383A` in dark modes and `surfaceContainerLow` in light mode. `unreadBadgeColor()` is `#C44E1E` in dark modes and `#E65B17` in light mode. The same accent marks checked switches.
+
+Explicit app roles are listed below. Unspecified roles inherit their Material 3 scheme defaults.
+
+| Color role | Light | Dark | AMOLED override |
+| --- | --- | --- | --- |
+| `primary` | `#343438` | `#E2E2E4` | Inherits Dark |
+| `onPrimary` | `#FFFFFF` | `#202022` | Inherits Dark |
+| `primaryContainer` | `#DDDDE0` | `#4A4A4C` | Inherits Dark |
+| `onPrimaryContainer` | `#202023` | `#F8F8F9` | Inherits Dark |
+| `inversePrimary` | `#E2E2E4` | `#505052` | Inherits Dark |
+| `secondary` | `#58585F` | `#C5C5C8` | Inherits Dark |
+| `onSecondary` | `#FFFFFF` | `#252527` | Inherits Dark |
+| `secondaryContainer` | `#E1E1E5` | `#373739` | Inherits Dark |
+| `onSecondaryContainer` | `#48484E` | `#B8B8BB` | Inherits Dark |
+| `tertiary` | `#505056` | `#BCBCBF` | Inherits Dark |
+| `onTertiary` | `#FFFFFF` | `#262628` | Inherits Dark |
+| `tertiaryContainer` | `#E4E4E7` | `#2D2D2F` | Inherits Dark |
+| `onTertiaryContainer` | `#08080A` | `#F8F8F9` | Inherits Dark |
+| `background` | `#F1F1F3` | `#000000` | Inherits Dark |
+| `onBackground` | `#08080A` | `#F8F8F9` | Inherits Dark |
+| `surface` | `#FCFCFF` | `#171719` | `#000000` |
+| `onSurface` | `#08080A` | `#F8F8F9` | Inherits Dark |
+| `surfaceVariant` | `#E2E2E6` | `#323234` | Inherits Dark |
+| `onSurfaceVariant` | `#707076` | `#A9A9AD` | Inherits Dark |
+| `surfaceTint` | `#343438` | `#E2E2E4` | Inherits Dark |
+| `inverseSurface` | `#303033` | `#E5E5E7` | Inherits Dark |
+| `inverseOnSurface` | `#F2F2F4` | `#29292B` | Inherits Dark |
+| `error` | `#A23240` | Material 3 default | Inherits Dark |
+| `onError` | `#FFFFFF` | Material 3 default | Inherits Dark |
+| `errorContainer` | `#FFDADD` | Material 3 default | Inherits Dark |
+| `onErrorContainer` | `#61121F` | Material 3 default | Inherits Dark |
+| `surfaceBright` | `#FCFCFF` | `#4A4A4C` | Inherits Dark |
+| `surfaceDim` | `#DADADD` | `#171719` | Inherits Dark |
+| `surfaceContainerLowest` | `#FFFFFF` | `#000000` | Inherits Dark |
+| `surfaceContainerLow` | `#FCFCFF` | `#171719` | `#101012` |
+| `surfaceContainer` | `#F2F2F4` | `#262628` | Inherits Dark |
+| `surfaceContainerHigh` | `#E8E8EB` | `#3A3A3C` | Inherits Dark |
+| `surfaceContainerHighest` | `#DADADD` | `#4A4A4C` | Inherits Dark |
+| `outline` | `#74747B` | `#858589` | Inherits Dark |
+| `outlineVariant` | `#E8E8EB` | `#3A3A3C` | Inherits Dark |
+
+### Conversation palette
+
+`chatPalette()` supplies the semantic message colors. Dark and AMOLED share the dark chat palette. An explicit Dark conversation uses the Dark scheme's `surface` behind messages. An explicit AMOLED conversation uses black.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| `background` | `#F8F8FA` | `#000000` |
+| `incoming` | `#EFEFF0` | `#454545` |
+| `outgoing` | `#008473` | `#00806B` |
+| `onOutgoing` | `#FFFFFF` | `#F8F8F9` |
+| `link` | `#1E42A6` | `#85B6FF` |
+| `metadata` | `#606064` | `#9E9E9E` |
+| `composer` | `#EFEFF0` | `#262626` |
+| `sim` | `#825015` | `#FFB33A` |
+
+### Typography
+
+Persian uses bundled Vazirmatn Regular and Medium. English uses `FontFamily.Default`. The app takes each role's weight from Material 3 `Typography()` and applies a locale list and content-aware text direction. Values are in sp.
+
+| Role | Font size / line height |
+| --- | --- |
+| Display large / medium / small | 44 / 66, 38 / 56, 33 / 50 |
+| Headline large / medium / small | 30 / 45, 26 / 39, 23 / 35 |
+| Title large / medium / small | 20 / 30, 16 / 26, 14 / 23 |
+| Body large / medium / small | 16 / 28, 14 / 25, 12 / 21 |
+| Label large / medium / small | 15 / 24, 13 / 21, 11 / 18 |
+
+`ThreadHeader` uses a 22 sp semibold identity with a 28 sp line height. `SmsBubbleText` scales `bodyLarge` and a 26 sp base line height. `MessageStamp` uses `bodySmall` with an 18 sp line height. Preserve font scaling and allow long content to wrap where the current component does.
+
+### Spacing, shapes and icons
+
+| Token or component | Value |
+| --- | --- |
+| `Space.tiny`, `small`, `compact`, `medium`, `gutter` | 4, 8, 12, 16, 24 dp |
+| `Space.large`, `extraLarge`, `touch`, `contentWidth` | 32, 40, 48, 640 dp |
+| Material shapes `extraSmall`, `small`, `medium`, `large`, `extraLarge` | 8, 12, 16, 24, 32 dp |
+| Secondary page and sheet navigation actions | 48 dp target. 22 dp icon in light mode. 20 dp icon on a 32 dp glass face in dark mode |
+| `TonalIcon` and default `BrandIcon` | 40 dp outer size |
+| `DestinationRow` unframed leading icon and trailing arrow | 20 dp and 18 dp |
+| `SettingsChoice` check, `SettingsArrow`, theme preview | 20 dp, 18 dp, 56 × 40 dp |
+| `messageBubbleShape` defaults | 20 dp corners and a 6 dp bottom corner on the aligned side |
+| `AppDropdownMenu` | 208–288 dp wide, 4 dp vertical offset, large shape, hairline border |
+| `glassSurface` and `lightFloatingShadow` | 1 dp rim in light and 1.5 dp in dark. Light shadow has a 5 dp blur and a 2 dp vertical offset |
+
+Use existing [vector drawables](../app/src/main/res/drawable) and their semantic roles. Use circular or pill treatments where the component already uses `CircleShape`. New screens should select spacing from `Space` and inherit shapes from the theme. Screen-specific dimensions stay with their owning component.
+
+## Shared components
+
+| Source | Components and usage |
+| --- | --- |
+| [NavigationSurfaces.kt](../app/src/main/kotlin/org/persiansms/app/design/NavigationSurfaces.kt) | `PageToolbar` for a secondary page title and Back. `SheetHeader` for title, optional Back and Close. `AppDropdownMenu` for anchored actions. `ActionSheet` for a scrollable list of actions. `SlidingSheet` for custom and multistep sheets. Use its dismissal callback to navigate after the hide animation. |
+| [NavigationSurfaces.kt](../app/src/main/kotlin/org/persiansms/app/design/NavigationSurfaces.kt) | `AppPanel` for grouped surfaces, `AppPanelDivider` for inset separators, `DestinationRow` for destinations with an optional icon or card treatment, and `SelectionToolbarSurface` for contextual actions. |
+| [AppMotion.kt](../app/src/main/kotlin/org/persiansms/app/design/AppMotion.kt) | `AppIconButton` for labeled icon actions and `AppAlertDialog` for centered confirmation or detail. Use `ExplicitDismissDialogProperties` from `Components.kt` for workflows that require explicit controls. Use `AnimatedPage`, `pressFeedback` and `chevronMotion` for existing interaction patterns. |
+| [Components.kt](../app/src/main/kotlin/org/persiansms/app/design/Components.kt) | `BrandLockup`, `BrandIcon`, `localizedAppVersion`, `PageHeading`, `DetailRow`, `AppIcon` and `primaryButtonColors()`. Branding uses the generated app name and launcher asset. |
+| [Components.kt](../app/src/main/kotlin/org/persiansms/app/design/Components.kt) | `AppSwitchIndicator` renders a passive switch inside a full-row `toggleable` with `Role.Switch`. Checked has an orange track and a white thumb with a check. The checked thumb is on the physical right in both layout directions. The row still mirrors with the language. |
+| [UnicodeTextField.kt](../app/src/main/kotlin/org/persiansms/app/design/UnicodeTextField.kt) | `UnicodeTextField` handles Message, Search, Phone and Name. Search has a glass pill and an accessible label. Phone fields force LTR and use a phone keyboard. Composer fields retain selection, IME composition, cursor and emoji insertion. |
+| [LoadingFeedback.kt](../app/src/main/kotlin/org/persiansms/app/design/LoadingFeedback.kt), [EmptyState.kt](../app/src/main/kotlin/org/persiansms/app/design/EmptyState.kt) | `showLoadingFeedback` waits 300 ms. `InlineLoadingProgress` reserves 4 dp and uses a localized description. `LoadingListPlaceholder` uses 72 dp rows, or 60 dp in selection panels. `EmptyState` provides the shared icon, title, optional description and recovery action. |
+| [SettingsScreen.kt](../app/src/main/kotlin/org/persiansms/app/feature/settings/SettingsScreen.kt), [SmsChrome.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsChrome.kt) | `SettingsSection`, `SettingsRow` and the private `SettingsChoice` supply grouped and radio choices. `SmsIconButton`, `SmsMenu`, `SmsAvatar` and `SmsSelectionMark` supply conversation controls. The selection mark is 22 dp with a 14 dp check. Use selectable groups for exclusive options and retain the whole row as the touch target. |
+
+## Screens and navigation
+
+- **App shell and inbox.** [PersianSmsApp.kt](../app/src/main/kotlin/org/persiansms/app/PersianSmsApp.kt) owns destinations and Back behavior. Conversations, Spam and Contacts appear in that order. Contacts launches Android's contact picker. The bottom pill uses a maximum width of 320 dp scaled by font scale and a 20 dp bottom inset. On wide layouts the shell uses a navigation rail when width is at least 600 dp and usable height after the bottom inset is at least 320 dp. Compact content has 10 dp horizontal padding and wide content uses `Space.medium`. [SmsScreens.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsScreens.kt) owns `ConversationList`, the daily cards and sticky controls. SIM and folder tabs scroll horizontally, and the gear opens Settings directly. Daily cards count the local day across filters and SIMs and stack when labels require more room. The list reserves room for the bottom overlay. New message uses a 56 dp button and scroll-to-top a 36 dp face in a 56 dp target.
+- **Conversation and composer.** [SmsMessageList.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsMessageList.kt), [ThreadHeader.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ThreadHeader.kt), [ThreadOptions.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ThreadOptions.kt) and [SmsComposer.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsComposer.kt) provide identity, search, actions, paged history, day separators and composer. The reverse list anchors short history above the composer. It uses 8 dp top padding and 20 dp bottom padding with the composer or 8 dp without. SMS times sit beside their bubbles and send or delivery progress and errors can add status text. Opening a chat marks existing messages read in the current inbox or archive scope. Selection uses the contextual bar. The composer preserves drafts and uses a 48 dp-wide send action.
+- **Spam archive.** [SpamListControls.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SpamListControls.kt) keeps SIM scope, search, filters and the spam-tools icon in the toolbar. Its conversations and single-messages selector collapses during scrolling and returns after a 100 ms settling delay. [SpamToolsSheet.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SpamToolsSheet.kt) shares one sheet across history scanning, adaptive filtering and bulk unsubscribe. Back returns to the tools menu. Preserve restoration actions, list position and the fixed approval controls in [BulkUnsubscribeDialog.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/BulkUnsubscribeDialog.kt).
+- **Settings.** `DeviceInformationCard` appears above SMS access and uses public Android manufacturer, model, version and available SIM carrier labels. The overview groups Appearance, Language, Calendar, Notifications, backup, spam senders, Diagnostics and About. Each detail page returns to the overview. `AppearanceSettings`, `LanguageSettings` and `CalendarSettings` use exclusive choices. [NotificationSettingsScreen.kt](../app/src/main/kotlin/org/persiansms/app/feature/settings/NotificationSettingsScreen.kt) includes sound, vibration, previews, access and system notification settings.
+- **Onboarding.** [OnboardingScreen.kt](../app/src/main/kotlin/org/persiansms/app/feature/onboarding/OnboardingScreen.kt) uses a Compose pager in a 480 dp-wide column. The progress indicators are 8 dp tall with widths of 8 dp inactive and 24 dp active. Introduction can be skipped. SMS role and permission prompts follow user action. The final step uses the resumable history scan and can advance after the scan request is persisted.
+- **Notifications.** [SmsNotifications.kt](../app/src/main/kotlin/org/persiansms/app/sms/SmsNotifications.kt) uses Android's messaging notification UI. Private notifications can show the sender avatar and previews, while public lock-screen content is generic. Preserve read, reply and eligible copy-code actions and respect muted threads and preview settings. Android 8 and newer use system channels and badge behavior. Historical scanning reconciles silently.
+- **Diagnostics.** [DiagnosticsSettings.kt](../app/src/main/kotlin/org/persiansms/app/feature/settings/DiagnosticsSettings.kt) has one switch, off by default, search, severity/category/component/date filters, 30 events per page, selectable structured details, JSON/TXT export, sharing and confirmed clearing. [ClassificationReportSheet.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ClassificationReportSheet.kt) previews user-initiated reports and adds a sanitized excerpt only on explicit consent.
+
+## Conversation appearance and inheritance
+
+[ThreadCustomizationScreen.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ThreadCustomizationScreen.kt) is a dedicated editor with Wallpaper, Colors and Layout and a live sample conversation. At 640 dp and wider, preview and controls are side by side. Save commits the draft for the current thread. Cancel and Back discard edits. Reset defaults changes the draft and is applied by Save. [ConversationStyle.kt](../app/src/main/kotlin/org/persiansms/app/data/ConversationStyle.kt) and `SettingsRepository` persist the visual profile per thread and preserve sound and sending SIM.
+
+- App theme inherits the selected global theme. Light, Dark and AMOLED are local to the conversation. Default, Calm and Contrast are inherited legacy bubble presets, independent of the conversation theme. Explicit color overrides take precedence over the preset palette.
+- Default background follows the theme and preset. Solid color or a picked image overrides only the message pane. The header and composer have independent color overrides. An image supports pinch, drag and accessible crop sliders. Zoom is 1–3×, crop axes are −1 to 1, blur levels are 0–6, brightness is 55–145%, and dimming is 0–80% with a 25% default.
+- Customize text and bubble colors separately for incoming and outgoing messages. [ConversationVisuals.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ConversationVisuals.kt) uses a 4.5:1 contrast threshold for custom text and falls back to readable black or white. It uses readable foregrounds for custom chrome. Date and time text can use an opaque backplate on a photo.
+- Bubble radius is 0–32 dp, default 20 dp, with the smaller lower corner at 30% of the radius. Message spacing is 4–28 dp, default 16 dp. Text scale inherits the app setting unless overridden. The allowed range is 87.5–200%. Preserve the message sides, timestamp placement, header structure, composer and navigation.
+
+## Motion, accessibility and localization
+
+`AppMotion` defines feedback at 160 ms, layout at 220 ms and page movement at 260 ms. Its cubic Bézier curves are standard `(0.2, 0, 0, 1)` and enter `(0.05, 0.7, 0.1, 1)`. The shared press animation scales to 0.93. `AnimatedPage` fades peer screens and mirrors directional travel for deeper screens with a maximum offset of 28 dp. Use Compose motion so Android's animator scale applies. Keep a single interactive page during navigation. Use stable list keys and defer sheet navigation until dismissal.
+
+Use heading and role semantics, localized labels on icon buttons, selected or checked state on choices, and descriptive progress. Hide decorative icons and inactive transition controls from accessibility. Keep controls keyboard and TalkBack reachable, preserve full touch targets, and support large fonts with wrapping or scrolling. Use text or checkmarks alongside color for state. Avoid exposing message text or identifiers in diagnostics or accessibility labels for unrelated actions.
+
+Localized strings and accessibility labels live in [values/strings.xml](../app/src/main/res/values/strings.xml) and [values-fa/strings.xml](../app/src/main/res/values-fa/strings.xml). [AppLanguage.kt](../app/src/main/kotlin/org/persiansms/app/data/AppLanguage.kt) supplies Persian, English and Follow device via Android per-app localization. Persian is the first-launch default. `LocalAppLocale` drives typography and digit formatting, while `LocalAppDateLocale` drives calendar formatting. Use start/end alignment and auto-mirrored navigation vectors. Preserve original SMS and contact text. Keep phone numbers, OTPs and technical JSON readable in LTR. Persian UI copy uses plain modern spelling and preserves meaningful half-spaces.
+
+The calendar can follow the app language or explicitly use Solar Hijri or Gregorian. Date helpers in `SmsScreens.kt` use Android ICU and can render English Solar Hijri dates such as `17 Azar`. Calendar choice affects formatting and keeps stored timestamps and the app layout independent. The message clock respects Android's 12/24-hour preference.
+
+## Images and rendering performance
+
+- Use `BrandIcon` for the launcher bitmap and `SmsAvatar` for contacts. [SmsContacts.kt](../app/src/main/kotlin/org/persiansms/app/sms/SmsContacts.kt) uses sampled decoding and bounded contact and avatar caches. Localized illustration assets use the shared empty or onboarding components.
+- [ConversationWallpapers.kt](../app/src/main/kotlin/org/persiansms/app/data/ConversationWallpapers.kt) limits selected encoded input to 32 MiB and source dimensions to 150 megapixels. It samples to a maximum 1440 px edge, re-encodes JPEG at quality 84, and uses a 12 MiB bitmap LRU. Blur variants use reduced-size images. The photo picker falls back to document selection on older systems. Drafts are temporary, saved files use private no-backup storage, and replaced or unreferenced images are cleaned up.
+- Draw the wallpaper once behind the scrolling message area, with `drawWithCache` for crop, brightness and dimming. Keep decoding and CPU work off the UI thread. Reuse shared glass and shadow drawing and use draw- or layout-phase reads for changing visual state where practical.
+- Keep message histories and search results paged through `SmsPagingRepository`. Retain stable lazy keys and content types, loaded content through refresh, and cancellable provider queries. Reuse the text and contact caches. Keep observer and progress updates scoped to the affected surfaces. Use determinate progress when a total exists.
+- Follow the verification rules in [AGENTS.md](../AGENTS.md) and [DEVELOPMENT.md](DEVELOPMENT.md). [ARCHITECTURE.md](ARCHITECTURE.md) describes data flow and [PRIVACY.md](PRIVACY.md) describes storage and privacy behavior.
+
