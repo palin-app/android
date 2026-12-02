@@ -61,6 +61,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
+import org.persiansms.app.feature.sms.Composer
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsContactsScreen
 import org.persiansms.app.feature.sms.SmsInboxScreen
@@ -87,12 +88,14 @@ private enum class Destination(
 ) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
+    ContactComposer(R.string.sms_new_conversation, R.drawable.ic_add, depth = 1),
     Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 1),
     Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 1),
     Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 2),
 }
 
 private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
+private val menuDestinations = listOf(Destination.Spam, Destination.Settings)
 
 @Composable
 internal fun PersianSmsApp(
@@ -184,6 +187,14 @@ private fun AppShell(
     var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
+    val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
+    val composingFromContacts = selected == Destination.Contacts &&
+        (smsState.route as? SmsRoute.Composer)?.fromContacts == true
+    val visibleDestination = when {
+        openingInbox -> Destination.Inbox
+        composingFromContacts -> Destination.ContactComposer
+        else -> selected
+    }
     fun goBack() {
         selected = when {
             selected == Destination.Notifications -> Destination.Settings
@@ -191,11 +202,11 @@ private fun AppShell(
             else -> returnTo
         }
     }
-    BackHandler(enabled = selected != Destination.Inbox) {
-        goBack()
+    BackHandler(enabled = visibleDestination != Destination.Inbox) {
+        if (composingFromContacts) onSmsAction(SmsAction.Back) else goBack()
     }
     LaunchedEffect(smsState.openInbox) {
-        if (smsState.openInbox != 0L && opened != smsState.openInbox) {
+        if (openingInbox) {
             opened = smsState.openInbox
             selected = Destination.Inbox
         }
@@ -220,8 +231,9 @@ private fun AppShell(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
-        val primary = selected in mainDestinations && (selected != Destination.Inbox || smsState.route == SmsRoute.Inbox)
-        val menu = Destination.entries.filter { it !in mainDestinations && it != Destination.Notifications }.map { destination ->
+        val primary = visibleDestination in mainDestinations &&
+            (visibleDestination != Destination.Inbox || smsState.route == SmsRoute.Inbox)
+        val menu = menuDestinations.map { destination ->
             SmsMenuItem(destination.title, destination.icon, destination.description) {
                 returnTo = selected
                 selected = destination
@@ -230,12 +242,12 @@ private fun AppShell(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (wide && primary) {
-                    SideNavigation(selected) { selected = it }
+                    SideNavigation(visibleDestination) { selected = it }
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
                     AnimatedPage(
-                        page = selected,
+                        page = visibleDestination,
                         modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
                         direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
@@ -262,6 +274,7 @@ private fun AppShell(
                                         spam = destination == Destination.Spam,
                                     )
                                     Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
+                                    Destination.ContactComposer -> Composer(smsState, onSmsAction)
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                             .padding(top = Space.small, bottom = Space.medium),
@@ -283,7 +296,7 @@ private fun AppShell(
                 }
             }
             if (!wide && primary) {
-                BottomNavigation(selected) { selected = it }
+                BottomNavigation(visibleDestination) { selected = it }
             }
         }
     }

@@ -24,7 +24,7 @@ internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 internal sealed interface SmsRoute {
     data object Inbox : SmsRoute
     data class Thread(val id: Long, val address: String, val searchMatch: SmsKey? = null, val spam: Boolean = false) : SmsRoute
-    data class Composer(val parent: Thread? = null) : SmsRoute
+    data class Composer(val parent: Thread? = null, val fromContacts: Boolean = false) : SmsRoute
 }
 
 internal data class SmsDraft(

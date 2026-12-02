@@ -273,9 +273,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 val parts = uri.pathSegments
                 when (parts.firstOrNull()) {
                     "thread" -> parts.getOrNull(1)?.toLongOrNull()?.takeIf { parts.size == 2 && it > 0 }?.let { id ->
-                        show(SmsRoute.Thread(id, ""), SmsDraft(), external = true)
+                        show(SmsRoute.Thread(id, ""), SmsDraft(), openInInbox = true)
                     }
-                    "inbox" -> if (parts == listOf("inbox", "0")) show(SmsRoute.Inbox, SmsDraft(), external = true)
+                    "inbox" -> if (parts == listOf("inbox", "0")) show(SmsRoute.Inbox, SmsDraft(), openInInbox = true)
                     "unsubscribe" -> if (parts.size == 1) {
                         show(SmsRoute.Inbox, SmsDraft())
                         unsubscribe.onAction(SmsAction.Unsubscribe.Open)
@@ -284,7 +284,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             intent.action == Intent.ACTION_SENDTO -> {
                 val request = SmsComposeRequest.from(intent) ?: return
-                show(SmsRoute.Composer(), SmsDraft(address = request.address, body = request.body), external = true)
+                show(SmsRoute.Composer(), SmsDraft(address = request.address, body = request.body), openInInbox = true)
                 if (request.attachmentUnsupported) alert(R.string.sms_attachment_unsupported)
             }
         }
@@ -301,7 +301,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.Write -> if (mutableState.value.access.canSend) show(SmsRoute.Composer(), SmsDraft())
             is SmsAction.WriteTo -> if (mutableState.value.access.canSend) {
-                show(SmsRoute.Composer(), SmsDraft(address = action.number), external = true)
+                show(SmsRoute.Composer(fromContacts = true), SmsDraft(address = action.number))
             }
             is SmsAction.PickRecipient -> {
                 val draftKey = state.value.draft.key
@@ -485,7 +485,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun show(
         route: SmsRoute,
         draft: SmsDraft,
-        external: Boolean = false,
+        openInInbox: Boolean = false,
         openingMessage: SmsMessageRow? = null,
     ) {
         val current = state.value
@@ -514,7 +514,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 threadReplyAllowed = it.threadReplyAllowed.takeIf { _ ->
                     sameThread && nextThread?.address?.isNotBlank() == true
                 },
-                openInbox = if (external) System.nanoTime() else it.openInbox,
+                openInbox = if (openInInbox) System.nanoTime() else it.openInbox,
             )
         }
         if (entering != null && saved == null) {
@@ -891,6 +891,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             show(
                 SmsRoute.Thread(message.threadId, message.address),
                 SmsDraft(address = message.address),
+                openInInbox = (current.route as? SmsRoute.Composer)?.fromContacts == true,
                 openingMessage = message,
             )
         }
