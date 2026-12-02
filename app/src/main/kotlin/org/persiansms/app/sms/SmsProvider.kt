@@ -91,10 +91,16 @@ internal class SmsProvider(context: Context) {
         threadIds: Collection<Long> = emptyList(),
         excludedThreads: Collection<Long> = emptyList(),
         subscriptionId: Int? = null,
+        incomingDates: LongRange? = null,
     ): List<SmsMessageRow> {
         val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
+        val dateSelection = incomingDates?.let {
+            listOfNotNull(selection, "${Columns.DATE} >= ? AND ${Columns.DATE} <= ?").joinToString(" AND ")
+        }
         return queryWindow(
-            projection, selection, args, messageOrder(newer), limit,
+            projection, dateSelection ?: selection,
+            if (incomingDates == null) args else args + listOf(incomingDates.first.toString(), incomingDates.last.toString()),
+            messageOrder(newer), limit, if (incomingDates == null) Sms.CONTENT_URI else Sms.Inbox.CONTENT_URI,
             ordered = { rows ->
                 var previous = boundary
                 rows.withIndex().all { (index, row) ->

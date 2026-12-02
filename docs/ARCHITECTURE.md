@@ -39,6 +39,8 @@ Sender details open from the conversation header in a menu that closes on outsid
 
 Opening a conversation marks its existing messages as read in the current inbox or archive scope. The service updates unread rows in bounded batches independently of the visible page and reconciles inbox notifications afterward.
 
+The daily inbox and spam cards open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.
+
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.
 
 - `SmsTransport` journals an incoming delivery in private storage before writing it to Telephony. Room records the receipt and routing metadata. A fresh insert clears routing owned by an earlier message if Telephony reused its ID. Recovery replays pending operations using receipt keys and provider checks and preserves routing already assigned to the recovered message. The journal is removed after metadata completion. Replay streams journal names when platform support is available, processes outgoing status in bounded batches, and checks that a stored receipt still identifies the matching provider row. A conflicting provider date on archived routing also identifies reuse during replay or a history scan.

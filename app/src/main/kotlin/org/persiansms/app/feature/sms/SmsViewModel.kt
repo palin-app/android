@@ -88,6 +88,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val spamConversations = conversationPages(spam = true)
     val messages = threadPages(spam = false)
     val spamMessages = threadPages(spam = true)
+    val dailyInboxMessages = pages(options = SmsUiState::dailyInboxSection, query = { "" }, presentation = { it }) {
+        services.dailyInboxMessages(spam = it == DailyInboxSection.Spam)
+    }
     val folderPickerPages = pages(
         options = { state ->
             val picker = state.folderPicker
@@ -271,6 +274,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 simsLoaded = !access.sims || old.sims && current.simsLoaded,
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
                 dailyInbox = current.dailyInbox.takeIf { access.read },
+                dailyInboxSection = current.dailyInboxSection.takeIf { access.read },
                 inboxUnread = if (access.read) current.inboxUnread else 0,
                 folderPicker = current.folderPicker.takeIf { access.read },
                 inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
@@ -372,9 +376,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     surface = action.surface
                     foregroundSurface.value = if (foreground.value) surface else SmsSurface.Other
                     clearInboxSelection()
-                    if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null) }
+                    if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null, dailyInboxSection = null) }
                 }
             }
+            is SmsAction.ShowDailyInbox -> mutableState.update {
+                if (it.access.read && it.route == SmsRoute.Inbox) it.copy(dailyInboxSection = action.section) else it
+            }
+            SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
             is SmsAction.OpenThread -> show(
                 SmsRoute.Thread(action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }, action.spam),
                 SmsDraft(address = action.row.address),
@@ -542,7 +550,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             it.copy(
                 route = route, draft = restored, sendSimOptions = emptyList(), openingMessage = openingMessage,
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
-                folderPicker = null,
+                folderPicker = null, dailyInboxSection = null,
                 threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
                 threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false,
                 threadBlocked = it.threadBlocked.takeIf { sameThread },

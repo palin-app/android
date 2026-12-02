@@ -419,7 +419,11 @@ private fun ConversationList(
                             SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, onOpenMenu)
                         }
                     }
-                    if (state.inboxFolder == null) DailyInboxCards(state.dailyInbox?.counts)
+                    if (state.inboxFolder == null) {
+                        DailyInboxCards(state.dailyInbox?.counts, enabled = state.access.read && !selecting) {
+                            onAction(SmsAction.ShowDailyInbox(it))
+                        }
+                    }
                 }
                 if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
                     SmsAccessPanel(state, onAction)
@@ -559,11 +563,11 @@ private fun ConversationList(
 }
 
 @Composable
-private fun DailyInboxCards(counts: DailyInboxCounts?) {
-    val inboxLabel = stringResource(R.string.sms_today_inbox)
-    val spamLabel = stringResource(R.string.sms_today_spam)
+private fun DailyInboxCards(counts: DailyInboxCounts?, enabled: Boolean, onSelect: (DailyInboxSection) -> Unit) {
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 18.sp)
     val textMeasurer = rememberTextMeasurer(cacheSize = 2)
+    val inboxLabel = stringResource(DailyInboxSection.Inbox.title)
+    val spamLabel = stringResource(DailyInboxSection.Spam.title)
     val labelWidth = with(LocalDensity.current) {
         maxOf(
             textMeasurer.measure(inboxLabel, labelStyle, maxLines = 1).size.width,
@@ -572,8 +576,11 @@ private fun DailyInboxCards(counts: DailyInboxCounts?) {
     }
     val cardWidth = labelWidth + Space.large + Space.small * 3
     val cards: @Composable (Modifier) -> Unit = { modifier ->
-        DailyInboxCard(inboxLabel, labelStyle, R.drawable.ic_inbox, counts?.messages, modifier)
-        DailyInboxCard(spamLabel, labelStyle, R.drawable.ic_spam, counts?.spam, modifier)
+        DailyInboxSection.entries.forEach { section ->
+            DailyInboxCard(stringResource(section.title), labelStyle, section.icon, section.count(counts), enabled, modifier) {
+                onSelect(section)
+            }
+        }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= cardWidth * 2 + Space.small) {
@@ -597,11 +604,15 @@ private fun DailyInboxCard(
     labelStyle: TextStyle,
     @DrawableRes icon: Int,
     count: Int?,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val contentColor = colors.onTertiaryContainer
     Surface(
+        onClick = onClick,
+        enabled = enabled,
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
         color = colors.tertiaryContainer,
@@ -619,11 +630,16 @@ private fun DailyInboxCard(
                     val unavailable = stringResource(R.string.sms_today_count_unavailable)
                     Modifier.clearAndSetSemantics { contentDescription = unavailable }
                 } else Modifier
-                Text(
-                    if (count == null) "—" else localizedNumber(count),
-                    modifier = countModifier,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    Text(
+                        if (count == null) "—" else localizedNumber(count),
+                        modifier = countModifier,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                    )
+                    if (enabled) {
+                        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
             }
             Box(
                 Modifier.size(Space.large).background(contentColor.copy(alpha = 0.09f), CircleShape),

@@ -40,6 +40,9 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
+import org.persiansms.app.data.sms.SeekPagingSource
+import org.persiansms.app.data.sms.SeekWindow
+import org.persiansms.app.data.sms.seekPages
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
@@ -153,6 +156,32 @@ internal class SmsServices private constructor(context: Context) {
             .distinctUntilChanged()
     }
 
+    fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
+        seekPages(merge(providerChanges.drop(1), archivePagingChanges)) {
+            SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
+                withContext(Dispatchers.IO) {
+                    var cursor = boundary
+                    var include = inclusive
+                    val results = ArrayList<SmsMessageRow>(limit)
+                    while (results.size < limit) {
+                        val (rows, scoped) = classificationLock.withLock {
+                            val page = provider.messageWindow(
+                                cursor, newer, include, limit, incomingDates = day.start..<day.end,
+                            )
+                            val archived = dailyArchivedIds(page.map { ArchivedPosition(it.id, it.date) })
+                            page to page.filter { (it.id in archived) == spam }
+                        }
+                        results += scoped.take(limit - results.size)
+                        if (rows.size < limit) break
+                        cursor = rows.last().key
+                        include = false
+                    }
+                    SeekWindow(results)
+                }
+            }
+        }
+    }
+
     fun inboxUnreadCounts() = messageChanges.conflate().map { readInboxUnread() }.filterNotNull().distinctUntilChanged()
 
     private suspend fun readInboxUnread(): Int? = try {
@@ -183,7 +212,6 @@ internal class SmsServices private constructor(context: Context) {
 
     private suspend fun countIncoming(day: InboxDay): DailyInboxCounts = withContext(Dispatchers.IO) {
         val through = provider.latestSmsId()
-        val routing = database.adaptiveSpam()
         var after = 0L
         var messages = 0
         var spam = 0
@@ -191,12 +219,9 @@ internal class SmsServices private constructor(context: Context) {
             val positions = classificationLock.withLock {
                 val page = provider.incomingPositions(day.start, day.end, after, through, 100)
                 if (page.isNotEmpty()) {
-                    val routes = routing.archives(page.map(ArchivedPosition::smsId)).associateBy(ArchivedMessage::smsId)
-                    for (position in page) {
-                        val route = routes[position.smsId]
-                        if (route != null && (route.smsDate == null || route.smsDate == position.smsDate)) spam++
-                        else messages++
-                    }
+                    val archived = dailyArchivedIds(page).size
+                    spam += archived
+                    messages += page.size - archived
                 }
                 page
             }
@@ -204,6 +229,13 @@ internal class SmsServices private constructor(context: Context) {
             after = positions.last().smsId
         }
         DailyInboxCounts(messages, spam)
+    }
+
+    private suspend fun dailyArchivedIds(positions: List<ArchivedPosition>): Set<Long> {
+        if (positions.isEmpty()) return emptySet()
+        val dates = positions.associate { it.smsId to it.smsDate }
+        return database.adaptiveSpam().archives(dates.keys.toList())
+            .filter { it.smsDate == null || it.smsDate == dates[it.smsId] }.mapTo(HashSet(), ArchivedMessage::smsId)
     }
 
     suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {

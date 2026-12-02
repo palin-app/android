@@ -88,6 +88,7 @@ import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsInboxScreen
+import org.persiansms.app.feature.sms.DailyInboxSheet
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsSettings
 import org.persiansms.app.feature.sms.SmsSurface
@@ -129,6 +130,7 @@ internal fun PersianSmsApp(
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),
     inboxPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
+    dailyInboxMessages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
     folderPickerPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
     threadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
     spamPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
@@ -186,6 +188,7 @@ internal fun PersianSmsApp(
                             onAction = onAction,
                             smsState = smsState,
                             inboxPages = inboxPages,
+                            dailyInboxMessages = dailyInboxMessages,
                             folderPickerPages = folderPickerPages,
                             threadPages = threadPages,
                             spamPages = spamPages,
@@ -223,6 +226,7 @@ private fun AppShell(
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState,
     inboxPages: Flow<PagingData<SmsConversation>>,
+    dailyInboxMessages: Flow<PagingData<SmsMessageRow>>,
     folderPickerPages: Flow<PagingData<SmsConversation>>,
     threadPages: Flow<PagingData<SmsMessageRow>>,
     spamPages: Flow<PagingData<SmsConversation>>,
@@ -368,6 +372,11 @@ private fun AppShell(
                     },
                     onOpenContacts = openContacts,
                 )
+            }
+            if (primary) {
+                smsState.dailyInboxSection?.let { section ->
+                    DailyInboxSheet(section, smsState, dailyInboxMessages, contacts) { onSmsAction(SmsAction.DismissDailyInbox) }
+                }
             }
             if (moreOpen && primary) {
                 ActionSheet(

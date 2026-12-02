@@ -18,6 +18,7 @@ import org.persiansms.app.sms.key
 import java.util.UUID
 
 internal enum class SmsSurface { Inbox, Spam, Other }
+internal enum class DailyInboxSection { Inbox, Spam }
 internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
@@ -52,6 +53,7 @@ internal data class SmsUiState(
     val inboxPreferences: InboxPreferences? = null,
     val folderPicker: FolderPicker? = null,
     val dailyInbox: DailyInboxSummary? = null,
+    val dailyInboxSection: DailyInboxSection? = null,
     val inboxUnread: Int = 0,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
@@ -130,6 +132,8 @@ internal sealed interface SmsAction {
     data object DismissNotice : SmsAction
     data class RequestPermission(val permission: SmsPermission) : SmsAction
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
+    data class ShowDailyInbox(val section: DailyInboxSection) : SmsAction
+    data object DismissDailyInbox : SmsAction
     data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false, val spam: Boolean = false) : SmsAction
     data object ShowThreadDetails : SmsAction
     data class DialThreadNumber(val number: String) : SmsAction
