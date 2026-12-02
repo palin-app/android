@@ -12,14 +12,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,7 +36,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +64,7 @@ import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.feature.sms.rememberSmsDateFormatter
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.unreadBadgeColor
 import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,8 +83,11 @@ internal fun DiagnosticsSettings() {
     var confirmClear by remember { mutableStateOf(false) }
     var exportOptions by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var pendingEnabled by remember { mutableStateOf<Boolean?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     val colors = MaterialTheme.colorScheme
+    val recordingAccent = unreadBadgeColor()
+    val recording = pendingEnabled ?: enabled
     val clock = rememberSmsDateFormatter("yMMMdHm")
 
     fun perform(operation: suspend () -> Unit) {
@@ -129,17 +138,40 @@ internal fun DiagnosticsSettings() {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
         AppPanel {
             Row(
-                Modifier.fillMaxWidth().toggleable(enabled, enabled = !busy, role = Role.Switch) { next ->
-                    perform { store.setEnabled(next) }
+                Modifier.fillMaxWidth().toggleable(recording, enabled = !busy, role = Role.Switch) { next ->
+                    perform {
+                        try {
+                            pendingEnabled = next
+                            store.setEnabled(next)
+                        } finally {
+                            pendingEnabled = null
+                        }
+                    }
                 }.padding(Space.medium),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.medium),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Text(stringResource(R.string.diagnostics_enable), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(if (recording) R.string.diagnostics_recording_on else R.string.diagnostics_recording_off),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (recording) colors.onSurface else colors.onSurfaceVariant,
+                    )
                     Text(stringResource(R.string.diagnostics_retention), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                Switch(checked = enabled, onCheckedChange = null, enabled = !busy)
+                Switch(
+                    checked = recording,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = recordingAccent,
+                        checkedThumbColor = Color.White,
+                        checkedIconColor = recordingAccent,
+                    ),
+                    thumbContent = if (recording) {
+                        { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) }
+                    } else null,
+                )
             }
         }
         UnicodeTextField(
