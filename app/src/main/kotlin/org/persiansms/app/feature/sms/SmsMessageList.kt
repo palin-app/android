@@ -45,8 +45,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -87,6 +85,7 @@ import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.key as smsKey
+import org.persiansms.app.sms.smsDestination
 import java.util.Date
 
 @Composable
@@ -100,7 +99,7 @@ internal fun MessageList(
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
-    val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
+    val contact = contactFor(thread.address, contacts, state.access.contacts, state.contactRevision)
     val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
     var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
     LaunchedEffect(target, messages, listState) {
@@ -114,7 +113,9 @@ internal fun MessageList(
                     match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
                 }
             }.filterNotNull().first()
-            listState.scrollToItem(index)
+            if (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != 0) {
+                listState.requestScrollToItem(index)
+            }
             positioned = true
         }
     }
@@ -133,6 +134,10 @@ internal fun MessageList(
     val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
+    val canReplyToAddress = remember(thread.address) { thread.address.isBlank() || smsDestination(thread.address) != null }
+    val showComposer = !thread.spam && state.access.canSend && !state.threadSelectionMode &&
+        state.threadReplyAllowed != false && canReplyToAddress
+    val waitingForReply = showComposer && state.threadReplyAllowed == null && openingMessage == null
     if (openingMessage != null && !staleMessages && messageCount > 0) {
         LaunchedEffect(openingMessage.id) { onAction(SmsAction.ThreadHistoryLoaded(openingMessage.id)) }
     }
@@ -157,21 +162,21 @@ internal fun MessageList(
             }
             Box(Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))) {
                 if (state.access.read && searching && !state.threadSelectionMode) {
-                    val focus = remember { FocusRequester() }
                     MessageSearchField(
                         state.threadQuery,
                         onAction,
                         filled = true,
-                        modifier = Modifier.padding(top = Space.small).focusRequester(focus),
+                        modifier = Modifier.padding(top = Space.small),
                         onClose = closeSearch,
+                        autoFocus = showSearch,
                     )
-                    LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
                 }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
+                waitingForReply -> Unit
                 preview == null && (staleMessages || messageCount == 0 && messages.loadState.refresh is LoadState.Loading) -> Unit
                 preview == null && messageCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
                 preview == null && messageCount == 0 -> LazyColumn(
@@ -227,7 +232,7 @@ internal fun MessageList(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
                         reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(Space.compact),
+                        verticalArrangement = Arrangement.spacedBy(Space.compact, Alignment.Bottom),
                         contentPadding = PaddingValues(
                             horizontal = if (appearance == ThreadAppearance.Default) 0.dp else Space.small,
                             vertical = Space.small,
@@ -290,7 +295,7 @@ internal fun MessageList(
                 }
             }
         }
-        if (!thread.spam && state.access.canSend && state.threadReplyAllowed != false && !state.threadSelectionMode) {
+        if (showComposer) {
             ComposeControls(state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true)
         }
     }

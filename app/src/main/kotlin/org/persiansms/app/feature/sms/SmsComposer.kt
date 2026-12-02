@@ -11,12 +11,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,16 +44,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
-import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.showLoadingFeedback
+import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.pressFeedback
+import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.sms.SmsSim
 
 @Composable
@@ -112,7 +116,7 @@ internal fun ComposeControls(
             )
         }
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Space.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -123,7 +127,7 @@ internal fun ComposeControls(
                 label = stringResource(R.string.sms_body_label),
                 maxLines = 4,
                 enabled = editingMessage,
-                filled = true,
+                compactMessage = true,
                 trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
             )
             val interactions = remember { MutableInteractionSource() }
@@ -135,7 +139,7 @@ internal fun ComposeControls(
                     if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
                 enabled = enabled,
-                modifier = Modifier.size(56.dp).semantics { contentDescription = label },
+                modifier = Modifier.width(Space.touch).fillMaxHeight().semantics { contentDescription = label },
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
                 interactionSource = interactions,
@@ -171,12 +175,11 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
     val dismiss = { onAction(SmsAction.CancelSendSim) }
     AppAlertDialog(
         onDismissRequest = dismiss,
-        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_choose_send_sim)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.small),
+                verticalArrangement = Arrangement.spacedBy(Space.tiny),
             ) {
                 sims.forEach { sim ->
                     val slot = stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1))
@@ -184,13 +187,26 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
                         onClick = { onAction(SmsAction.SendUsingSim(sim.id)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surface,
                     ) {
-                        Column(Modifier.padding(Space.compact)) {
-                            Text(slot, style = MaterialTheme.typography.titleMedium)
-                            if (sim.name.isNotBlank() && sim.name != slot) {
-                                Text(sim.name, style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = Space.touch)
+                                .padding(horizontal = Space.compact, vertical = Space.small),
+                            horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TonalIcon(R.drawable.ic_sim_card)
+                            Column(Modifier.weight(1f)) {
+                                Text(slot, style = MaterialTheme.typography.titleMedium)
+                                if (sim.name.isNotBlank() && sim.name != slot) {
+                                    Text(
+                                        sim.name,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
+                            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
                         }
                     }
                 }

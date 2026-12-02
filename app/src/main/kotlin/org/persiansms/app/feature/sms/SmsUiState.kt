@@ -72,7 +72,7 @@ internal data class SmsUiState(
     val threadDeleteConfirm: Boolean = false,
     val threadActionRunning: Boolean = false,
     val notificationsEnabled: Boolean = false,
-    val threadContactRevision: Long = 0,
+    val contactRevision: Long = 0,
     val spamQuery: String = "",
     val spamByMessage: Boolean = false,
     val inboxStartRequest: Int = 0,

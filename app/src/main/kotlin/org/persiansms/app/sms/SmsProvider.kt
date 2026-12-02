@@ -92,6 +92,73 @@ internal class SmsProvider(context: Context) {
         excludedThreads: Collection<Long> = emptyList(),
         subscriptionId: Int? = null,
     ): List<SmsMessageRow> {
+        val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
+        return queryWindow(
+            projection, selection, args, messageOrder(newer), limit,
+            ordered = { rows ->
+                var previous = boundary
+                rows.withIndex().all { (index, row) ->
+                    val before = previous
+                    previous = row.key
+                    before == null || follows(row, before, newer, inclusive && index == 0)
+                }
+            },
+        ) { it.toMessage() }
+    }
+
+    suspend fun visitMessageWindows(
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        size: Int,
+        threadIds: Collection<Long>,
+        excludedThreads: Collection<Long>,
+        subscriptionId: Int?,
+        visit: suspend (List<SmsMessageRow>) -> Boolean,
+    ) {
+        val caller = currentCoroutineContext()
+        val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
+        val cursor = suspendCancellableCoroutine<Cursor> { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            val opened = try {
+                caller.ensureActive()
+                checkNotNull(resolver.query(Sms.CONTENT_URI, projection, selection, args.toTypedArray(), messageOrder(newer), signal))
+            } catch (error: Exception) {
+                continuation.resumeWith(Result.failure(error))
+                return@suspendCancellableCoroutine
+            }
+            continuation.resume(opened) { _, unused, _ -> unused.close() }
+        }
+        cursor.use {
+            var previous = boundary
+            var allowEqual = inclusive
+            while (true) {
+                caller.ensureActive()
+                val batch = buildList(size) {
+                    while (this.size < size && cursor.moveToNext()) {
+                        caller.ensureActive()
+                        val row = cursor.toMessage()
+                        val before = previous
+                        check(before == null || follows(row, before, newer, allowEqual))
+                        previous = row.key
+                        allowEqual = false
+                        add(row)
+                    }
+                }
+                if (batch.isEmpty() || !visit(batch) || batch.size < size) break
+            }
+        }
+    }
+
+    private fun messageSelection(
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        threadIds: Collection<Long>,
+        excludedThreads: Collection<Long>,
+        subscriptionId: Int?,
+    ): Pair<String?, List<String>> {
         val filters = ArrayList<String>()
         val args = ArrayList<String>()
         if (threadIds.isNotEmpty()) {
@@ -112,28 +179,21 @@ internal class SmsProvider(context: Context) {
             filters += "(${Columns.DATE}$direction=? AND (${Columns.DATE}$direction? OR ${BaseColumns._ID}$comparison?))"
             args += listOf(boundary.date.toString(), boundary.date.toString(), boundary.id.toString())
         }
+        return filters.joinToString(" AND ").ifEmpty { null } to args
+    }
+
+    private fun messageOrder(newer: Boolean): String {
         val order = if (newer) "ASC" else "DESC"
-        return queryWindow(
-            projection, filters.joinToString(" AND ").ifEmpty { null }, args,
-            "${Columns.DATE} $order, ${BaseColumns._ID} $order", limit,
-            ordered = { rows ->
-                var previous = boundary
-                rows.withIndex().all { (index, row) ->
-                    val before = previous
-                    previous = row.key
-                    if (before == null) {
-                        true
-                    } else {
-                        val comparison = if (row.date == before.date) row.id.compareTo(before.id) else row.date.compareTo(before.date)
-                        when {
-                            comparison == 0 -> index == 0 && inclusive
-                            newer -> comparison > 0
-                            else -> comparison < 0
-                        }
-                    }
-                }
-            },
-        ) { it.toMessage() }
+        return "${Columns.DATE} $order, ${BaseColumns._ID} $order"
+    }
+
+    private fun follows(row: SmsMessageRow, previous: SmsKey, newer: Boolean, inclusive: Boolean): Boolean {
+        val comparison = if (row.date == previous.date) row.id.compareTo(previous.id) else row.date.compareTo(previous.date)
+        return when {
+            comparison == 0 -> inclusive
+            newer -> comparison > 0
+            else -> comparison < 0
+        }
     }
 
     suspend fun unreadWindow(

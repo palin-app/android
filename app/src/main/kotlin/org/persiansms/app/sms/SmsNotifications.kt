@@ -8,6 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -18,6 +22,7 @@ import androidx.core.app.LocaleManagerCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.text.BidiFormatter
 import androidx.core.text.TextDirectionHeuristicsCompat
@@ -220,10 +225,10 @@ internal class SmsNotifications(
             if (smsDestination(it) == null) it else BidiFormatter.getInstance(localized.resources.configuration.locales[0])
                 .unicodeWrap(it, TextDirectionHeuristicsCompat.LTR)
         } ?: localized.getString(R.string.sms_notification_unknown_sender)
-        val avatar = contact?.photo
+        val avatar = contact?.photo ?: fallbackAvatar(contact?.name.orEmpty())
         val sender = Person.Builder().setName(name).setKey(threadId.toString())
             .setUri(contact?.lookupUri?.toString())
-            .setIcon(avatar?.let(IconCompat::createWithBitmap)).build()
+            .setIcon(IconCompat.createWithBitmap(avatar)).build()
         val self = Person.Builder().setName(localized.getString(R.string.sms_notification_you)).build()
         val style = NotificationCompat.MessagingStyle(self).setGroupConversation(false)
         val generic = localized.getString(R.string.sms_notification_body)
@@ -231,10 +236,14 @@ internal class SmsNotifications(
 
         val open = contentIntent("thread", threadId.toString())
         val publicVersion = base(localized, channel).setContentTitle(localized.getString(R.string.app_name))
-            .setContentText(generic).setWhen(latest.date).setShowWhen(true).setContentIntent(open).build()
+            .setContentText(generic).setWhen(latest.date).setShowWhen(true).setContentIntent(open)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
         val builder = base(localized, channel)
+            .setContentTitle(name)
+            .setContentText(if (options.previews) latest.body.take(MAX_PREVIEW) else generic)
             .setStyle(style)
             .setLargeIcon(avatar)
+            .addPerson(sender)
             .setWhen(latest.date)
             .setShowWhen(true)
             .setNumber(unread.size)
@@ -279,6 +288,31 @@ internal class SmsNotifications(
         }
         manager.notify(tag, ID, builder.build())
         return true
+    }
+
+    private fun fallbackAvatar(name: String): Bitmap {
+        val size = 64
+        val center = size / 2f
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffd9e7f9.toInt() }
+        canvas.drawCircle(center, center, center, paint)
+        val initial = name.firstOrNull(Char::isLetter)
+        val foreground = 0xff213a55.toInt()
+        if (initial == null) {
+            ContextCompat.getDrawable(context, R.drawable.ic_person)?.mutate()?.apply {
+                setTint(foreground)
+                setBounds(14, 14, size - 14, size - 14)
+                draw(canvas)
+            }
+        } else {
+            paint.color = foreground
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.textSize = center
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(initial.uppercase(), center, center - (paint.ascent() + paint.descent()) / 2, paint)
+        }
+        return bitmap
     }
 
     private fun acknowledgeReply(current: ActiveThread) {

@@ -182,7 +182,7 @@
     <string name="sms_sending">Sending</string>
     <string name="sms_failed">Could not send</string>
     <string name="sms_delivery_failed">Could not deliver</string>
-    <string name="sms_choose_send_sim">Send with which SIM?</string>
+    <string name="sms_choose_send_sim">Choose a SIM to send</string>
     <string name="sms_cancel_send">Cancel</string>
     <string name="sms_sim_slot">SIM %1$s</string>
     <string name="sms_thread_receiving_sim">Latest incoming message received on SIM %1$s</string>
@@ -229,7 +229,7 @@
     <string name="notification_vibration">Vibration</string>
     <string name="notification_previews">Show message previews</string>
     <string name="notification_lock_screen_settings">Android lock screen settings</string>
-    <string name="notification_channel_description">Android controls whether message previews appear on the lock screen. Choose to hide sensitive notification content in Android settings.</string>
+    <string name="notification_channel_description">To read messages on the lock screen, turn on message previews and allow this app to show notification content in Android settings.</string>
     <string name="notification_channel_settings">Current message channel</string>
     <string name="sms_mute_thread">Mute conversation</string>
     <string name="sms_unmute_thread">Unmute conversation</string>

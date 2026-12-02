@@ -93,7 +93,10 @@ internal class SmsServices private constructor(context: Context) {
         adaptiveSpam.schedule()
         background.launch {
             observeContacts.flatMapLatest { enabled ->
-                if (enabled) contacts.changes().conflate().map { contacts.savedNumbers() }
+                if (enabled) contacts.changes().conflate().map {
+                    contacts.invalidate()
+                    contacts.savedNumbers()
+                }
                 else flowOf(null)
             }.distinctUntilChanged().collect { saved ->
                 if (saved.isNullOrEmpty()) return@collect
@@ -105,10 +108,15 @@ internal class SmsServices private constructor(context: Context) {
                 }
         }
         background.launch {
-            observeSms.flatMapLatest { if (it) messageChanges else flowOf(Unit) }
+            var contactRevision = contacts.revision.value
+            observeSms.flatMapLatest {
+                if (it) merge(messageChanges, contacts.revision.drop(1).map { Unit }) else flowOf(Unit)
+            }
                 .conflate().collect {
                 try {
-                    notifications.reconcile()
+                    val revision = contacts.revision.value
+                    notifications.reconcile(refresh = revision != contactRevision)
+                    contactRevision = revision
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                 }

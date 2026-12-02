@@ -44,11 +44,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,14 +70,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -127,6 +126,7 @@ import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.text.PersianSearch
 import java.text.NumberFormat
 import java.util.Date
@@ -223,7 +223,7 @@ internal fun SmsInboxScreen(
                     state.folderPicker?.let { picker ->
                         FolderConversationPicker(
                             picker, folderPickerPages, contacts, state.access.contacts,
-                            state.inboxPreferences?.categories.orEmpty(), onAction,
+                            state.contactRevision, state.inboxPreferences?.categories.orEmpty(), onAction,
                         )
                     }
                 }
@@ -235,12 +235,12 @@ internal fun SmsInboxScreen(
                     state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(end = Space.medium, bottom = bottomOverlay + Space.small),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomOverlay + Space.small),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
-                    SmallFloatingActionButton(
+                    FilledTonalIconButton(
                         onClick = {
                             if (showJump) {
                                 returnPosition = null
@@ -252,10 +252,10 @@ internal fun SmsInboxScreen(
                                 }
                             }
                         },
-                        modifier = if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        modifier = Modifier.size(Space.touch).then(
+                            if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        ),
                         shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         interactionSource = interactions,
                     ) {
                         Icon(
@@ -268,7 +268,7 @@ internal fun SmsInboxScreen(
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = bottomOverlay + Space.small),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomOverlay + Space.small),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -333,11 +333,13 @@ private fun ConversationList(
     var inboxMenuOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
+    val keyboard = LocalSoftwareKeyboardController.current
     if (spam && state.unsubscribe.open) {
         LaunchedEffect(Unit) { spamToolsPage = null }
         BulkUnsubscribeDialog(state, onAction)
     }
     val closeSearch = {
+        keyboard?.hide()
         searchOpen = false
         onAction(SmsAction.Search(""))
     }
@@ -471,7 +473,7 @@ private fun ConversationList(
                         fadeOutSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
                     )
                     val message = conversation.latest
-                    val contact = contactFor(message.address, contacts, state.access.contacts)
+                    val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision)
                     val timestamp = message.date
                     val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
                         calendar.timeInMillis = timestamp
@@ -694,9 +696,13 @@ private fun InboxToolbar(
                     focusManager.clearFocus()
                     creatingFolder = true
                 }
-                val tabs: @Composable (Modifier) -> Unit = { modifier ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     InboxTabs(
-                        state, container, openFolderDialog, onAction, modifier,
+                        state, container, openFolderDialog, onAction, Modifier.weight(1f),
                         onRenameFolder = {
                             focusManager.clearFocus()
                             renamingFolder = it
@@ -706,44 +712,18 @@ private fun InboxToolbar(
                             deletingFolder = it
                         },
                     )
-                }
-                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 328.dp * fontScale) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            tabs(Modifier.weight(1f))
-                            actionGroup(Modifier)
-                        }
-                    } else {
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                        ) {
-                            tabs(Modifier.fillMaxWidth())
-                            actionGroup(Modifier.fillMaxWidth())
-                        }
-                    }
+                    actionGroup(Modifier)
                 }
             }
             if (searching) {
-                val focus = remember { FocusRequester() }
                 if (spam) {
-                    MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+                    MessageSearchField(query, onAction, filled = true, autoFocus = focusSearch)
                     InlineLoadingProgress(updatingResults)
                 } else {
                     Box(Modifier.fillMaxWidth().clip(CircleShape)) {
-                        MessageSearchField(
-                            query, onAction, modifier = Modifier.focusRequester(focus), compact = true,
-                        )
+                        MessageSearchField(query, onAction, compact = true, autoFocus = focusSearch)
                         InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
                     }
-                }
-                LaunchedEffect(focusSearch) {
-                    if (focusSearch) focus.requestFocus()
                 }
             }
         }
@@ -805,9 +785,11 @@ private fun InboxTabs(
     val selectedSim = state.inboxFilters.sim
     val selectedFolder = state.inboxFolder
     val tabs = rememberLazyListState()
+    val folderIndex = folders.indexOfFirst { it == selectedFolder }
+    val simIndex = sims.indexOfFirst { it.id == selectedSim }
     val selectedIndex = when {
-        selectedFolder != null -> 1 + sims.size + folders.indexOf(selectedFolder)
-        selectedSim != null -> 1 + sims.indexOfFirst { it.id == selectedSim }
+        folderIndex >= 0 -> 1 + sims.size + folderIndex
+        simIndex >= 0 -> 1 + simIndex
         else -> 0
     }
     LaunchedEffect(selectedFolder, selectedSim, selectedIndex) {
@@ -820,48 +802,48 @@ private fun InboxTabs(
         }
     }
     Surface(modifier = modifier, shape = CircleShape, color = container) {
-        BoxWithConstraints {
-            val tabWidth = ((maxWidth - Space.touch) / (sims.size + folders.size + 1)).coerceAtLeast(44.dp)
-            val tab = Modifier.widthIn(min = tabWidth)
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                state = tabs,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                item("all") {
-                    InboxTab(
-                        stringResource(R.string.sms_sim_tab_all),
-                        stringResource(R.string.sms_filter_all_sims),
-                        selected = selectedSim == null && selectedFolder == null,
-                        enabled = enabled,
-                        modifier = tab,
-                    ) { onAction(SmsAction.SelectInboxSim(null)) }
-                }
-                items(sims, key = { "sim-${it.id}" }) { sim ->
-                    InboxTab(
-                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                        simLabel(sim),
-                        selected = selectedFolder == null && selectedSim == sim.id,
-                        enabled = enabled,
-                        modifier = tab,
-                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
-                }
-                items(folders, key = { "folder-$it" }) { folder ->
-                    InboxFolderTab(
-                        folder,
-                        selected = selectedFolder == folder,
-                        enabled = enabled,
-                        modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
-                        onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
-                        onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
-                        onRename = { onRenameFolder(folder) },
-                        onDelete = { onDeleteFolder(folder) },
-                    )
-                }
-                item("new-folder") {
-                    SmsIconButton(R.drawable.ic_add, R.string.sms_inbox_new_folder, onAddFolder, enabled = enabled)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val tabWidth = (maxWidth / (sims.size + folders.size + 1)).coerceAtLeast(Space.touch)
+                val tab = Modifier.widthIn(min = tabWidth)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    state = tabs,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item("all") {
+                        InboxTab(
+                            stringResource(R.string.sms_sim_tab_all),
+                            stringResource(R.string.sms_filter_all_sims),
+                            selected = selectedSim == null && selectedFolder == null,
+                            enabled = enabled,
+                            modifier = tab,
+                        ) { onAction(SmsAction.SelectInboxSim(null)) }
+                    }
+                    items(sims, key = { "sim-${it.id}" }) { sim ->
+                        InboxTab(
+                            stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
+                            simLabel(sim),
+                            selected = selectedFolder == null && selectedSim == sim.id,
+                            enabled = enabled,
+                            modifier = tab,
+                        ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                    }
+                    items(folders, key = { "folder-$it" }) { folder ->
+                        InboxFolderTab(
+                            folder,
+                            selected = selectedFolder == folder,
+                            enabled = enabled,
+                            modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
+                            onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
+                            onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
+                            onRename = { onRenameFolder(folder) },
+                            onDelete = { onDeleteFolder(folder) },
+                        )
+                    }
                 }
             }
+            SmsIconButton(R.drawable.ic_add, R.string.sms_inbox_new_folder, onAddFolder, enabled = enabled)
         }
     }
 }
@@ -1262,6 +1244,7 @@ internal fun MessageSearchField(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     compact: Boolean = false,
+    autoFocus: Boolean = false,
 ) {
     UnicodeTextField(
         value = query,
@@ -1271,6 +1254,7 @@ internal fun MessageSearchField(
         kind = InputKind.Search,
         filled = filled,
         compactSearch = compact,
+        autoFocus = autoFocus,
         trailingIcon = if (onClose == null) null else {
             { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }
         },
@@ -1344,12 +1328,19 @@ private fun PermissionSetting(
 }
 
 @Composable
-internal fun contactFor(address: String, contacts: SmsContacts?, allowed: Boolean, revision: Long = 0): SmsContact? {
-    val contact by produceState<SmsContact?>(null, address, contacts, allowed, revision) {
-        value = null
-        if (allowed) value = contacts?.find(address)
+internal fun contactFor(
+    address: String,
+    contacts: SmsContacts?,
+    allowed: Boolean,
+    revision: Long,
+    recipient: SmsRecipient? = null,
+): SmsContact? {
+    if (!allowed || contacts == null || address.isBlank()) return null
+    return key(address, contacts, recipient?.lookupUri) {
+        produceState<SmsContact?>(null, revision, recipient) {
+            value = contacts.find(address, recipient)
+        }.value
     }
-    return contact
 }
 
 @Composable

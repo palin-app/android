@@ -182,7 +182,7 @@
     <string name="sms_sending">در حال ارسال</string>
     <string name="sms_failed">ارسال نشد</string>
     <string name="sms_delivery_failed">تحویل نشد</string>
-    <string name="sms_choose_send_sim">با کدام سیم‌کارت ارسال شود؟</string>
+    <string name="sms_choose_send_sim">سیم‌کارت ارسال پیام</string>
     <string name="sms_cancel_send">انصراف</string>
     <string name="sms_sim_slot">سیم‌کارت %1$s</string>
     <string name="sms_thread_receiving_sim">آخرین پیام دریافتی روی سیم‌کارت %1$s</string>
@@ -229,7 +229,7 @@
     <string name="notification_vibration">لرزش</string>
     <string name="notification_previews">نمایش پیش‌نمایش پیام</string>
     <string name="notification_lock_screen_settings">تنظیمات صفحه قفل اندروید</string>
-    <string name="notification_channel_description">اندروید نمایش پیش‌نمایش پیام‌ها روی صفحه قفل را کنترل می‌کند. برای پنهان کردن متن پیام، نمایش محتوای حساس اعلان‌ها را در تنظیمات اندروید خاموش کنید.</string>
+    <string name="notification_channel_description">برای دیدن متن پیام روی صفحه قفل، پیش‌نمایش پیام را روشن کنید و در تنظیمات اندروید، نمایش محتوای اعلان‌های برنامه را مجاز کنید.</string>
     <string name="notification_channel_settings">کانال فعلی اعلان پیام‌ها</string>
     <string name="sms_mute_thread">بی‌صدا کردن گفت‌وگو</string>
     <string name="sms_unmute_thread">لغو بی‌صدا کردن گفت‌وگو</string>

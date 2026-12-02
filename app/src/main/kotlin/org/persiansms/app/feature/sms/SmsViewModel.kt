@@ -126,7 +126,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         },
         query = InboxOptions::query,
         presentation = { it.copy(contacts = false, pinned = emptySet(), folderThreads = null) },
-        searchDelay = 160,
+        searchDelay = 60,
     ) { options ->
         if (options.individual) {
             services.paging.spamMessages(options.query, options.contacts, options.filters, options.pinned)
@@ -193,6 +193,14 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     init {
         viewModelScope.launch {
+            contacts.revision.collect { revision ->
+                if (state.value.contactRevision != revision) {
+                    mutableState.update { it.copy(contactRevision = revision) }
+                    if (foreground && surface == SmsSurface.Contacts) refreshRecipients()
+                }
+            }
+        }
+        viewModelScope.launch {
             unsubscribe.state.collect { bulk -> mutableState.update { it.copy(unsubscribe = bulk) } }
         }
         viewModelScope.launch {
@@ -244,9 +252,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         inboxVisible.value = active && surface == SmsSurface.Inbox
         if (active) {
             contacts.invalidate()
-            mutableState.update {
-                if (it.route is SmsRoute.Thread) it.copy(threadContactRevision = it.threadContactRevision + 1) else it
-            }
             refreshAccess()
         } else {
             (state.value.route as? SmsRoute.Thread)?.takeUnless { it.spam }?.let { saveDraft(it.id, immediate = true) }

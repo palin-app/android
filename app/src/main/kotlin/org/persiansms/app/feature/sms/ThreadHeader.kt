@@ -1,29 +1,18 @@
 package org.persiansms.app.feature.sms
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,14 +31,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
-import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chevronMotion
@@ -97,29 +85,24 @@ internal fun ThreadHeader(
         return
     }
     val number = remember(thread.address) { smsDestination(thread.address) }
-    val incomingSimSlot = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }?.slot
+    val incomingSim = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
-    fun closeDetails() {
-        expanded = false
-        confirmBlock = false
-    }
-    BackHandler(expanded, onBack = ::closeDetails)
     LaunchedEffect(expanded, number, state.access.held) {
         if (expanded && number != null && state.access.held) onAction(SmsAction.ShowThreadDetails)
     }
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
-            val identity = Modifier.weight(1f).heightIn(min = 48.dp)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
+        Box(Modifier.weight(1f)) {
             Row(
-                modifier = identity.clip(MaterialTheme.shapes.medium).clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(
-                        if (expanded) R.string.sms_hide_thread_details else R.string.sms_show_thread_details,
+                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch).clip(MaterialTheme.shapes.medium)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(
+                            if (expanded) R.string.sms_hide_thread_details else R.string.sms_show_thread_details,
+                        ),
+                        onClick = { expanded = !expanded },
                     ),
-                    onClick = { if (expanded) closeDetails() else expanded = true },
-                ),
                 horizontalArrangement = Arrangement.spacedBy(Space.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -132,7 +115,7 @@ internal fun ThreadHeader(
                     SmsIdentity(
                         contact, thread.address, Modifier.weight(1f, fill = false).semantics { heading() }, large = true,
                     )
-                    if (incomingSimSlot != null) ThreadSimIcon(incomingSimSlot + 1)
+                    if (incomingSim != null) ThreadSimIcon(incomingSim.slot + 1)
                 }
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_down),
@@ -140,92 +123,81 @@ internal fun ThreadHeader(
                     modifier = Modifier.chevronMotion(expanded),
                 )
             }
-            if (state.access.read) {
-                ThreadOptionsButton(thread.id, state, defaultScale, searching, onSearch, onAction)
-            }
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(
-                animationSpec = tween(AppMotion.layoutMillis, easing = AppMotion.standard),
-                expandFrom = Alignment.Top,
-            ) + fadeIn(tween(AppMotion.feedbackMillis, easing = AppMotion.standard)),
-            exit = shrinkVertically(
-                animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-                shrinkTowards = Alignment.Top,
-            ) + fadeOut(tween(AppMotion.feedbackMillis, easing = AppMotion.standard)),
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(top = Space.small),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+            AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
+                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                ) {
                     SmsIdentity(contact, thread.address, Modifier.fillMaxWidth())
                     if (!contact?.name.isNullOrBlank() && thread.address.isNotBlank()) {
                         Text(
                             thread.address,
                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                        )
-                    }
-                    if (incomingSimSlot != null) {
-                        Text(
-                            stringResource(R.string.sms_thread_receiving_sim, localizedNumber(incomingSimSlot + 1)),
-                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    state.threadMuted?.let { muted ->
-                        OutlinedButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = expanded,
-                            onClick = { onAction(SmsAction.SetThreadMuted(!muted)) },
-                        ) {
-                            Text(stringResource(if (muted) R.string.sms_unmute_thread else R.string.sms_mute_thread))
-                        }
+                    if (incomingSim != null) {
+                        Text(
+                            simLabel(incomingSim),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    if (number == null) return@Column
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(Space.small),
-                    ) {
-                        val button = Modifier.weight(1f).fillMaxHeight()
-                        val padding = PaddingValues(horizontal = Space.tiny, vertical = Space.small)
-                        OutlinedButton(
-                            modifier = button,
-                            contentPadding = padding,
-                            enabled = expanded,
-                            onClick = { onAction(SmsAction.OpenThreadContact(number, contact?.lookupUri)) },
-                        ) {
-                            val label = if (contact?.lookupUri == null) R.string.sms_thread_add_contact else R.string.sms_thread_view_contact
-                            Text(stringResource(label), textAlign = TextAlign.Center)
-                        }
-                        val blocked = state.threadBlocked
-                        OutlinedButton(
-                            modifier = button,
-                            contentPadding = padding,
-                            enabled = expanded && blocked != null && !state.threadBlockUpdating,
-                            onClick = {
-                                if (blocked == true) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
-                            },
-                        ) {
-                            val label = if (blocked == true) R.string.sms_thread_unblock else R.string.sms_thread_block
-                            Text(stringResource(label), textAlign = TextAlign.Center)
-                        }
-                        OutlinedButton(
-                            modifier = button,
-                            contentPadding = padding,
-                            enabled = expanded,
-                            onClick = { onAction(SmsAction.DialThreadNumber(number)) },
-                        ) {
-                            Text(stringResource(R.string.sms_thread_call), textAlign = TextAlign.Center)
-                        }
-                    }
+                }
+                if (number != null || state.threadMuted != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = Space.medium, vertical = Space.tiny))
+                }
+                if (number != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sms_thread_call)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_call), contentDescription = null) },
+                        onClick = {
+                            expanded = false
+                            onAction(SmsAction.DialThreadNumber(number))
+                        },
+                    )
+                    val contactLabel = if (contact?.lookupUri == null) R.string.sms_thread_add_contact else R.string.sms_thread_view_contact
+                    DropdownMenuItem(
+                        text = { Text(stringResource(contactLabel)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_person), contentDescription = null) },
+                        onClick = {
+                            expanded = false
+                            onAction(SmsAction.OpenThreadContact(number, contact?.lookupUri))
+                        },
+                    )
+                }
+                state.threadMuted?.let { muted ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (muted) R.string.sms_unmute_thread else R.string.sms_mute_thread)) },
+                        leadingIcon = {
+                            Icon(painterResource(if (muted) R.drawable.ic_bell else R.drawable.ic_mute), contentDescription = null)
+                        },
+                        onClick = {
+                            expanded = false
+                            onAction(SmsAction.SetThreadMuted(!muted))
+                        },
+                    )
+                }
+                if (number != null) {
+                    val blocked = state.threadBlocked
+                    val label = if (blocked == true) R.string.sms_thread_unblock else R.string.sms_thread_block
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_block), contentDescription = null) },
+                        enabled = blocked != null && !state.threadBlockUpdating,
+                        onClick = {
+                            expanded = false
+                            if (blocked == true) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
+                        },
+                    )
                 }
             }
         }
+        if (state.access.read) {
+            ThreadOptionsButton(thread.id, state, defaultScale, searching, onSearch, onAction)
+        }
     }
-    if (expanded && confirmBlock && number != null && state.threadBlocked == false) {
+    if (confirmBlock && number != null && state.threadBlocked == false) {
         AppAlertDialog(
             onDismissRequest = { confirmBlock = false },
             properties = ExplicitDismissDialogProperties,

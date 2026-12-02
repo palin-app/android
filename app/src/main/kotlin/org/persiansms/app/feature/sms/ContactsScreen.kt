@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
@@ -35,15 +36,24 @@ import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsRecipient
 
 @Composable
-internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAction: (SmsAction) -> Unit, bottomOverlay: Dp) {
+internal fun SmsContactsScreen(
+    state: SmsUiState,
+    smsContacts: SmsContacts?,
+    menu: List<SmsMenuItem>,
+    onAction: (SmsAction) -> Unit,
+    bottomOverlay: Dp,
+) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val searching = searchOpen || state.recipientQuery.isNotEmpty()
     val closeSearch = {
+        keyboard?.hide()
         searchOpen = false
         onAction(SmsAction.SearchContacts(""))
     }
@@ -81,6 +91,7 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                 label = stringResource(R.string.sms_contacts_search),
                 kind = InputKind.Search,
                 filled = true,
+                autoFocus = searchOpen,
             )
         }
         when {
@@ -123,9 +134,12 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                     }
                     items(
                         visible,
-                        key = { "${it.number.length}:${it.number}${it.name}" },
+                        key = { "${it.number.length}:${it.number}${it.lookupUri ?: it.name}" },
                         contentType = { "contact" },
                     ) { contact ->
+                        val avatar = contactFor(
+                            contact.number, smsContacts, state.access.contacts, state.contactRevision, contact,
+                        )
                         Surface(
                             onClick = { onAction(SmsAction.WriteTo(contact.number)) },
                             modifier = Modifier.fillMaxWidth(),
@@ -138,7 +152,7 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SmsAvatar(contact = null, name = contact.name)
+                                SmsAvatar(avatar, name = contact.name)
                                 Column {
                                     if (contact.name.isNotBlank()) Text(contact.name, style = MaterialTheme.typography.titleMedium)
                                     Text(

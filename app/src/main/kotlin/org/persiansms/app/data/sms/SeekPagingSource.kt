@@ -22,16 +22,21 @@ internal val smsPagingConfig = PagingConfig(
 internal fun <K : Any, T : Any> seekPages(
     changes: Flow<Unit>,
     initialKey: K? = null,
+    config: PagingConfig = smsPagingConfig,
     create: () -> PagingSource<K, T>,
 ): Flow<PagingData<T>> = channelFlow {
     val factory = InvalidatingPagingSourceFactory(create)
     launch { changes.collect { factory.invalidate() } }
-    Pager(smsPagingConfig, initialKey, factory).flow.collect { send(it) }
+    Pager(config, initialKey, factory).flow.collect { send(it) }
+}
+
+internal data class SeekWindow<out T : Any>(val rows: List<T>, val hasMore: Boolean = false) {
+    fun continuesAfter(size: Int): Boolean = hasMore || rows.size > size
 }
 
 internal class SeekPagingSource<K : Any, T : Any>(
     private val keyOf: (T) -> K,
-    private val read: suspend (boundary: K?, newer: Boolean, inclusive: Boolean, limit: Int) -> List<T>,
+    private val read: suspend (boundary: K?, newer: Boolean, inclusive: Boolean, limit: Int) -> SeekWindow<T>,
 ) : PagingSource<K, T>() {
     override fun getRefreshKey(state: PagingState<K, T>): K? =
         state.anchorPosition?.let(state::closestItemToPosition)?.let(keyOf)
@@ -39,35 +44,35 @@ internal class SeekPagingSource<K : Any, T : Any>(
     override suspend fun load(params: LoadParams<K>): LoadResult<K, T> = try {
         val size = params.loadSize.coerceAtMost(smsPagingConfig.initialLoadSize)
         val boundary = params.key
-        val page = when (params) {
+        val page: LoadResult.Page<K, T> = when (params) {
             is LoadParams.Refresh -> {
                 val half = size / 2
-                val ahead = if (boundary == null) emptyList() else read(boundary, true, false, half + 1)
-                val newer = ahead.take(half).asReversed()
+                val ahead = if (boundary == null) SeekWindow<T>(emptyList()) else read(boundary, true, false, half + 1)
+                val newer = ahead.rows.take(half).asReversed()
                 val remaining = size - newer.size
                 val behind = read(boundary, false, true, remaining + 1)
-                val items = newer + behind.take(remaining)
+                val items = newer + behind.rows.take(remaining)
                 LoadResult.Page(
                     data = items,
-                    prevKey = items.firstOrNull()?.takeIf { ahead.size > half }?.let(keyOf),
-                    nextKey = items.lastOrNull()?.takeIf { behind.size > remaining }?.let(keyOf),
+                    prevKey = items.firstOrNull()?.takeIf { ahead.continuesAfter(half) }?.let(keyOf),
+                    nextKey = items.lastOrNull()?.takeIf { behind.continuesAfter(remaining) }?.let(keyOf),
                 )
             }
             is LoadParams.Append -> {
-                val rows = read(boundary, false, false, size + 1)
-                val items = rows.take(size)
+                val window = read(boundary, false, false, size + 1)
+                val items = window.rows.take(size)
                 LoadResult.Page(
                     items,
                     items.firstOrNull()?.let(keyOf),
-                    items.lastOrNull()?.takeIf { rows.size > size }?.let(keyOf),
+                    items.lastOrNull()?.takeIf { window.continuesAfter(size) }?.let(keyOf),
                 )
             }
             is LoadParams.Prepend -> {
-                val rows = read(boundary, true, false, size + 1)
-                val items = rows.take(size).asReversed()
+                val window = read(boundary, true, false, size + 1)
+                val items = window.rows.take(size).asReversed()
                 LoadResult.Page(
                     items,
-                    items.firstOrNull()?.takeIf { rows.size > size }?.let(keyOf),
+                    items.firstOrNull()?.takeIf { window.continuesAfter(size) }?.let(keyOf),
                     items.lastOrNull()?.let(keyOf),
                 )
             }

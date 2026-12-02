@@ -47,6 +47,7 @@ internal fun FolderConversationPicker(
     pages: Flow<PagingData<SmsConversation>>,
     contacts: SmsContacts?,
     contactsAllowed: Boolean,
+    contactRevision: Long,
     categories: Map<Long, String>,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -120,7 +121,7 @@ internal fun FolderConversationPicker(
                             val thread = row.latest
                             val category = categories[thread.threadId]
                             if (category != picker.folder) {
-                                val contact = contactFor(thread.address, contacts, contactsAllowed)
+                                val contact = contactFor(thread.address, contacts, contactsAllowed, contactRevision)
                                 val checked = thread.threadId in picker.selected
                                 Surface(
                                     shape = MaterialTheme.shapes.medium,

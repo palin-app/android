@@ -263,7 +263,7 @@ private fun AppShell(
                             val scrollable = destination == Destination.Settings || destination == Destination.Notifications
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
-                                Modifier.fillMaxSize().padding(horizontal = Space.medium)
+                                Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else Space.small)
                                     .padding(top = if (inboxList) 0.dp else Space.small, bottom = Space.small),
                             ) {
                                 val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
@@ -285,7 +285,7 @@ private fun AppShell(
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
                                     )
-                                    Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction, bottomOverlay)
+                                    Destination.Contacts -> SmsContactsScreen(smsState, contacts, menu, onSmsAction, bottomOverlay)
                                     Destination.ContactComposer -> Composer(smsState, onSmsAction)
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
