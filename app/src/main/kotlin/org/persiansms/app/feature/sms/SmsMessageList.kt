@@ -124,8 +124,9 @@ internal fun MessageList(
     }
     BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
-    val messageCount = messages.itemCount
-    val staleMessages = messageCount > 0 && messages.peek(0)?.threadId != thread.id
+    val page = messages.itemSnapshotList
+    val messageCount = page.size
+    val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
     if (openingMessage != null && !staleMessages && messageCount > 0) {
@@ -211,11 +212,12 @@ internal fun MessageList(
                         if (preview == null) pagingBoundary(messages, newer = true)
                         items(
                             if (preview != null) 1 else messageCount,
-                            key = { index -> (preview ?: messages.peek(index))?.id ?: "placeholder-$index" },
-                            contentType = { index -> (preview ?: messages.peek(index))?.delivery == SmsDelivery.Received },
+                            key = { index -> (preview ?: page[index])?.id ?: "placeholder-$index" },
+                            contentType = { index -> (preview ?: page[index])?.delivery == SmsDelivery.Received },
                         ) { index ->
-                            val message = preview ?: messages[index] ?: return@items
-                            val older = if (preview == null && index + 1 < messageCount) messages.peek(index + 1)?.date else null
+                            val message = preview ?: if (messages.itemSnapshotList === page) messages[index] else page[index]
+                            if (message == null) return@items
+                            val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
                             val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
                                 remember(calendar, message.date, older) {
                                     calendar.timeInMillis = message.date
