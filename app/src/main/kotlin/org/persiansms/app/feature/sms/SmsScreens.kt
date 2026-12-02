@@ -70,8 +70,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -92,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -242,15 +245,25 @@ internal fun SmsInboxScreen(
                 val actionsBottom = if (bottomOverlay > 0.dp) bottomOverlay - 14.dp else Space.tiny
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = actionsBottom + (composeSize - Space.touch) / 2),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = actionsBottom),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
                     val colors = MaterialTheme.colorScheme
                     val dark = LocalAppDarkTheme.current
-                    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh) else Modifier
+                    val surface = if (dark) {
+                        Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh)
+                    } else {
+                        Modifier.dropShadow(
+                            CircleShape,
+                            Shadow(
+                                radius = 5.dp,
+                                color = Color.Black.copy(alpha = 0.16f),
+                                offset = DpOffset(0.dp, 2.dp),
+                            ),
+                        )
+                    }
                     FloatingActionButton(
                         onClick = {
                             if (showJump) {
@@ -263,9 +276,9 @@ internal fun SmsInboxScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
+                        modifier = Modifier.size(composeSize).padding(Space.small).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ).lightFloatingShadow().then(glass),
+                        ).then(surface),
                         shape = CircleShape,
                         containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
                         contentColor = colors.onSurface,
