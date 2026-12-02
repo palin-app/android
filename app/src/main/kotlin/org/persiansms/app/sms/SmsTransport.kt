@@ -199,7 +199,13 @@ internal class SmsTransport(
         }
     }
 
-    suspend fun send(address: String, body: String, selectedSim: Int?, requestKey: String): SmsMessageRow =
+    suspend fun send(
+        address: String,
+        body: String,
+        selectedSim: Int?,
+        requestKey: String,
+        beforeSend: (suspend () -> Boolean)? = null,
+    ): SmsMessageRow =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val normalized = requireNotNull(smsDestination(address))
@@ -209,6 +215,7 @@ internal class SmsTransport(
                 val manager = access.manager(subscriptionId)
                 val parts = manager.divideMessage(body)
                 require(parts.size in 1..255)
+                if (beforeSend?.invoke() == false) throw SmsSendDeclined()
                 if (metadata.reserveSend(OutgoingRequest(requestKey)) == -1L) {
                     val prior = metadata.outgoingSmsId(requestKey)
                     return@withLock checkNotNull(prior?.let(provider::get))
@@ -349,8 +356,8 @@ internal class SmsTransport(
         val id = storedId
         if (id != null && message.subscriptionId >= 0) {
             try {
-                if (unsubscribeEvidence(message.body).confirmation) {
-                    smsDestination(message.address)?.let { address ->
+                if (confirmsUnsubscribe(message.body)) {
+                    unsubscribeAddress(message.address)?.let { address ->
                         bulkUnsubscribe.confirm(message.subscriptionId, unsubscribeRecipient(address), id, message.receivedAt)
                     }
                 }
@@ -436,6 +443,7 @@ internal suspend inline fun <T> traceSmsWork(name: String, block: () -> T): T {
 }
 
 internal class SmsSimUnavailable : IllegalStateException()
+internal class SmsSendDeclined : IllegalStateException()
 
 internal fun smsDestination(address: String): String? {
     val destination = address.trim()

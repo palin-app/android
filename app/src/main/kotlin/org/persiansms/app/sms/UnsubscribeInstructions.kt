@@ -18,17 +18,6 @@ internal data class UnsubscribeInstruction(
     val issue: UnsubscribeIssue?,
 )
 
-internal data class UnsubscribeEvidence(val instruction: Boolean = false, val confirmation: Boolean = false)
-
-internal fun unsubscribeEvidence(body: String, senderAddress: String? = null): UnsubscribeEvidence {
-    val confirmed = confirmsUnsubscribe(body)
-    return UnsubscribeEvidence(
-        !confirmed && senderAddress != null &&
-            unsubscribeInstructions(body, senderAddress).any { it.eligibility == UnsubscribeEligibility.Bulk },
-        confirmed,
-    )
-}
-
 internal fun unsubscribeInstructions(body: String, senderAddress: String): List<UnsubscribeInstruction> {
     if (body.length > MAX_OUTGOING_SMS_LENGTH) return emptyList()
     val normalized = normalizeUnsubscribeText(body)
@@ -241,7 +230,7 @@ private const val sendAction = """(?:(?:را ?)?(?:ارسال ?(?:کنید|نم�
 private const val arabicSend = """(?:[أا]رسل|رد(?: ?ب)?)"""
 private const val englishSend = """(?:reply(?: ?with)?|text|send)"""
 private const val value = """(?:1 1(?! ?[0-9])|[0-9]+|off(?:-[\p{L}\p{N}_-]+)?|stop|(?:https?://|www\.)[^\s]+)"""
-private const val routeMarker = """(?:به(?: ?(?:سر ?شماره|شماره|کد))?|[إا]لی(?: ?الرقم)?|to(?: (?:the )?number)?)"""
+private const val routeMarker = """(?:به(?: ?(?:سر ?شماره|شماره|کد))?|[إا]لی(?: ?الرقم)?|to(?: (?:the )?number)?(?=[ :=،]))"""
 private const val self = """(?:همین ?شماره|این ?شماره|this (?:number|sender)|هذا ?الرقم)"""
 private const val targetValue = """(?:$self(?![\p{L}\p{N}])|[^\s،|؛!?؟]{1,64})"""
 private const val routeValue = """$routeMarker[ :=،]{0,12}$targetValue"""
@@ -263,6 +252,7 @@ private val negativeInstruction = Regex("""(?:نفرستید|ارسال ?نکن�
 private val optOutCue = Regex("""لغو|انصراف|توقف|لغاء|unsubscribe|opt[ -]?out""")
 private val embeddedUrls = Regex("""(?:https?://|www\.)[^\s]+""")
 private val repeatedShorthand = Regex("""^لغو$gap(?:[0-9]|off)""")
+private const val linkValue = """(?:(?:https?://|www\.)[^\s]+|(?:[a-z][a-z0-9-]{0,62}\.){1,5}[a-z]{2,24}(?:/[^\s]+)?|لینک|پیوند|link)"""
 
 private val grammars = listOf(
     InstructionGrammar(
@@ -290,7 +280,7 @@ private val grammars = listOf(
         action = true, reverse = true,
     ),
     InstructionGrammar(
-        Regex("""$edge(?:$persianOptOut|$englishOptOut)$gap(?:روی$gap|از ?طریق$gap|(?:click|open|use)$gap(?:the$gap)?)?(لینک|پیوند|link)(?!\p{L})"""),
+        Regex("""$edge(?:$persianOptOut|$englishOptOut)$gap(?:(?:روی|به|از ?طریق)$gap|(?:click|open|use)$gap(?:the$gap)?)?($linkValue)(?![\p{L}\p{N}])"""),
         action = true,
     ),
 )

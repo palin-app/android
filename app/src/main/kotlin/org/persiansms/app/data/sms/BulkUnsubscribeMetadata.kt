@@ -1,6 +1,7 @@
 package org.persiansms.app.data.sms
 
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
@@ -10,13 +11,28 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "unsubscribe_candidates", primaryKeys = ["sim", "recipient"])
+@Entity(
+    tableName = "unsubscribe_candidates",
+    primaryKeys = ["sim", "recipient"],
+    indices = [Index(value = ["sim", "destinationKey"])],
+)
 internal data class UnsubscribeCandidate(
     val sim: Int,
     val recipient: String,
     val address: String,
     val messageCount: Long,
+    val destinationKey: String?,
+    val sourceKey: String,
+    val sourceAddress: String,
+    val sourceId: Long,
+    val sourceDate: Long,
+    val spanStart: Int,
+    val spanEnd: Int,
+    val kind: String,
 )
+
+@Entity(tableName = "unsubscribe_history", primaryKeys = ["recipient", "sim", "kind"])
+internal data class UnsubscribeHistory(val recipient: String, val sim: Int, val kind: String)
 
 @Entity(
     tableName = "unsubscribe_attempts",
@@ -35,6 +51,11 @@ internal data class UnsubscribeAttempt(
     val sentResult: Int? = null,
     val delivered: Boolean? = null,
     val confirmedAt: Long? = null,
+    val sourceKey: String? = null,
+    val sourceId: Long? = null,
+    val sourceDate: Long? = null,
+    val reviewedThrough: Long? = null,
+    @ColumnInfo(defaultValue = "'bulk'") val kind: String = "bulk",
 )
 
 @Entity(tableName = "unsubscribe_batch")
@@ -63,12 +84,52 @@ internal data class UnsubscribeRecipient(
     val startedAt: Long?,
     val delivered: Boolean?,
     val confirmedAt: Long?,
-)
+    val sourceAddress: String?,
+    val sourceId: Long?,
+    val sourceDate: Long?,
+    val spanStart: Int?,
+    val spanEnd: Int?,
+    val kind: String,
+) {
+    val selectable: Boolean get() = state == null && kind == "bulk"
+    val individual: Boolean get() = state == null && kind == "individual"
+}
 
 @Dao
 internal abstract class BulkUnsubscribeDao {
     @Query("DELETE FROM unsubscribe_candidates")
     abstract suspend fun clearCandidates()
+
+    @Query("DELETE FROM unsubscribe_history")
+    abstract suspend fun clearHistory()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun saveHistory(rows: List<UnsubscribeHistory>)
+
+    @Query("SELECT recipient FROM unsubscribe_history WHERE recipient IN (:keys) AND sim = -1 AND kind = 'protected'")
+    abstract suspend fun protectedKeys(keys: Set<String>): List<String>
+
+    @Query(
+        """UPDATE unsubscribe_candidates SET kind = 'protected' WHERE kind IN ('bulk', 'individual')
+            AND EXISTS (SELECT 1 FROM unsubscribe_history h
+              WHERE h.recipient IN (sourceKey, destinationKey) AND h.sim = -1 AND h.kind = 'protected')""",
+    )
+    abstract suspend fun excludeProtected()
+
+    @Query(
+        """UPDATE unsubscribe_candidates SET kind = 'outgoing' WHERE kind IN ('bulk', 'individual')
+            AND (EXISTS (SELECT 1 FROM unsubscribe_history h
+              WHERE h.recipient = destinationKey AND h.sim IN (-1, unsubscribe_candidates.sim) AND h.kind = 'outgoing')
+              OR (destinationKey LIKE '+%' AND EXISTS (SELECT 1 FROM unsubscribe_attempts a
+                WHERE a.recipient = '00' || SUBSTR(destinationKey, 2) AND a.sim = unsubscribe_candidates.sim)))""",
+    )
+    abstract suspend fun excludeOutgoing()
+
+    @Query(
+        """UPDATE unsubscribe_candidates SET kind = 'expired' WHERE kind IN ('bulk', 'individual')
+            AND (sourceDate < :cutoff OR sourceDate > :now)""",
+    )
+    abstract suspend fun excludeExpired(cutoff: Long, now: Long)
 
     @Query("SELECT * FROM unsubscribe_candidates WHERE sim = :sim AND recipient IN (:recipients) ORDER BY recipient")
     abstract suspend fun candidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
@@ -78,14 +139,16 @@ internal abstract class BulkUnsubscribeDao {
 
     @Query(
         """SELECT c.recipient, COALESCE(a.address, c.address) AS address, c.messageCount,
-                   a.state, a.startedAt, a.delivered, a.confirmedAt
+                   a.state, a.startedAt, a.delivered, a.confirmedAt, c.sourceAddress, c.sourceId, c.sourceDate,
+                   c.spanStart, c.spanEnd, c.kind
             FROM unsubscribe_candidates c LEFT JOIN unsubscribe_attempts a
-              ON a.sim = c.sim AND a.recipient = c.recipient
+              ON a.sim = c.sim AND a.recipient = c.destinationKey
             WHERE c.sim = :sim AND c.recipient > :after
             UNION ALL
-            SELECT a.recipient, a.address, a.messageCount, a.state, a.startedAt, a.delivered, a.confirmedAt
+            SELECT a.recipient, a.address, a.messageCount, a.state, a.startedAt, a.delivered, a.confirmedAt,
+                   NULL AS sourceAddress, NULL AS sourceId, NULL AS sourceDate, NULL AS spanStart, NULL AS spanEnd, 'history' AS kind
             FROM unsubscribe_attempts a WHERE a.sim = :sim AND a.recipient > :after
-              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim = a.sim AND c.recipient = a.recipient)
+              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim = a.sim AND c.destinationKey = a.recipient)
             ORDER BY recipient LIMIT :limit""",
     )
     abstract fun review(sim: Int, after: String, limit: Int): Flow<List<UnsubscribeRecipient>>
@@ -111,7 +174,7 @@ internal abstract class BulkUnsubscribeDao {
 
     @Query(
         """SELECT b.sim, b.total, b.status, b.stopReason, (SELECT COUNT(*) FROM unsubscribe_attempts a
-            WHERE a.batch = b.token AND a.state IN ('sent', 'failed', 'uncertain')) AS finished
+            WHERE a.batch = b.token AND a.state IN ('sent', 'failed', 'uncertain', 'skipped')) AS finished
             FROM unsubscribe_batch b WHERE b.id = 1""",
     )
     abstract fun progress(): Flow<UnsubscribeProgress?>
@@ -124,6 +187,9 @@ internal abstract class BulkUnsubscribeDao {
             WHERE `key` = :key AND state = 'pending'""",
     )
     abstract suspend fun begin(key: String, now: Long, through: Long): Int
+
+    @Query("UPDATE unsubscribe_attempts SET state = 'skipped' WHERE `key` = :key AND state = 'pending'")
+    abstract suspend fun skip(key: String)
 
     @Query("SELECT state FROM unsubscribe_attempts WHERE `key` = :key")
     abstract fun attemptState(key: String): Flow<String?>
