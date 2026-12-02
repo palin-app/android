@@ -117,28 +117,30 @@ internal fun ConversationWallpaper(
                 null
             }
         }
-        val image = bitmap ?: return@key
-        Box(modifier.drawWithCache {
-            val canvasWidth = size.width.roundToInt()
-            val canvasHeight = size.height.roundToInt()
-            val dst = IntSize(canvasWidth, canvasHeight)
-            val scale = maxOf(size.width / image.width, size.height / image.height) * visual.zoom
-            val width = (size.width / scale).roundToInt().coerceIn(1, image.width)
-            val height = (size.height / scale).roundToInt().coerceIn(1, image.height)
-            val crop = IntOffset(
-                ((image.width - width) * (visual.cropX + 1f) / 2f).roundToInt(),
-                ((image.height - height) * (visual.cropY + 1f) / 2f).roundToInt(),
-            )
-            val source = IntSize(width, height)
-            val brightness = ColorFilter.colorMatrix(ColorMatrix().apply {
-                setToScale(visual.brightness, visual.brightness, visual.brightness, 1f)
-            })
-            onDrawBehind {
-                if (canvasWidth > 0 && canvasHeight > 0) {
-                    drawImage(image, crop, source, dstSize = dst, colorFilter = brightness, filterQuality = FilterQuality.Medium)
-                    if (visual.dim > 0f) drawRect(Color.Black.copy(alpha = visual.dim))
-                }
-            }
-        })
+        val image = bitmap
+        if (image != null) Box(modifier.wallpaperDraw(image, visual))
+    }
+}
+
+private fun Modifier.wallpaperDraw(image: ImageBitmap, visual: ConversationStyle): Modifier = drawWithCache {
+    val canvasWidth = size.width.roundToInt()
+    val canvasHeight = size.height.roundToInt()
+    val dst = IntSize(canvasWidth, canvasHeight)
+    val scale = maxOf(size.width / image.width, size.height / image.height).coerceAtLeast(0.001f) * visual.zoom
+    val width = (size.width / scale).roundToInt().coerceIn(1, image.width)
+    val height = (size.height / scale).roundToInt().coerceIn(1, image.height)
+    val crop = IntOffset(
+        ((image.width - width) * (visual.cropX + 1f) / 2f).roundToInt(),
+        ((image.height - height) * (visual.cropY + 1f) / 2f).roundToInt(),
+    )
+    val source = IntSize(width, height)
+    val brightness = ColorFilter.colorMatrix(ColorMatrix().apply {
+        setToScale(visual.brightness, visual.brightness, visual.brightness, 1f)
+    })
+    onDrawBehind {
+        if (canvasWidth > 0 && canvasHeight > 0) {
+            drawImage(image, crop, source, dstSize = dst, colorFilter = brightness, filterQuality = FilterQuality.Medium)
+            if (visual.dim > 0f) drawRect(Color.Black.copy(alpha = visual.dim))
+        }
     }
 }
