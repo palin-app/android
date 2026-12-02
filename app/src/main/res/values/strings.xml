@@ -312,7 +312,7 @@
     <string name="sms_unsubscribe_confirm_title">Confirm unsubscribe messages</string>
     <string name="sms_unsubscribe_confirm_text">Send %1$s SMS with the text 11. Each number gets one SMS from each SIM it is listed under. Your carrier may charge for each SMS, including premium rates for some numbers.</string>
     <string name="sms_unsubscribe_review_changed">The selection or SIM assignment changed. Close this review and check the new selection.</string>
-    <string name="sms_unsubscribe_review_route">Close this review and check the SIM assignment before sending.</string>
+    <string name="sms_unsubscribe_review_route">Go back and check the SIM assignment before sending.</string>
     <string name="sms_unsubscribe_confirm_send">Confirm and send</string>
     <string name="sms_unsubscribe_cancel_queue">Cancel queue</string>
     <string name="sms_unsubscribe_cancel_text">This cancels the queued messages that have yet to be submitted. Any SMS already submitted may still go through.</string>
@@ -340,11 +340,13 @@
     <string name="sms_unsubscribe_error">Could not complete the request. Check the queue and SIM status.</string>
     <string name="sms_unsubscribe_retry_blocked">Use Bulk Unsubscribe to review and approve another attempt.</string>
     <string name="sms_unsubscribe_inspect">Review instruction</string>
-    <string name="sms_unsubscribe_inspect_title">Messages with unsubscribe instructions</string>
+    <string name="sms_unsubscribe_inspect_title">Unsubscribe messages</string>
     <string name="sms_unsubscribe_view_messages">View messages</string>
     <string name="sms_unsubscribe_expand_message">Show full message</string>
     <string name="sms_unsubscribe_collapse_message">Show preview</string>
     <string name="sms_unsubscribe_messages_error">Could not load messages.</string>
+    <string name="sms_unsubscribe_newer_messages">Newer messages</string>
+    <string name="sms_unsubscribe_older_messages">Older messages</string>
     <string name="sms_unsubscribe_instruction_source">Original sender</string>
     <string name="sms_unsubscribe_instruction_destination">Destination for this SMS</string>
     <string name="sms_unsubscribe_individual_required">Different destination. Individual confirmation required.</string>

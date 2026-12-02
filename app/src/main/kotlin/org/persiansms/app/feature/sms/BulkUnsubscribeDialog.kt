@@ -1,11 +1,13 @@
 package org.persiansms.app.feature.sms
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +39,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,13 +48,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -100,6 +108,10 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false),
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
+            bulk.inspection?.let { inspection ->
+                key(inspection.row.key) { UnsubscribeInspectionScreen(inspection, bulk, canSelect, onAction) }
+                return@Column
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
                 horizontalArrangement = Arrangement.spacedBy(Space.medium),
@@ -231,9 +243,6 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
         }
     }
 
-    if (bulk.inspection != null) {
-        UnsubscribeInspectionDialog(bulk.inspection, bulk, canSelect, onAction)
-    }
     val reviewed = reviewSelection
     if (reviewed != null) {
         val groups = remember(reviewed) { reviewed.groupBy(UnsubscribeApproval::sim) }
@@ -679,8 +688,24 @@ private fun UnsubscribeRecipientRow(
                 }
             }
             if (row.sourceId != null) {
-                TextButton(onClick = inspect, modifier = Modifier.padding(horizontal = Space.compact)) {
-                    Text(stringResource(if (row.individual) R.string.sms_unsubscribe_inspect else R.string.sms_unsubscribe_view_messages))
+                HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
+                Surface(
+                    onClick = inspect,
+                    modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
+                    color = Color.Transparent,
+                ) {
+                    Row(
+                        Modifier.heightIn(min = Space.touch).padding(horizontal = Space.medium, vertical = Space.small),
+                        horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(if (row.individual) R.string.sms_unsubscribe_inspect else R.string.sms_unsubscribe_view_messages),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
@@ -688,7 +713,7 @@ private fun UnsubscribeRecipientRow(
 }
 
 @Composable
-private fun UnsubscribeInspectionDialog(
+private fun UnsubscribeInspectionScreen(
     inspection: UnsubscribeInspection,
     bulk: BulkUnsubscribeUiState,
     canSend: Boolean,
@@ -697,98 +722,193 @@ private fun UnsubscribeInspectionDialog(
     val row = inspection.row
     val sim = inspection.target
     val routeValid = sim != null && sim == bulk.routeFor(row.sourceSim)
-    val close = { onAction(Unsubscribe.CloseInspection) }
+    val back = { onAction(Unsubscribe.CloseInspection) }
     val list = rememberLazyListState()
     val history = inspection.history
-    val sims = bulk.activeSims.values
+    val colors = MaterialTheme.colorScheme
+    val hasPrevious = inspection.before != null
+    val hasNext = history?.next != null
+    BackHandler(onBack = back)
     LaunchedEffect(inspection.before) { list.scrollToItem(0) }
-    AlertDialog(
-        onDismissRequest = close,
-        properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(R.string.sms_unsubscribe_inspect_title)) },
-        text = {
-            Column(Modifier.heightIn(max = 350.dp)) {
-                LazyColumn(
-                    Modifier.weight(1f, fill = false),
-                    state = list,
-                    verticalArrangement = Arrangement.spacedBy(Space.small),
-                ) {
-                    item("source") {
-                        row.sourceAddress?.let {
-                            Text(stringResource(R.string.sms_unsubscribe_instruction_source))
-                            UnsubscribeAddress(it)
-                        }
-                    }
-                    if (row.recipient.startsWith("individual|")) {
-                        item("destination") {
-                            Text(stringResource(R.string.sms_unsubscribe_instruction_destination))
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
+            horizontalArrangement = Arrangement.spacedBy(Space.medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalIconButton(onClick = back, modifier = Modifier.size(Space.touch)) {
+                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.sms_back))
+            }
+            Text(
+                stringResource(R.string.sms_unsubscribe_inspect_title),
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        }
+        if (inspection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = list,
+            contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.compact),
+            verticalArrangement = Arrangement.spacedBy(Space.compact),
+        ) {
+            item("recipient", "summary") {
+                UnsubscribeInspectionSummary(row, bulk.activeSims.values)
+            }
+            if (row.recipient.startsWith("individual|")) {
+                item("destination", "summary") {
+                    Surface(shape = MaterialTheme.shapes.large, color = colors.secondaryContainer) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(Space.medium),
+                            verticalArrangement = Arrangement.spacedBy(Space.small),
+                        ) {
+                            Text(stringResource(R.string.sms_unsubscribe_instruction_destination), style = MaterialTheme.typography.labelLarge)
                             UnsubscribeAddress(row.address)
                             if (row.mixedUse) MixedUseWarning()
                             if (row.individual) {
-                                if (routeValid) {
-                                    Text(
+                                Text(
+                                    if (routeValid) {
                                         stringResource(
                                             R.string.sms_unsubscribe_individual_warning,
                                             unsubscribeSimLabel(sim, bulk.activeSims.values),
-                                        ),
-                                    )
-                                } else {
-                                    Text(stringResource(R.string.sms_unsubscribe_review_route))
-                                }
+                                        )
+                                    } else {
+                                        stringResource(R.string.sms_unsubscribe_review_route)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
                             }
                         }
-                    }
-                    if (history != null) {
-                        items(history.messages, key = UnsubscribeMessage::id, contentType = { "message" }) { message ->
-                            var expanded by rememberSaveable(message.id) {
-                                mutableStateOf(inspection.before == null && message.id == row.sourceId)
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                                HorizontalDivider()
-                                UnsubscribeMessageDate(message.date, row.sourceSim, sims)
-                                val preview = remember(message) { message.preview() }
-                                UnsubscribeMessageBody(if (expanded) message else preview, expanded)
-                                TextButton(onClick = { expanded = !expanded }) {
-                                    Text(stringResource(if (expanded) R.string.sms_unsubscribe_collapse_message else R.string.sms_unsubscribe_expand_message))
-                                }
-                            }
-                        }
-                        if (history.messages.isEmpty()) {
-                            item("unavailable") { Text(stringResource(R.string.sms_unsubscribe_excerpt_unavailable)) }
-                        }
-                    }
-                }
-                if (inspection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (inspection.failed) {
-                    Text(stringResource(R.string.sms_unsubscribe_messages_error), color = MaterialTheme.colorScheme.error)
-                    if (history == null) {
-                        TextButton(onClick = { onAction(Unsubscribe.RetryInspection) }) { Text(stringResource(R.string.sms_retry)) }
-                    }
-                }
-                if (inspection.before != null || history?.next != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(
-                            onClick = { onAction(Unsubscribe.MessagePage(next = false)) },
-                            enabled = !inspection.loading && inspection.before != null,
-                        ) { Text(stringResource(R.string.sms_unsubscribe_previous)) }
-                        TextButton(
-                            onClick = { onAction(Unsubscribe.MessagePage(next = true)) },
-                            enabled = !inspection.loading && history?.next != null,
-                        ) { Text(stringResource(R.string.sms_unsubscribe_next)) }
                     }
                 }
             }
-        },
-        confirmButton = {
-            if (row.individual) {
-                TextButton(
-                    onClick = { onAction(Unsubscribe.ConfirmIndividual) },
-                    enabled = canSend && routeValid && inspection.canApprove,
-                ) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
+            if (inspection.failed) {
+                item("error", "status") {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                        Text(stringResource(R.string.sms_unsubscribe_messages_error), color = colors.error)
+                        if (history == null) {
+                            OutlinedButton(onClick = { onAction(Unsubscribe.RetryInspection) }) {
+                                Text(stringResource(R.string.sms_retry))
+                            }
+                        }
+                    }
+                }
             }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.sms_scan_close)) } },
-    )
+            if (history != null) {
+                items(history.messages, key = UnsubscribeMessage::id, contentType = { "message" }) { message ->
+                    UnsubscribeHistoryMessage(message, latest = inspection.before == null && message.id == row.sourceId)
+                }
+                if (history.messages.isEmpty()) {
+                    item("unavailable", "status") {
+                        Text(
+                            stringResource(R.string.sms_unsubscribe_excerpt_unavailable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        if (hasPrevious || hasNext || row.individual) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Surface(color = colors.surfaceContainer) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.small),
+                    verticalArrangement = Arrangement.spacedBy(Space.small),
+                ) {
+                    if (hasPrevious || hasNext) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                            OutlinedButton(
+                                onClick = { onAction(Unsubscribe.MessagePage(next = false)) },
+                                modifier = Modifier.weight(1f).heightIn(min = Space.touch),
+                                enabled = !inspection.loading && hasPrevious,
+                            ) { Text(stringResource(R.string.sms_unsubscribe_newer_messages)) }
+                            OutlinedButton(
+                                onClick = { onAction(Unsubscribe.MessagePage(next = true)) },
+                                modifier = Modifier.weight(1f).heightIn(min = Space.touch),
+                                enabled = !inspection.loading && hasNext,
+                            ) { Text(stringResource(R.string.sms_unsubscribe_older_messages)) }
+                        }
+                    }
+                    if (row.individual) {
+                        Button(
+                            onClick = { onAction(Unsubscribe.ConfirmIndividual) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                            enabled = canSend && routeValid && inspection.canApprove,
+                        ) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnsubscribeInspectionSummary(row: UnsubscribeRecipient, sims: Collection<SmsSim>) {
+    val colors = MaterialTheme.colorScheme
+    val locale = LocalAppLocale.current
+    val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().padding(Space.medium),
+            horizontalArrangement = Arrangement.spacedBy(Space.medium),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+            ) {
+                Icon(painterResource(R.drawable.ic_sim_card), contentDescription = null, modifier = Modifier.padding(Space.compact))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                Text(
+                    stringResource(R.string.sms_unsubscribe_instruction_source),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                UnsubscribeAddress(row.sourceAddress ?: row.address, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.sms_unsubscribe_received_on, unsubscribeSimLabel(row.sourceSim, sims)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.sms_unsubscribe_matching_count, count),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnsubscribeHistoryMessage(message: UnsubscribeMessage, latest: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val preview = remember(message) { message.preview() }
+    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+    var previewOverflows by remember(message.id) { mutableStateOf(false) }
+    val showFull = latest || expanded
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
+        Column(
+            Modifier.fillMaxWidth().padding(Space.medium),
+            verticalArrangement = Arrangement.spacedBy(Space.compact),
+        ) {
+            Text(smsTime(message.date), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            UnsubscribeMessageBody(
+                if (showFull) message else preview,
+                expanded = showFull,
+                style = MaterialTheme.typography.bodyLarge,
+                onTextLayout = { if (!showFull) previewOverflows = it.hasVisualOverflow },
+            )
+            if (!latest && (expanded || preview.body != message.body || previewOverflows)) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.sms_unsubscribe_collapse_message else R.string.sms_unsubscribe_expand_message))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -801,7 +921,12 @@ private fun UnsubscribeMessageDate(date: Long, sim: Int, sims: Collection<SmsSim
 }
 
 @Composable
-private fun UnsubscribeMessageBody(message: UnsubscribeMessage, expanded: Boolean) {
+private fun UnsubscribeMessageBody(
+    message: UnsubscribeMessage,
+    expanded: Boolean,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
     val highlighted = remember(message, colors.tertiaryContainer, colors.onTertiaryContainer) {
         buildAnnotatedString {
@@ -819,9 +944,10 @@ private fun UnsubscribeMessageBody(message: UnsubscribeMessage, expanded: Boolea
     }
     Text(
         highlighted,
-        style = MaterialTheme.typography.bodyMedium,
+        style = style,
         maxLines = if (expanded) Int.MAX_VALUE else 4,
         overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+        onTextLayout = onTextLayout,
     )
 }
 
@@ -831,7 +957,7 @@ private fun MixedUseWarning() {
 }
 
 @Composable
-private fun UnsubscribeAddress(address: String) {
+private fun UnsubscribeAddress(address: String, style: TextStyle = MaterialTheme.typography.titleSmall) {
     val visible = remember(address) { address.filterNot { Character.getType(it) == Character.FORMAT.toInt() } }
-    Text(visible, style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Ltr))
+    Text(visible, style = style.copy(textDirection = TextDirection.Ltr))
 }

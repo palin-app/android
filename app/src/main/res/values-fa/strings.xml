@@ -312,7 +312,7 @@
     <string name="sms_unsubscribe_confirm_title">تأیید ارسال پیامک‌های لغو</string>
     <string name="sms_unsubscribe_confirm_text">تعداد %1$s پیامک با متن ۱۱ ارسال می‌شود. هر شماره از هر سیم‌کارتی که در فهرست آمده، یک پیامک دریافت می‌کند. اپراتور ممکن است برای هر پیامک هزینه بگیرد و بعضی شماره‌ها تعرفهٔ ویژه داشته باشند.</string>
     <string name="sms_unsubscribe_review_changed">شماره‌های انتخابی یا سیم‌کارت تغییر کرده است. این پنجره را ببندید و انتخاب‌های جدید را بررسی کنید.</string>
-    <string name="sms_unsubscribe_review_route">این پنجره را ببندید و پیش از ارسال، انتخاب سیم‌کارت را بررسی کنید.</string>
+    <string name="sms_unsubscribe_review_route">برگردید و پیش از ارسال، انتخاب سیم‌کارت را بررسی کنید.</string>
     <string name="sms_unsubscribe_confirm_send">تأیید و ارسال</string>
     <string name="sms_unsubscribe_cancel_queue">لغو صف</string>
     <string name="sms_unsubscribe_cancel_text">پیامک‌هایی که هنوز به اندروید تحویل داده نشده‌اند از صف خارج می‌شوند. پیامکی که قبلاً تحویل داده شده ممکن است همچنان ارسال شود.</string>
@@ -340,11 +340,13 @@
     <string name="sms_unsubscribe_error">درخواست انجام نشد. وضعیت صف و سیم‌کارت را بررسی کنید.</string>
     <string name="sms_unsubscribe_retry_blocked">تلاش دوباره را در بخش لغو گروهی پیامک‌ها بررسی و تأیید کنید.</string>
     <string name="sms_unsubscribe_inspect">بازبینی دستور</string>
-    <string name="sms_unsubscribe_inspect_title">پیامک‌های دارای دستور لغو</string>
+    <string name="sms_unsubscribe_inspect_title">پیامک‌های لغو</string>
     <string name="sms_unsubscribe_view_messages">مشاهدهٔ پیامک‌ها</string>
     <string name="sms_unsubscribe_expand_message">نمایش متن کامل</string>
     <string name="sms_unsubscribe_collapse_message">نمایش پیش‌نمایش</string>
     <string name="sms_unsubscribe_messages_error">بارگیری پیامک‌ها انجام نشد.</string>
+    <string name="sms_unsubscribe_newer_messages">پیامک‌های جدیدتر</string>
+    <string name="sms_unsubscribe_older_messages">پیامک‌های قدیمی‌تر</string>
     <string name="sms_unsubscribe_instruction_source">فرستندهٔ اصلی</string>
     <string name="sms_unsubscribe_instruction_destination">مقصد این پیامک</string>
     <string name="sms_unsubscribe_individual_required">مقصد متفاوت است و تأیید جداگانه لازم دارد.</string>
