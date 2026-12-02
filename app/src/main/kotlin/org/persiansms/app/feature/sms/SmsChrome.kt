@@ -3,12 +3,7 @@ package org.persiansms.app.feature.sms
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
@@ -29,8 +24,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,24 +33,7 @@ import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
-import org.persiansms.app.design.BrandLockup
-import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
-
-@Composable
-internal fun SmsMasthead(@StringRes title: Int, actions: @Composable RowScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BrandLockup(Modifier.weight(1f))
-            actions()
-        }
-        Text(
-            stringResource(title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.displaySmall,
-        )
-    }
-}
 
 @Composable
 internal fun SmsIconButton(

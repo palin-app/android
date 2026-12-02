@@ -3,9 +3,8 @@ package org.persiansms.app
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
@@ -72,7 +70,6 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
-import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.DarkBottomBarColor
@@ -86,9 +83,7 @@ import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
-import org.persiansms.app.feature.sms.Composer
 import org.persiansms.app.feature.sms.SmsAction
-import org.persiansms.app.feature.sms.SmsContactsScreen
 import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsSettings
@@ -108,19 +103,20 @@ private enum class AppPage { Loading, Onboarding, Main }
 
 private enum class Destination(
     @StringRes val title: Int,
-    @DrawableRes val icon: Int,
     @StringRes val description: Int? = null,
     val depth: Int = 0,
 ) {
-    Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
-    Contacts(R.string.tab_contacts, R.drawable.ic_people),
-    ContactComposer(R.string.sms_new_conversation, R.drawable.ic_add, depth = 1),
-    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 1),
-    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 1),
-    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 2),
+    Inbox(R.string.tab_inbox),
+    Spam(R.string.tab_spam, R.string.sms_spam_menu_description, depth = 1),
+    Settings(R.string.tab_settings, R.string.sms_settings_menu_description, depth = 1),
+    Notifications(R.string.notification_settings_title, depth = 2),
 }
 
-private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
+private enum class HomeItem(@StringRes val title: Int, @DrawableRes val railIcon: Int, @DrawableRes val barIcon: Int) {
+    Inbox(R.string.tab_inbox, R.drawable.ic_inbox, R.drawable.ic_chat_tab),
+    Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
+}
+
 private val menuDestinations = listOf(Destination.Spam, Destination.Settings)
 
 @Composable
@@ -217,33 +213,21 @@ private fun AppShell(
     contacts: SmsContacts?,
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
-    var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
-    val composingFromContacts = selected == Destination.Contacts &&
-        (smsState.route as? SmsRoute.Composer)?.fromContacts == true
-    val visibleDestination = when {
-        openingInbox -> Destination.Inbox
-        composingFromContacts -> Destination.ContactComposer
-        else -> selected
-    }
+    val visibleDestination = if (openingInbox) Destination.Inbox else selected
     fun goBack() {
-        selected = when {
-            selected == Destination.Notifications -> Destination.Settings
-            selected in mainDestinations -> Destination.Inbox
-            else -> returnTo
-        }
+        selected = if (selected == Destination.Notifications) Destination.Settings else Destination.Inbox
     }
     val openMore = {
-        if (selected in mainDestinations) {
+        if (selected == Destination.Inbox) {
             moreOpen = true
         }
     }
-    BackHandler(enabled = visibleDestination != Destination.Inbox) {
-        if (composingFromContacts) onSmsAction(SmsAction.Back) else goBack()
-    }
+    val openContacts = { onSmsAction(SmsAction.OpenContactPicker(forNewMessage = true)) }
+    BackHandler(enabled = visibleDestination != Destination.Inbox, onBack = ::goBack)
     LaunchedEffect(smsState.openInbox) {
         if (openingInbox) {
             moreOpen = false
@@ -254,7 +238,6 @@ private fun AppShell(
     LaunchedEffect(smsState.unsubscribe.open) {
         if (smsState.unsubscribe.open && selected != Destination.Spam) {
             moreOpen = false
-            returnTo = selected.takeIf { it in mainDestinations } ?: Destination.Inbox
             selected = Destination.Spam
         }
     }
@@ -264,7 +247,6 @@ private fun AppShell(
                 when (selected) {
                     Destination.Inbox -> SmsSurface.Inbox
                     Destination.Spam -> SmsSurface.Spam
-                    Destination.Contacts -> SmsSurface.Contacts
                     else -> SmsSurface.Other
                 },
             ),
@@ -280,15 +262,14 @@ private fun AppShell(
             (WindowInsets.safeDrawing.getBottom(this) - WindowInsets.ime.getBottom(this)).coerceAtLeast(0).toDp()
         }
         val wide = maxWidth >= 600.dp && maxHeight - bottomInset >= 320.dp
-        val primary = visibleDestination in mainDestinations &&
-            (visibleDestination != Destination.Inbox || smsState.route == SmsRoute.Inbox)
+        val primary = visibleDestination == Destination.Inbox && smsState.route == SmsRoute.Inbox
         val showBottomNavigation = !wide && primary
         var navigationHeight by remember(density) { mutableStateOf(84.dp) }
         val bottomOverlay = if (showBottomNavigation) navigationHeight + bottomInset + Space.small else 0.dp
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize().padding(bottom = if (showBottomNavigation) 0.dp else bottomInset)) {
                 if (wide && primary) {
-                    SideNavigation(visibleDestination) { selected = it }
+                    SideNavigation(openContacts)
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -326,8 +307,6 @@ private fun AppShell(
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
                                     )
-                                    Destination.Contacts -> SmsContactsScreen(smsState, contacts, openMore, onSmsAction, bottomOverlay)
-                                    Destination.ContactComposer -> Composer(smsState, onSmsAction)
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                             .padding(top = Space.small, bottom = Space.medium),
@@ -363,12 +342,12 @@ private fun AppShell(
                         ),
                 )
                 BottomNavigation(
-                    visibleDestination,
                     smsState.inboxUnread,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).onSizeChanged {
                         navigationHeight = with(density) { it.height.toDp() }
                     },
-                ) { selected = it }
+                    onOpenContacts = openContacts,
+                )
             }
             if (moreOpen && primary) {
                 ActionSheet(
@@ -377,14 +356,10 @@ private fun AppShell(
                     maxWidth = 480.dp,
                     showDragHandle = true,
                 ) { enabled, dismissThen ->
-                    val origin = selected
                     for (destination in menuDestinations) {
                         AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
                             DestinationRow(destination.title, destination.description, icon = null, enabled = enabled) {
-                                dismissThen {
-                                    returnTo = origin
-                                    selected = destination
-                                }
+                                dismissThen { selected = destination }
                             }
                         }
                     }
@@ -395,7 +370,7 @@ private fun AppShell(
 }
 
 @Composable
-private fun BottomNavigation(selected: Destination, unread: Int, modifier: Modifier, onSelect: (Destination) -> Unit) {
+private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = LocalAppDarkTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -408,21 +383,17 @@ private fun BottomNavigation(selected: Destination, unread: Int, modifier: Modif
         shape = CircleShape,
     ) {
         Row(
-            Modifier.selectableGroup().padding(Space.tiny).height(IntrinsicSize.Min),
+            Modifier.padding(Space.tiny).height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
-            mainDestinations.forEach { destination ->
-                val active = selected == destination
-                val indicator by animateColorAsState(
-                    if (active) colors.primaryContainer.copy(alpha = if (dark) 0.68f else 0.90f) else Color.Transparent,
-                    tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-                    label = "tab indicator",
-                )
+            HomeItem.entries.forEach { item ->
+                val active = item == HomeItem.Inbox
+                val interaction = if (active) Modifier.selectable(selected = true, role = Role.Tab, onClick = {})
+                else Modifier.clickable(role = Role.Button, onClick = onOpenContacts)
                 Surface(
-                    modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(destination) }),
+                    modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape).then(interaction),
                     shape = CircleShape,
-                    color = indicator,
+                    color = if (active) colors.primaryContainer.copy(alpha = if (dark) 0.68f else 0.90f) else Color.Transparent,
                     contentColor = when {
                         active -> colors.onPrimaryContainer
                         dark -> colors.secondary
@@ -434,14 +405,15 @@ private fun BottomNavigation(selected: Destination, unread: Int, modifier: Modif
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        when (destination) {
-                            Destination.Inbox -> BadgedBox(badge = {
+                        if (active) {
+                            BadgedBox(badge = {
                                 if (unread > 0) InboxUnreadBadge(unread, dark)
-                            }) { AppIcon(R.drawable.ic_chat_tab) }
-                            else -> AppIcon(R.drawable.ic_person)
+                            }) { AppIcon(item.barIcon) }
+                        } else {
+                            AppIcon(item.barIcon)
                         }
                         Text(
-                            stringResource(destination.title),
+                            stringResource(item.title),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center,
@@ -474,29 +446,27 @@ private fun InboxUnreadBadge(count: Int, dark: Boolean) {
 }
 
 @Composable
-private fun SideNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+private fun SideNavigation(onOpenContacts: () -> Unit) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
         windowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            mainDestinations.forEach { destination ->
+            HomeItem.entries.forEach { item ->
                 NavigationRailItem(
-                    selected = selected == destination,
-                    onClick = { onSelect(destination) },
-                    icon = { AppIcon(destination.icon) },
-                    label = { DestinationLabel(destination) },
+                    selected = item == HomeItem.Inbox,
+                    onClick = { if (item == HomeItem.Contacts) onOpenContacts() },
+                    icon = { AppIcon(item.railIcon) },
+                    label = {
+                        Text(
+                            stringResource(item.title),
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    },
                 )
             }
         }
     }
 }
 
-@Composable
-private fun DestinationLabel(destination: Destination) {
-    Text(
-        stringResource(destination.title),
-        style = MaterialTheme.typography.labelMedium,
-        textAlign = TextAlign.Center,
-    )
-}

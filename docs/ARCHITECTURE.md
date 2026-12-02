@@ -17,7 +17,7 @@ Dark appearance uses a neutral palette with black screen edges and charcoal list
 
 Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history and send review open inside the sheet and preserve the recipient list position. Send review groups the approved selection by SIM and keeps confirmation in a fixed footer.
 
-The Conversations and Contacts overflow menus share a bottom sheet with rounded options for Spam and Settings. The sheet closes before navigation and the destination returns to its source tab. Settings and tool panels share rounded cards and inset separators. Bottom sheets, anchored menus, and dialogs use the charcoal surface palette in dark mode.
+The Conversations overflow menu is a bottom sheet with rounded options for Spam and Settings. The sheet closes before navigation and Back returns to Conversations. Settings and tool panels share rounded cards and inset separators. Bottom sheets, anchored menus, and dialogs use the charcoal surface palette in dark mode.
 
 On compact screens, main content has a 10 dp side inset. The centered bottom navigation pill floats 20 dp above the system navigation inset. Tabs stack icons above labels and can expand with the system font scale. The Conversations badge shows unread inbox messages, with counts above 999 abbreviated. List content fades behind the translucent bar and down through the system navigation area. The centered 40 dp scroll-to-top button and the 56 dp new-message button at the trailing edge share a horizontal centerline above the bar. The lists leave enough space at the end for the last row to scroll clear of the navigation.
 
@@ -33,7 +33,7 @@ Initial list loading can show a static placeholder after a short delay. Opening 
 
 ## Message paths
 
-The new-message composer returns to its source tab when dismissed. Opening it from Contacts preserves the list position and search. Sending a new message opens its thread in Conversations.
+The Contacts action and the new-message composer both launch Android’s phone-number picker. Selecting a number from Conversations opens the composer with that recipient. Selecting a number inside the composer updates the recipient and preserves the message draft. Cancelling the picker leaves the current screen in place. Sending a new message opens its thread in Conversations.
 
 Sender details open from the conversation header in a menu that closes on outside taps. The first send opens the conversation with its persisted outgoing row already visible and replaces it by the same item key when history arrives. Short histories anchor above the composer. On entry, the reply eligibility check settles the composer layout before existing messages appear, and send stays disabled until the check succeeds.
 

@@ -1,11 +1,5 @@
 package org.persiansms.app.feature.sms
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.provider.ContactsContract.CommonDataKinds.Phone
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -93,12 +87,6 @@ internal fun ComposeControls(
     val editingMessage = !state.sending || state.canEditWhileSending
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
-            val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val picked = result.data?.data
-                    if (picked != null) onAction(SmsAction.PickRecipient(picked)) else onAction(SmsAction.RecipientPickFailed)
-                }
-            }
             UnicodeTextField(
                 value = draft.address,
                 onValueChange = { onAction(SmsAction.EditAddress(it)) },
@@ -109,11 +97,7 @@ internal fun ComposeControls(
                 filled = true,
                 trailingIcon = {
                     SmsIconButton(R.drawable.ic_person, R.string.sms_pick_contact, {
-                        try {
-                            pickContact.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
-                        } catch (_: ActivityNotFoundException) {
-                            onAction(SmsAction.RecipientPickFailed)
-                        }
+                        onAction(SmsAction.OpenContactPicker(forNewMessage = false))
                     }, enabled = !state.sending)
                 },
             )

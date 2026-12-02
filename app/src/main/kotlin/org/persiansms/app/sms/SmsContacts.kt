@@ -1,6 +1,7 @@
 package org.persiansms.app.sms
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -31,13 +32,6 @@ import java.io.IOException
 import java.io.InputStream
 
 internal data class SmsContact(val name: String, val photo: Bitmap?, val lookupUri: Uri?)
-internal data class SmsRecipient(
-    val name: String,
-    val number: String,
-    val lookupUri: Uri?,
-    val thumbnailUri: String?,
-    val photoUri: String?,
-)
 
 internal class SmsContacts(private val context: Context) {
     private val details = LruCache<String, ContactDetails>(192)
@@ -92,40 +86,19 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    suspend fun recipients(): List<SmsRecipient>? = withContext(Dispatchers.IO) {
-        val columns = contactColumns(Phone.CONTACT_ID) + Phone.NUMBER
-        try {
-            context.contentResolver.query(
-                Phone.CONTENT_URI, columns, null, null, Phone.SORT_KEY_PRIMARY,
-            )?.use { cursor ->
-                buildMap {
-                    while (cursor.moveToNext()) {
-                        ensureActive()
-                        val number = cursor.getString(5).orEmpty()
-                        if (number.isNotBlank()) {
-                            val contact = cursor.contactDetails()
-                            val name = contact.name.orEmpty()
-                            val key = (contact.lookupUri?.toString() ?: name) to number
-                            putIfAbsent(key, SmsRecipient(name, number, contact.lookupUri, contact.thumbnailUri, contact.photoUri))
-                        }
-                    }
-                }.values.toList()
-            }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-    }
-
     suspend fun pickedNumber(uri: Uri): String? = withContext(Dispatchers.IO) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext null
         try {
             context.contentResolver.query(uri, arrayOf(Phone.NUMBER), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf(String::isNotBlank) else null
+                val column = cursor.getColumnIndex(Phone.NUMBER)
+                if (column < 0 || !cursor.moveToFirst()) return@use null
+                cursor.getString(column)?.takeIf { it.length <= MAX_ADDRESS_LENGTH && smsDestination(it) != null }
             }
         } catch (_: SecurityException) {
             null
         } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
             null
         }
     }
@@ -167,14 +140,13 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    suspend fun find(address: String, recipient: SmsRecipient? = null): SmsContact? = withContext(Dispatchers.IO) {
+    suspend fun find(address: String): SmsContact? = withContext(Dispatchers.IO) {
         if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return@withContext null
         }
         try {
             val version = revision.value
-            val entry = recipient?.takeIf { it.lookupUri != null || it.thumbnailUri != null || it.photoUri != null }
-                ?.let { ContactDetails(it.name, it.lookupUri, it.thumbnailUri, it.photoUri) } ?: lookup(address)
+            val entry = lookup(address)
             if (entry === missingContact) return@withContext null
             val key = entry.lookupUri?.toString() ?: address
             avatars[key]?.let { return@withContext it.takeIf { version == revision.value } }

@@ -132,7 +132,6 @@ import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.text.PersianSearch
 import java.text.NumberFormat
 import java.util.Date
@@ -1352,12 +1351,11 @@ internal fun contactFor(
     contacts: SmsContacts?,
     allowed: Boolean,
     revision: Long,
-    recipient: SmsRecipient? = null,
 ): SmsContact? {
     if (!allowed || contacts == null || address.isBlank()) return null
-    return key(address, contacts, recipient?.lookupUri) {
-        produceState<SmsContact?>(null, revision, recipient) {
-            value = contacts.find(address, recipient)
+    return key(address, contacts) {
+        produceState<SmsContact?>(null, revision) {
+            value = contacts.find(address)
         }.value
     }
 }

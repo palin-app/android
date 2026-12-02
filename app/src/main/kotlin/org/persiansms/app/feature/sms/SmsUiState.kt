@@ -11,20 +11,19 @@ import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
 import org.persiansms.app.sms.key
 import java.util.UUID
 
-internal enum class SmsSurface { Inbox, Spam, Contacts, Other }
+internal enum class SmsSurface { Inbox, Spam, Other }
 internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
     data object Inbox : SmsRoute
     data class Thread(val id: Long, val address: String, val searchMatch: SmsKey? = null, val spam: Boolean = false) : SmsRoute
-    data class Composer(val parent: Thread? = null, val fromContacts: Boolean = false) : SmsRoute
+    data class Composer(val parent: Thread? = null) : SmsRoute
 }
 
 internal data class SmsDraft(
@@ -45,9 +44,6 @@ internal data class FolderPicker(
 internal data class SmsUiState(
     val access: SmsAccess = SmsAccess(),
     val sims: List<SmsSim> = emptyList(),
-    val recipients: List<SmsRecipient>? = null,
-    val recipientsFailed: Boolean = false,
-    val recipientQuery: String = "",
     val route: SmsRoute = SmsRoute.Inbox,
     val openingMessage: SmsMessageRow? = null,
     val draft: SmsDraft = SmsDraft(),
@@ -125,12 +121,10 @@ internal sealed interface SmsAction {
     data object OpenNotificationSettings : SmsAction
     data object OpenNotificationChannel : SmsAction
     data object Write : SmsAction
-    data class WriteTo(val number: String) : SmsAction
-    data class PickRecipient(val uri: Uri) : SmsAction
-    data object RecipientPickFailed : SmsAction
+    data class OpenContactPicker(val forNewMessage: Boolean) : SmsAction
+    data class PickRecipient(val uri: Uri, val forNewMessage: Boolean) : SmsAction
     data object Back : SmsAction
     data object Send : SmsAction
-    data object Retry : SmsAction
     data class SendUsingSim(val id: Int) : SmsAction
     data object CancelSendSim : SmsAction
     data object DismissNotice : SmsAction
@@ -157,7 +151,6 @@ internal sealed interface SmsAction {
     data class Search(val query: String) : SmsAction
     data class JumpToConversationStart(val spam: Boolean) : SmsAction
     data object ToggleSpamListMode : SmsAction
-    data class SearchContacts(val query: String) : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
     data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction

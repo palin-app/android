@@ -21,12 +21,9 @@
     <string name="sms_settings_menu_description">Change appearance, language, and notifications</string>
     <string name="sms_close_search">Close search</string>
     <string name="sms_filter_unread">Unread</string>
-    <string name="sms_no_contacts">No contacts with phone numbers</string>
-    <string name="sms_no_matching_contacts">No matching contacts</string>
-    <string name="sms_contacts_search">Search contacts</string>
     <string name="sms_pick_contact">Pick a contact</string>
     <string name="sms_contact_pick_failed">Could not read the selected phone number.</string>
-    <string name="sms_contacts_read_error">Could not load contacts.</string>
+    <string name="sms_contact_picker_unavailable">The phone’s contact picker could not be opened.</string>
     <string name="inbox_empty_title">Your inbox is empty</string>
     <string name="inbox_empty_body">Messages will appear here as they arrive.</string>
     <string name="spam_empty_title">No spam messages</string>

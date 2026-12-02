@@ -3,6 +3,8 @@ package org.persiansms.app.sms
 import android.content.Intent
 import android.net.Uri
 
+internal const val MAX_ADDRESS_LENGTH = 256
+
 internal data class SmsComposeRequest(val address: String, val body: String, val attachmentUnsupported: Boolean) {
     fun writeTo(target: Intent): Intent =
         target.setAction(Intent.ACTION_SENDTO)
@@ -13,7 +15,6 @@ internal data class SmsComposeRequest(val address: String, val body: String, val
     companion object {
         private const val SMS_BODY = "sms_body"
         private const val UNSUPPORTED_ATTACHMENT = "org.persiansms.app.unsupported_attachment"
-        private const val MAX_ADDRESS_LENGTH = 256
         private val schemes = setOf("sms", "smsto")
 
         fun from(intent: Intent, action: String = Intent.ACTION_SENDTO): SmsComposeRequest? {

@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Intents.Insert
 import android.provider.Settings
@@ -62,6 +63,8 @@ class MainActivity : AppCompatActivity() {
             sms.alert(R.string.sms_permission_denied)
         }
     }
+    private val newMessageContactPicker = registerContactPicker(forNewMessage = true)
+    private val draftContactPicker = registerContactPicker(forNewMessage = false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -152,6 +155,7 @@ class MainActivity : AppCompatActivity() {
             SmsAction.OpenNotificationSettings -> openNotificationSettings(services.notifications.systemSettings())
             SmsAction.OpenNotificationChannel ->
                 openNotificationSettings(services.notifications.channelSettings(model.state.value.settings.notifications))
+            is SmsAction.OpenContactPicker -> openContactPicker(action.forNewMessage)
             is SmsAction.DialThreadNumber -> openThreadAction(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
             is SmsAction.OpenThreadContact -> {
                 val intent = action.lookupUri?.let { Intent(Intent.ACTION_VIEW, it) }
@@ -169,6 +173,30 @@ class MainActivity : AppCompatActivity() {
                 } else if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
+        }
+    }
+
+    private fun registerContactPicker(forNewMessage: Boolean) =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val uri = result.data?.data
+                if (uri != null) sms.onAction(SmsAction.PickRecipient(uri, forNewMessage))
+                else sms.alert(R.string.sms_contact_pick_failed)
+            }
+        }
+
+    private fun openContactPicker(forNewMessage: Boolean) {
+        val picker = if (forNewMessage) newMessageContactPicker else draftContactPicker
+        try {
+            try {
+                picker.launch(Intent(Intent.ACTION_PICK).setType(Phone.CONTENT_TYPE))
+            } catch (_: ActivityNotFoundException) {
+                picker.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
+            }
+        } catch (_: ActivityNotFoundException) {
+            sms.alert(R.string.sms_contact_picker_unavailable)
+        } catch (_: SecurityException) {
+            sms.alert(R.string.sms_contact_picker_unavailable)
         }
     }
 

@@ -21,12 +21,9 @@
     <string name="sms_settings_menu_description">تغییر ظاهر، زبان و اعلان‌های برنامه</string>
     <string name="sms_close_search">بستن جست‌وجو</string>
     <string name="sms_filter_unread">خوانده‌نشده</string>
-    <string name="sms_no_contacts">هیچ مخاطبی با شماره تلفن پیدا نشد</string>
-    <string name="sms_no_matching_contacts">مخاطبی پیدا نشد</string>
-    <string name="sms_contacts_search">جست‌وجوی مخاطبان</string>
     <string name="sms_pick_contact">انتخاب مخاطب</string>
     <string name="sms_contact_pick_failed">شماره انتخاب‌شده خوانده نشد.</string>
-    <string name="sms_contacts_read_error">خواندن مخاطبان انجام نشد.</string>
+    <string name="sms_contact_picker_unavailable">انتخاب‌گر مخاطبان گوشی باز نشد.</string>
     <string name="inbox_empty_title">صندوق پیامک خالی است</string>
     <string name="inbox_empty_body">پیامک‌ها پس از دریافت اینجا نمایش داده می‌شوند.</string>
     <string name="spam_empty_title">هرزنامه‌ای وجود ندارد</string>
