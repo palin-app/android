@@ -76,6 +76,7 @@ internal fun SettingsScreen(
         else -> R.string.settings_sms_status_ready
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.gutter)) {
+        DeviceInformationCard(sms)
         Surface(
             onClick = { onOpen(SettingsPage.Access) },
             modifier = Modifier.fillMaxWidth(),

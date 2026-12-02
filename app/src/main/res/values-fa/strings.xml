@@ -1,4 +1,11 @@
 <resources>
+    <string name="device_info_title">اطلاعات دستگاه</string>
+    <string name="device_info_android">اندروید %1$s</string>
+    <string name="device_info_esim_carrier">سیم‌کارت الکترونیکی %1$s — %2$s</string>
+    <string name="device_info_unknown_carrier">اپراتور نامشخص</string>
+    <string name="device_info_no_sim">سیم‌کارت فعالی وجود ندارد</string>
+    <string name="device_info_sim_unavailable">اطلاعات سیم‌کارت در دسترس نیست</string>
+    <string name="device_info_sim_loading">در حال خواندن اطلاعات سیم‌کارت…</string>
     <string name="diagnostics_title">عیب‌یابی و گزارش خطا</string>
     <string name="diagnostics_support">پشتیبانی</string>
     <string name="diagnostics_enable">ثبت رویدادهای عیب‌یابی</string>

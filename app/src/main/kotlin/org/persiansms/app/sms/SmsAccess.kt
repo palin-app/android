@@ -38,7 +38,10 @@ internal data class SmsAccess(
 
 internal data class SmsSimIdentity(val id: Int, val slot: Int, val cardId: Int?)
 
-internal data class SmsSim(val id: Int, val slot: Int, val name: String, val cardId: Int? = null) {
+internal data class SmsSim(
+    val id: Int, val slot: Int, val name: String, val cardId: Int? = null,
+    val carrierName: String? = null, val embedded: Boolean = false,
+) {
     val identity: SmsSimIdentity get() = SmsSimIdentity(id, slot, cardId)
 }
 
@@ -102,6 +105,8 @@ internal class SmsAccessManager(private val context: Context) {
                     it.simSlotIndex,
                     it.carrierName?.toString().orEmpty().ifBlank { it.displayName?.toString().orEmpty() },
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.cardId.takeIf { cardId -> cardId >= 0 } else null,
+                    carrierName = it.carrierName?.toString()?.trim()?.takeIf(String::isNotEmpty),
+                    embedded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && it.isEmbedded,
                 )
             }
             .sortedWith(compareBy(SmsSim::slot, SmsSim::id))

@@ -1,4 +1,11 @@
 <resources>
+    <string name="device_info_title">Device information</string>
+    <string name="device_info_android">Android %1$s</string>
+    <string name="device_info_esim_carrier">eSIM %1$s — %2$s</string>
+    <string name="device_info_unknown_carrier">Carrier unavailable</string>
+    <string name="device_info_no_sim">No active SIM or eSIM</string>
+    <string name="device_info_sim_unavailable">SIM information unavailable</string>
+    <string name="device_info_sim_loading">Loading SIM information…</string>
     <string name="diagnostics_title">Diagnostics &amp; bug reporting</string>
     <string name="diagnostics_support">Support</string>
     <string name="diagnostics_enable">Record diagnostics</string>
