@@ -327,7 +327,7 @@
         <item quantity="one">Permanently delete the selected message?</item>
         <item quantity="other">Permanently delete the %1$s selected messages?</item>
     </plurals>
-    <string name="sms_inbox_filters_active">Filters active</string>
+    <string name="sms_inbox_filters_active">Active filters: %1$s</string>
     <string name="sms_inbox_sort_order">Sort by latest message</string>
     <string name="sms_inbox_newest_first">Newest first</string>
     <string name="sms_inbox_oldest_first">Oldest first</string>

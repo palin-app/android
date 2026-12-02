@@ -327,7 +327,7 @@
         <item quantity="one">پیام انتخاب‌شده برای همیشه حذف شود؟</item>
         <item quantity="other">%1$s پیام انتخاب‌شده برای همیشه حذف شوند؟</item>
     </plurals>
-    <string name="sms_inbox_filters_active">فیلترها فعال‌اند</string>
+    <string name="sms_inbox_filters_active">تعداد فیلترهای فعال: %1$s</string>
     <string name="sms_inbox_sort_order">ترتیب بر اساس آخرین پیام</string>
     <string name="sms_inbox_newest_first">اول جدیدترین</string>
     <string name="sms_inbox_oldest_first">اول قدیمی‌ترین</string>
