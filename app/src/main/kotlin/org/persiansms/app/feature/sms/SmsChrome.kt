@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,11 +38,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
-import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.BrandLockup
-import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
 
@@ -76,28 +72,8 @@ internal fun SmsIconButton(
 internal data class SmsMenuItem(
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
-    @StringRes val description: Int? = null,
     val onClick: () -> Unit,
 )
-
-@Composable
-internal fun SmsNavigationSheet(destinations: List<SmsMenuItem>, onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ActionSheet(R.string.sms_more_options, onDismiss) { enabled, select ->
-        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
-            Column {
-                destinations.forEachIndexed { index, destination ->
-                    DestinationRow(destination.label, destination.description, destination.icon, enabled) {
-                        select(destination.onClick)
-                    }
-                    if (index < destinations.lastIndex) {
-                        HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun SmsMenu(items: List<SmsMenuItem>) {

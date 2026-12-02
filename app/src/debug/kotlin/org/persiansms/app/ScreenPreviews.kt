@@ -54,7 +54,7 @@ private fun SpamDarkPreview() {
                 contacts = null,
                 inboxPages = flowOf(PagingData.empty()),
                 threadPages = flowOf(PagingData.empty()),
-                menu = emptyList(),
+                onOpenMenu = {},
                 defaultTextScale = it.messageTextScale,
                 onAction = {},
                 spam = true,

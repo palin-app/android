@@ -86,7 +86,6 @@ import org.persiansms.app.feature.sms.Composer
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsContactsScreen
 import org.persiansms.app.feature.sms.SmsInboxScreen
-import org.persiansms.app.feature.sms.SmsMenuItem
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsSettings
 import org.persiansms.app.feature.sms.SmsSurface
@@ -112,9 +111,10 @@ private enum class Destination(
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
     ContactComposer(R.string.sms_new_conversation, R.drawable.ic_add, depth = 1),
-    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 1),
-    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 1),
-    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 2),
+    More(R.string.sms_more_options, R.drawable.ic_more, depth = 1),
+    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 2),
+    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 2),
+    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 3),
 }
 
 private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
@@ -215,6 +215,7 @@ private fun AppShell(
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
+    var menuOrigin by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
@@ -228,8 +229,15 @@ private fun AppShell(
     fun goBack() {
         selected = when {
             selected == Destination.Notifications -> Destination.Settings
+            selected == Destination.More -> menuOrigin
             selected in mainDestinations -> Destination.Inbox
             else -> returnTo
+        }
+    }
+    val openMore = {
+        if (selected in mainDestinations) {
+            menuOrigin = selected
+            selected = Destination.More
         }
     }
     BackHandler(enabled = visibleDestination != Destination.Inbox) {
@@ -243,7 +251,7 @@ private fun AppShell(
     }
     LaunchedEffect(smsState.unsubscribe.open) {
         if (smsState.unsubscribe.open && selected != Destination.Spam) {
-            returnTo = selected.takeIf { it in mainDestinations } ?: Destination.Inbox
+            returnTo = selected.takeIf { it in mainDestinations || it == Destination.More } ?: Destination.Inbox
             selected = Destination.Spam
         }
     }
@@ -274,12 +282,6 @@ private fun AppShell(
         val showBottomNavigation = !wide && primary
         var navigationHeight by remember(density) { mutableStateOf(84.dp) }
         val bottomOverlay = if (showBottomNavigation) navigationHeight + bottomInset + Space.small else 0.dp
-        val menu = menuDestinations.map { destination ->
-            SmsMenuItem(destination.title, destination.icon, destination.description) {
-                returnTo = selected
-                selected = destination
-            }
-        }
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize().padding(bottom = if (showBottomNavigation) 0.dp else bottomInset)) {
                 if (wide && primary) {
@@ -293,7 +295,8 @@ private fun AppShell(
                         direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
+                            val scrollable = destination == Destination.More || destination == Destination.Settings ||
+                                destination == Destination.Notifications
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
                                 Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
@@ -315,14 +318,18 @@ private fun AppShell(
                                         threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
                                         spamScan = spamScan,
                                         adaptiveSpam = adaptiveSpam,
-                                        menu = menu,
+                                        onOpenMenu = openMore,
                                         defaultTextScale = settings.messageTextScale,
                                         onAction = onSmsAction,
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
                                     )
-                                    Destination.Contacts -> SmsContactsScreen(smsState, contacts, menu, onSmsAction, bottomOverlay)
+                                    Destination.Contacts -> SmsContactsScreen(smsState, contacts, openMore, onSmsAction, bottomOverlay)
                                     Destination.ContactComposer -> Composer(smsState, onSmsAction)
+                                    Destination.More -> MoreOptions {
+                                        returnTo = Destination.More
+                                        selected = it
+                                    }
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                             .padding(top = Space.small, bottom = Space.medium),
@@ -364,6 +371,40 @@ private fun AppShell(
                         navigationHeight = with(density) { it.height.toDp() }
                     },
                 ) { selected = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreOptions(onSelect: (Destination) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = Space.small),
+        verticalArrangement = Arrangement.spacedBy(Space.compact),
+    ) {
+        for (destination in menuDestinations) {
+            Surface(
+                onClick = { onSelect(destination) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainerLow,
+                contentColor = colors.onSurface,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = Space.touch)
+                        .padding(horizontal = Space.medium, vertical = Space.small),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(stringResource(destination.title), style = MaterialTheme.typography.titleMedium)
+                    destination.description?.let {
+                        Text(
+                            stringResource(it),
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         }
     }

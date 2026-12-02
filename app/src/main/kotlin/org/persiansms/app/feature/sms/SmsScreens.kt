@@ -141,7 +141,7 @@ internal fun SmsInboxScreen(
     contacts: SmsContacts?,
     inboxPages: Flow<PagingData<SmsConversation>>,
     threadPages: Flow<PagingData<SmsMessageRow>>,
-    menu: List<SmsMenuItem>,
+    onOpenMenu: () -> Unit,
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
     spam: Boolean = false,
@@ -213,7 +213,7 @@ internal fun SmsInboxScreen(
                     returnPosition = null
                 }
                 ConversationList(
-                    state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
+                    state, conversations, contacts, onOpenMenu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
                     spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
                 ) { action ->
                     if (action is SmsAction.OpenThread) {
@@ -333,7 +333,7 @@ private fun ConversationList(
     state: SmsUiState,
     conversations: LazyPagingItems<SmsConversation>,
     contacts: SmsContacts?,
-    menu: List<SmsMenuItem>,
+    onOpenMenu: () -> Unit,
     listState: LazyListState,
     textCache: SmsTextCache,
     waitingForSearch: Boolean,
@@ -348,7 +348,6 @@ private fun ConversationList(
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var inboxMenuOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -397,7 +396,7 @@ private fun ConversationList(
                 if (!spam) {
                     if (!state.access.read) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { inboxMenuOpen = true })
+                            SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, onOpenMenu)
                         }
                     }
                     if (state.inboxFolder == null) DailyInboxCards(state.dailyInbox?.counts)
@@ -418,7 +417,7 @@ private fun ConversationList(
                             updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
                             spam = spam,
                             floating = !spam && toolbarPinned,
-                            onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else inboxMenuOpen = true },
+                            onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else onOpenMenu() },
                             searching = searching,
                             query = query,
                             focusSearch = searchOpen,
@@ -536,9 +535,6 @@ private fun ConversationList(
         spamToolsPage?.let { page ->
             SpamToolsSheet(page, state, spamScan, adaptiveSpam, { spamToolsPage = it }, onAction)
         }
-    }
-    if (!spam && inboxMenuOpen) {
-        SmsNavigationSheet(menu, onDismiss = { inboxMenuOpen = false })
     }
 }
 

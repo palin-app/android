@@ -43,12 +43,11 @@ import org.persiansms.app.sms.SmsRecipient
 internal fun SmsContactsScreen(
     state: SmsUiState,
     smsContacts: SmsContacts?,
-    menu: List<SmsMenuItem>,
+    onOpenMenu: () -> Unit,
     onAction: (SmsAction) -> Unit,
     bottomOverlay: Dp,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val searching = searchOpen || state.recipientQuery.isNotEmpty()
@@ -80,7 +79,7 @@ internal fun SmsContactsScreen(
             }
             SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, {
                 focus.clearFocus()
-                menuOpen = true
+                onOpenMenu()
             })
         }
         if (state.access.contacts && searching) {
@@ -168,5 +167,4 @@ internal fun SmsContactsScreen(
             }
         }
     }
-    if (menuOpen) SmsNavigationSheet(menu, onDismiss = { menuOpen = false })
 }
