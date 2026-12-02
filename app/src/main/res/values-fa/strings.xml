@@ -303,6 +303,10 @@
     <string name="sms_unsubscribe_send_from">ارسال از %1$s</string>
     <string name="sms_unsubscribe_attempt_sim">آخرین تلاش از %1$s</string>
     <string name="sms_unsubscribe_matching_count">پیامک‌های دارای دستور لغو: %1$s</string>
+    <plurals name="sms_unsubscribe_card_count">
+        <item quantity="one">%1$s پیامک</item>
+        <item quantity="other">%1$s پیامک</item>
+    </plurals>
     <string name="sms_unsubscribe_recipients">شماره‌ها</string>
     <string name="sms_unsubscribe_select_all">انتخاب همهٔ واجد شرایط</string>
     <string name="sms_unsubscribe_clear_all">پاک کردن انتخاب‌ها</string>
@@ -332,11 +336,10 @@
     <string name="sms_unsubscribe_waiting">در انتظار نتیجهٔ ارسال</string>
     <string name="sms_unsubscribe_sent">ارسال شد</string>
     <string name="sms_unsubscribe_delivered">پیامک تحویل شد</string>
-    <string name="sms_unsubscribe_delivery_failed">ارسال شد، تحویل ناموفق بود</string>
+    <string name="sms_unsubscribe_delivery_failed">تحویل ناموفق</string>
     <string name="sms_unsubscribe_failed">ارسال ناموفق بود</string>
     <string name="sms_unsubscribe_uncertain">نتیجهٔ ارسال نامشخص</string>
-    <string name="sms_unsubscribe_attempt">%1$s · %2$s</string>
-    <string name="sms_unsubscribe_confirmed">لغو به تأیید فرستنده رسید · %1$s</string>
+    <string name="sms_unsubscribe_confirmed">لغو تأیید شد</string>
     <string name="sms_unsubscribe_error">درخواست انجام نشد. وضعیت صف و سیم‌کارت را بررسی کنید.</string>
     <string name="sms_unsubscribe_retry_blocked">تلاش دوباره را در بخش لغو گروهی پیامک‌ها بررسی و تأیید کنید.</string>
     <string name="sms_unsubscribe_inspect">بازبینی دستور</string>
@@ -356,7 +359,7 @@
     <string name="sms_unsubscribe_invalid">مقصد پاسخ این دستور نامعتبر یا پشتیبانی‌نشده است.</string>
     <string name="sms_unsubscribe_mixed_use">فرستنده یا مقصد در پیامک‌های تأیید هویت، بانکی یا خدماتی هم دیده شده است.</string>
     <string name="sms_unsubscribe_excerpt_unavailable">پیامک اصلی در دسترس نیست یا تغییر کرده است.</string>
-    <string name="sms_unsubscribe_skipped">پس از بررسی تاریخچهٔ فعلی، ارسال انجام نشد.</string>
+    <string name="sms_unsubscribe_skipped">ارسال نشد</string>
     <string name="sms_unsubscribe_stop_verification">بررسی تاریخچهٔ پیامک کامل نشد. باقی صف را لغو کنید و دوباره تاریخچه را بررسی کنید.</string>
     <string name="sms_unsubscribe_scanned_total">کل پیامک‌های دریافتی بررسی‌شده: %1$s</string>
     <string name="sms_unsubscribe_raw_senders">فرستنده‌های متمایز پیش از اعتبارسنجی: %1$s</string>

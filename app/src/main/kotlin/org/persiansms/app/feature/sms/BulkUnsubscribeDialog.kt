@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,8 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -604,88 +608,87 @@ private fun UnsubscribeRecipientRow(
         val modifier = if (available) Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
         else Modifier
         Column {
-            Row(
-                modifier.fillMaxWidth().heightIn(min = Space.touch).padding(horizontal = Space.compact, vertical = Space.small),
-                verticalAlignment = Alignment.Top,
+            Column(
+                modifier.fillMaxWidth().heightIn(min = Space.touch).padding(horizontal = Space.medium, vertical = Space.compact),
+                verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
-                if (available) Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = Space.small), enabled = enabled)
-                Column(Modifier.weight(1f).padding(vertical = Space.tiny), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                    UnsubscribeAddress(row.address)
-                    val source = row.sourceAddress
-                    if (source != null && row.recipient.startsWith("individual|")) {
-                        Text(stringResource(R.string.sms_unsubscribe_instruction_source), style = MaterialTheme.typography.bodySmall)
-                        UnsubscribeAddress(source)
+                val locale = LocalAppLocale.current
+                val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
+                val quantity = row.messageCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (available) Checkbox(checked, onCheckedChange = null, enabled = enabled)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        UnsubscribeAddress(row.address, style = MaterialTheme.typography.titleMedium)
                     }
-                    val locale = LocalAppLocale.current
-                    val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
-                    Text(stringResource(R.string.sms_unsubscribe_matching_count, count), style = MaterialTheme.typography.bodySmall)
-                    val sims = bulk.activeSims.values
-                    val latest = row.latestMatch()
-                    if (latest != null) {
-                        UnsubscribeMessageDate(latest.sourceDate, row.sourceSim, sims)
-                        val previews = bulk.previews
-                        if (previews == null) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        } else {
-                            val preview = previews[latest]
-                            if (preview == null) {
-                                Text(stringResource(R.string.sms_unsubscribe_excerpt_unavailable), style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                UnsubscribeMessageBody(preview, expanded = false)
-                            }
-                        }
-                        bulk.assignments[row.sourceSim]?.let {
-                            Text(
-                                stringResource(R.string.sms_unsubscribe_send_from, unsubscribeSimLabel(it, sims)),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    row.lastAttemptSim?.let {
+                    Text(
+                        pluralStringResource(R.plurals.sms_unsubscribe_card_count, quantity, count),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                val source = row.sourceAddress
+                if (source != null && row.recipient.startsWith("individual|")) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.tiny)) {
                         Text(
-                            stringResource(R.string.sms_unsubscribe_attempt_sim, unsubscribeSimLabel(it, sims)),
+                            stringResource(R.string.sms_unsubscribe_instruction_source),
+                            color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                    }
-                    if (row.mixedUse) MixedUseWarning()
-                    val status = when (row.state) {
-                        "pending" -> R.string.sms_unsubscribe_pending
-                        "sending" -> R.string.sms_unsubscribe_waiting
-                        "sent" -> when (row.delivered) {
-                            true -> R.string.sms_unsubscribe_delivered
-                            false -> R.string.sms_unsubscribe_delivery_failed
-                            null -> R.string.sms_unsubscribe_sent
-                        }
-                        "failed" -> R.string.sms_unsubscribe_failed
-                        "uncertain" -> R.string.sms_unsubscribe_uncertain
-                        "skipped" -> R.string.sms_unsubscribe_skipped
-                        else -> null
-                    }
-                    if (status != null) {
-                        val label = stringResource(status)
-                        val attemptDate = row.startedAt
-                        Text(
-                            if (attemptDate == null) label
-                            else stringResource(R.string.sms_unsubscribe_attempt, label, smsTime(attemptDate)),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    val confirmed = row.confirmedAt
-                    if (confirmed != null) {
-                        Text(stringResource(R.string.sms_unsubscribe_confirmed, smsTime(confirmed)), style = MaterialTheme.typography.bodySmall)
-                    }
-                    val issue = when (row.kind) {
-                        "individual" -> R.string.sms_unsubscribe_individual_required
-                        "ambiguous" -> R.string.sms_unsubscribe_ambiguous
-                        "alternative" -> R.string.sms_unsubscribe_alternative
-                        "no_reply" -> R.string.sms_unsubscribe_no_reply
-                        "invalid" -> R.string.sms_unsubscribe_invalid
-                        else -> null
-                    }
-                    if (issue != null) {
-                        Text(stringResource(issue), style = MaterialTheme.typography.bodySmall)
+                        UnsubscribeAddress(source, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                val sims = bulk.activeSims.values
+                val latest = row.latestMatch()
+                val assigned = bulk.assignments[row.sourceSim]
+                if (latest != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val simLabel = unsubscribeSimLabel(row.sourceSim, sims)
+                        val receivedOn = stringResource(R.string.sms_unsubscribe_received_on, simLabel)
+                        Row(
+                            Modifier.clearAndSetSemantics { contentDescription = receivedOn },
+                            horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_sim_card),
+                                contentDescription = null,
+                                modifier = Modifier.size(Space.medium),
+                                tint = colors.onSurfaceVariant,
+                            )
+                            Text(simLabel, style = MaterialTheme.typography.labelMedium)
+                        }
+                        UnsubscribeCardDetail(smsTime(latest.sourceDate))
+                        if (assigned != null) {
+                            UnsubscribeCardDetail(stringResource(R.string.sms_unsubscribe_send_from, unsubscribeSimLabel(assigned, sims)))
+                        }
+                    }
+                    val previews = bulk.previews
+                    val preview = previews?.get(latest)
+                    when {
+                        previews == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        preview != null -> UnsubscribeMessageBody(preview, expanded = false)
+                        else -> UnsubscribeCardDetail(stringResource(R.string.sms_unsubscribe_excerpt_unavailable))
+                    }
+                }
+                UnsubscribeAttemptDetails(row, sims, latest?.sim, assigned?.id)
+                if (row.mixedUse) MixedUseWarning()
+                val issue = when (row.kind) {
+                    "individual" -> R.string.sms_unsubscribe_individual_required
+                    "ambiguous" -> R.string.sms_unsubscribe_ambiguous
+                    "alternative" -> R.string.sms_unsubscribe_alternative
+                    "no_reply" -> R.string.sms_unsubscribe_no_reply
+                    "invalid" -> R.string.sms_unsubscribe_invalid
+                    else -> null
+                }
+                if (issue != null) UnsubscribeCardDetail(stringResource(issue))
             }
             if (row.sourceId != null) {
                 HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
@@ -710,6 +713,73 @@ private fun UnsubscribeRecipientRow(
             }
         }
     }
+}
+
+@Composable
+private fun UnsubscribeAttemptDetails(
+    row: UnsubscribeRecipient,
+    sims: Collection<SmsSim>,
+    receivingSim: Int?,
+    assignedSim: Int?,
+) {
+    val status = when (row.state) {
+        "pending" -> R.string.sms_unsubscribe_pending
+        "sending" -> R.string.sms_unsubscribe_waiting
+        "sent" -> when (row.delivered) {
+            true -> R.string.sms_unsubscribe_delivered
+            false -> R.string.sms_unsubscribe_delivery_failed
+            null -> R.string.sms_unsubscribe_sent
+        }
+        "failed" -> R.string.sms_unsubscribe_failed
+        "uncertain" -> R.string.sms_unsubscribe_uncertain
+        "skipped" -> R.string.sms_unsubscribe_skipped
+        else -> null
+    }
+    val attemptSim = row.lastAttemptSim?.takeUnless { it == receivingSim || it == assignedSim }
+    if (status != null || attemptSim != null) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalArrangement = Arrangement.spacedBy(Space.tiny),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (status != null) UnsubscribeStatusTag(status)
+            row.startedAt?.let { UnsubscribeCardDetail(smsTime(it)) }
+            if (attemptSim != null) {
+                UnsubscribeCardDetail(stringResource(R.string.sms_unsubscribe_attempt_sim, unsubscribeSimLabel(attemptSim, sims)))
+            }
+        }
+    }
+    row.confirmedAt?.let {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.small), itemVerticalAlignment = Alignment.CenterVertically) {
+            UnsubscribeStatusTag(R.string.sms_unsubscribe_confirmed)
+            UnsubscribeCardDetail(smsTime(it))
+        }
+    }
+}
+
+@Composable
+private fun UnsubscribeStatusTag(status: Int) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when (status) {
+        R.string.sms_unsubscribe_failed,
+        R.string.sms_unsubscribe_delivery_failed -> colors.errorContainer to colors.onErrorContainer
+        R.string.sms_unsubscribe_uncertain -> colors.tertiaryContainer to colors.onTertiaryContainer
+        R.string.sms_unsubscribe_delivered,
+        R.string.sms_unsubscribe_confirmed -> colors.primaryContainer to colors.onPrimaryContainer
+        else -> colors.surfaceContainerHighest to colors.onSurface
+    }
+    Surface(shape = MaterialTheme.shapes.small, color = container, contentColor = content) {
+        Text(
+            stringResource(status),
+            modifier = Modifier.padding(horizontal = Space.small, vertical = Space.tiny),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+@Composable
+private fun UnsubscribeCardDetail(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -909,15 +979,6 @@ private fun UnsubscribeHistoryMessage(message: UnsubscribeMessage, latest: Boole
             }
         }
     }
-}
-
-@Composable
-private fun UnsubscribeMessageDate(date: Long, sim: Int, sims: Collection<SmsSim>) {
-    val receivedOn = stringResource(R.string.sms_unsubscribe_received_on, unsubscribeSimLabel(sim, sims))
-    Text(
-        stringResource(R.string.sms_unsubscribe_attempt, smsTime(date), receivedOn),
-        style = MaterialTheme.typography.bodySmall,
-    )
 }
 
 @Composable

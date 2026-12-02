@@ -303,6 +303,10 @@
     <string name="sms_unsubscribe_send_from">Send from %1$s</string>
     <string name="sms_unsubscribe_attempt_sim">Last attempt from %1$s</string>
     <string name="sms_unsubscribe_matching_count">Messages with unsubscribe instructions: %1$s</string>
+    <plurals name="sms_unsubscribe_card_count">
+        <item quantity="one">%1$s message</item>
+        <item quantity="other">%1$s messages</item>
+    </plurals>
     <string name="sms_unsubscribe_recipients">Recipients</string>
     <string name="sms_unsubscribe_select_all">Select all eligible</string>
     <string name="sms_unsubscribe_clear_all">Clear selection</string>
@@ -332,11 +336,10 @@
     <string name="sms_unsubscribe_waiting">Waiting for send result</string>
     <string name="sms_unsubscribe_sent">Sent</string>
     <string name="sms_unsubscribe_delivered">SMS delivered</string>
-    <string name="sms_unsubscribe_delivery_failed">Sent, delivery failed</string>
+    <string name="sms_unsubscribe_delivery_failed">Delivery failed</string>
     <string name="sms_unsubscribe_failed">Send failed</string>
     <string name="sms_unsubscribe_uncertain">Send result uncertain</string>
-    <string name="sms_unsubscribe_attempt">%1$s · %2$s</string>
-    <string name="sms_unsubscribe_confirmed">Unsubscribe confirmed by sender · %1$s</string>
+    <string name="sms_unsubscribe_confirmed">Unsubscribe confirmed</string>
     <string name="sms_unsubscribe_error">Could not complete the request. Check the queue and SIM status.</string>
     <string name="sms_unsubscribe_retry_blocked">Use Bulk Unsubscribe to review and approve another attempt.</string>
     <string name="sms_unsubscribe_inspect">Review instruction</string>
@@ -356,7 +359,7 @@
     <string name="sms_unsubscribe_invalid">This instruction has an invalid or unsupported reply destination.</string>
     <string name="sms_unsubscribe_mixed_use">The sender or destination also appears in verification, banking, or service messages.</string>
     <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
-    <string name="sms_unsubscribe_skipped">Skipped after checking current SMS history.</string>
+    <string name="sms_unsubscribe_skipped">Skipped</string>
     <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>
     <string name="sms_unsubscribe_scanned_total">Incoming messages scanned: %1$s</string>
     <string name="sms_unsubscribe_raw_senders">Distinct senders before validation: %1$s</string>
