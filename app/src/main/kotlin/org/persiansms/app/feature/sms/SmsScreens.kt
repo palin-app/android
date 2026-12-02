@@ -560,6 +560,8 @@ private fun ConversationList(
     }
 }
 
+private val dailyInboxArrowSize = 14.dp
+
 @Composable
 private fun DailyInboxCards(counts: DailyInboxCounts?, enabled: Boolean, onSelect: (DailyInboxSection) -> Unit) {
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 18.sp)
@@ -572,7 +574,8 @@ private fun DailyInboxCards(counts: DailyInboxCounts?, enabled: Boolean, onSelec
             textMeasurer.measure(spamLabel, labelStyle, maxLines = 1).size.width,
         ).toDp()
     }
-    val cardWidth = labelWidth + Space.large + Space.small * 3
+    val arrowWidth = if (enabled) dailyInboxArrowSize + Space.tiny else 0.dp
+    val cardWidth = labelWidth + arrowWidth + Space.large + Space.small * 3
     val cards: @Composable (Modifier) -> Unit = { modifier ->
         DailyInboxSection.entries.forEach { section ->
             DailyInboxCard(stringResource(section.title), labelStyle, section.icon, section.count(counts), enabled, modifier) {
@@ -623,21 +626,28 @@ private fun DailyInboxCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    Text(
+                        label, Modifier.weight(1f, fill = false),
+                        style = labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (enabled) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_forward),
+                            contentDescription = null,
+                            modifier = Modifier.size(dailyInboxArrowSize),
+                        )
+                    }
+                }
                 val countModifier = if (count == null) {
                     val unavailable = stringResource(R.string.sms_today_count_unavailable)
                     Modifier.clearAndSetSemantics { contentDescription = unavailable }
                 } else Modifier
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                    Text(
-                        if (count == null) "—" else localizedNumber(count),
-                        modifier = countModifier,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                    )
-                    if (enabled) {
-                        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(14.dp))
-                    }
-                }
+                Text(
+                    if (count == null) "—" else localizedNumber(count),
+                    modifier = countModifier,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                )
             }
             Box(
                 Modifier.size(Space.large).background(contentColor.copy(alpha = 0.09f), CircleShape),
