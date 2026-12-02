@@ -87,6 +87,8 @@ import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.SettingsPage
 import org.persiansms.app.feature.settings.AboutSettings
+import org.persiansms.app.feature.settings.DiagnosticsSettings
+import org.persiansms.app.feature.sms.ClassificationReportSheet
 import org.persiansms.app.feature.settings.AppearanceSettings
 import org.persiansms.app.feature.settings.LanguageSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
@@ -128,6 +130,7 @@ private enum class Destination(
     SpamSenders(SettingsPage.SpamSenders.title, depth = 2, settingsPage = SettingsPage.SpamSenders),
     Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
     About(SettingsPage.About.title, depth = 2, settingsPage = SettingsPage.About),
+    Diagnostics(SettingsPage.Diagnostics.title, depth = 2, settingsPage = SettingsPage.Diagnostics),
 }
 
 private enum class HomeItem(
@@ -372,6 +375,7 @@ private fun AppShell(
                                             SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
                                             SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
                                             SettingsPage.About -> AboutSettings()
+                                            SettingsPage.Diagnostics -> DiagnosticsSettings()
                                         }
                                     }
                                 }
@@ -408,6 +412,7 @@ private fun AppShell(
                     DailyInboxSheet(section, smsState, dailyInboxMessages, contacts) { onSmsAction(SmsAction.DismissDailyInbox) }
                 }
             }
+            smsState.classificationReport?.let { report -> ClassificationReportSheet(report, onSmsAction) }
             if (moreOpen && primary) {
                 ActionSheet(
                     R.string.sms_more_options,

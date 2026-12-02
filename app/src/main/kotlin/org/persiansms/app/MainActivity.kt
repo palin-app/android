@@ -28,6 +28,9 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsViewModel
@@ -55,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { !it }) Diagnostics.record(DiagnosticKind.PERMISSION_DENIED, DiagnosticComponent.ACCESS)
         sms.refreshAccess()
         if (Manifest.permission.POST_NOTIFICATIONS in result) model.onAction(AppAction.NotificationPermissionRequested)
         if (initialAccessInProgress) {

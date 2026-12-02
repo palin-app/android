@@ -13,6 +13,9 @@ import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.NotificationOption
 import org.persiansms.app.data.SettingsRepository
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.data.ThemeMode
 
 internal data class AppUiState(
@@ -40,7 +43,8 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
         viewModelScope.launch {
             val settings = try {
                 repository.load()
-            } catch (_: IOException) {
+            } catch (error: IOException) {
+                Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
                 mutableState.value = AppUiState(
                     loading = false,
                     notice = R.string.settings_read_error,
@@ -87,7 +91,8 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
                 loading = false,
                 language = AppLanguage.current(),
             )
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
             AppUiState(
                 settings = settings,
                 loading = false,
@@ -108,7 +113,8 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
                 try {
                     val settings = write()
                     mutableState.update { it.copy(settings = settings) }
-                } catch (_: IOException) {
+                } catch (error: IOException) {
+                    Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
                     mutableState.update { it.copy(notice = R.string.settings_write_error) }
                 }
             }

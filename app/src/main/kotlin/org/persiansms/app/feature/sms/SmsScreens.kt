@@ -1064,6 +1064,14 @@ private fun SpamMessageListRow(
                     SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
                     AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.diagnostics_report_classification)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onAction(SmsAction.ReportClassification(message, archived = true))
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_not_spam)) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
                             enabled = restoreEnabled,

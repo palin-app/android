@@ -370,7 +370,9 @@ class SmsRegressionInstrumentation : Instrumentation() {
         val services = info.services.orEmpty().filter { it.name.startsWith(prefix) && it.exported }
             .associate { it.name.removePrefix(prefix) to it.permission }
         check(services == mapOf("sms.RespondViaMessageService" to Manifest.permission.SEND_RESPOND_VIA_MESSAGE))
-        check(info.providers.orEmpty().none { it.exported || it.grantUriPermissions })
+        val providers = info.providers.orEmpty()
+        check(providers.none { it.exported })
+        check(providers.filter { it.grantUriPermissions }.map { it.authority } == listOf("${context.packageName}.diagnostics"))
         check(Manifest.permission.INTERNET !in info.requestedPermissions.orEmpty())
         check(checkNotNull(info.applicationInfo).flags and ApplicationInfo.FLAG_ALLOW_BACKUP == 0)
     }

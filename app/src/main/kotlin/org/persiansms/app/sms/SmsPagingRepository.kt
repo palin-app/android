@@ -28,6 +28,9 @@ import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SmsMetadataDao
 import org.persiansms.app.data.sms.seekPages
 import org.persiansms.app.data.sms.smsPagingConfig
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 
 @OptIn(FlowPreview::class)
 internal class SmsPagingRepository(
@@ -227,6 +230,7 @@ internal class SmsPagingRepository(
         read()
     } catch (error: Exception) {
         if (error is CancellationException) throw error
+        Diagnostics.record(DiagnosticKind.DATABASE_FAILED, DiagnosticComponent.DATABASE, error)
         null
     }
 

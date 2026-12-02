@@ -443,6 +443,11 @@ private fun MessageBubble(
                                 onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.diagnostics_report_classification)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
+                            onClick = { menu = false; onAction(SmsAction.ReportClassification(message, archived = spam)) },
+                        )
                     }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },

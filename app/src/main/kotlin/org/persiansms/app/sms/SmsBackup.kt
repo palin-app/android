@@ -15,6 +15,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.SmsMetadataDao
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 
 internal data class SmsBackupMessage(
     val address: String,
@@ -114,6 +117,7 @@ internal class SmsBackup(
             SmsBackupResult(importing = false, messages = saved)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
+            Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.BACKUP, error)
             SmsBackupResult(importing = false, messages = 0, failed = true)
         }
     }
@@ -183,6 +187,7 @@ internal class SmsBackup(
             SmsBackupResult(importing = true, messages = added, duplicates = duplicates)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
+            Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.BACKUP, error)
             SmsBackupResult(
                 importing = true, messages = added, duplicates = duplicates, failed = true,
                 passwordRejected = error is AEADBadTagException && added + duplicates == 0,

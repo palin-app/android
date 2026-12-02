@@ -1,5 +1,7 @@
 package org.persiansms.app.feature.sms
 
+import org.persiansms.app.diagnostics.ClassificationFeedback
+
 import android.net.Uri
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxPreferences
@@ -56,6 +58,7 @@ internal data class SmsUiState(
     val dailyInbox: DailyInboxSummary? = null,
     val dailyInboxSection: DailyInboxSection? = null,
     val inboxUnread: Int = 0,
+    val classificationReport: ClassificationFeedback? = null,
     val backupBusy: Boolean = false,
     val backupProgress: Int? = null,
     val backupStopping: Boolean = false,
@@ -147,6 +150,9 @@ internal sealed interface SmsAction {
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
     data class ShowDailyInbox(val section: DailyInboxSection) : SmsAction
     data object DismissDailyInbox : SmsAction
+    data class ReportClassification(val row: SmsMessageRow, val archived: Boolean) : SmsAction
+    data class IncludeClassificationExcerpt(val include: Boolean) : SmsAction
+    data object DismissClassificationReport : SmsAction
     data class PickBackupDestination(val spamOnly: Boolean) : SmsAction
     data object PickBackupSource : SmsAction
     data class ExportBackup(val uri: Uri, val spamOnly: Boolean) : SmsAction

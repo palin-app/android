@@ -7,6 +7,9 @@ import android.content.Context
 import android.database.ContentObserver
 import android.database.Cursor
 import android.database.sqlite.SQLiteException
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -296,7 +299,7 @@ internal class SmsProvider(context: Context) {
             val rows = takeRows(checkNotNull(resolver.query(uri, columns, selection, args, order, cancellation)))
             check(ordered(rows))
             rows
-        })
+        }.onFailure { Diagnostics.record(DiagnosticKind.SMS_READ_FAILED, DiagnosticComponent.TELEPHONY, it) })
     }
 
     suspend fun singleThreadSim(threadId: Long, spamIds: suspend (List<Long>) -> List<Long>): Int? {

@@ -33,6 +33,9 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -110,9 +113,11 @@ internal class ClassificationRepository(
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: SecurityException) {
+        } catch (error: SecurityException) {
+            Diagnostics.record(DiagnosticKind.PERMISSION_DENIED, DiagnosticComponent.HISTORY, error)
             recordStoppedScan(scan, ScanStatus.PAUSED)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Diagnostics.record(DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.HISTORY, error)
             recordStoppedScan(scan, ScanStatus.FAILED)
         }
     }
@@ -195,6 +200,9 @@ internal class ClassificationRepository(
                             dao.saveBatch(checkpoint, scan.lastId, ids, predictions)
                             archivePromotions(ids, batch.results, saved)
                         }
+                    }
+                    if (checkpoint.status == ScanStatus.COMPLETE || checkpoint.processed / 1024 != scan.processed / 1024) {
+                        Diagnostics.record(DiagnosticKind.HISTORY_PROGRESS, DiagnosticComponent.HISTORY, count = checkpoint.processed)
                     }
                     return checkpoint
                 }

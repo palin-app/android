@@ -20,3 +20,7 @@ Adaptive filtering derives salted fingerprints on the device and stores those fi
 Message notifications use private visibility. Android's notification settings control whether private content, such as the sender avatar, appears on the lock screen. The public version contains a generic message notice. Disabling message previews hides the message body and disables the notification's OTP copy action. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.
 
 Do not include real message content, personal contacts, tokens, or private logs when reporting issues. See [the security review](SECURITY_REVIEW.md) for verification limits.
+
+Diagnostic recording is off by default. Local events contain technical categories, app and classifier versions, device model, Android version, and timestamps. Exceptions are reduced to fixed codes without exception messages or system traces. Logs contain no message text, addresses, contact data, or device identifiers. Active maintenance and reads enforce the seven-day and 5 MB limits. Files stay in private no-backup storage.
+
+Users explicitly export or share diagnostics. Share files are written to a dedicated private cache and exposed by a read-only FileProvider grant. Cached copies expire during app maintenance and can be removed with Clear logs. Files already saved or sent by the user are controlled by their destination.

@@ -9,6 +9,9 @@ import android.provider.Telephony.Sms.Intents
 import android.telephony.TelephonyManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import java.util.UUID
 
 class SmsDeliverReceiver : BroadcastReceiver() {
@@ -24,10 +27,12 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 if (services.transport.receive(intent)) {
                     result = Intents.RESULT_SMS_HANDLED
                 } else {
+                    Diagnostics.record(DiagnosticKind.SMS_RECEIVE_FAILED, DiagnosticComponent.TRANSPORT)
                     services.notifications.problem()
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.SMS_RECEIVE_FAILED, DiagnosticComponent.TRANSPORT, error)
                 SmsRecoveryService.scheduleSms(context)
                 services.notifications.problem()
             } finally {
@@ -52,6 +57,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
                 services.transport.recordStatus(intent, result)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.SMS_SEND_FAILED, DiagnosticComponent.TRANSPORT, error)
                 SmsRecoveryService.scheduleSms(context)
                 services.notifications.problem()
             } finally {
@@ -87,6 +93,7 @@ class RespondViaMessageService : Service() {
                 services.transport.send(request.address, request.body, null, UUID.randomUUID().toString())
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.SMS_SEND_FAILED, DiagnosticComponent.TRANSPORT, error)
                 services.notifications.problem()
             } finally {
                 stopSelf(startId)

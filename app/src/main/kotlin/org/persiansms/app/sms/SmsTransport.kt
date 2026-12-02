@@ -9,6 +9,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Trace
+import android.os.SystemClock
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
 import android.provider.Telephony.Sms.Intents
 import android.provider.Telephony.TextBasedSmsColumns as Columns
 import android.telephony.PhoneNumberUtils
@@ -249,6 +253,7 @@ internal class SmsTransport(
                         }
                     }
                     if (error is CancellationException || error is SmsSimUnavailable) throw error
+                    Diagnostics.record(DiagnosticKind.SMS_SEND_FAILED, DiagnosticComponent.TRANSPORT, error)
                     checkNotNull(provider.get(id))
                 }
             }
@@ -274,6 +279,12 @@ internal class SmsTransport(
             recoverOnInterrupt(schedule = canSync) {
                 val changed = storeStatus(id, part, sent, success, result, requestKey)
                 if (changed == 0) return@recoverOnInterrupt true
+                if (!success) {
+                    Diagnostics.record(
+                        if (sent) DiagnosticKind.SMS_SEND_FAILED else DiagnosticKind.SMS_DELIVERY_FAILED,
+                        DiagnosticComponent.TRANSPORT,
+                    )
+                }
                 if (!canSync) return@recoverOnInterrupt false
                 val update = metadata.pendingOutgoingUpdates(id - 1, id, 1).singleOrNull()
                 if (update != null) {
@@ -335,16 +346,23 @@ internal class SmsTransport(
                     val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
                         withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
                     }
-                    adaptiveSpam.completeIncoming(
+                    if (analysis == null) Diagnostics.record(DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER)
+                    val routed = adaptiveSpam.completeIncoming(
                         IncomingReceipt(message.key, id),
                         analysis,
                         message.address,
                         message.receivedAt.takeIf { inserted },
                         recoveredAt = message.receivedAt.takeUnless { inserted },
                     )
+                    if (analysis != null) Diagnostics.record(
+                        DiagnosticKind.CLASSIFIER_DECISION, DiagnosticComponent.CLASSIFIER,
+                        decision = analysis.decision, archived = routed.takeIf { inserted },
+                    )
+                    routed
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.SMS_RECEIVE_FAILED, DiagnosticComponent.TRANSPORT, error)
                 null
             }
             if (excluded == false || (excluded == null && inserted)) {
@@ -434,12 +452,27 @@ internal class SmsTransport(
 }
 
 internal suspend inline fun <T> traceSmsWork(name: String, block: () -> T): T {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !Trace.isEnabled()) return block()
-    Trace.beginAsyncSection(name, 0)
+    val tracing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && Trace.isEnabled()
+    val timing = Diagnostics.isEnabled()
+    if (!tracing && !timing) return block()
+    val started = if (timing) SystemClock.elapsedRealtime() else 0
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && tracing) Trace.beginAsyncSection(name, 0)
     try {
         return block()
     } finally {
-        Trace.endAsyncSection(name, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && tracing) Trace.endAsyncSection(name, 0)
+        if (timing) {
+            val duration = SystemClock.elapsedRealtime() - started
+            if (duration >= 250) {
+                val component = when {
+                    name.contains("history", ignoreCase = true) -> DiagnosticComponent.HISTORY
+                    name.contains("classifier", ignoreCase = true) || name.contains("adaptive", ignoreCase = true) ->
+                        DiagnosticComponent.CLASSIFIER
+                    else -> DiagnosticComponent.TRANSPORT
+                }
+                Diagnostics.record(DiagnosticKind.SLOW_OPERATION, component, durationMs = duration)
+            }
+        }
     }
 }
 

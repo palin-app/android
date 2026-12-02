@@ -56,6 +56,7 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
     SpamSenders(R.string.sms_spam_senders_title, R.drawable.ic_spam),
     Access(R.string.sms_access_title, R.drawable.ic_lock),
     About(R.string.about_title, R.drawable.ic_settings),
+    Diagnostics(R.string.diagnostics_title, R.drawable.ic_flag),
 }
 
 @Composable
@@ -120,6 +121,9 @@ internal fun SettingsScreen(
                 SettingsPage.SpamSenders.title, SettingsPage.SpamSenders.icon,
                 stringResource(R.string.settings_spam_senders_count, localizedNumber(spamCount)),
             ) { onOpen(SettingsPage.SpamSenders) }
+        }
+        SettingsSection(R.string.diagnostics_support) {
+            SettingsRow(SettingsPage.Diagnostics.title, SettingsPage.Diagnostics.icon) { onOpen(SettingsPage.Diagnostics) }
         }
         SettingsSection(R.string.about_title) {
             Surface(

@@ -38,6 +38,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.diagnostics.ClassificationFeedback
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.Diagnostics
+import org.persiansms.app.diagnostics.sanitizeDiagnosticExcerpt
+import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.classifyOrNull
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.text.PersianSearch
@@ -60,6 +67,8 @@ import org.persiansms.app.sms.smsDestination
 import java.util.UUID
 
 internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
+    private var reportJob: Job? = null
+    private var reportSource: SmsMessageRow? = null
     private var backupJob: Job? = null
     private val mutableState = MutableStateFlow(SmsUiState())
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
@@ -275,6 +284,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         val old = mutableState.value.access
         val access = services.access.snapshot()
         services.updateNotificationAccess(access)
+        if (!access.read) dismissClassificationReport()
         if (old.contacts && !access.contacts) contacts.invalidate()
         mutableState.update { current ->
             current.copy(
@@ -391,6 +401,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 if (it.access.read && it.route == SmsRoute.Inbox) it.copy(dailyInboxSection = action.section) else it
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
+            is SmsAction.ReportClassification -> reportClassification(action.row, action.archived)
+            is SmsAction.IncludeClassificationExcerpt -> {
+                val excerpt = if (action.include) reportSource?.body?.let(::sanitizeDiagnosticExcerpt) else null
+                mutableState.update { it.copy(classificationReport = it.classificationReport?.copy(excerpt = excerpt)) }
+            }
+            SmsAction.DismissClassificationReport -> dismissClassificationReport()
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
             is SmsAction.ExportBackup -> mutableState.update {
                 if (it.backupBusy) it else it.copy(backupRequest = SmsBackupRequest(action.uri, action.spamOnly), backupResult = null)
@@ -546,6 +562,25 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
+    private fun reportClassification(row: SmsMessageRow, archived: Boolean) {
+        if (!state.value.access.read || row.delivery != SmsDelivery.Received) return
+        dismissClassificationReport()
+        reportSource = row
+        reportJob = viewModelScope.launch {
+            val decision = withContext(Dispatchers.Default) { OfflineMessageClassifier.classifyOrNull(row.body, row.address) }
+            if (reportSource === row) {
+                mutableState.update { it.copy(classificationReport = ClassificationFeedback(decision, archived)) }
+            }
+        }
+    }
+
+    private fun dismissClassificationReport() {
+        reportJob?.cancel()
+        reportJob = null
+        reportSource = null
+        mutableState.update { if (it.classificationReport == null) it else it.copy(classificationReport = null) }
+    }
+
     fun alert(message: Int) {
         mutableState.update { it.copy(notice = message) }
     }
@@ -633,6 +668,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         openInInbox: Boolean = false,
         openingMessage: SmsMessageRow? = null,
     ) {
+        if (reportSource != null) dismissClassificationReport()
         val current = state.value
         val leaving = (current.route as? SmsRoute.Thread)?.takeUnless { it.spam }
         val entering = (route as? SmsRoute.Thread)?.takeUnless { it.spam }
@@ -1073,6 +1109,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                Diagnostics.record(DiagnosticKind.SMS_SEND_FAILED, DiagnosticComponent.TRANSPORT, error)
                 alert(
                     when (error) {
                         is SmsSimUnavailable -> R.string.sms_sim_required
