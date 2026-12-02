@@ -704,7 +704,7 @@ private fun InboxToolbar(
         )
         SmsIconButton(
             R.drawable.ic_more,
-            if (spam) R.string.sms_spam_tools else R.string.sms_more_options,
+            R.string.sms_more_options,
             {
                 focusManager.clearFocus()
                 onMenu()
@@ -740,27 +740,10 @@ private fun InboxToolbar(
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
             if (spam) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    color = colors.surfaceContainerHigh,
-                ) {
-                    Row(
-                        Modifier.padding(start = Space.small, end = Space.tiny),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(1f).padding(start = Space.tiny)) {
-                            state.sims.firstOrNull { it.id == state.inboxFilters.sim }?.let {
-                                Text(
-                                    stringResource(R.string.sms_sim_slot, localizedNumber(it.slot + 1)),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        actions()
-                    }
-                }
+                SpamListControls(state, searching, onSearch, {
+                    focusManager.clearFocus()
+                    onMenu()
+                }, onAction)
             } else {
                 val dark = LocalAppDarkTheme.current
                 val tint = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow
@@ -1044,11 +1027,11 @@ private fun SpamMessageListRow(
             onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
         ),
         shape = shape,
-        color = colors.surfaceContainer,
+        color = colors.surfaceContainerLow,
     ) {
         Column(
-            Modifier.padding(start = Space.medium, end = Space.small, top = Space.tiny, bottom = Space.compact),
-            verticalArrangement = Arrangement.spacedBy(Space.tiny),
+            Modifier.padding(start = Space.compact, end = Space.tiny, top = Space.small, bottom = Space.compact),
+            verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1087,10 +1070,13 @@ private fun SpamMessageListRow(
                     }
                 }
             }
-            SmsBubbleText(
-                smsText(message.body, textCache, linkColor = colors.primary, activeLinks = false),
-                textScale,
-                Modifier.padding(end = Space.small),
+            Text(
+                smsText(message.body, textCache, preview = true),
+                modifier = Modifier.padding(start = 44.dp, end = Space.small),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp * textScale, lineHeight = 22.sp * textScale),
+                color = colors.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1123,7 +1109,8 @@ private fun ConversationRow(
     val preview = smsText(row.body, textCache, preview = true)
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
-    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val shape = if (spam) MaterialTheme.shapes.large
+    else RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     val container by animateColorAsState(
         if (checked) colors.secondaryContainer else colors.surfaceContainerLow,
         tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
@@ -1131,7 +1118,7 @@ private fun ConversationRow(
     )
     Surface(
         modifier = modifier.fillMaxWidth()
-            .padding(top = if (sectionGap) Space.medium else 0.dp)
+            .padding(top = if (sectionGap && !spam) Space.medium else 0.dp, bottom = if (spam) Space.small else 0.dp)
             .clip(shape)
             .then(if (selecting) Modifier.semantics { selected = checked } else Modifier)
             .combinedClickable(
@@ -1152,9 +1139,12 @@ private fun ConversationRow(
     ) {
         Column {
             Row(
-                Modifier.padding(Space.compact),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                Modifier.padding(
+                    start = Space.compact, end = if (spam && !selecting) Space.tiny else Space.compact,
+                    top = Space.compact, bottom = Space.compact,
+                ),
+                verticalAlignment = if (spam) Alignment.Top else Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (spam) Space.small else Space.compact),
             ) {
                 if (checked) {
                     Box(
@@ -1163,7 +1153,7 @@ private fun ConversationRow(
                     ) {
                         Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
                     }
-                } else SmsAvatar(contact)
+                } else SmsAvatar(contact, size = if (spam) Space.extraLarge else 44.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
                         if (muted) {
@@ -1175,13 +1165,14 @@ private fun ConversationRow(
                         SmsIdentity(
                             contact, row.address, Modifier.weight(1f).alignByBaseline(),
                             style = typography.titleMedium.copy(
-                                fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                                fontSize = if (spam) 16.sp else 18.sp,
+                                lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
                             ),
                         )
                         Text(
                             date,
                             modifier = Modifier.widthIn(max = 104.dp).alignByBaseline(),
-                            style = typography.bodyMedium.copy(lineHeight = 20.sp),
+                            style = if (spam) typography.labelMedium else typography.bodyMedium.copy(lineHeight = 20.sp),
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Left else TextAlign.Right,
                             maxLines = 1,
@@ -1196,7 +1187,8 @@ private fun ConversationRow(
                             preview,
                             modifier = Modifier.weight(1f),
                             style = typography.bodyMedium.copy(
-                                fontSize = 14.sp, lineHeight = 22.sp, fontWeight = FontWeight.Light,
+                                fontSize = 14.sp, lineHeight = 22.sp,
+                                fontWeight = if (spam) FontWeight.Normal else FontWeight.Light,
                             ),
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
@@ -1226,10 +1218,16 @@ private fun ConversationRow(
                         }
                     }
                 }
+                if (spam && !selecting) {
+                    Box {
+                        SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
+                        InboxConversationMenu(conversation, state, true, menuOpen, { menuOpen = false }, onAction)
+                    }
+                }
             }
-            if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
+            if (!spam && !endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
-        InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
+        if (!spam) InboxConversationMenu(conversation, state, false, menuOpen && !selecting, { menuOpen = false }, onAction)
     }
 }
 

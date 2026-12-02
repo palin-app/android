@@ -6,6 +6,7 @@
     <string name="sms_spam_show_messages">Individual messages</string>
     <string name="sms_spam_show_conversations">Conversations</string>
     <string name="sms_spam_tools">Spam tools</string>
+    <string name="sms_spam_list_scope_all">All SIMs</string>
     <string name="sms_spam_view_mode">View as</string>
     <string name="sms_spam_open_conversation">Open conversation</string>
     <string name="sms_spam_message_timestamp">%1$s · %2$s</string>
