@@ -267,7 +267,7 @@ internal fun SmsInboxScreen(
                         },
                         modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ).lightFloatingShadow().then(glass),
+                        ).lightFloatingShadow(elevation = 1.dp).then(glass),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
                             contentColor = colors.onSurface,

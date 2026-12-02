@@ -12,11 +12,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun Modifier.lightFloatingShadow(): Modifier =
-    if (LocalAppDarkTheme.current) this else shadow(4.dp, CircleShape, clip = false)
+internal fun Modifier.lightFloatingShadow(elevation: Dp = 4.dp): Modifier =
+    if (LocalAppDarkTheme.current) this else shadow(elevation, CircleShape, clip = false)
 
 @Composable
 internal fun Modifier.glassSurface(
