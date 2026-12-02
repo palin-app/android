@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -91,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -138,6 +141,7 @@ internal fun SmsInboxScreen(
     spam: Boolean = false,
     spamScan: Flow<SmsScan?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
+    bottomOverlay: Dp = 0.dp,
 ) {
     val route = state.route.takeIf {
         when (it) {
@@ -197,7 +201,7 @@ internal fun SmsInboxScreen(
                 }
                 ConversationList(
                     state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
-                    spamScan, adaptiveSpam,
+                    spamScan, adaptiveSpam, bottomOverlay,
                 ) { action ->
                     if (action is SmsAction.OpenThread) {
                         val index = inboxScroll.firstVisibleItemIndex
@@ -214,7 +218,7 @@ internal fun SmsInboxScreen(
                     state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(end = Space.medium, bottom = Space.small),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(end = Space.medium, bottom = bottomOverlay + Space.small),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -248,7 +252,7 @@ internal fun SmsInboxScreen(
                 val showCompose = !spam && state.access.canSend && state.inboxSelection.isEmpty()
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = Space.small),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = bottomOverlay + Space.small),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -304,6 +308,7 @@ private fun ConversationList(
     textScale: Float,
     spamScan: Flow<SmsScan?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
+    bottomOverlay: Dp,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -338,7 +343,7 @@ private fun ConversationList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(bottom = if (state.access.read && !selecting) 88.dp else Space.medium),
+        contentPadding = PaddingValues(bottom = bottomOverlay + if (state.access.read && !selecting) 88.dp else Space.medium),
     ) {
         item(key = "inbox-heading", contentType = "heading") {
             Column(
@@ -872,10 +877,16 @@ private fun InboxTab(
         tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
         label = "inbox tab background",
     )
+    val interactions = remember { MutableInteractionSource() }
     val interaction = if (onLongClick == null) {
-        Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+        Modifier.selectable(
+            selected, interactionSource = interactions, indication = null,
+            enabled = enabled, role = Role.Tab, onClick = onClick,
+        )
     } else {
         Modifier.combinedClickable(
+            interactionSource = interactions,
+            indication = null,
             enabled = enabled,
             role = Role.Tab,
             onLongClickLabel = stringResource(R.string.sms_inbox_folder_actions),
@@ -891,7 +902,7 @@ private fun InboxTab(
     ) {
         Box(
             Modifier.matchParentSize().padding(horizontal = 2.dp, vertical = Space.tiny)
-                .background(background, CircleShape),
+                .clip(CircleShape).background(background).indication(interactions, ripple()),
         )
         Text(
             label,

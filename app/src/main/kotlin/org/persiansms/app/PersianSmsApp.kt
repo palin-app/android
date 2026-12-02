@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -233,14 +235,18 @@ private fun AppShell(
         val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
         val primary = visibleDestination in mainDestinations &&
             (visibleDestination != Destination.Inbox || smsState.route == SmsRoute.Inbox)
+        val showBottomNavigation = !wide && primary
+        val density = LocalDensity.current
+        var navigationHeight by remember(density) { mutableStateOf(72.dp) }
+        val bottomOverlay = if (showBottomNavigation) navigationHeight else 0.dp
         val menu = menuDestinations.map { destination ->
             SmsMenuItem(destination.title, destination.icon, destination.description) {
                 returnTo = selected
                 selected = destination
             }
         }
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+        Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize()) {
                 if (wide && primary) {
                     SideNavigation(visibleDestination) { selected = it }
                 }
@@ -274,8 +280,9 @@ private fun AppShell(
                                         defaultTextScale = settings.messageTextScale,
                                         onAction = onSmsAction,
                                         spam = destination == Destination.Spam,
+                                        bottomOverlay = bottomOverlay,
                                     )
-                                    Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction)
+                                    Destination.Contacts -> SmsContactsScreen(smsState, menu, onSmsAction, bottomOverlay)
                                     Destination.ContactComposer -> Composer(smsState, onSmsAction)
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -297,19 +304,24 @@ private fun AppShell(
                     }
                 }
             }
-            if (!wide && primary) {
-                BottomNavigation(visibleDestination) { selected = it }
+            if (showBottomNavigation) {
+                BottomNavigation(
+                    visibleDestination,
+                    Modifier.align(Alignment.BottomCenter).onSizeChanged {
+                        navigationHeight = with(density) { it.height.toDp() }
+                    },
+                ) { selected = it }
             }
         }
     }
 }
 
 @Composable
-private fun BottomNavigation(selected: Destination, onSelect: (Destination) -> Unit) {
+private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     Surface(
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
+        modifier = modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
         color = colors.surfaceContainer,
         shape = MaterialTheme.shapes.large,
     ) {

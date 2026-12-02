@@ -3,6 +3,7 @@ package org.persiansms.app.feature.sms
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
@@ -35,7 +37,7 @@ import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsRecipient
 
 @Composable
-internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAction: (SmsAction) -> Unit) {
+internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAction: (SmsAction) -> Unit, bottomOverlay: Dp) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -104,7 +106,10 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                     val label = if (state.recipientQuery.isBlank()) R.string.sms_no_contacts else R.string.sms_no_matching_contacts
                     Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                    contentPadding = PaddingValues(bottom = bottomOverlay),
+                ) {
                     items(
                         visible,
                         key = { "${it.number.length}:${it.number}${it.name}" },
