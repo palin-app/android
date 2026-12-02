@@ -21,6 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,6 +38,7 @@ import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LoadingListPlaceholder
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
@@ -88,10 +93,22 @@ internal fun FolderConversationPicker(
                 kind = InputKind.Search,
                 enabled = enabled,
             )
+            val background = MaterialTheme.colorScheme.background
+            val listFade = if (LocalAppDarkTheme.current) Modifier.drawWithCache {
+                val fadeHeight = minOf(Space.compact.toPx(), size.height)
+                val fade = Brush.verticalGradient(
+                    colors = listOf(background.copy(alpha = 0.9f), Color.Transparent),
+                    endY = fadeHeight,
+                )
+                onDrawWithContent {
+                    drawContent()
+                    if (fadeHeight > 0) drawRect(fade, size = Size(size.width, fadeHeight))
+                }
+            } else Modifier
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = Space.compact).then(listFade),
                 state = scroll,
-                contentPadding = PaddingValues(horizontal = Space.medium, vertical = Space.small),
+                contentPadding = PaddingValues(start = Space.medium, end = Space.medium, top = Space.tiny, bottom = Space.small),
                 verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.tiny),
             ) {
                 when {
