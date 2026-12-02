@@ -29,10 +29,14 @@ internal data class ArchivedMessage(
         const val BUILT_IN = "built_in"
         const val LEARNED = "learned"
         const val MANUAL = "manual"
+        const val SENDER_RULE = "sender_rule"
     }
 }
 
 internal data class ArchivedPosition(val smsId: Long, val smsDate: Long)
+
+@Entity(tableName = "sms_spam_sender")
+internal data class SpamSender(@PrimaryKey val sender: String)
 
 @Entity(tableName = "incoming_sms")
 internal data class IncomingReceipt(
@@ -65,6 +69,21 @@ internal data class OutgoingSync(
 
 @Dao
 internal abstract class SmsMetadataDao {
+    @Query("SELECT sender FROM sms_spam_sender ORDER BY sender")
+    abstract fun observeSpamSenders(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM sms_spam_sender WHERE sender = :sender)")
+    abstract suspend fun hasSpamSender(sender: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun addSpamSender(sender: SpamSender)
+
+    @Query("DELETE FROM sms_spam_sender WHERE sender = :sender")
+    abstract suspend fun removeSpamSender(sender: String)
+
+    @Query("DELETE FROM archive WHERE origin = 'sender_rule' AND smsId IN (:ids)")
+    abstract suspend fun unarchiveSenderRows(ids: List<Long>)
+
     @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun archivedIds(ids: List<Long>): List<Long>
 
@@ -266,6 +285,7 @@ internal abstract class SmsMetadataDao {
 @Database(
     entities = [
         ArchivedMessage::class,
+        SpamSender::class,
         SmsClassification::class,
         IncomingReceipt::class,
         OutgoingRequest::class,
@@ -287,7 +307,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -301,7 +321,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
-                .addMigrations(MIGRATION_14_15)
+                .addMigrations(MIGRATION_14_15, MIGRATION_15_16)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -530,6 +550,12 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
 
         private val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) = Unit
+        }
+
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS sms_spam_sender (sender TEXT NOT NULL PRIMARY KEY)")
+            }
         }
 
         private val MIGRATION_13_14 = object : Migration(13, 14) {

@@ -275,9 +275,16 @@ class SmsRegressionInstrumentation : Instrumentation() {
             }
             SmsMetadataDatabase.open(isolated).useDatabase { migrated ->
                 check(migrated.metadata().archivedIds(listOf(41)) == listOf(41L))
+                val sender = checkNotNull(spamSenderKey("+98 912 000 0000"))
+                check(sender == spamSenderKey("۰۹۱۲۰۰۰۰۰۰۰"))
+                check(!migrated.metadata().hasSpamSender(sender))
+                migrated.metadata().addSpamSender(org.persiansms.app.data.sms.SpamSender(sender))
+                check(migrated.metadata().hasSpamSender(sender))
+                migrated.metadata().removeSpamSender(sender)
+                check(!migrated.metadata().hasSpamSender(sender))
             }
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { migrated ->
-                check(migrated.version == 15)
+                check(migrated.version == 16)
                 migrated.rawQuery("SELECT id FROM legacy_mms_fixture", null).use {
                     check(it.moveToFirst() && it.getInt(0) == 9)
                 }
@@ -368,6 +375,9 @@ class SmsRegressionInstrumentation : Instrumentation() {
     }
 
     private fun composeAndClipboardLimits() {
+        val backup = SmsBackupMessage("+15550100101", "متن آزمایشی\nSecond line", 41, 12, 1, false, -1, spam = true)
+        check(SmsBackupMessage.decode(org.json.JSONObject(backup.encode())) == backup)
+        check(runCatching { SmsBackupMessage.decode(org.json.JSONObject(backup.copy(type = 4).encode())) }.isFailure)
         val text = "متن آزمایشی ۴۲"
         val request = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", "+15550100101", null))
             .putExtra(Intent.EXTRA_TEXT, text)

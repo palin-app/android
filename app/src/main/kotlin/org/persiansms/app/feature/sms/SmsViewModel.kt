@@ -45,6 +45,7 @@ import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.sms.SmsDelivery
+import org.persiansms.app.sms.SmsBackupResult
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsComposeRequest
 import org.persiansms.app.sms.SmsKey
@@ -208,6 +209,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             state.map { it.sims }.distinctUntilChanged().collect(unsubscribe::updateSims)
         }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
+        viewModelScope.launch {
+            services.spamSenders.catch { if (it is CancellationException) throw it }.collect { senders ->
+                mutableState.update { it.copy(spamSenders = senders) }
+            }
+        }
         watchThreadReplies()
         watchOpenedThread()
         watchDailyInbox()
@@ -383,6 +389,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 if (it.access.read && it.route == SmsRoute.Inbox) it.copy(dailyInboxSection = action.section) else it
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
+            is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
+            is SmsAction.ExportBackup -> runBackup { services.backup.export(action.uri, action.spamOnly) }
+            is SmsAction.ImportBackup -> runBackup { services.backup.import(action.uri) }
+            is SmsAction.SetSpamSender -> setSpamSender(action)
             is SmsAction.OpenThread -> show(
                 SmsRoute.Thread(action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }, action.spam),
                 SmsDraft(address = action.row.address),
@@ -528,6 +538,36 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun alert(message: Int) {
         mutableState.update { it.copy(notice = message) }
+    }
+
+    private fun runBackup(operation: suspend () -> SmsBackupResult) {
+        if (state.value.backupBusy) return
+        mutableState.update { it.copy(backupBusy = true, backupResult = null) }
+        viewModelScope.launch {
+            try {
+                val result = operation()
+                mutableState.update { it.copy(backupResult = result) }
+            } finally {
+                mutableState.update { it.copy(backupBusy = false) }
+            }
+        }
+    }
+
+    private fun setSpamSender(action: SmsAction.SetSpamSender) {
+        if (state.value.updatingSpamSender || !state.value.access.read) return
+        val thread = state.value.route as? SmsRoute.Thread
+        mutableState.update { it.copy(updatingSpamSender = true) }
+        viewModelScope.launch {
+            try {
+                services.setSpamSender(action.address, action.enabled)
+                if (thread != null && state.value.route == thread) onAction(SmsAction.Back)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_spam_sender_error)
+            } finally {
+                mutableState.update { it.copy(updatingSpamSender = false) }
+            }
+        }
     }
 
     private fun show(
@@ -746,7 +786,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             services.settings.setThreadsMuted(ids, operation == InboxOperation.Mute)
                         InboxOperation.MoveToSpam, InboxOperation.NotSpam ->
                             if (!services.changeConversationSpam(ids, spam = operation == InboxOperation.MoveToSpam)) {
-                                alert(spamContactProtectionMessage())
+                                alert(if (operation == InboxOperation.MoveToSpam) spamContactProtectionMessage() else R.string.sms_spam_sender_active)
                             }
                         InboxOperation.Block, InboxOperation.Unblock -> {
                             val blocked = operation == InboxOperation.Block

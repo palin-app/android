@@ -171,6 +171,17 @@ internal class AdaptiveSpamRepository(
         insertedAt: Long?,
         recoveredAt: Long? = null,
     ): Boolean {
+        val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
+        if (senderRule) {
+            val date = insertedAt ?: recoveredAt
+            return database.withTransaction {
+                if (insertedAt != null || date != null && metadata.datedRouting(listOf(receipt.smsId)).any { it.smsDate != date }) {
+                    metadata.clearReusedMessageRouting(receipt.smsId)
+                }
+                if (date != null) metadata.archive(ArchivedMessage(receipt.smsId, date, date, ArchivedMessage.SENDER_RULE))
+                metadata.completeIncoming(receipt, null, null, ArchivedMessage.SENDER_RULE)
+            }
+        }
         val builtIn = analysis?.decision
         val pattern = if (analysis != null && analysis.decision.protection.isEmpty()) {
             traceSmsWork("PersianSMS.incomingAdaptiveTemplate") {

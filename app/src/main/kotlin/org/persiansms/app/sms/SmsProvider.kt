@@ -413,6 +413,48 @@ internal class SmsProvider(context: Context) {
         arrayOf(BaseColumns._ID), null, emptyList(), "${BaseColumns._ID} DESC", 1,
     ) { it.getLong(0) }.firstOrNull() ?: 0
 
+    suspend fun senderPositions(after: Long, through: Long, limit: Int): List<Pair<ArchivedPosition, String>> =
+        queryWindow(
+            arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS),
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
+            listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit,
+            ordered = { rows -> rows.zipWithNext().all { (left, right) -> left.first.smsId < right.first.smsId } &&
+                rows.all { it.first.smsId in (after + 1)..through } },
+        ) { ArchivedPosition(it.getLong(0), it.getLong(1)) to it.getString(2).orEmpty() }
+
+    suspend fun backupRows(after: Long, through: Long, limit: Int): List<Pair<Long, SmsBackupMessage>> =
+        queryWindow(
+            backupProjection,
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)",
+            listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit,
+            ordered = { rows -> rows.zipWithNext().all { (left, right) -> left.first < right.first } &&
+                rows.all { it.first in (after + 1)..through } },
+        ) { cursor ->
+            cursor.getLong(0) to SmsBackupMessage(
+                cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(), cursor.getLong(3),
+                cursor.getLong(4), cursor.getInt(5), cursor.getInt(6) != 0,
+                if (cursor.isNull(7)) Columns.STATUS_NONE else cursor.getInt(7),
+            )
+        }
+
+    suspend fun findBackedUpSms(message: SmsBackupMessage): Long? = queryWindow(
+        arrayOf(BaseColumns._ID),
+        "${Columns.ADDRESS}=? AND ${Columns.BODY}=? AND ${Columns.DATE}=? AND ${Columns.TYPE}=?",
+        listOf(message.address, message.body, message.date.toString(), message.type.toString()),
+        "${BaseColumns._ID} ASC", 1,
+    ) { it.getLong(0) }.firstOrNull()
+
+    fun insertBackedUpSms(message: SmsBackupMessage): Long {
+        val values = baseValues(message.address, message.body, message.date, subscriptionId = -1).apply {
+            put(Columns.TYPE, message.type)
+            put(Columns.DATE_SENT, message.sentAt)
+            put(Columns.READ, if (message.read) 1 else 0)
+            put(Columns.SEEN, 1)
+            put(Columns.STATUS, message.status)
+        }
+        return ContentUris.parseId(checkNotNull(resolver.insert(Sms.CONTENT_URI, values)))
+    }
+
     suspend fun threadPositions(threads: List<Long>, after: Long, through: Long, limit: Int): List<ArchivedPosition> =
         queryWindow(
             arrayOf(BaseColumns._ID, Columns.DATE),
@@ -663,6 +705,10 @@ internal class SmsProvider(context: Context) {
     }
 
     private companion object {
+        val backupProjection = arrayOf(
+            BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.DATE_SENT,
+            Columns.TYPE, Columns.READ, Columns.STATUS,
+        )
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
         val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
         val unsubscribeProjection = scanProjectionWithSim + arrayOf(Columns.TYPE, Columns.DATE_SENT)

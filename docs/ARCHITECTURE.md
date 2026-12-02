@@ -41,6 +41,10 @@ Sender details open from the conversation header in a menu that closes on outsid
 
 Opening a conversation marks its existing messages as read in the current inbox or archive scope. The service updates unread rows in bounded batches independently of the visible page and reconciles inbox notifications afterward.
 
+Settings offers file exports for all completed SMS history or only messages currently in Spam. The versioned file streams SMS text, timestamps, direction, read and delivery state, and Spam membership. Import appends supported inbox, sent, and failed rows to Telephony and skips existing matches. Device-specific SIM IDs, drafts, and pending sends are excluded. Imports require the default SMS role and use an explicit Android document selection.
+
+Explicit sender rules use normalized sender IDs and a separate Room table introduced in database version 16. Enabling a rule archives existing matching messages and silences newly received SMS while the app holds the default role. Revoking a rule returns messages archived by that rule. Independently archived messages retain their provenance. Sender rules are independent of adaptive learning and system number blocking.
+
 The daily inbox and spam cards remain visible across conversation folders and SIM tabs and show totals across the inbox. They open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.
 
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.

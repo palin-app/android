@@ -7,6 +7,7 @@ import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.DailyInboxSummary
+import org.persiansms.app.sms.SmsBackupResult
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsKey
@@ -55,6 +56,10 @@ internal data class SmsUiState(
     val dailyInbox: DailyInboxSummary? = null,
     val dailyInboxSection: DailyInboxSection? = null,
     val inboxUnread: Int = 0,
+    val backupBusy: Boolean = false,
+    val backupResult: SmsBackupResult? = null,
+    val spamSenders: List<String> = emptyList(),
+    val updatingSpamSender: Boolean = false,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
     val inboxActionRunning: Boolean = false,
@@ -134,6 +139,11 @@ internal sealed interface SmsAction {
     data class SurfaceShown(val surface: SmsSurface) : SmsAction
     data class ShowDailyInbox(val section: DailyInboxSection) : SmsAction
     data object DismissDailyInbox : SmsAction
+    data class PickBackupDestination(val spamOnly: Boolean) : SmsAction
+    data object PickBackupSource : SmsAction
+    data class ExportBackup(val uri: Uri, val spamOnly: Boolean) : SmsAction
+    data class ImportBackup(val uri: Uri) : SmsAction
+    data class SetSpamSender(val address: String, val enabled: Boolean) : SmsAction
     data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false, val spam: Boolean = false) : SmsAction
     data object ShowThreadDetails : SmsAction
     data class DialThreadNumber(val number: String) : SmsAction

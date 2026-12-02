@@ -45,6 +45,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.chevronMotion
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.smsDestination
+import org.persiansms.app.sms.spamSenderKey
 
 @Composable
 internal fun ThreadHeader(
@@ -56,6 +57,16 @@ internal fun ThreadHeader(
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    val sender = remember(thread.address) { spamSenderKey(thread.address) }
+    val senderRule = sender != null && sender in state.spamSenders
+    val senderLabel = if (senderRule) R.string.sms_spam_sender_remove else R.string.sms_spam_sender_add
+    var confirmSender by rememberSaveable(thread.id) { mutableStateOf(false) }
+    if (confirmSender && sender != null) {
+        SpamSenderDialog(thread.address, enabling = !senderRule, onDismiss = { confirmSender = false }) {
+            confirmSender = false
+            onAction(SmsAction.SetSpamSender(sender, enabled = !senderRule))
+        }
+    }
     val titleStyle = MaterialTheme.typography.titleLarge.copy(
         fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
     )
@@ -70,7 +81,7 @@ internal fun ThreadHeader(
             SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, style = titleStyle)
             if (state.access.read) {
                 SmsMenu(
-                    listOf(
+                    listOfNotNull(
                         SmsMenuItem(
                             if (searching) R.string.sms_close_search else R.string.sms_search,
                             R.drawable.ic_search,
@@ -79,10 +90,13 @@ internal fun ThreadHeader(
                         SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
                             onAction(SmsAction.StartThreadSelection)
                         },
-                        SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
+                        if (senderRule) null else SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
                             val target = InboxTarget(thread.id, thread.address, 0)
                             onAction(SmsAction.ApplyInboxOperation(InboxOperation.NotSpam, target))
                         },
+                        if (sender != null && !state.updatingSpamSender) {
+                            SmsMenuItem(senderLabel, R.drawable.ic_spam) { confirmSender = true }
+                        } else null,
                     ),
                 )
             }
@@ -180,6 +194,17 @@ internal fun ThreadHeader(
                         onClick = {
                             expanded = false
                             onAction(SmsAction.SetThreadMuted(!muted))
+                        },
+                    )
+                }
+                if (state.access.read && sender != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(senderLabel)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_spam), contentDescription = null) },
+                        enabled = !state.updatingSpamSender,
+                        onClick = {
+                            expanded = false
+                            confirmSender = true
                         },
                     )
                 }

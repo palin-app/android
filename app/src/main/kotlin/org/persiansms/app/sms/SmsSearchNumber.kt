@@ -1,6 +1,14 @@
 package org.persiansms.app.sms
 
 import org.persiansms.app.text.PersianSearch
+import java.util.Locale
+
+internal fun spamSenderKey(address: String): String? {
+    val name = address.trim()
+    if (name.isEmpty() || name.length > 128 || name.any(Char::isISOControl)) return null
+    val number = smsSearchNumber(name) ?: return name.lowercase(Locale.ROOT)
+    return if (number.length == 10 && number.startsWith('9')) "0$number" else number
+}
 
 internal fun smsSearchNumber(value: String): String? {
     val number = buildString {

@@ -65,6 +65,15 @@ class MainActivity : AppCompatActivity() {
     }
     private val newMessageContactPicker = registerContactPicker(forNewMessage = true)
     private val draftContactPicker = registerContactPicker(forNewMessage = false)
+    private val exportSms = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        uri?.let { sms.onAction(SmsAction.ExportBackup(it, spamOnly = false)) }
+    }
+    private val exportSpam = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        uri?.let { sms.onAction(SmsAction.ExportBackup(it, spamOnly = true)) }
+    }
+    private val importSms = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { sms.onAction(SmsAction.ImportBackup(it)) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -146,6 +155,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun onSmsAction(action: SmsAction) {
         when (action) {
+            is SmsAction.PickBackupDestination -> {
+                openBackupPicker {
+                    if (action.spamOnly) exportSpam.launch("PersianSMS-spam.smsbackup")
+                    else exportSms.launch("PersianSMS-all.smsbackup")
+                }
+            }
+            SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }
             SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
             SmsAction.RequestInitialAccess -> {
                 if (initialAccessInProgress) return
@@ -174,6 +190,14 @@ class MainActivity : AppCompatActivity() {
                 } else if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
+        }
+    }
+
+    private fun openBackupPicker(open: () -> Unit) {
+        try {
+            open()
+        } catch (_: ActivityNotFoundException) {
+            sms.alert(R.string.sms_backup_picker_error)
         }
     }
 

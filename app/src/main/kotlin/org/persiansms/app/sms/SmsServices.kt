@@ -42,6 +42,7 @@ import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
+import org.persiansms.app.data.sms.SpamSender
 import org.persiansms.app.data.sms.seekPages
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
@@ -55,7 +56,9 @@ internal class SmsServices private constructor(context: Context) {
     private val classificationLock = Mutex()
     val metadata = database.metadata()
     val provider = SmsProvider(context)
+    val backup = SmsBackup(context.contentResolver, provider, metadata, access, classificationLock)
     val contacts = SmsContacts(context)
+    val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
@@ -245,6 +248,36 @@ internal class SmsServices private constructor(context: Context) {
     suspend fun singleThreadSim(threadId: Long): Int? =
         provider.singleThreadSim(threadId, metadata::archivedIds)
 
+    private suspend fun hasSpamSender(address: String): Boolean =
+        spamSenderKey(address)?.let { metadata.hasSpamSender(it) } == true
+
+    suspend fun setSpamSender(address: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        val sender = requireNotNull(spamSenderKey(address))
+        classificationLock.withLock {
+            check(access.snapshot().read)
+            database.withTransaction {
+                if (enabled) metadata.addSpamSender(SpamSender(sender)) else metadata.removeSpamSender(sender)
+                val through = provider.latestSmsId()
+                val now = System.currentTimeMillis()
+                var after = 0L
+                while (after < through) {
+                    val page = provider.senderPositions(after, through, 100)
+                    if (page.isEmpty()) break
+                    val matching = page.filter { spamSenderKey(it.second) == sender }.map { it.first }
+                    if (matching.isNotEmpty()) {
+                        if (enabled) {
+                            metadata.archiveAll(matching.map { ArchivedMessage(it.smsId, now, it.smsDate, ArchivedMessage.SENDER_RULE) })
+                        } else {
+                            metadata.unarchiveSenderRows(matching.map(ArchivedPosition::smsId))
+                        }
+                    }
+                    after = page.last().first.smsId
+                }
+            }
+        }
+        notifications.reconcile()
+    }
+
     suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
         val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
         val now = System.currentTimeMillis()
@@ -261,7 +294,11 @@ internal class SmsServices private constructor(context: Context) {
                     metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
                     eligible.map(SmsMessageRow::id)
                 } else {
-                    positions.map(ArchivedPosition::smsId).also { metadata.restore(it) }
+                    provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values
+                        .filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id).also {
+                            allMoved = allMoved && it.size == positions.size
+                            if (it.isNotEmpty()) metadata.restore(it)
+                        }
                 }
                 movedCount += ids.size
                 if (firstMoved == null) firstMoved = ids.firstOrNull()
@@ -291,7 +328,8 @@ internal class SmsServices private constructor(context: Context) {
                     adaptiveSpam.recordManual(moved, spam = true)
                     adaptiveSpam.learnFrom(provider.incomingMessages(moved).values, spam = true)
                 } else {
-                    val restoredIds = rows.map(SmsMessageRow::id)
+                    val restoredIds = rows.filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id)
+                    if (restoredIds.isEmpty()) continue
                     metadata.restore(restoredIds)
                     adaptiveSpam.recordManual(restoredIds, spam = false)
                     adaptiveSpam.learnFrom(provider.incomingMessages(restoredIds).values, spam = false)
