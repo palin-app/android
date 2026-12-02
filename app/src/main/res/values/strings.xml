@@ -294,9 +294,11 @@
     <string name="sms_recipient">Phone number</string>
     <string name="sms_body_label">Write a message</string>
     <string name="sms_choose_emoji">Choose an emoji</string>
-    <string name="sms_close_emoji">Done</string>
     <string name="sms_emoji_open_keyboard">Device keyboard</string>
-    <string name="sms_emoji_picker_hint">Tap to add. Touch and hold for variants.</string>
+    <string name="sms_emoji_hide_picker">Hide emoji picker</string>
+    <string name="sms_search_emoji">Search emoji</string>
+    <string name="sms_emoji_clear_search">Clear emoji search</string>
+    <string name="sms_emoji_no_results">No emoji found</string>
     <string name="sms_send">Send</string>
     <string name="sms_draft">Draft</string>
     <string name="sms_sending">Sending</string>

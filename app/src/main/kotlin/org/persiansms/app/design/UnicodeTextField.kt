@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,17 @@ import kotlinx.coroutines.flow.first
 internal enum class InputKind { Message, Search, Phone, Name }
 
 @Composable
+internal fun rememberUnicodeEditing(value: String): MutableState<TextFieldValue> =
+    rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(value, TextRange(value.length)))
+    }
+
+internal fun TextFieldValue.insertAtSelection(inserted: String): TextFieldValue {
+    val start = selection.min
+    return TextFieldValue(text.replaceRange(start, selection.max, inserted), TextRange(start + inserted.length))
+}
+
+@Composable
 internal fun UnicodeTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -62,6 +74,7 @@ internal fun UnicodeTextField(
     autoFocus: Boolean = false,
     composerColor: Color? = null,
     composerInk: Color? = null,
+    editingState: MutableState<TextFieldValue>? = null,
     trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
 ) {
     val fieldModifier = if (autoFocus && enabled) {
@@ -76,9 +89,7 @@ internal fun UnicodeTextField(
         }
         modifier.focusRequester(focus)
     } else modifier
-    var editing by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(value, TextRange(value.length)))
-    }
+    var editing by (editingState ?: rememberUnicodeEditing(value))
     val current = if (value == editing.text) editing else
         TextFieldValue(value, TextRange(value.length))
     SideEffect {
@@ -108,10 +119,7 @@ internal fun UnicodeTextField(
         {
             content { inserted ->
                 if (enabled) {
-                    val field = editing
-                    val start = field.selection.min
-                    val text = field.text.replaceRange(start, field.selection.max, inserted)
-                    edit(TextFieldValue(text, TextRange(start + inserted.length)))
+                    edit(editing.insertAtSelection(inserted))
                 }
             }
         }

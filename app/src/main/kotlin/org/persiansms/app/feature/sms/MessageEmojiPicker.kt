@@ -3,106 +3,111 @@ package org.persiansms.app.feature.sms
 import android.content.res.Configuration
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.emoji2.emojipicker.EmojiPickerView
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppDarkTheme
-import org.persiansms.app.design.SheetHeader
-import org.persiansms.app.design.SlidingSheet
+import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.primaryButtonColors
+import org.persiansms.app.design.UnicodeTextField
 
 @Composable
-internal fun MessageEmojiPicker(
-    enabled: Boolean,
-    onEmojiPicked: (String) -> Unit,
-    onKeyboardRequested: () -> Unit,
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    SmsIconButton(R.drawable.ic_emoji, R.string.sms_choose_emoji, {
-        keyboard?.hide()
-        expanded = true
-    }, enabled)
-    if (!expanded) return
-
-    SlidingSheet(onDismiss = { expanded = false }, maxWidth = 480.dp, showDragHandle = true) { interactive, dismissThen ->
-        val close = { dismissThen {} }
-        SheetHeader(R.string.sms_choose_emoji, onClose = close, enabled = interactive)
-        BoxWithConstraints(
-            Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = Space.medium),
-        ) {
-            val columns = ((maxWidth - Space.tiny * 2) / Space.touch).toInt().coerceIn(1, 9)
-            val showHint = maxHeight >= 340.dp
-            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                if (showHint) {
-                    Text(
-                        stringResource(R.string.sms_emoji_picker_hint),
-                        modifier = Modifier.padding(horizontal = Space.tiny),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+internal fun MessageEmojiPicker(onEmojiPicked: (String) -> Unit, onKeyboardRequested: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val searching = query.isNotBlank()
+    val catalog by produceState<List<EmojiSearchEntry>?>(null, context, searching) {
+        if (searching && value == null) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    loadEmojiSearch(context.assets)
+                } catch (_: IOException) {
+                    emptyList()
                 }
-                EmojiPickerGrid(
-                    columns = columns,
-                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth().height(336.dp),
-                    onPick = onEmojiPicked.takeIf { enabled && interactive },
-                )
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = close,
-                enabled = interactive,
-                modifier = Modifier.weight(1f).heightIn(min = Space.touch),
-                shape = MaterialTheme.shapes.medium,
-                colors = primaryButtonColors(),
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val shortWindow = LocalConfiguration.current.screenHeightDp < 480
+    val gridHeight = when {
+        keyboardVisible && shortWindow -> 52.dp
+        keyboardVisible || shortWindow -> 116.dp
+        else -> 232.dp
+    }
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(Space.small), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sms_close_emoji))
+                UnicodeTextField(
+                    query, { query = it.take(80) }, stringResource(R.string.sms_search_emoji),
+                    modifier = Modifier.weight(1f), kind = InputKind.Search,
+                    trailingIcon = if (query.isEmpty()) null else {
+                        { SmsIconButton(R.drawable.ic_close, R.string.sms_emoji_clear_search, { query = "" }) }
+                    },
+                )
+                if (keyboard != null) {
+                    SmsIconButton(R.drawable.ic_keyboard, R.string.sms_emoji_open_keyboard, onKeyboardRequested)
+                }
             }
-            if (keyboard != null) {
-                TextButton(
-                    onClick = { dismissThen(onKeyboardRequested) },
-                    enabled = enabled && interactive,
-                    modifier = Modifier.heightIn(min = Space.touch),
-                ) {
-                    Icon(painterResource(R.drawable.ic_keyboard), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(Space.small))
-                    Text(stringResource(R.string.sms_emoji_open_keyboard), textAlign = TextAlign.Center)
+            BoxWithConstraints(Modifier.fillMaxWidth().height(gridHeight)) {
+                val columns = (maxWidth / Space.touch).toInt().coerceIn(1, 9)
+                if (searching) {
+                    key(query) {
+                        val results by produceState<List<EmojiSearchEntry>?>(null, catalog) {
+                            val entries = catalog ?: return@produceState
+                            value = withContext(Dispatchers.Default) { entries.searchEmoji(query) }
+                        }
+                        EmojiSearchResults(results, columns, onEmojiPicked)
+                    }
+                } else {
+                    EmojiPickerGrid(columns, onEmojiPicked)
                 }
             }
         }
@@ -110,37 +115,55 @@ internal fun MessageEmojiPicker(
 }
 
 @Composable
-private fun EmojiPickerGrid(columns: Int, modifier: Modifier, onPick: ((String) -> Unit)?) {
-    val pickEmoji by rememberUpdatedState(onPick)
-    val dark = LocalAppDarkTheme.current
-    val theme = if (dark) {
-        R.style.ThemeOverlay_PersianSms_EmojiPicker_Dark
-    } else {
-        R.style.ThemeOverlay_PersianSms_EmojiPicker_Light
-    }
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        key(theme) {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().padding(Space.tiny),
-                factory = { context ->
-                    val themedContext = ContextThemeWrapper(context, theme).apply {
-                        applyOverrideConfiguration(Configuration().apply {
-                            uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-                        })
-                    }
-                    EmojiPickerView(themedContext).apply {
-                        emojiGridColumns = columns
-                        setOnEmojiPickedListener { pickEmoji?.invoke(it.emoji) }
-                    }
-                },
-                update = { picker ->
-                    if (picker.emojiGridColumns != columns) picker.emojiGridColumns = columns
-                },
+private fun EmojiSearchResults(results: List<EmojiSearchEntry>?, columns: Int, onPick: (String) -> Unit) {
+    if (results.isNullOrEmpty()) {
+        Box(Modifier.fillMaxWidth().height(Space.touch), contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(if (results == null) R.string.app_loading else R.string.sms_emoji_no_results),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        return
+    }
+    val persian = LocalAppLocale.current.language == "fa"
+    LazyVerticalGrid(columns = GridCells.Fixed(columns)) {
+        items(results, key = { it.emoji }) { entry ->
+            Surface(
+                onClick = { onPick(entry.emoji) },
+                modifier = Modifier.size(Space.touch).semantics {
+                    contentDescription = if (persian) entry.persian.ifBlank { entry.english } else entry.english
+                },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Box(contentAlignment = Alignment.Center) { Text(entry.emoji, fontSize = 25.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmojiPickerGrid(columns: Int, onPick: (String) -> Unit) {
+    val pickEmoji by rememberUpdatedState(onPick)
+    val dark = LocalAppDarkTheme.current
+    val theme = if (dark) R.style.ThemeOverlay_PersianSms_EmojiPicker_Dark else R.style.ThemeOverlay_PersianSms_EmojiPicker_Light
+    key(theme) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                val themedContext = ContextThemeWrapper(context, theme).apply {
+                    applyOverrideConfiguration(Configuration().apply {
+                        uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                    })
+                }
+                EmojiPickerView(themedContext).apply {
+                    emojiGridColumns = columns
+                    setOnEmojiPickedListener { pickEmoji(it.emoji) }
+                }
+            },
+            update = { picker ->
+                if (picker.emojiGridColumns != columns) picker.emojiGridColumns = columns
+            },
+        )
     }
 }

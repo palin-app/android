@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.sms
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -58,7 +60,9 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.chatPalette
+import org.persiansms.app.design.insertAtSelection
 import org.persiansms.app.design.pressFeedback
+import org.persiansms.app.design.rememberUnicodeEditing
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.sms.SmsSim
 
@@ -93,6 +97,9 @@ internal fun ComposeControls(
     val messageFocus = remember { FocusRequester() }
     val window = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
+    var emojiOpen by rememberSaveable { mutableStateOf(false) }
+    val bodyEditing = rememberUnicodeEditing(draft.body)
+    BackHandler(enabled = emojiOpen && editingMessage) { emojiOpen = false }
     var keyboardRequested by remember { mutableStateOf(false) }
     LaunchedEffect(keyboardRequested, editingMessage, window) {
         if (!keyboardRequested) return@LaunchedEffect
@@ -137,7 +144,18 @@ internal fun ComposeControls(
                 inComposer = true,
                 composerColor = customColor,
                 composerInk = customInk,
-                trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) { keyboardRequested = true } },
+                editingState = bodyEditing,
+                trailingIcon = {
+                    SmsIconButton(
+                        R.drawable.ic_emoji,
+                        if (emojiOpen) R.string.sms_emoji_hide_picker else R.string.sms_choose_emoji,
+                        onClick = {
+                            emojiOpen = !emojiOpen
+                            if (emojiOpen) keyboard?.hide()
+                        },
+                        enabled = editingMessage,
+                    )
+                },
             )
             val interactions = remember { MutableInteractionSource() }
             val busy = showLoadingFeedback(state.sending)
@@ -170,6 +188,19 @@ internal fun ComposeControls(
                     }
                 }
             }
+        }
+        if (emojiOpen && editingMessage) {
+            MessageEmojiPicker(
+                onEmojiPicked = { emoji ->
+                    val next = bodyEditing.value.insertAtSelection(emoji)
+                    bodyEditing.value = next
+                    onAction(SmsAction.EditBody(next.text))
+                },
+                onKeyboardRequested = {
+                    emojiOpen = false
+                    keyboardRequested = true
+                },
+            )
         }
         if (!state.access.sims) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
