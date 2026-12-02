@@ -52,6 +52,7 @@ internal data class BulkUnsubscribeUiState(
     val assignments: Map<Int, SmsSimIdentity> = emptyMap(),
     val assignmentSources: Map<Int, Int> = emptyMap(),
     val available: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
+    val recommended: Set<UnsubscribeDestination> = emptySet(),
     val eligibleBySim: Map<Int, Int> = emptyMap(),
     val rows: List<UnsubscribeRecipient>? = null,
     val previews: Map<UnsubscribeMatch, UnsubscribeMessage>? = null,
@@ -61,6 +62,7 @@ internal data class BulkUnsubscribeUiState(
     val inspection: UnsubscribeInspection? = null,
 ) {
     val eligibleCount: Int get() = available.size
+    val canClearSelection: Boolean get() = selected.isNotEmpty() && selected.keys.containsAll(recommended)
 
     fun routeFor(source: Int): SmsSimIdentity? = activeSims[source]?.identity ?: assignments[source]
 
@@ -85,6 +87,7 @@ internal class BulkUnsubscribeUiModel(
     private val pages = mutableListOf(startOfList)
     private var messagePages = listOf<SmsKey?>(null)
     private var catalog = emptyList<UnsubscribeSelection>()
+    private val selectionOverrides = mutableMapOf<UnsubscribeDestination, Boolean>()
     private var observing: Job? = null
     private var reviewing: Job? = null
     private var counting: Job? = null
@@ -124,6 +127,7 @@ internal class BulkUnsubscribeUiModel(
 
     private fun open() {
         if (state.value.open) return
+        selectionOverrides.clear()
         mutableState.update { withRouting(it.copy(open = true, assignments = emptyMap(), error = false)) }
         observing = scope.launch {
             try {
@@ -168,8 +172,8 @@ internal class BulkUnsubscribeUiModel(
                 mutableState.update { it.copy(error = true) }
             } finally {
                 mutableState.update { it.copy(scanning = false) }
-                if (state.value.open) {
-                    if (state.value.scanned) observeCounts()
+                if (state.value.open && state.value.scanned) {
+                    observeCounts()
                     observePage()
                 }
             }
@@ -195,12 +199,16 @@ internal class BulkUnsubscribeUiModel(
                 if (approval.destination !in this || row.sourceSim == sim.id) put(approval.destination, approval)
             }
         }
+        val recommended = available.values.asSequence()
+            .filter { it.selection.recommended && it.selection.sourceSim == it.sim.id }
+            .mapTo(mutableSetOf(), UnsubscribeApproval::destination)
         return state.copy(
             assignmentSources = catalog.asSequence().filter { it.sourceSim !in state.activeSims }
                 .groupingBy { it.sourceSim }.eachCount(),
             available = available,
+            recommended = recommended,
             eligibleBySim = available.keys.groupingBy { it.sim }.eachCount(),
-            selected = state.selected.filter { (destination, approval) -> available[destination] == approval },
+            selected = available.filterKeys { selectionOverrides[it] ?: (it in recommended) },
         )
     }
 
@@ -281,18 +289,21 @@ internal class BulkUnsubscribeUiModel(
         val row = current.rows?.firstOrNull { it.key == source && it.selectable } ?: return
         val destination = current.destinationFor(row) ?: return
         val approval = current.available[destination] ?: return
-        val selected = if (destination in current.selected) current.selected - destination
-        else current.selected + (destination to approval)
-        mutableState.update { it.copy(selected = selected) }
+        val selected = destination !in current.selected
+        selectionOverrides[destination] = selected
+        mutableState.update {
+            it.copy(selected = if (selected) it.selected + (destination to approval) else it.selected - destination)
+        }
     }
 
     private fun toggleAll() {
         val current = state.value
         if (!canSelect(current)) return
-        if (current.eligibleCount > 0 && current.selected.size == current.eligibleCount) {
-            mutableState.update { it.copy(selected = emptyMap()) }
+        if (current.canClearSelection) {
+            clearSelection()
             return
         }
+        if (current.recommended.isEmpty()) return
         operation {
             val selection = repository.selectAll()
             catalog = selection.recipients
@@ -300,12 +311,19 @@ internal class BulkUnsubscribeUiModel(
                 resetPages()
                 if (state.value.open) observePage()
             }
-            mutableState.update {
-                val routed = withRouting(it.copy(summary = selection.refreshed ?: it.summary))
-                routed.copy(selected = routed.available)
+            val currentState = mutableState.value
+            val routed = withRouting(currentState.copy(summary = selection.refreshed ?: currentState.summary))
+            for (destination in routed.recommended) {
+                if (selectionOverrides[destination] == false) selectionOverrides.remove(destination)
             }
+            mutableState.value = routed.copy(selected = routed.selected + routed.available.filterKeys { it in routed.recommended })
             true
         }
+    }
+
+    private fun clearSelection() {
+        for (destination in state.value.available.keys) selectionOverrides[destination] = false
+        mutableState.update { it.copy(selected = emptyMap()) }
     }
 
     private fun start(reviewed: List<UnsubscribeApproval>) {
@@ -313,7 +331,7 @@ internal class BulkUnsubscribeUiModel(
         if (!canSelect(current) || reviewed.isEmpty() || current.selected.values.toList() != reviewed) return
         operation {
             repository.start(reviewed).also { started ->
-                if (started) mutableState.update { it.copy(selected = emptyMap()) }
+                if (started) clearSelection()
             }
         }
     }
@@ -373,7 +391,7 @@ internal class BulkUnsubscribeUiModel(
         closeInspection()
         operation {
             repository.start(listOf(UnsubscribeApproval(selection, sim)), individual = row).also { started ->
-                if (started) mutableState.update { it.copy(selected = emptyMap()) }
+                if (started) clearSelection()
             }
         }
     }

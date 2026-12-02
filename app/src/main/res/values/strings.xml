@@ -288,7 +288,7 @@
     <string name="mms_preview">View multimedia message</string>
     <string name="mms_preview_unavailable">This multimedia message cannot be displayed. You can save the original file.</string>
     <string name="sms_unsubscribe_title">Bulk Unsubscribe</string>
-    <string name="sms_unsubscribe_description">Review numbers that ask you to reply with 11. Replies use the SIM that received each message when it can be verified.</string>
+    <string name="sms_unsubscribe_description">Promotional numbers are selected automatically. Review unselected numbers before selecting them. The unsubscribe reply is sent from the SIM that received the message.</string>
     <string name="sms_unsubscribe_access">Sending requires PersianSMS to be the default SMS app with SMS permissions.</string>
     <string name="sms_unsubscribe_scan">Scan SMS history</string>
     <string name="sms_unsubscribe_rescan">Scan again</string>
@@ -310,7 +310,7 @@
         <item quantity="other">%1$s messages</item>
     </plurals>
     <string name="sms_unsubscribe_recipients">Recipients</string>
-    <string name="sms_unsubscribe_select_all">Select all eligible</string>
+    <string name="sms_unsubscribe_select_all">Select all recommended</string>
     <string name="sms_unsubscribe_clear_all">Clear selection</string>
     <string name="sms_unsubscribe_previous">Previous</string>
     <string name="sms_unsubscribe_next">Next</string>
@@ -354,12 +354,7 @@
     <string name="sms_unsubscribe_older_messages">Older messages</string>
     <string name="sms_unsubscribe_instruction_source">Original sender</string>
     <string name="sms_unsubscribe_instruction_destination">Destination for this SMS</string>
-    <string name="sms_unsubscribe_individual_required">Different destination. Individual confirmation required.</string>
     <string name="sms_unsubscribe_individual_warning">Send one SMS with the text 11 to this destination from %1$s. Your carrier may charge, including a premium rate.</string>
-    <string name="sms_unsubscribe_ambiguous">Ambiguous instruction. Available for review.</string>
-    <string name="sms_unsubscribe_alternative">Uses a different code or a link.</string>
-    <string name="sms_unsubscribe_invalid">This instruction has an invalid or unsupported reply destination.</string>
-    <string name="sms_unsubscribe_mixed_use">The sender or destination also appears in verification, banking, or service messages.</string>
     <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
     <string name="sms_unsubscribe_skipped">Skipped</string>
     <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>
@@ -377,5 +372,4 @@
     <string name="sms_unsubscribe_excluded_no_reply">No reply allowed</string>
     <string name="sms_unsubscribe_excluded_invalid">Invalid destination</string>
     <string name="sms_unsubscribe_selected">Selected</string>
-    <string name="sms_unsubscribe_no_reply">The instruction conflicts with a no-reply notice.</string>
 </resources>

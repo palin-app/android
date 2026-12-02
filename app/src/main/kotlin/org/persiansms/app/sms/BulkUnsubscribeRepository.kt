@@ -24,10 +24,10 @@ import org.persiansms.app.data.sms.UnsubscribeCandidate
 import org.persiansms.app.data.sms.UnsubscribeMatch
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.data.sms.UnsubscribeSelection
-import org.persiansms.app.data.sms.UnsubscribeServiceSender
+import org.persiansms.app.data.sms.UnsubscribeSenderEvidence
 import org.persiansms.app.data.sms.UnsubscribeSource
+import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
-import org.persiansms.app.sms.classification.ProtectionSignal
 import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.UUID
 
@@ -133,7 +133,7 @@ internal class BulkUnsubscribeRepository(
         database.withTransaction {
             dao.clearCandidates()
             dao.clearMatches()
-            dao.clearServiceSenders()
+            dao.clearSenderEvidence()
         }
         val rawSenders = hashSetOf<String>()
         var scanned = 0
@@ -150,8 +150,9 @@ internal class BulkUnsubscribeRepository(
             after = page.last().id
         }
         database.withTransaction {
-            dao.markMixedUse()
-            dao.clearServiceSenders()
+            dao.excludeNonPromotionalCandidates()
+            dao.removeExcludedMatches()
+            dao.recommendPromotionalCandidates()
         }
         scannedThrough = through
         return UnsubscribeScanSummary(scanned, matching, rawSenders.size)
@@ -274,15 +275,22 @@ internal class BulkUnsubscribeRepository(
         val matches = mutableListOf<UnsubscribeCandidate>()
         val confirmations = mutableListOf<Pair<ScanSms, String>>()
         var matchingMessages = 0
-        val sourceKeys = page.mapNotNull { unsubscribeSenderKey(it.address) }.toSet()
-        val knownServiceSenders = if (sourceKeys.isEmpty()) emptySet() else dao.serviceSenders(sourceKeys).toSet()
-        val serviceSenders = mutableSetOf<String>()
+        val evidence = mutableMapOf<UnsubscribeSource, UnsubscribeSenderEvidence>()
         for (row in page) {
             val source = unsubscribeSenderKey(row.address).orEmpty()
-            if (source.isNotEmpty() && source !in knownServiceSenders && source !in serviceSenders && hasServiceEvidence(row)) {
-                serviceSenders += source
-            }
             val sim = row.sim ?: -1
+            if (source.isNotEmpty()) {
+                val key = UnsubscribeSource(sim, source)
+                val prior = evidence[key]
+                val decision = OfflineMessageClassifier.classifyOrNull(row.body, row.address)
+                val promotional = decision?.archive == true
+                evidence[key] = UnsubscribeSenderEvidence(
+                    sim, source,
+                    promotional = prior?.promotional == true || promotional ||
+                        decision?.classification == Classification.MIXED_SERVICE_PROMOTION,
+                    other = prior?.other == true || !promotional,
+                )
+            }
             if (row.sim != null && confirmsUnsubscribe(row.body)) {
                 unsubscribeAddress(row.address)?.let { confirmations += row to unsubscribeRecipient(it) }
             }
@@ -293,9 +301,16 @@ internal class BulkUnsubscribeRepository(
             }
             matches += instructions.map { candidate(row, sim, source, it) }.distinctBy(UnsubscribeCandidate::recipient)
         }
-        if (matches.isEmpty() && confirmations.isEmpty() && serviceSenders.isEmpty()) return matchingMessages
+        if (matches.isEmpty() && confirmations.isEmpty() && evidence.isEmpty()) return matchingMessages
         database.withTransaction {
-            if (serviceSenders.isNotEmpty()) dao.saveServiceSenders(serviceSenders.map(::UnsubscribeServiceSender))
+            for ((sim, rows) in evidence.values.groupBy(UnsubscribeSenderEvidence::sim)) {
+                val keys = rows.mapTo(mutableSetOf(), UnsubscribeSenderEvidence::recipient)
+                val previous = dao.senderEvidence(sim, keys).associateBy(UnsubscribeSenderEvidence::recipient)
+                dao.saveSenderEvidence(rows.map { row ->
+                    val prior = previous[row.recipient]
+                    row.copy(promotional = row.promotional || prior?.promotional == true, other = row.other || prior?.other == true)
+                })
+            }
             if (matches.isNotEmpty()) {
                 dao.saveMatches(matches.map { UnsubscribeMatch(it.sim, it.recipient, it.sourceDate, it.sourceId) })
             }
@@ -340,9 +355,6 @@ internal class BulkUnsubscribeRepository(
             source, row.address, row.id, row.date, result.span.first, result.span.last + 1, kind,
         )
     }
-
-    private fun hasServiceEvidence(row: ScanSms): Boolean =
-        OfflineMessageClassifier.classifyOrNull(row.body, row.address)?.protection?.any { it in serviceSignals } == true
 
     private suspend fun runBatch(token: String) {
         while (true) {
@@ -457,9 +469,6 @@ internal class BulkUnsubscribeRepository(
         const val SEND_INTERVAL = 1_000L
         const val SENT_TIMEOUT = 120_000L
         val openStates = setOf("running", "paused", "stopped")
-        val serviceSignals = setOf(
-            ProtectionSignal.AUTHENTICATION, ProtectionSignal.FINANCIAL, ProtectionSignal.SECURITY, ProtectionSignal.SERVICE,
-        )
     }
 }
 

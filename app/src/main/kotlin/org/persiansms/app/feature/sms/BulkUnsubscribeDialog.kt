@@ -202,10 +202,9 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                                 modifier = Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            if (bulk.eligibleCount > 0) {
-                                val allSelected = bulk.selected.size == bulk.eligibleCount
+                            if (bulk.recommended.isNotEmpty() || bulk.canClearSelection) {
                                 TextButton(onClick = { onAction(Unsubscribe.ToggleAll) }, enabled = canSelect) {
-                                    Text(stringResource(if (allSelected) R.string.sms_unsubscribe_clear_all else R.string.sms_unsubscribe_select_all))
+                                    Text(stringResource(if (bulk.canClearSelection) R.string.sms_unsubscribe_clear_all else R.string.sms_unsubscribe_select_all))
                                 }
                             }
                         }
@@ -286,7 +285,6 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         items(approvals, key = { "approval-${it.sim.id}-${it.selection.destinationKey}" }) { approval ->
                             Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                                 UnsubscribeAddress(approval.selection.address)
-                                if (approval.selection.mixedUse) MixedUseWarning()
                             }
                         }
                     }
@@ -762,16 +760,6 @@ private fun UnsubscribeRecipientRow(
                     }
                 }
                 UnsubscribeAttemptDetails(row, sims, latest?.sim, assigned?.id)
-                if (row.mixedUse) MixedUseWarning()
-                val issue = when (row.kind) {
-                    "individual" -> R.string.sms_unsubscribe_individual_required
-                    "ambiguous" -> R.string.sms_unsubscribe_ambiguous
-                    "alternative" -> R.string.sms_unsubscribe_alternative
-                    "no_reply" -> R.string.sms_unsubscribe_no_reply
-                    "invalid" -> R.string.sms_unsubscribe_invalid
-                    else -> null
-                }
-                if (issue != null) UnsubscribeCardDetail(stringResource(issue))
             }
             if (row.sourceId != null) {
                 HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
@@ -918,7 +906,6 @@ private fun UnsubscribeInspectionScreen(
                         ) {
                             Text(stringResource(R.string.sms_unsubscribe_instruction_destination), style = MaterialTheme.typography.labelLarge)
                             UnsubscribeAddress(row.address)
-                            if (row.mixedUse) MixedUseWarning()
                             if (row.individual) {
                                 Text(
                                     if (routeValid) {
@@ -1109,11 +1096,6 @@ private fun UnsubscribeMessageBody(
         overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
         onTextLayout = onTextLayout,
     )
-}
-
-@Composable
-private fun MixedUseWarning() {
-    Text(stringResource(R.string.sms_unsubscribe_mixed_use), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

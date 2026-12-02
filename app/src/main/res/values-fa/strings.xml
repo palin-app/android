@@ -288,7 +288,7 @@
     <string name="mms_preview">نمایش پیام چندرسانه‌ای</string>
     <string name="mms_preview_unavailable">این پیام چندرسانه‌ای قابل نمایش نیست. می‌توانید فایل اصلی را ذخیره کنید.</string>
     <string name="sms_unsubscribe_title">لغو گروهی پیامک‌ها</string>
-    <string name="sms_unsubscribe_description">شماره‌هایی را بررسی کنید که برای لغو پیامک‌ها از شما خواسته‌اند ۱۱ بفرستید. اگر سیم‌کارت دریافت پیام مشخص باشد، پاسخ از همان سیم‌کارت فرستاده می‌شود.</string>
+    <string name="sms_unsubscribe_description">شماره‌های تبلیغاتی به‌صورت خودکار انتخاب شده‌اند. شماره‌های انتخاب‌نشده را قبل از انتخاب بررسی کنید. درخواست لغو از همان سیم‌کارتی ارسال می‌شود که پیامک را دریافت کرده است.</string>
     <string name="sms_unsubscribe_access">برای ارسال، PersianSMS باید برنامه پیش‌فرض پیامک باشد و مجوزهای پیامک را داشته باشد.</string>
     <string name="sms_unsubscribe_scan">بررسی تاریخچه پیامک‌ها</string>
     <string name="sms_unsubscribe_rescan">بررسی دوباره</string>
@@ -310,7 +310,7 @@
         <item quantity="other">%1$s پیامک</item>
     </plurals>
     <string name="sms_unsubscribe_recipients">شماره‌ها</string>
-    <string name="sms_unsubscribe_select_all">انتخاب همه واجد شرایط</string>
+    <string name="sms_unsubscribe_select_all">انتخاب همه شماره‌های پیشنهادی</string>
     <string name="sms_unsubscribe_clear_all">پاک کردن انتخاب‌ها</string>
     <string name="sms_unsubscribe_previous">قبلی</string>
     <string name="sms_unsubscribe_next">بعدی</string>
@@ -354,12 +354,7 @@
     <string name="sms_unsubscribe_older_messages">پیامک‌های قدیمی‌تر</string>
     <string name="sms_unsubscribe_instruction_source">فرستنده اصلی</string>
     <string name="sms_unsubscribe_instruction_destination">مقصد این پیامک</string>
-    <string name="sms_unsubscribe_individual_required">برای ارسال به این مقصد، تأیید جداگانه لازم است.</string>
     <string name="sms_unsubscribe_individual_warning">از %1$s یک پیامک با متن ۱۱ به این مقصد ارسال می‌شود. اپراتور ممکن است هزینه بگیرد و مقصد تعرفه ویژه داشته باشد.</string>
-    <string name="sms_unsubscribe_ambiguous">دستور مبهم است و می‌توانید آن را بررسی کنید.</string>
-    <string name="sms_unsubscribe_alternative">این دستور از کد دیگری یا پیوند استفاده می‌کند.</string>
-    <string name="sms_unsubscribe_invalid">مقصد پاسخ این دستور نامعتبر یا پشتیبانی‌نشده است.</string>
-    <string name="sms_unsubscribe_mixed_use">فرستنده یا مقصد در پیامک‌های تأیید هویت، بانکی یا خدماتی هم دیده شده است.</string>
     <string name="sms_unsubscribe_excerpt_unavailable">پیامک اصلی در دسترس نیست یا تغییر کرده است.</string>
     <string name="sms_unsubscribe_skipped">ارسال نشد</string>
     <string name="sms_unsubscribe_stop_verification">بررسی تاریخچه پیامک‌ها کامل نشد. بقیه صف را لغو کنید و تاریخچه را دوباره بررسی کنید.</string>
@@ -377,5 +372,4 @@
     <string name="sms_unsubscribe_excluded_no_reply">پاسخ غیرمجاز</string>
     <string name="sms_unsubscribe_excluded_invalid">مقصد نامعتبر</string>
     <string name="sms_unsubscribe_selected">انتخاب‌شده</string>
-    <string name="sms_unsubscribe_no_reply">در این پیام هم دستور لغو آمده و هم از شما خواسته شده پاسخ ندهید.</string>
 </resources>
