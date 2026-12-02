@@ -17,6 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
@@ -31,23 +35,49 @@ import org.persiansms.app.sms.spamSenderKey
 @Composable
 internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val enabled = state.access.read && !state.backupBusy
+    val colors = MaterialTheme.colorScheme
     var confirmImport by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        Text(stringResource(R.string.sms_backup_title), style = MaterialTheme.typography.titleSmall)
-        AppPanel {
-            DestinationRow(R.string.sms_backup_all, R.string.sms_backup_export_note, R.drawable.ic_copy, enabled) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+        Text(
+            stringResource(R.string.sms_backup_title),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        AppPanel(color = colors.surfaceContainer) {
+            DestinationRow(R.string.sms_backup_all, null, R.drawable.ic_copy, enabled) {
                 onAction(SmsAction.PickBackupDestination(spamOnly = false))
             }
             AppPanelDivider()
             DestinationRow(R.string.sms_backup_spam, null, R.drawable.ic_spam, enabled) {
                 onAction(SmsAction.PickBackupDestination(spamOnly = true))
             }
-            AppPanelDivider()
+        }
+        AppPanel {
             DestinationRow(R.string.sms_backup_import, R.string.sms_backup_import_note, R.drawable.ic_inbox, enabled && state.access.held) {
                 confirmImport = true
             }
-            if (state.backupBusy) InlineLoadingProgress(loading = true, Modifier.padding(horizontal = Space.medium))
-            state.backupResult?.let { result ->
+        }
+        Text(
+            stringResource(R.string.sms_backup_export_note),
+            modifier = Modifier.padding(horizontal = Space.small),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (state.backupBusy) {
+            AppPanel(color = colors.secondaryContainer) {
+                Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                    Text(
+                        stringResource(R.string.sms_backup_working),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = colors.onSecondaryContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    InlineLoadingProgress(loading = true)
+                }
+            }
+        }
+        state.backupResult?.let { result ->
+            AppPanel(color = if (result.failed) colors.errorContainer else colors.secondaryContainer) {
                 val count = localizedNumber(result.messages)
                 val duplicates = localizedNumber(result.duplicates)
                 val feedback = when {
@@ -57,8 +87,8 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                     else -> stringResource(R.string.sms_backup_export_complete, count)
                 }
                 Text(
-                    feedback, Modifier.padding(Space.medium),
-                    color = if (result.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    feedback, Modifier.padding(Space.medium).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (result.failed) colors.onErrorContainer else colors.onSecondaryContainer,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

@@ -19,7 +19,8 @@
     <string name="sms_backup_title">SMS backup</string>
     <string name="sms_backup_all">Export all SMS</string>
     <string name="sms_backup_spam">Export spam only</string>
-    <string name="sms_backup_export_note">The file contains message text and is unencrypted.</string>
+    <string name="sms_backup_export_note">Backups are saved as unencrypted .smsbackup files.</string>
+    <string name="sms_backup_working">Working with the backup file…</string>
     <string name="sms_backup_import">Restore SMS from a file</string>
     <string name="sms_backup_import_note">Add messages from a PersianSMS backup.</string>
     <string name="sms_backup_import_confirm">Messages from the file will be added to your SMS history. Existing matches will be skipped. PersianSMS needs to be the default SMS app to restore messages.</string>

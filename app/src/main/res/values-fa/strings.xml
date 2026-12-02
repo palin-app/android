@@ -19,7 +19,8 @@
     <string name="sms_backup_title">پشتیبان پیامک‌ها</string>
     <string name="sms_backup_all">خروجی همه پیامک‌ها</string>
     <string name="sms_backup_spam">خروجی فقط هرزنامه‌ها</string>
-    <string name="sms_backup_export_note">فایل شامل متن پیامک‌هاست و رمزگذاری نمی‌شود.</string>
+    <string name="sms_backup_export_note">فایل با پسوند \u2066.smsbackup\u2069 و بدون رمزگذاری ذخیره می‌شود.</string>
+    <string name="sms_backup_working">در حال پردازش فایل پشتیبان…</string>
     <string name="sms_backup_import">بازیابی پیامک از فایل</string>
     <string name="sms_backup_import_note">افزودن پیام‌ها از فایل پشتیبان پیام‌رسان</string>
     <string name="sms_backup_import_confirm">پیام‌های فایل به تاریخچه اضافه می‌شوند و پیام‌های تکراری رد می‌شوند. برای بازیابی، پیام‌رسان باید برنامه پیش‌فرض پیامک باشد.</string>
