@@ -26,9 +26,11 @@ internal enum class ThemeMode(val key: String) {
     Amoled("amoled"),
 }
 
+private val defaultTheme = ThemeMode.Dark
+
 internal data class AppSettings(
     val onboardingComplete: Boolean = false,
-    val theme: ThemeMode = ThemeMode.System,
+    val theme: ThemeMode = defaultTheme,
     val languageInitialized: Boolean = false,
     val messageTextScale: Float = 1f,
     val notifications: NotificationSettings = NotificationSettings(),
@@ -359,7 +361,7 @@ internal class SettingsRepository(
 
     private fun Preferences.toSettings(): AppSettings = AppSettings(
         onboardingComplete = this[onboardingKey] ?: false,
-        theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: ThemeMode.System,
+        theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: defaultTheme,
         languageInitialized = this[languageInitializedKey] ?: false,
         messageTextScale = this[messageTextScaleKey]?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange) ?: 1f,
         notifications = NotificationSettings(
