@@ -74,7 +74,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val contacts = services.contacts
     private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
     private var surface = SmsSurface.Other
-    private var foreground = false
+    private val foreground = MutableStateFlow(false)
     private val foregroundSurface = MutableStateFlow(SmsSurface.Other)
     private var pendingRecovery: Job? = null
     private var simLoad: Job? = null
@@ -206,6 +206,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
+        watchOpenedThread()
         watchDailyInbox()
         watchInboxUnread()
         observeThreadPreferences()
@@ -247,7 +248,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     fun setForeground(active: Boolean) {
-        foreground = active
+        foreground.value = active
         foregroundSurface.value = if (active) surface else SmsSurface.Other
         if (active) {
             contacts.invalidate()
@@ -369,7 +370,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SurfaceShown -> {
                 if (surface != action.surface) {
                     surface = action.surface
-                    foregroundSurface.value = if (foreground) surface else SmsSurface.Other
+                    foregroundSurface.value = if (foreground.value) surface else SmsSurface.Other
                     clearInboxSelection()
                     if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null) }
                 }
@@ -575,7 +576,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun observeSims(enabled: Boolean) {
-        if (!enabled || !foreground) {
+        if (!enabled || !foreground.value) {
             simLoad?.cancel()
             simLoad = null
             return
@@ -1208,10 +1209,28 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
+    private fun watchOpenedThread() = viewModelScope.launch {
+        state.combine(foreground) { snapshot, active ->
+            val thread = snapshot.route as? SmsRoute.Thread
+            if (active && snapshot.access.held && snapshot.access.read && thread != null) thread.id to thread.spam else null
+        }.distinctUntilChanged().collect { opened ->
+            val (threadId, spam) = opened ?: return@collect
+            try {
+                withContext(Dispatchers.IO) {
+                    services.markThreadRead(threadId, spam)
+                    if (!spam) services.notifications.reconcile()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_read_error)
+            }
+        }
+    }
+
     private fun markVisible(action: SmsAction.MessagesVisible) {
         val snapshot = state.value
         val thread = snapshot.route as? SmsRoute.Thread ?: return
-        if (!foreground || !snapshot.access.held || !snapshot.access.read || thread.id != action.threadId) return
+        if (!foreground.value || !snapshot.access.held || !snapshot.access.read || thread.id != action.threadId) return
         val unread = action.rows.filter(VisibleSms::unread).mapTo(HashSet(), VisibleSms::id)
         if (unread.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {

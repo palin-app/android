@@ -277,7 +277,12 @@ internal class SmsServices private constructor(context: Context) {
         }
     }
 
-    suspend fun markInboxThreadsRead(threads: Set<Long>) = classificationLock.withLock {
+    suspend fun markThreadRead(threadId: Long, spam: Boolean) = markThreadsRead(setOf(threadId), spam)
+
+    suspend fun markInboxThreadsRead(threads: Set<Long>) = markThreadsRead(threads, spam = false)
+
+    private suspend fun markThreadsRead(threads: Set<Long>, spam: Boolean) = classificationLock.withLock {
+        access.requireSmsWrite()
         val through = provider.latestSmsId()
         for (threadsBatch in threads.chunked(100)) {
             var after = 0L
@@ -286,7 +291,7 @@ internal class SmsServices private constructor(context: Context) {
                     .map(UnreadSms::id)
                 if (batch.isEmpty()) break
                 val archived = metadata.archivedIds(batch).toHashSet()
-                provider.markRead(batch.filterNot(archived::contains))
+                provider.markRead(batch.filter { (it in archived) == spam })
                 if (batch.size < 100) break
                 after = batch.last()
             }
