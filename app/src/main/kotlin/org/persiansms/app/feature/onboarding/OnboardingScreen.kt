@@ -104,6 +104,7 @@ internal fun OnboardingScreen(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
                             .padding(horizontal = Space.gutter, vertical = Space.medium),
                         verticalArrangement = Arrangement.spacedBy(Space.gutter, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (steps[page] == OnboardingStep.Access) {
                             PermissionsStep(
@@ -244,7 +245,11 @@ private fun PermissionsStep(
             },
         ),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.compact),
+    ) {
         if (needsMessages) {
             DetailRow(
                 icon = R.drawable.ic_mark,
