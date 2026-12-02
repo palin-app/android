@@ -27,16 +27,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
@@ -79,6 +90,21 @@ internal fun ComposeControls(
     val colors = MaterialTheme.colorScheme
     val customInk = customColor?.let { readableColor(it) }
     val editingMessage = !state.sending || state.canEditWhileSending
+    val messageFocus = remember { FocusRequester() }
+    val window = LocalWindowInfo.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var keyboardRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardRequested, editingMessage, window) {
+        if (!keyboardRequested) return@LaunchedEffect
+        if (editingMessage) {
+            snapshotFlow { window.isWindowFocused }.first { it }
+            if (messageFocus.requestFocus()) {
+                withFrameNanos {}
+                keyboard?.show()
+            }
+        }
+        keyboardRequested = false
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
             UnicodeTextField(
@@ -104,14 +130,14 @@ internal fun ComposeControls(
             UnicodeTextField(
                 value = draft.body,
                 onValueChange = { onAction(SmsAction.EditBody(it)) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).focusRequester(messageFocus),
                 label = stringResource(R.string.sms_body_label),
                 maxLines = 4,
                 enabled = editingMessage,
                 inComposer = true,
                 composerColor = customColor,
                 composerInk = customInk,
-                trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
+                trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) { keyboardRequested = true } },
             )
             val interactions = remember { MutableInteractionSource() }
             val busy = showLoadingFeedback(state.sending)

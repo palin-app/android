@@ -294,6 +294,8 @@
     <string name="sms_body_label">متن پیام</string>
     <string name="sms_choose_emoji">انتخاب ایموجی</string>
     <string name="sms_close_emoji">تمام</string>
+    <string name="sms_emoji_open_keyboard">کیبورد گوشی</string>
+    <string name="sms_emoji_picker_hint">برای افزودن روی ایموجی بزنید. برای دیدن مدل‌های دیگر، آن را نگه دارید.</string>
     <string name="sms_send">ارسال</string>
     <string name="sms_draft">پیش‌نویس</string>
     <string name="sms_sending">در حال ارسال</string>
