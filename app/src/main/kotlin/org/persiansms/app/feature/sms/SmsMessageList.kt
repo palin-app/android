@@ -24,7 +24,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +71,7 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
@@ -382,7 +382,7 @@ private fun MessageBubble(
                 ) {
                     SmsBubbleText(body, textScale)
                 }
-                DropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
                     if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_resend)) },

@@ -13,7 +13,7 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 
 Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history and send review open inside the sheet and preserve the recipient list position. Send review groups the approved selection by SIM and keeps confirmation in a fixed footer.
 
-The Conversations and Contacts overflow menus share a modal sheet for Spam and Settings. Shared navigation rows and headers keep these destinations consistent with Spam tools.
+The Conversations and Contacts overflow menus share a modal sheet for Spam and Settings. Shared navigation rows and headers keep these destinations consistent with Spam tools. Anchored dropdown menus use the shared `AppDropdownMenu` for their rounded surface without a border.
 
 On compact screens, bottom navigation floats above the Conversations and Contacts lists. The lists leave enough space at the end for the last row to scroll clear of the navigation.
 

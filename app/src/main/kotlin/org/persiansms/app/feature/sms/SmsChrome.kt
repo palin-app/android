@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.design.ActionSheet
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.DestinationRow
@@ -104,7 +104,7 @@ internal fun SmsMenu(items: List<SmsMenuItem>) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true })
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             items.forEach { item ->
                 DropdownMenuItem(
                     text = { Text(stringResource(item.label)) },

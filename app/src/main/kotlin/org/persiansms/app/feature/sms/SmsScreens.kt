@@ -13,7 +13,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -46,7 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -97,7 +95,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -113,6 +110,7 @@ import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
@@ -883,15 +881,7 @@ private fun InboxFolderTab(
     val colors = MaterialTheme.colorScheme
     Box {
         InboxTab(folder, folder, selected, enabled, modifier, onLongClick = { menuOpen = true }, onClick = onSelect)
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            modifier = Modifier.widthIn(min = 208.dp, max = 288.dp),
-            offset = DpOffset(0.dp, Space.tiny),
-            shape = MaterialTheme.shapes.large,
-            containerColor = colors.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colors.outlineVariant),
-        ) {
+        AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             Text(
                 folder,
                 modifier = Modifier.padding(horizontal = Space.medium, vertical = Space.small).semantics { heading() },
@@ -1068,7 +1058,7 @@ private fun SpamMessageListRow(
                 }
                 Box {
                     SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_not_spam)) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },

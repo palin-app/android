@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
@@ -655,7 +655,7 @@ private fun UnsubscribeSimAssignment(
                 )
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (assigned != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.sms_unsubscribe_clear_sim)) },

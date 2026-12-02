@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
@@ -54,7 +54,7 @@ internal fun InboxConversationMenu(
     val target = conversation.inboxTarget()
     val muted = target.threadId in state.inboxPreferences?.muted.orEmpty()
     val blocked = state.inboxBlocked?.takeIf { it.first == target.threadId }?.second
-    DropdownMenu(expanded, onDismissRequest = onDismiss) {
+    AppDropdownMenu(expanded, onDismissRequest = onDismiss) {
         val apply: (InboxOperation) -> Unit = {
             onDismiss()
             onAction(SmsAction.ApplyInboxOperation(it, target))
@@ -132,7 +132,7 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (
                     )
                     Box {
                         SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
-                        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                             InboxOperationItem(InboxOperation.Read, state, apply)
                             InboxOperationItem(InboxOperation.Unread, state, apply)
                             val pinned = state.inboxPreferences?.pinned.orEmpty()
