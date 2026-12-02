@@ -70,7 +70,6 @@
     <string name="sms_spam_tools_learning_on">Learning is on</string>
     <string name="sms_spam_tools_learning_off">Learning is off</string>
     <string name="sms_spam_open_conversation">Open conversation</string>
-    <string name="sms_spam_message_timestamp">%1$s · %2$s</string>
     <string name="sms_scan_menu_description">Find promotions in older messages</string>
     <string name="sms_adaptive_menu_description">Manage how Spam learns from your corrections</string>
     <string name="sms_unsubscribe_menu_description">Send opt-out requests to promotional senders</string>

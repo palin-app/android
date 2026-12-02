@@ -551,14 +551,33 @@ private fun ConversationList(
                         val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
                         formatter.format(Date(timestamp))
                     }
+                    val previous = visibleIndices.getOrNull(index - 1)?.let(page::get)
                     if (conversation.individual) {
-                        SpamMessageListRow(
-                            message, contact, date, clock, textScale, textCache, !state.threadActionRunning,
-                            onAction, modifier = itemMotion,
-                        )
+                        val previousDate = previous?.takeIf { it.individual }?.latest?.date
+                        val startsDay = remember(calendar, timestamp, previousDate) {
+                            calendar.timeInMillis = timestamp
+                            val day = calendar.get(Calendar.JULIAN_DAY)
+                            previousDate == null || calendar.run {
+                                timeInMillis = previousDate
+                                get(Calendar.JULIAN_DAY) != day
+                            }
+                        }
+                        Column(itemMotion) {
+                            if (startsDay) {
+                                Text(
+                                    date,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = Space.compact).semantics { heading() },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            SpamMessageListRow(
+                                message, contact, clock, textScale, textCache, !state.threadActionRunning, onAction,
+                            )
+                        }
                         return@items
                     }
-                    val previous = visibleIndices.getOrNull(index - 1)?.let(page::get)
                     val next = visibleIndices.getOrNull(index + 1)?.let(page::get)
                     val sectionGap = previous != null && previous.pinned != conversation.pinned
                     val startsSection = sectionGap || index == 0 && conversations.loadState.prepend.endOfPaginationReached
@@ -1042,46 +1061,36 @@ private fun InboxTab(
 private fun SpamMessageListRow(
     message: SmsMessageRow,
     contact: SmsContact?,
-    date: String,
     clock: LocalizedDateFormat,
     textScale: Float,
     textCache: SmsTextCache,
     restoreEnabled: Boolean,
     onAction: (SmsAction) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.large
+    val bubble = conversationBubbleColors(ConversationStyle(), incoming = true)
     var menuOpen by remember(message.id) { mutableStateOf(false) }
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(bottom = Space.small).clip(shape).combinedClickable(
-            onClickLabel = stringResource(R.string.sms_spam_open_conversation),
-            onLongClickLabel = stringResource(R.string.sms_message_actions),
-            onLongClick = { menuOpen = true },
-            onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
-        ),
-        shape = shape,
-        color = colors.surfaceContainerLow,
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.sms_spam_open_conversation),
+                onLongClickLabel = stringResource(R.string.sms_message_actions),
+                onLongClick = { menuOpen = true },
+                onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
+            )
+            .padding(start = Space.small, top = Space.tiny),
+        horizontalArrangement = Arrangement.spacedBy(Space.small),
     ) {
+        SmsAvatar(contact, size = 32.dp)
         Column(
-            Modifier.padding(start = Space.compact, end = Space.tiny, top = Space.small, bottom = Space.compact),
-            verticalArrangement = Arrangement.spacedBy(Space.small),
+            Modifier.weight(1f).padding(top = Space.tiny),
+            verticalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             Row(
-                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SmsAvatar(contact, size = 36.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                    SmsIdentity(contact, message.address)
-                    val time = remember(message.date, clock) { clock.format(Date(message.date)) }
-                    Text(
-                        stringResource(R.string.sms_spam_message_timestamp, date, time),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+                SmsIdentity(contact, message.address, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall)
                 if (!message.read) {
                     val unread = pluralStringResource(R.plurals.sms_unread, 1, localizedNumber(1))
                     Box(
@@ -1089,37 +1098,47 @@ private fun SpamMessageListRow(
                             .semantics { contentDescription = unread },
                     )
                 }
-                Box {
-                    SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
-                    AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.diagnostics_report_classification)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
-                            onClick = {
-                                menuOpen = false
-                                onAction(SmsAction.ReportClassification(message, archived = true))
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sms_not_spam)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
-                            enabled = restoreEnabled,
-                            onClick = {
-                                menuOpen = false
-                                onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id))
-                            },
-                        )
-                    }
-                }
+            }
+            Surface(
+                modifier = Modifier.widthIn(max = 440.dp),
+                shape = messageBubbleShape(leading = true),
+                color = bubble.background,
+                contentColor = bubble.content,
+            ) {
+                SmsBubbleText(
+                    smsText(message.body, textCache, activeLinks = false),
+                    textScale,
+                    Modifier.padding(horizontal = Space.compact, vertical = Space.small),
+                )
             }
             Text(
-                smsText(message.body, textCache, preview = true),
-                modifier = Modifier.padding(start = 44.dp, end = Space.small),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp * textScale, lineHeight = 22.sp * textScale),
+                remember(message.date, clock) { clock.format(Date(message.date)) },
+                modifier = Modifier.padding(horizontal = Space.tiny),
+                style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
             )
+        }
+        Box {
+            SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
+            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.diagnostics_report_classification)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onAction(SmsAction.ReportClassification(message, archived = true))
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sms_not_spam)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
+                    enabled = restoreEnabled,
+                    onClick = {
+                        menuOpen = false
+                        onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id))
+                    },
+                )
+            }
         }
     }
 }

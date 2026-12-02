@@ -70,7 +70,6 @@
     <string name="sms_spam_tools_learning_on">یادگیری روشن است</string>
     <string name="sms_spam_tools_learning_off">یادگیری خاموش است</string>
     <string name="sms_spam_open_conversation">باز کردن گفت‌وگو</string>
-    <string name="sms_spam_message_timestamp">%1$s · %2$s</string>
     <string name="sms_scan_menu_description">پیدا کردن تبلیغات در پیامک‌های قدیمی</string>
     <string name="sms_adaptive_menu_description">تنظیم یادگیری فیلتر از انتخاب‌های شما</string>
     <string name="sms_unsubscribe_menu_description">ارسال درخواست لغو به فرستنده‌های تبلیغاتی</string>
