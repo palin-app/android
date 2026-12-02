@@ -21,7 +21,7 @@ Initial list loading can show a static placeholder after a short delay. Search a
 
 ## Message paths
 
-The first send opens the conversation with its persisted outgoing row already visible and replaces it by the same item key when history arrives. The composer stays visible while reply eligibility loads, and send stays disabled until that check succeeds.
+Sender details expand below the conversation header and show the available identity and receiving SIM above the conversation actions. The first send opens the conversation with its persisted outgoing row already visible and replaces it by the same item key when history arrives. The composer stays visible while reply eligibility loads, and send stays disabled until that check succeeds.
 
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.
 

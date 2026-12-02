@@ -143,10 +143,7 @@ internal fun MessageList(
         ThreadAppearance.Contrast -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        Column(
-            Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
-            verticalArrangement = Arrangement.spacedBy(Space.small),
-        ) {
+        Column(Modifier.fillMaxWidth()) {
             AnimatedPage(state.threadSelectionMode, Modifier.fillMaxWidth()) { selecting ->
                 if (selecting) {
                     ThreadSelectionBar(state, thread, onAction)
@@ -157,16 +154,18 @@ internal fun MessageList(
                     )
                 }
             }
-            if (state.access.read && searching && !state.threadSelectionMode) {
-                val focus = remember { FocusRequester() }
-                MessageSearchField(
-                    state.threadQuery,
-                    onAction,
-                    filled = true,
-                    modifier = Modifier.focusRequester(focus),
-                    onClose = closeSearch,
-                )
-                LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+            Box(Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))) {
+                if (state.access.read && searching && !state.threadSelectionMode) {
+                    val focus = remember { FocusRequester() }
+                    MessageSearchField(
+                        state.threadQuery,
+                        onAction,
+                        filled = true,
+                        modifier = Modifier.padding(top = Space.small).focusRequester(focus),
+                        onClose = closeSearch,
+                    )
+                    LaunchedEffect(showSearch) { if (showSearch) focus.requestFocus() }
+                }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
