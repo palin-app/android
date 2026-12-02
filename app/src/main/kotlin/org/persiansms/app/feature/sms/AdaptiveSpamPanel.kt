@@ -42,10 +42,10 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.sms.classification.ClassificationReason
 
 @Composable
@@ -107,10 +107,11 @@ internal fun AdaptiveSpamPanel(
             }
             return@Column
         }
+        val showEmpty = showPatterns && state.rules.isEmpty()
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = if (showEmpty) Modifier.fillMaxWidth().fillMaxHeight() else Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = Space.small, bottom = Space.medium),
-            verticalArrangement = Arrangement.spacedBy(Space.medium),
+            verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.medium),
         ) {
             if (!showPatterns) {
                 item("settings") {
@@ -154,17 +155,13 @@ internal fun AdaptiveSpamPanel(
                     }
                 }
             } else {
-                if (state.rules.isEmpty()) {
-                    item("empty") {
-                        SpamToolCard {
-                            TonalIcon(R.drawable.ic_thread_category)
-                            Text(stringResource(R.string.sms_adaptive_empty), style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                stringResource(R.string.sms_adaptive_empty_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
+                if (showEmpty) {
+                    item("empty", "empty") {
+                        EmptyState(
+                            icon = R.drawable.ic_thread_category,
+                            title = stringResource(R.string.sms_adaptive_empty),
+                            description = stringResource(R.string.sms_adaptive_empty_hint),
+                        )
                     }
                 }
                 itemsIndexed(state.rules, key = { _, rule -> rule.fingerprint }, contentType = { _, _ -> "pattern" }) { index, rule ->

@@ -266,6 +266,9 @@
     <string name="sms_inbox_folder_duplicate">پوشه‌ای با این نام وجود دارد.</string>
     <string name="sms_folder_add_conversations">افزودن گفت‌وگو</string>
     <string name="sms_folder_remove_conversation">برداشتن از این پوشه</string>
+    <string name="sms_folder_empty_title">این پوشه خالی است</string>
+    <string name="sms_folder_empty_body">گفت‌وگوها را اضافه کنید تا همه را یکجا ببینید.</string>
+    <string name="sms_folder_search_empty">گفت‌وگوی مطابق جست‌وجو پیدا نشد</string>
     <string name="sms_folder_no_available_conversations">گفت‌وگوی دیگری برای افزودن نیست</string>
     <string name="sms_folder_current_location">در پوشه «%1$s»</string>
     <string name="sms_folder_move_notice">گفت‌وگوهای انتخاب‌شده از پوشه‌های دیگر به این پوشه منتقل می‌شوند.</string>

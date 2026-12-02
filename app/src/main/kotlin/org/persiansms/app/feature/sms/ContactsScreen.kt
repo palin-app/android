@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.text.PersianSearch
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
@@ -102,14 +103,24 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
             state.recipients == null -> LoadingListPlaceholder()
             else -> {
                 val visible = contacts.orEmpty()
-                if (contacts != null && visible.isEmpty()) {
-                    val label = if (state.recipientQuery.isBlank()) R.string.sms_no_contacts else R.string.sms_no_matching_contacts
-                    Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                val showEmpty = contacts != null && visible.isEmpty()
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                    modifier = if (showEmpty) Modifier.fillMaxSize() else Modifier,
+                    verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.tiny),
                     contentPadding = PaddingValues(bottom = bottomOverlay),
                 ) {
+                    if (showEmpty) {
+                        item("empty", "empty") {
+                            val hasQuery = state.recipientQuery.isNotBlank()
+                            EmptyState(
+                                icon = if (hasQuery) R.drawable.ic_search else R.drawable.ic_people,
+                                title = stringResource(if (hasQuery) R.string.sms_no_matching_contacts else R.string.sms_no_contacts),
+                                description = if (hasQuery) stringResource(R.string.sms_search_hint) else null,
+                                actionLabel = R.string.sms_close_search,
+                                onAction = if (hasQuery) closeSearch else null,
+                            )
+                        }
+                    }
                     items(
                         visible,
                         key = { "${it.number.length}:${it.number}${it.name}" },

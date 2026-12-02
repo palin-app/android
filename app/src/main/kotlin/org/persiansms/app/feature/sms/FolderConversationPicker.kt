@@ -30,6 +30,7 @@ import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LoadingListPlaceholder
@@ -56,6 +57,7 @@ internal fun FolderConversationPicker(
     val updating = page.items.firstOrNull()?.let { it.searchQuery != picker.query } == true
     val refresh = conversations.loadState.refresh
     val waiting = page.items.isEmpty() && refresh !is LoadState.Error && !conversations.loadState.append.endOfPaginationReached
+    val showEmpty = page.items.isEmpty() && !updating && !waiting && refresh !is LoadState.Error
     val locked = picker.saving || picker.saved
     val dismiss = { onAction(SmsAction.CloseFolderPicker) }
     val moveOtherFolders = picker.selected.any { id -> categories[id]?.let { it != picker.folder } == true }
@@ -89,20 +91,21 @@ internal fun FolderConversationPicker(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 state = scroll,
                 contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.small),
-                verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.tiny),
             ) {
                 when {
                     updating || waiting ->
                         item("loading") { LoadingListPlaceholder() }
                     page.items.isEmpty() && refresh is LoadState.Error ->
                         item("retry") { ErrorRow(conversations::retry) }
-                    page.items.isEmpty() -> item("empty") {
-                        Text(
-                            stringResource(
-                                if (picker.query.isBlank()) R.string.sms_folder_no_available_conversations else R.string.sms_no_matches,
+                    showEmpty -> item("empty", "empty") {
+                        val hasQuery = picker.query.isNotBlank()
+                        EmptyState(
+                            icon = if (hasQuery) R.drawable.ic_search else R.drawable.ic_thread_category,
+                            title = stringResource(
+                                if (hasQuery) R.string.sms_folder_search_empty else R.string.sms_folder_no_available_conversations,
                             ),
-                            modifier = Modifier.padding(vertical = Space.medium),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            description = if (hasQuery) stringResource(R.string.sms_search_hint) else null,
                         )
                     }
                     else -> {

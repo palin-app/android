@@ -43,8 +43,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -106,17 +104,19 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.CenterLastItem
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
-import org.persiansms.app.design.MessageEmptyState
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
@@ -188,10 +188,12 @@ internal fun SmsInboxScreen(
                         outdated || conversations.itemCount == 0 &&
                         query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
                 )
-                val emptyFolder = folder != null && state.access.read && query.isBlank() &&
-                    !waitingForSearch && conversations.itemCount == 0 &&
+                val showEmpty = state.access.read && !waitingForSearch && conversations.itemCount == 0 &&
                     conversations.loadState.refresh is LoadState.NotLoading &&
-                    conversations.loadState.append.endOfPaginationReached
+                    (folder == null || query.isNotBlank() || state.inboxFilters.hasRestrictions ||
+                        conversations.loadState.append.endOfPaginationReached)
+                val hasInlineAction = showEmpty && query.isBlank() && !state.inboxFilters.hasRestrictions
+                val showCompose = !spam && !hasInlineAction && state.access.canSend && state.inboxSelection.isEmpty()
                 LaunchedEffect(returnPosition, waitingForSearch) {
                     val position = returnPosition ?: return@LaunchedEffect
                     if (waitingForSearch) return@LaunchedEffect
@@ -208,7 +210,7 @@ internal fun SmsInboxScreen(
                 }
                 ConversationList(
                     state, conversations, contacts, menu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
-                    spamScan, adaptiveSpam, bottomOverlay, emptyFolder,
+                    spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
                 ) { action ->
                     if (action is SmsAction.OpenThread) {
                         val index = inboxScroll.firstVisibleItemIndex
@@ -216,29 +218,6 @@ internal fun SmsInboxScreen(
                         returnPosition = anchor?.let { ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset) }
                     }
                     onAction(action)
-                }
-                if (emptyFolder) {
-                    Box(
-                        Modifier.fillMaxSize().padding(top = Space.touch, bottom = bottomOverlay),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Button(
-                            onClick = { onAction(SmsAction.OpenFolderPicker(folder)) },
-                            modifier = Modifier.heightIn(min = Space.touch),
-                            shapes = ButtonDefaults.shapes(
-                                shape = CircleShape,
-                                pressedShape = MaterialTheme.shapes.medium,
-                            ),
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(Space.small),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-                                Text(stringResource(R.string.sms_folder_add_conversations))
-                            }
-                        }
-                    }
                 }
                 if (!spam) {
                     state.folderPicker?.let { picker ->
@@ -287,7 +266,6 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-                val showCompose = !spam && !emptyFolder && state.access.canSend && state.inboxSelection.isEmpty()
                 AnimatedVisibility(
                     visible = showCompose,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(start = Space.medium, bottom = bottomOverlay + Space.small),
@@ -347,7 +325,8 @@ private fun ConversationList(
     spamScan: Flow<SmsScan?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     bottomOverlay: Dp,
-    emptyFolder: Boolean,
+    showEmpty: Boolean,
+    showCompose: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -379,10 +358,13 @@ private fun ConversationList(
     val fullDate = rememberSmsDateFormatter("yMMMd")
     val clock = rememberMessageClock()
     val page = conversations.itemSnapshotList
+    val folder = state.inboxFolder.takeUnless { spam }
+    val bottomPadding = if (state.access.read && !selecting && (!showEmpty || showCompose)) 88.dp else Space.medium
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(bottom = bottomOverlay + if (state.access.read && !selecting) 88.dp else Space.medium),
+        contentPadding = PaddingValues(bottom = bottomOverlay + bottomPadding),
+        verticalArrangement = if (showEmpty) CenterLastItem() else Arrangement.Top,
     ) {
         item(key = "inbox-heading", contentType = "heading") {
             Column(
@@ -432,27 +414,45 @@ private fun ConversationList(
             state.access.read && (waitingForSearch || conversations.isLoadingFirstPage()) ->
                 item("inbox-placeholder", "placeholder") { LoadingListPlaceholder() }
             state.access.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
-            emptyFolder -> Unit
-            state.access.read && conversations.itemCount == 0 -> item(key = "inbox-empty", contentType = "empty") {
+            showEmpty -> item(key = "inbox-empty", contentType = "empty") {
                 when {
-                    query.isNotBlank() -> MessageEmptyState(
+                    query.isNotBlank() -> EmptyState(
                         icon = R.drawable.ic_search,
                         title = stringResource(R.string.sms_no_matches),
                         description = stringResource(R.string.sms_search_hint),
+                        actionLabel = R.string.sms_close_search,
+                        onAction = closeSearch,
                     )
-                    state.inboxFilters.hasRestrictions -> Text(
-                        stringResource(R.string.sms_inbox_filters_empty),
-                        Modifier.padding(Space.medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    state.inboxFilters.hasRestrictions -> EmptyState(
+                        icon = R.drawable.ic_filter,
+                        title = stringResource(R.string.sms_inbox_filters_empty),
+                        actionLabel = R.string.sms_inbox_reset_filters,
+                        onAction = if (state.inboxFilters.copy(sim = null).hasRestrictions) {
+                            { onAction(SmsAction.ApplyInboxFilters(InboxFilters())) }
+                        } else null,
                     )
-                    !spam && state.inboxFolder != null -> Unit
-                    else -> MessageEmptyState(
-                        icon = if (spam) R.drawable.ic_spam else R.drawable.ic_inbox,
-                        title = stringResource(if (spam) R.string.spam_empty_title else R.string.inbox_empty_title),
-                        description = stringResource(if (spam) R.string.spam_empty_body else R.string.inbox_empty_body),
+                    folder != null -> EmptyState(
+                        icon = R.drawable.ic_thread_category,
+                        title = stringResource(R.string.sms_folder_empty_title),
+                        description = stringResource(R.string.sms_folder_empty_body),
+                        actionLabel = R.string.sms_folder_add_conversations,
+                        onAction = { onAction(SmsAction.OpenFolderPicker(folder)) },
+                    )
+                    spam -> EmptyState(
+                        icon = R.drawable.ic_spam,
+                        title = stringResource(R.string.spam_empty_title),
+                        description = stringResource(R.string.spam_empty_body),
+                    )
+                    else -> EmptyState(
+                        icon = R.drawable.ic_inbox,
+                        title = stringResource(R.string.inbox_empty_title),
+                        description = stringResource(R.string.inbox_empty_body),
+                        actionLabel = R.string.sms_new,
+                        onAction = if (state.access.canSend && !selecting) ({ onAction(SmsAction.Write) }) else null,
                     )
                 }
             }
+            state.access.read && conversations.itemCount == 0 -> Unit
             state.access.read -> {
                 pagingBoundary(conversations, newer = true)
                 items(

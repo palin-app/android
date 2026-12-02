@@ -73,6 +73,7 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -173,17 +174,31 @@ internal fun MessageList(
                 !state.access.read -> SmsAccessPanel(state, onAction)
                 preview == null && (staleMessages || messageCount == 0 && messages.loadState.refresh is LoadState.Loading) -> Unit
                 preview == null && messageCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
-                preview == null && messageCount == 0 -> Text(
-                    stringResource(
-                        when {
-                            state.threadQuery.isNotBlank() -> R.string.sms_no_matches
-                            thread.spam -> R.string.spam_empty_title
-                            else -> R.string.sms_thread_empty
-                        },
-                    ),
-                    modifier = Modifier.padding(Space.medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                preview == null && messageCount == 0 -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    item("empty", "empty") {
+                        val hasQuery = state.threadQuery.isNotBlank()
+                        EmptyState(
+                            icon = when {
+                                hasQuery -> R.drawable.ic_search
+                                thread.spam -> R.drawable.ic_spam
+                                else -> R.drawable.ic_inbox
+                            },
+                            title = stringResource(
+                                when {
+                                    hasQuery -> R.string.sms_no_matches
+                                    thread.spam -> R.string.spam_empty_title
+                                    else -> R.string.sms_thread_empty
+                                },
+                            ),
+                            description = if (hasQuery) stringResource(R.string.sms_search_hint) else null,
+                            actionLabel = R.string.sms_close_search,
+                            onAction = if (hasQuery) closeSearch else null,
+                        )
+                    }
+                }
                 else -> {
                     val dateLocale = LocalAppDateLocale.current
                     val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }

@@ -75,6 +75,8 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.CenterLastItem
+import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -100,6 +102,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     val bulk = state.unsubscribe
     val progress = bulk.progress
     val rows = bulk.rows.orEmpty()
+    val showEmpty = bulk.rows?.isEmpty() == true && bulk.scanned && !bulk.scanning
     val canSelect = bulk.scanned && !bulk.scanning && !bulk.active && !bulk.busy && state.access.canSend
     val canReview = canSelect && bulk.selected.isNotEmpty()
     var reviewSelection by remember { mutableStateOf<List<UnsubscribeApproval>?>(null) }
@@ -155,7 +158,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     state = list,
                     contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.medium),
-                    verticalArrangement = Arrangement.spacedBy(Space.small),
+                    verticalArrangement = if (showEmpty) CenterLastItem(Space.small) else Arrangement.spacedBy(Space.small),
                 ) {
                     item("overview") {
                         Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
@@ -217,8 +220,6 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                     }
                     if (!bulk.scanning && bulk.scanned && bulk.rows == null) {
                         item("loading", "loading") { InlineLoadingProgress(true) }
-                    } else if (rows.isEmpty() && bulk.scanned) {
-                        item("empty") { Text(stringResource(R.string.sms_unsubscribe_empty), color = colors.onSurfaceVariant) }
                     }
                     items(rows, key = { "recipient-${it.sourceSim}-${it.recipient}" }, contentType = { "recipient" }) { row ->
                         val destination = bulk.destinationFor(row)
@@ -246,6 +247,11 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                                     Text(stringResource(R.string.sms_unsubscribe_next))
                                 }
                             }
+                        }
+                    }
+                    if (showEmpty) {
+                        item("empty", "empty") {
+                            EmptyState(R.drawable.ic_bell, stringResource(R.string.sms_unsubscribe_empty))
                         }
                     }
                 }
@@ -968,7 +974,11 @@ private fun UnsubscribeInspectionScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = list,
             contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.compact),
-            verticalArrangement = Arrangement.spacedBy(Space.compact),
+            verticalArrangement = if (history?.messages?.isEmpty() == true) {
+                CenterLastItem(Space.compact)
+            } else {
+                Arrangement.spacedBy(Space.compact)
+            },
         ) {
             item("recipient", "summary") {
                 UnsubscribeInspectionSummary(row, bulk.activeSims.values)
@@ -1016,12 +1026,8 @@ private fun UnsubscribeInspectionScreen(
                     UnsubscribeHistoryMessage(message, latest = inspection.before == null && message.id == row.sourceId)
                 }
                 if (history.messages.isEmpty()) {
-                    item("unavailable", "status") {
-                        Text(
-                            stringResource(R.string.sms_unsubscribe_excerpt_unavailable),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
+                    item("unavailable", "empty") {
+                        EmptyState(R.drawable.ic_inbox, stringResource(R.string.sms_unsubscribe_excerpt_unavailable))
                     }
                 }
             }

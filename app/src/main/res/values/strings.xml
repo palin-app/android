@@ -266,6 +266,9 @@
     <string name="sms_inbox_folder_duplicate">A folder with this name already exists.</string>
     <string name="sms_folder_add_conversations">Add conversations</string>
     <string name="sms_folder_remove_conversation">Remove from this folder</string>
+    <string name="sms_folder_empty_title">This folder is empty</string>
+    <string name="sms_folder_empty_body">Add conversations to keep them together.</string>
+    <string name="sms_folder_search_empty">No matching conversations</string>
     <string name="sms_folder_no_available_conversations">No more conversations to add</string>
     <string name="sms_folder_current_location">In %1$s</string>
     <string name="sms_folder_move_notice">Selected conversations in other folders will move to this folder.</string>
