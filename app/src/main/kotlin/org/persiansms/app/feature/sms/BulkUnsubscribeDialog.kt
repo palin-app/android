@@ -107,9 +107,9 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         item("empty") { Text(stringResource(R.string.sms_unsubscribe_empty)) }
                     }
                 }
-                if (canSelect && rows.any { it.state == null }) {
+                if (canSelect && rows.any(UnsubscribeRecipient::selectable)) {
                     item("select") {
-                        val allSelected = rows.filter { it.state == null }.all { it.recipient in bulk.selected }
+                        val allSelected = rows.filter(UnsubscribeRecipient::selectable).all { it.recipient in bulk.selected }
                         TextButton(
                             onClick = { onAction(Unsubscribe.TogglePage) },
                             enabled = allSelected || bulk.selected.size < BULK_UNSUBSCRIBE_MAX,
@@ -125,9 +125,11 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                 }
                 items(rows, key = { "recipient-" + it.recipient }, contentType = { "recipient" }) { row ->
                     val checked = row.recipient in bulk.selected
-                    UnsubscribeRecipientRow(row, checked, canSelect && (checked || bulk.selected.size < BULK_UNSUBSCRIBE_MAX)) {
-                        onAction(Unsubscribe.Toggle(row.recipient))
-                    }
+                    UnsubscribeRecipientRow(
+                        row, checked, canSelect && (checked || bulk.selected.size < BULK_UNSUBSCRIBE_MAX),
+                        toggle = { onAction(Unsubscribe.Toggle(row.recipient)) },
+                        inspect = { onAction(Unsubscribe.Inspect(row.recipient)) },
+                    )
                 }
                 if (bulk.hasNextPage || bulk.hasPreviousPage) {
                     item("pages") {
@@ -163,6 +165,9 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     )
 
     val sim = bulk.sim
+    if (sim != null && bulk.inspection != null) {
+        UnsubscribeInspectionDialog(bulk.inspection, sim, state.sims, canSelect, onAction)
+    }
     if (confirmSend && sim != null) {
         AlertDialog(
             onDismissRequest = { confirmSend = false },
@@ -256,6 +261,7 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<S
         "network" -> R.string.sms_unsubscribe_stop_network
         "access" -> R.string.sms_unsubscribe_stop_access
         "uncertain" -> R.string.sms_unsubscribe_stop_uncertain
+        "verification" -> R.string.sms_unsubscribe_stop_verification
         else -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
@@ -270,14 +276,25 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<S
 }
 
 @Composable
-private fun UnsubscribeRecipientRow(row: UnsubscribeRecipient, checked: Boolean, enabled: Boolean, toggle: () -> Unit) {
-    val available = row.state == null
+private fun UnsubscribeRecipientRow(
+    row: UnsubscribeRecipient,
+    checked: Boolean,
+    enabled: Boolean,
+    toggle: () -> Unit,
+    inspect: () -> Unit,
+) {
+    val available = row.selectable
     val modifier = if (available) Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
     else Modifier
     Row(modifier.fillMaxWidth().heightIn(min = Space.touch), verticalAlignment = Alignment.CenterVertically) {
         if (available) Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = Space.small), enabled = enabled)
         Column(Modifier.weight(1f).padding(vertical = Space.tiny), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
             UnsubscribeAddress(row.address)
+            val source = row.sourceAddress
+            if (source != null && row.recipient.startsWith("individual|")) {
+                Text(stringResource(R.string.sms_unsubscribe_instruction_source), style = MaterialTheme.typography.bodySmall)
+                UnsubscribeAddress(source)
+            }
             val locale = LocalAppLocale.current
             val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
             Text(stringResource(R.string.sms_unsubscribe_matching_count, count), style = MaterialTheme.typography.bodySmall)
@@ -291,6 +308,7 @@ private fun UnsubscribeRecipientRow(row: UnsubscribeRecipient, checked: Boolean,
                 }
                 "failed" -> R.string.sms_unsubscribe_failed
                 "uncertain" -> R.string.sms_unsubscribe_uncertain
+                "skipped" -> R.string.sms_unsubscribe_skipped
                 else -> null
             }
             if (status != null) {
@@ -306,8 +324,77 @@ private fun UnsubscribeRecipientRow(row: UnsubscribeRecipient, checked: Boolean,
             if (confirmed != null) {
                 Text(stringResource(R.string.sms_unsubscribe_confirmed, smsTime(confirmed)), style = MaterialTheme.typography.bodySmall)
             }
+            val issue = when (row.kind) {
+                "individual" -> R.string.sms_unsubscribe_individual_required
+                "ambiguous" -> R.string.sms_unsubscribe_ambiguous
+                "alternative" -> R.string.sms_unsubscribe_alternative
+                "invalid" -> R.string.sms_unsubscribe_invalid
+                "protected" -> R.string.sms_unsubscribe_protected
+                "outgoing" -> R.string.sms_unsubscribe_prior_outgoing
+                "expired" -> R.string.sms_unsubscribe_expired
+                else -> null
+            }
+            if (issue != null && row.state == null) {
+                Text(stringResource(issue), style = MaterialTheme.typography.bodySmall)
+            }
+            if (row.sourceId != null && (!available || row.state != null)) {
+                TextButton(onClick = inspect) { Text(stringResource(R.string.sms_unsubscribe_inspect)) }
+            }
         }
     }
+}
+
+@Composable
+private fun UnsubscribeInspectionDialog(
+    inspection: UnsubscribeInspection,
+    sim: Int,
+    sims: List<SmsSim>,
+    canSend: Boolean,
+    onAction: (SmsAction) -> Unit,
+) {
+    val row = inspection.row
+    val close = { onAction(Unsubscribe.CloseInspection) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.sms_unsubscribe_inspect_title)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                item("source") {
+                    row.sourceAddress?.let {
+                        Text(stringResource(R.string.sms_unsubscribe_instruction_source))
+                        UnsubscribeAddress(it)
+                    }
+                    row.sourceDate?.let { Text(smsTime(it), style = MaterialTheme.typography.bodySmall) }
+                }
+                item("excerpt") {
+                    val excerpt = inspection.excerpt
+                    when {
+                        inspection.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        excerpt != null -> Text(excerpt)
+                        else -> Text(stringResource(R.string.sms_unsubscribe_excerpt_unavailable))
+                    }
+                }
+                if (row.recipient.startsWith("individual|")) {
+                    item("destination") {
+                        Text(stringResource(R.string.sms_unsubscribe_instruction_destination))
+                        UnsubscribeAddress(row.address)
+                        if (row.individual) {
+                            Text(stringResource(R.string.sms_unsubscribe_individual_warning, unsubscribeSimLabel(sim, sims)))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (row.individual) {
+                TextButton(
+                    onClick = { onAction(Unsubscribe.ConfirmIndividual) },
+                    enabled = canSend && !inspection.loading && inspection.excerpt != null,
+                ) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.sms_scan_close)) } },
+    )
 }
 
 @Composable

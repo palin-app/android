@@ -329,4 +329,19 @@
     <string name="sms_unsubscribe_confirmed">لغو به تأیید فرستنده رسید · %1$s</string>
     <string name="sms_unsubscribe_error">درخواست انجام نشد. وضعیت صف و سیم‌کارت را بررسی کنید.</string>
     <string name="sms_unsubscribe_retry_blocked">وضعیت این پیامک را در لغو گروهی پیامک‌ها ببینید. برای هر شماره روی هر سیم‌کارت فقط یک بار تلاش می‌شود.</string>
+    <string name="sms_unsubscribe_inspect">بازبینی دستور</string>
+    <string name="sms_unsubscribe_inspect_title">دستور لغو پیامک</string>
+    <string name="sms_unsubscribe_instruction_source">فرستندهٔ اصلی</string>
+    <string name="sms_unsubscribe_instruction_destination">مقصد این پیامک</string>
+    <string name="sms_unsubscribe_individual_required">مقصد متفاوت است و تأیید جداگانه لازم دارد.</string>
+    <string name="sms_unsubscribe_individual_warning">از %1$s یک پیامک با متن ۱۱ به این مقصد ارسال می‌شود. اپراتور ممکن است هزینه بگیرد و مقصد تعرفهٔ ویژه داشته باشد.</string>
+    <string name="sms_unsubscribe_ambiguous">دستور مبهم است و می‌توانید آن را بررسی کنید.</string>
+    <string name="sms_unsubscribe_alternative">این دستور از کد دیگری یا پیوند استفاده می‌کند.</string>
+    <string name="sms_unsubscribe_invalid">مقصد پاسخ این دستور نامعتبر یا پشتیبانی‌نشده است.</string>
+    <string name="sms_unsubscribe_protected">فرستنده یا مقصد سابقهٔ پیامک‌های ضروری یا حساس دارد.</string>
+    <string name="sms_unsubscribe_prior_outgoing">ارسال قبلی ۱۱ در تاریخچهٔ پیامک‌ها ثبت شده است.</string>
+    <string name="sms_unsubscribe_expired">برای ارسال، دستور لغو تازه لازم است.</string>
+    <string name="sms_unsubscribe_excerpt_unavailable">پیامک اصلی در دسترس نیست یا تغییر کرده است.</string>
+    <string name="sms_unsubscribe_skipped">پس از بررسی تاریخچهٔ فعلی، ارسال انجام نشد.</string>
+    <string name="sms_unsubscribe_stop_verification">بررسی تاریخچهٔ پیامک کامل نشد. باقی صف را لغو کنید و دوباره تاریخچه را بررسی کنید.</string>
 </resources>

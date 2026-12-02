@@ -169,6 +169,9 @@ internal sealed interface SmsAction {
         data class Toggle(val recipient: String) : Unsubscribe
         data object TogglePage : Unsubscribe
         data class Page(val next: Boolean) : Unsubscribe
+        data class Inspect(val recipient: String) : Unsubscribe
+        data object CloseInspection : Unsubscribe
+        data object ConfirmIndividual : Unsubscribe
         data object Start : Unsubscribe
         data class Change(val control: UnsubscribeControl) : Unsubscribe
     }

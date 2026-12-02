@@ -15,6 +15,12 @@ import org.persiansms.app.sms.BULK_UNSUBSCRIBE_PAGE
 import org.persiansms.app.sms.BulkUnsubscribeRepository
 import org.persiansms.app.sms.UnsubscribeControl
 
+internal data class UnsubscribeInspection(
+    val row: UnsubscribeRecipient,
+    val excerpt: String? = null,
+    val loading: Boolean = true,
+)
+
 internal data class BulkUnsubscribeUiState(
     val open: Boolean = false,
     val scanning: Boolean = false,
@@ -28,6 +34,7 @@ internal data class BulkUnsubscribeUiState(
     val hasNextPage: Boolean = false,
     val hasPreviousPage: Boolean = false,
     val selected: Map<String, String> = emptyMap(),
+    val inspection: UnsubscribeInspection? = null,
 ) {
     val active: Boolean get() = when (progress?.status) {
         "running", "paused", "stopped" -> true
@@ -44,6 +51,7 @@ internal class BulkUnsubscribeUiModel(
     private val pages = mutableListOf("")
     private var observing: Job? = null
     private var reviewing: Job? = null
+    private var inspecting: Job? = null
 
     fun onAction(action: SmsAction.Unsubscribe, defaultSim: Int?) {
         if (action != SmsAction.Unsubscribe.Open && !state.value.open) return
@@ -55,6 +63,9 @@ internal class BulkUnsubscribeUiModel(
             is SmsAction.Unsubscribe.Toggle -> toggle(action.recipient)
             SmsAction.Unsubscribe.TogglePage -> togglePage()
             is SmsAction.Unsubscribe.Page -> page(action.next)
+            is SmsAction.Unsubscribe.Inspect -> inspect(action.recipient)
+            SmsAction.Unsubscribe.CloseInspection -> closeInspection()
+            SmsAction.Unsubscribe.ConfirmIndividual -> startIndividual()
             SmsAction.Unsubscribe.Start -> start()
             is SmsAction.Unsubscribe.Change -> operation { repository.change(action.control) }
         }
@@ -84,6 +95,7 @@ internal class BulkUnsubscribeUiModel(
     private fun close() {
         observing?.cancel()
         reviewing?.cancel()
+        closeInspection()
         mutableState.update { it.copy(open = false) }
     }
 
@@ -156,7 +168,7 @@ internal class BulkUnsubscribeUiModel(
     private fun toggle(recipient: String) {
         val current = state.value
         if (!canSelect(current)) return
-        val address = current.rows?.firstOrNull { it.recipient == recipient && it.state == null }?.address ?: return
+        val address = current.rows?.firstOrNull { it.recipient == recipient && it.selectable }?.address ?: return
         val selected = when {
             recipient in current.selected -> current.selected - recipient
             current.selected.size < BULK_UNSUBSCRIBE_MAX -> current.selected + (recipient to address)
@@ -168,7 +180,7 @@ internal class BulkUnsubscribeUiModel(
     private fun togglePage() {
         val current = state.value
         if (!canSelect(current)) return
-        val available = current.rows.orEmpty().filter { it.state == null }
+        val available = current.rows.orEmpty().filter(UnsubscribeRecipient::selectable)
         val selected = if (available.all { it.recipient in current.selected }) {
             current.selected - available.map(UnsubscribeRecipient::recipient).toSet()
         } else {
@@ -184,6 +196,45 @@ internal class BulkUnsubscribeUiModel(
         if (!canSelect(current) || current.selected.isEmpty()) return
         operation {
             repository.start(sim, current.selected).also { started ->
+                if (started) mutableState.update { it.copy(selected = emptyMap()) }
+            }
+        }
+    }
+
+    private fun inspect(recipient: String) {
+        val current = state.value
+        val sim = current.sim ?: return
+        val row = current.rows?.firstOrNull { it.recipient == recipient && it.sourceId != null } ?: return
+        closeInspection()
+        mutableState.update { it.copy(inspection = UnsubscribeInspection(row)) }
+        inspecting = scope.launch {
+            val excerpt = try {
+                repository.excerpt(sim, row)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                null
+            }
+            mutableState.update {
+                it.copy(inspection = it.inspection?.takeIf { inspection -> inspection.row == row }
+                    ?.copy(excerpt = excerpt, loading = false))
+            }
+        }
+    }
+
+    private fun closeInspection() {
+        inspecting?.cancel()
+        mutableState.update { it.copy(inspection = null) }
+    }
+
+    private fun startIndividual() {
+        val current = state.value
+        val sim = current.sim ?: return
+        val inspection = current.inspection ?: return
+        val row = inspection.row
+        if (!canSelect(current) || !row.individual || inspection.loading || inspection.excerpt == null) return
+        closeInspection()
+        operation {
+            repository.start(sim, mapOf(row.recipient to row.address), individual = row).also { started ->
                 if (started) mutableState.update { it.copy(selected = emptyMap()) }
             }
         }

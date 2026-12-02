@@ -329,4 +329,19 @@
     <string name="sms_unsubscribe_confirmed">Unsubscribe confirmed by sender · %1$s</string>
     <string name="sms_unsubscribe_error">Could not complete the request. Check the queue and SIM status.</string>
     <string name="sms_unsubscribe_retry_blocked">Check this message in Bulk Unsubscribe. Each recipient is attempted once per SIM.</string>
+    <string name="sms_unsubscribe_inspect">Review instruction</string>
+    <string name="sms_unsubscribe_inspect_title">Unsubscribe instruction</string>
+    <string name="sms_unsubscribe_instruction_source">Original sender</string>
+    <string name="sms_unsubscribe_instruction_destination">Destination for this SMS</string>
+    <string name="sms_unsubscribe_individual_required">Different destination. Individual confirmation required.</string>
+    <string name="sms_unsubscribe_individual_warning">Send one SMS with the text 11 to this destination from %1$s. Your carrier may charge, including a premium rate.</string>
+    <string name="sms_unsubscribe_ambiguous">Ambiguous instruction. Available for review.</string>
+    <string name="sms_unsubscribe_alternative">Uses a different code or a link.</string>
+    <string name="sms_unsubscribe_invalid">This instruction has an invalid or unsupported reply destination.</string>
+    <string name="sms_unsubscribe_protected">Protected message history for the sender or destination.</string>
+    <string name="sms_unsubscribe_prior_outgoing">An outgoing 11 already appears in SMS history.</string>
+    <string name="sms_unsubscribe_expired">A recent unsubscribe instruction is required.</string>
+    <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
+    <string name="sms_unsubscribe_skipped">Skipped after checking current SMS history.</string>
+    <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>
 </resources>
