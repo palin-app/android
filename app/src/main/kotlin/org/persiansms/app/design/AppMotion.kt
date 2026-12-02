@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -26,9 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -130,26 +134,34 @@ internal fun AppIconButton(
     @StringRes label: Int,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    tonal: Boolean = false,
+    tonalContainerColor: Color = Color.Unspecified,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val description = stringResource(label)
-    val glass = if (tonal && enabled) {
-        Modifier.glassSurface(CircleShape, MaterialTheme.colorScheme.surfaceContainer)
+    val tonal = tonalContainerColor.isSpecified
+    val touchTarget = if (tonal) Modifier.size(Space.touch) else Modifier
+    val iconSize = if (tonal) Modifier.size(20.dp) else Modifier
+    val container = if (tonal && enabled) {
+        Modifier.size(Space.large).glassSurface(CircleShape, tonalContainerColor)
     } else Modifier
     IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactions,
-        modifier = glass.semantics { contentDescription = description },
+        modifier = touchTarget.semantics { contentDescription = description },
     ) {
         AnimatedContent(
             targetState = icon,
-            modifier = Modifier.pressFeedback(interactions, enabled),
+            modifier = container,
+            contentAlignment = Alignment.Center,
             transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
             label = "action icon",
         ) { currentIcon ->
-            Icon(painterResource(currentIcon), contentDescription = null)
+            Icon(
+                painterResource(currentIcon),
+                contentDescription = null,
+                modifier = iconSize.pressFeedback(interactions, enabled),
+            )
         }
     }
 }

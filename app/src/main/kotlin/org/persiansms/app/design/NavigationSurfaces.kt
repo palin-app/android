@@ -21,9 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -59,7 +57,10 @@ internal fun PageToolbar(@StringRes title: Int, modifier: Modifier = Modifier, o
         horizontalArrangement = Arrangement.spacedBy(Space.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, tonal = true)
+        AppIconButton(
+            R.drawable.ic_back, R.string.sms_back, onBack,
+            tonalContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        )
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
@@ -81,25 +82,19 @@ internal fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, enabled, tonal = true)
+            AppIconButton(
+                R.drawable.ic_back, R.string.sms_back, onBack, enabled,
+                tonalContainerColor = colors.surfaceContainer,
+            )
         }
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )
-        val glass = if (enabled) Modifier.glassSurface(CircleShape, colors.secondaryContainer) else Modifier
-        FilledTonalIconButton(
-            onClick = onClose,
-            enabled = enabled,
-            modifier = Modifier.size(Space.touch).padding(Space.tiny).then(glass),
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = colors.onSurface,
-            ),
-        ) {
-            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.sms_scan_close))
-        }
+        AppIconButton(
+            R.drawable.ic_close, R.string.sms_scan_close, onClose, enabled,
+            tonalContainerColor = colors.secondaryContainer,
+        )
     }
 }
 
