@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,8 @@ import org.persiansms.app.sms.SmsRecipient
 @Composable
 internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAction: (SmsAction) -> Unit) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val searching = searchOpen || state.recipientQuery.isNotEmpty()
     val closeSearch = {
         searchOpen = false
@@ -62,7 +65,10 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
                     { if (searching) closeSearch() else searchOpen = true },
                 )
             }
-            SmsMenu(menu)
+            SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, {
+                focus.clearFocus()
+                menuOpen = true
+            })
         }
         if (state.access.contacts && searching) {
             UnicodeTextField(
@@ -132,4 +138,5 @@ internal fun SmsContactsScreen(state: SmsUiState, menu: List<SmsMenuItem>, onAct
             }
         }
     }
+    if (menuOpen) SmsNavigationSheet(menu, onDismiss = { menuOpen = false })
 }

@@ -82,8 +82,6 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
-import org.persiansms.app.design.ActionSheet
-import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.InputKind
@@ -380,26 +378,7 @@ private fun ConversationList(
         }
     }
     if (!spam && inboxMenuOpen) {
-        InboxActionsSheet(menu, onDismiss = { inboxMenuOpen = false })
-    }
-}
-
-@Composable
-private fun InboxActionsSheet(destinations: List<SmsMenuItem>, onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ActionSheet(R.string.sms_more_options, onDismiss) { enabled, select ->
-        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
-            Column {
-                destinations.forEachIndexed { index, destination ->
-                    DestinationRow(destination.label, destination.description, destination.icon, enabled) {
-                        select(destination.onClick)
-                    }
-                    if (index < destinations.lastIndex) {
-                        HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = colors.outlineVariant)
-                    }
-                }
-            }
-        }
+        SmsNavigationSheet(menu, onDismiss = { inboxMenuOpen = false })
     }
 }
 
