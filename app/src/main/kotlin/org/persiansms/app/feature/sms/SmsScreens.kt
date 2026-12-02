@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -66,9 +67,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -563,6 +566,25 @@ private fun InboxToolbar(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     var creatingFolder by rememberSaveable { mutableStateOf(false) }
+    val fade = animateFloatAsState(
+        targetValue = if (floating && !searching) 1f else 0f,
+        animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+        label = "sticky toolbar fade",
+    )
+    val backdrop = if (spam || searching) {
+        Modifier.background(colors.background)
+    } else {
+        Modifier.drawWithCache {
+            val gradient = Brush.verticalGradient(
+                0f to colors.background,
+                0.65f to colors.background.copy(alpha = 0.92f),
+                1f to colors.background.copy(alpha = 0f),
+            )
+            onDrawBehind {
+                if (fade.value > 0f) drawRect(gradient, alpha = fade.value)
+            }
+        }
+    }
     val actions: @Composable () -> Unit = {
         InboxFilterMenu(state, onAction)
         SmsIconButton(
@@ -580,7 +602,7 @@ private fun InboxToolbar(
         )
     }
     Column(
-        Modifier.fillMaxWidth().background(if (spam || searching) colors.background else Color.Transparent)
+        Modifier.fillMaxWidth().then(backdrop)
             .padding(bottom = Space.small)
             .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
         verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -608,18 +630,12 @@ private fun InboxToolbar(
                 }
             }
         } else {
-            val container by animateColorAsState(
-                if (floating) colors.surfaceContainerHigh.copy(alpha = 0.94f) else Color.Transparent,
-                tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-                label = "sticky toolbar container",
-            )
             val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
-                Surface(modifier = modifier, shape = CircleShape, color = container) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) { actions() }
-                }
+                Row(
+                    modifier = modifier,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
             }
             val openFolderDialog = {
                 focusManager.clearFocus()
@@ -633,7 +649,7 @@ private fun InboxToolbar(
                         horizontalArrangement = Arrangement.spacedBy(if (maxWidth >= 344.dp) Space.small else Space.tiny),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        InboxTabs(state, container, openFolderDialog, onAction, Modifier.weight(1f))
+                        InboxTabs(state, openFolderDialog, onAction, Modifier.weight(1f))
                         actionGroup(Modifier)
                     }
                 } else {
@@ -641,7 +657,7 @@ private fun InboxToolbar(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(Space.tiny),
                     ) {
-                        InboxTabs(state, container, openFolderDialog, onAction, Modifier.fillMaxWidth())
+                        InboxTabs(state, openFolderDialog, onAction, Modifier.fillMaxWidth())
                         actionGroup(Modifier.fillMaxWidth())
                     }
                 }
@@ -670,7 +686,6 @@ private fun InboxToolbar(
 @Composable
 private fun InboxTabs(
     state: SmsUiState,
-    container: Color,
     onAddFolder: () -> Unit,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier,
@@ -695,7 +710,7 @@ private fun InboxTabs(
             tabs.animateScrollToItem(selectedIndex)
         }
     }
-    Surface(modifier = modifier, shape = CircleShape, color = container) {
+    Surface(modifier = modifier, shape = CircleShape, color = Color.Transparent) {
         BoxWithConstraints {
             val tabWidth = ((maxWidth - Space.touch) / (sims.size + folders.size + 1)).coerceAtLeast(44.dp)
             val tab = Modifier.widthIn(min = tabWidth)
