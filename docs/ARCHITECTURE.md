@@ -41,7 +41,7 @@ Sender details open from the conversation header in a menu that closes on outsid
 
 Opening a conversation marks its existing messages as read in the current inbox or archive scope. The service updates unread rows in bounded batches independently of the visible page and reconciles inbox notifications afterward.
 
-The daily inbox and spam cards open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.
+The daily inbox and spam cards remain visible across conversation folders and SIM tabs and show totals across the inbox. They open read-only details sheets with a paged list and expandable message text. Counts and lists use the same local-day bounds and validate archive membership against the message date. Opening a sheet leaves the current conversation list and read status intact.
 
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.
 

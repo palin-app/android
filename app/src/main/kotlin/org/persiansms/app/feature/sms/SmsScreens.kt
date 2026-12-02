@@ -419,10 +419,8 @@ private fun ConversationList(
                             SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, onOpenMenu)
                         }
                     }
-                    if (state.inboxFolder == null) {
-                        DailyInboxCards(state.dailyInbox?.counts, enabled = state.access.read && !selecting) {
-                            onAction(SmsAction.ShowDailyInbox(it))
-                        }
+                    DailyInboxCards(state.dailyInbox?.counts, enabled = state.access.read && !selecting) {
+                        onAction(SmsAction.ShowDailyInbox(it))
                     }
                 }
                 if (!state.access.read || !spam && (!state.access.canSend || state.access.missingSmsPermissions().isNotEmpty())) {
