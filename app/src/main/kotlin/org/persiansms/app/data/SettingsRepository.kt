@@ -96,8 +96,7 @@ internal data class ThreadDraft(val body: String = "")
 internal enum class ThreadAppearance { Default, Calm, Contrast }
 
 internal data class ThreadPreferences(
-    val appearance: ThreadAppearance = ThreadAppearance.Default,
-    val textScale: Float? = null,
+    val visual: ConversationStyle = ConversationStyle(),
     val sound: Uri? = null,
     val sendingSim: Int? = null,
 )
@@ -248,13 +247,20 @@ internal class SettingsRepository(
         store.edit { preferences ->
             val profile = transform(preferences[key].toThreadPreferences())
             if (profile == ThreadPreferences()) preferences.remove(key)
-            else preferences[key] = JSONObject()
-                .put("appearance", profile.appearance.name)
-                .put("scale", profile.textScale?.toDouble())
+            else preferences[key] = profile.visual.json()
                 .put("sound", profile.sound?.toString())
                 .put("sim", profile.sendingSim)
                 .toString()
         }
+    }
+
+    suspend fun savedWallpapers(): Set<String> = store.data.first().asMap().entries.mapNotNull { (key, value) ->
+        if (key.name.startsWith("thread_profile_")) (value as? String).toThreadPreferences().visual.photo else null
+    }.toSet()
+
+    suspend fun savedWallpapers(ids: Set<Long>): Set<String> {
+        val preferences = store.data.first()
+        return ids.mapNotNull { preferences[profileKey(it)].toThreadPreferences().visual.photo }.toSet()
     }
 
     suspend fun setThreadCategory(id: Long, value: String?) {
@@ -323,9 +329,7 @@ internal class SettingsRepository(
     private fun String?.toThreadPreferences(): ThreadPreferences {
         val json = asJson()
         return ThreadPreferences(
-            appearance = ThreadAppearance.entries.firstOrNull { it.name == json.optString("appearance") }
-                ?: ThreadAppearance.Default,
-            textScale = json.optDouble("scale").toFloat().takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange),
+            visual = ConversationStyle.read(json),
             sound = json.optString("sound").takeIf(String::isNotEmpty)?.let(Uri::parse),
             sendingSim = json.optInt("sim", -1).takeIf { it >= 0 },
         )

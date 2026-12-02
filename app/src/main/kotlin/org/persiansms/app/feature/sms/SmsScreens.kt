@@ -66,6 +66,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -329,10 +330,21 @@ internal fun SmsInboxScreen(
                 }
             }
             is SmsRoute.Thread -> key(visibleRoute.id) {
-                MessageList(
-                    state, visibleRoute, threadPages.collectAsLazyPagingItems(), threadScroll, contacts,
-                    textCache, defaultTextScale, onAction,
-                )
+                val messages = threadPages.collectAsLazyPagingItems()
+                val conversationState = rememberSaveableStateHolder()
+                if (state.threadCustomizationOpen) {
+                    ThreadCustomizationScreen(visibleRoute.id, state, defaultTextScale, onAction)
+                } else conversationState.SaveableStateProvider(visibleRoute.id) {
+                    ConversationTheme(state.threadPreferences.visual.theme) {
+                        Surface(
+                            Modifier.fillMaxSize(),
+                            color = conversationBackground(state.threadPreferences.visual.theme, LocalAppDarkTheme.current),
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ) {
+                            MessageList(state, visibleRoute, messages, threadScroll, contacts, textCache, defaultTextScale, onAction)
+                        }
+                    }
+                }
             }
             is SmsRoute.Composer -> Composer(state, onAction)
         }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,9 +73,11 @@ internal fun ComposeControls(
     onAction: (SmsAction) -> Unit,
     editRecipient: Boolean,
     sendAllowed: Boolean = true,
+    customColor: Color? = null,
 ) {
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
+    val customInk = customColor?.let { readableColor(it) }
     val editingMessage = !state.sending || state.canEditWhileSending
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
@@ -106,6 +109,8 @@ internal fun ComposeControls(
                 maxLines = 4,
                 enabled = editingMessage,
                 inComposer = true,
+                composerColor = customColor,
+                composerInk = customInk,
                 trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
             )
             val interactions = remember { MutableInteractionSource() }
@@ -120,8 +125,8 @@ internal fun ComposeControls(
                 modifier = Modifier.width(Space.touch).fillMaxHeight().semantics { contentDescription = label },
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = chatPalette().composer,
-                    contentColor = colors.onSurface,
+                    containerColor = customColor ?: chatPalette().composer,
+                    contentColor = customInk ?: colors.onSurface,
                 ),
                 interactionSource = interactions,
             ) {

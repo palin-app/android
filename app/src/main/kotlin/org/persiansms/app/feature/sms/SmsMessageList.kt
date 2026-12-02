@@ -72,6 +72,7 @@ import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.AppLanguage
+import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
@@ -142,8 +143,12 @@ internal fun MessageList(
     if (openingMessage != null && !staleMessages && messageCount > 0) {
         LaunchedEffect(openingMessage.id) { onAction(SmsAction.ThreadHistoryLoaded(openingMessage.id)) }
     }
-    val appearance = state.threadPreferences.appearance
+    val visual = state.threadPreferences.visual
+    val appearance = visual.appearance
     val scheme = MaterialTheme.colorScheme
+    val palette = chatPalette()
+    val footerColor = visual.background?.let { readableColor(Color(it), palette.metadata) } ?: palette.metadata
+    val backplate = palette.background.takeIf { visual.photo != null }
     val conversationSurface = when (appearance) {
         ThreadAppearance.Default -> Modifier
         ThreadAppearance.Calm -> Modifier.clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerLow)
@@ -155,10 +160,12 @@ internal fun MessageList(
                 if (selecting) {
                     ThreadSelectionBar(state, thread, onAction)
                 } else {
-                    ThreadHeader(
-                        thread, contact, state, searching, defaultTextScale,
-                        { if (searching) closeSearch() else showSearch = true }, onAction,
-                    )
+                    ConversationHeaderColor(visual.header) {
+                        ThreadHeader(
+                            thread, contact, state, searching,
+                            { if (searching) closeSearch() else showSearch = true }, onAction,
+                        )
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))) {
@@ -173,7 +180,11 @@ internal fun MessageList(
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().then(conversationSurface)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().then(conversationSurface)
+                .then(visual.background?.let { Modifier.background(Color(it)) } ?: Modifier),
+        ) {
+            ConversationWallpaper(visual, Modifier.matchParentSize())
             when {
                 !state.access.read -> SmsAccessPanel(state, onAction)
                 waitingForReply -> Unit
@@ -215,7 +226,9 @@ internal fun MessageList(
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
-                    val textScale = state.threadPreferences.textScale ?: defaultTextScale
+                    val textScale = visual.textScale ?: defaultTextScale
+                    val incomingColors = conversationBubbleColors(visual, incoming = true)
+                    val outgoingColors = conversationBubbleColors(visual, incoming = false)
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
                     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
@@ -227,7 +240,7 @@ internal fun MessageList(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
                         reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(Space.medium, Alignment.Bottom),
+                        verticalArrangement = Arrangement.spacedBy(visual.spacing.dp, Alignment.Bottom),
                         contentPadding = PaddingValues(
                             start = sidePadding, end = sidePadding,
                             top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
@@ -261,21 +274,26 @@ internal fun MessageList(
                                         val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
                                         formatter.format(Date(message.date))
                                     }
-                                    Text(
-                                        date,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = Space.medium).semantics { heading() },
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            textDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr,
-                                        ),
-                                        textAlign = TextAlign.Center,
-                                        color = chatPalette().metadata,
-                                    )
+                                    Box(Modifier.fillMaxWidth().padding(vertical = Space.medium), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            date,
+                                            modifier = Modifier.then(metadataBackplate(backplate)).semantics { heading() },
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                textDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr,
+                                            ),
+                                            textAlign = TextAlign.Center,
+                                            color = footerColor,
+                                        )
+                                    }
                                 }
                                 MessageBubble(
                                     message, thread.spam, onAction, clipboard, clockFormatter, textCache,
                                     incomingOnStart = incomingOnStart,
                                     textScale = textScale,
-                                    appearance = appearance,
+                                    bubble = if (message.delivery == SmsDelivery.Received) incomingColors else outgoingColors,
+                                    radius = visual.radius,
+                                    stampColor = footerColor,
+                                    stampBackground = backplate,
                                     selectedForAction = selectedIds?.contains(message.id),
                                     spamActionEnabled = spamActionEnabled,
                                 )
@@ -294,7 +312,10 @@ internal fun MessageList(
             }
         }
         if (showComposer) {
-            ComposeControls(state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true)
+            ComposeControls(
+                state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true,
+                customColor = visual.composer?.let(::Color),
+            )
         }
     }
 }
@@ -344,7 +365,10 @@ private fun MessageBubble(
     textCache: SmsTextCache,
     incomingOnStart: Boolean,
     textScale: Float = 1f,
-    appearance: ThreadAppearance = ThreadAppearance.Default,
+    bubble: BubbleColors,
+    radius: Int,
+    stampColor: Color,
+    stampBackground: Color?,
     selectedForAction: Boolean? = null,
     spamActionEnabled: Boolean = true,
 ) {
@@ -354,30 +378,7 @@ private fun MessageBubble(
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
     val alignToStart = incoming == incomingOnStart
-    val colors = MaterialTheme.colorScheme
-    val palette = chatPalette()
-    val defaultAppearance = appearance == ThreadAppearance.Default
-    val bubbleColor = when {
-        defaultAppearance && incoming -> palette.incoming
-        defaultAppearance -> palette.outgoing
-        incoming -> colors.surfaceContainerHigh
-        appearance == ThreadAppearance.Calm -> colors.tertiaryContainer
-        appearance == ThreadAppearance.Contrast -> colors.primary
-        else -> colors.primaryContainer
-    }
-    val bubbleContent = when {
-        incoming -> colors.onSurface
-        defaultAppearance -> palette.onOutgoing
-        appearance == ThreadAppearance.Calm -> colors.onTertiaryContainer
-        appearance == ThreadAppearance.Contrast -> colors.onPrimary
-        else -> colors.onPrimaryContainer
-    }
-    val linkColor = when {
-        defaultAppearance && incoming -> palette.link
-        incoming -> colors.primary
-        else -> bubbleContent
-    }
-    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) linkColor else Color.Unspecified)
+    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) bubble.link else Color.Unspecified)
     val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
@@ -391,12 +392,12 @@ private fun MessageBubble(
             enabled = true,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
-        if (!alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        if (!alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
         Surface(
             modifier = Modifier.weight(0.74f, fill = false),
-            color = bubbleColor,
-            contentColor = bubbleContent,
-            shape = messageBubbleShape(alignToStart),
+            color = bubble.background,
+            contentColor = bubble.content,
+            shape = messageBubbleShape(alignToStart, radius),
         ) {
             Box {
                 Column(
@@ -457,7 +458,7 @@ private fun MessageBubble(
                 }
             }
         }
-        if (alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
+        if (alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
     }
     if (confirmRetry && selectedForAction == null) {
         AppAlertDialog(
@@ -478,11 +479,11 @@ private fun MessageBubble(
     }
 }
 
-internal fun messageBubbleShape(leading: Boolean) = RoundedCornerShape(
-    topStart = 20.dp,
-    topEnd = 20.dp,
-    bottomStart = if (leading) 6.dp else 20.dp,
-    bottomEnd = if (leading) 20.dp else 6.dp,
+internal fun messageBubbleShape(leading: Boolean, radius: Int = 20) = RoundedCornerShape(
+    topStart = radius.dp,
+    topEnd = radius.dp,
+    bottomStart = if (leading) (radius * 0.3f).dp else radius.dp,
+    bottomEnd = if (leading) radius.dp else (radius * 0.3f).dp,
 )
 
 @Composable
@@ -497,17 +498,23 @@ internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Mo
 }
 
 @Composable
-internal fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier) {
+internal fun MessageStamp(
+    message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified, background: Color? = null,
+) {
     val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
-    Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
-        val color = chatPalette().metadata
+    Column(modifier.then(metadataBackplate(background)).padding(horizontal = 2.dp, vertical = Space.tiny)) {
+        val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
         val style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
-        Text(time, style = style, color = color)
+        Text(time, style = style, color = textColor)
         deliveryLabel(message.delivery)?.let { label ->
-            Text(stringResource(label), style = style, color = color)
+            Text(stringResource(label), style = style, color = textColor)
         }
     }
 }
+
+private fun metadataBackplate(color: Color?): Modifier =
+    if (color == null) Modifier else Modifier.background(color, CircleShape).padding(horizontal = Space.tiny)
 
 private data class VisibleMessages(
     val newest: SmsKey?,

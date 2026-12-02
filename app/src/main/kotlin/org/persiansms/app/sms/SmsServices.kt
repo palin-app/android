@@ -1,5 +1,7 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.data.ConversationWallpapers
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -61,6 +63,7 @@ internal class SmsServices private constructor(context: Context) {
     val contacts = SmsContacts(context)
     val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
+    val wallpapers = ConversationWallpapers.get(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
@@ -105,6 +108,13 @@ internal class SmsServices private constructor(context: Context) {
     }.distinctUntilChanged()
 
     init {
+        background.launch {
+            try {
+                wallpapers.prune(settings)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
+        }
         adaptiveSpam.schedule()
         background.launch {
             observeContacts.flatMapLatest { enabled ->
@@ -383,7 +393,7 @@ internal class SmsServices private constructor(context: Context) {
 
     suspend fun forgetRemovedThreads(threads: Set<Long>) {
         val removed = classificationLock.withLock { threads.filter { provider.threadAddress(it) == null }.toSet() }
-        if (removed.isNotEmpty()) settings.forgetThreads(removed)
+        if (removed.isNotEmpty()) wallpapers.forgetThreads(removed, settings)
     }
 
     suspend fun failedSms(id: Long): SmsMessageRow? = withContext(Dispatchers.IO) {

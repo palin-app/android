@@ -35,6 +35,7 @@ import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
+import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsViewModel
 import org.persiansms.app.sms.SmsServices
 
@@ -107,8 +108,11 @@ class MainActivity : AppCompatActivity() {
                 if (!state.loading) refreshNotifications()
             }
             PersianTheme(state.settings) { dark ->
-                LaunchedEffect(dark) {
-                    val bars = if (dark) {
+                val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
+                    smsState.threadPreferences.visual.theme.isDark(dark)
+                } else dark
+                LaunchedEffect(chromeDark) {
+                    val bars = if (chromeDark) {
                         SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(

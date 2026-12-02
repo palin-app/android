@@ -12,9 +12,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +60,8 @@ internal fun UnicodeTextField(
     enabled: Boolean = true,
     inComposer: Boolean = false,
     autoFocus: Boolean = false,
+    composerColor: Color? = null,
+    composerInk: Color? = null,
     trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
 ) {
     val fieldModifier = if (autoFocus && enabled) {
@@ -152,6 +156,7 @@ internal fun UnicodeTextField(
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()
         val containerColor = when {
+            !phone && composerColor != null -> composerColor
             !enabled -> colors.surfaceContainerLow
             phone && focused -> colors.surfaceVariant
             phone -> colors.surfaceContainer
@@ -163,13 +168,13 @@ internal fun UnicodeTextField(
             onValueChange = edit,
             modifier = fieldModifier.semantics { contentDescription = label },
             enabled = enabled,
-            textStyle = style.copy(color = colors.onSurface.copy(alpha = contentAlpha)),
+            textStyle = style.copy(color = (composerInk ?: colors.onSurface).copy(alpha = contentAlpha)),
             keyboardOptions = options,
             singleLine = phone,
             minLines = minLines,
             maxLines = maxLines,
             interactionSource = interactions,
-            cursorBrush = SolidColor(colors.primary),
+            cursorBrush = SolidColor(composerInk ?: colors.primary),
             decorationBox = { input ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = Space.touch)
@@ -180,13 +185,14 @@ internal fun UnicodeTextField(
                     Box(Modifier.weight(1f).padding(vertical = Space.small), propagateMinConstraints = true) {
                         if (current.text.isEmpty()) {
                             Text(
-                                label, style = baseStyle, color = colors.onSurfaceVariant.copy(alpha = contentAlpha),
+                                label, style = baseStyle, color = (composerInk ?: colors.onSurfaceVariant).copy(alpha = contentAlpha),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         input()
                     }
-                    icon?.invoke()
+                    if (composerInk == null) icon?.invoke()
+                    else CompositionLocalProvider(LocalContentColor provides composerInk) { icon?.invoke() }
                 }
             },
         )

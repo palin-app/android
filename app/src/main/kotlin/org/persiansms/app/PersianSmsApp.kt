@@ -82,7 +82,6 @@ import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.floatingBarTint
 import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.design.glassSurface
@@ -106,6 +105,8 @@ import org.persiansms.app.feature.sms.SpamSenderSettings
 import org.persiansms.app.feature.sms.SmsSurface
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.localizedNumber
+import org.persiansms.app.feature.sms.conversationBackground
+import org.persiansms.app.data.ThreadTheme
 import org.persiansms.app.sms.MAX_INBOX_UNREAD_BADGE
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
@@ -182,9 +183,12 @@ internal fun PersianSmsApp(
 
     val colors = MaterialTheme.colorScheme
     val conversation = !state.loading && state.settings.onboardingComplete && smsState.route != SmsRoute.Inbox
+    val threadTheme = if (smsState.route is SmsRoute.Thread) smsState.threadPreferences.visual.theme else ThreadTheme.App
     Surface(
         Modifier.fillMaxSize(),
-        color = if (conversation) chatPalette().background else colors.background,
+        color = if (conversation && !smsState.threadCustomizationOpen) {
+            conversationBackground(threadTheme, LocalAppDarkTheme.current)
+        } else colors.background,
         contentColor = colors.onBackground,
     ) {
         Box(Modifier.fillMaxSize()) {

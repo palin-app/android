@@ -89,7 +89,9 @@ private val lightChat = ChatPalette(
 )
 
 @Composable
-internal fun chatPalette() = if (LocalAppDarkTheme.current) darkChat else lightChat
+internal fun chatPalette() = chatPalette(LocalAppDarkTheme.current)
+
+internal fun chatPalette(dark: Boolean) = if (dark) darkChat else lightChat
 
 @Composable
 internal fun floatingBarTint() = if (LocalAppDarkTheme.current) Color(0xFF38383A) else MaterialTheme.colorScheme.surfaceContainerLow

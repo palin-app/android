@@ -52,7 +52,6 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.ThreadDraft
-import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsBackupResult
@@ -298,6 +297,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         mutableState.update { current ->
             current.copy(
                 access = access,
+                threadPreferencesReady = access.read && current.threadPreferencesReady,
+                threadCustomizationOpen = access.read && current.threadCustomizationOpen,
                 simsLoaded = !access.sims || old.sims && current.simsLoaded,
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
                 dailyInbox = current.dailyInbox.takeIf { access.read },
@@ -464,15 +465,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
                 saveThreadSetting(thread.id) { services.settings.setThreadCategory(thread.id, cleaned) }
             }
-            is SmsAction.SetThreadAppearance -> {
-                val thread = state.value.route as? SmsRoute.Thread ?: return
-                val scale = action.scale?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange)
-                saveThreadSetting(thread.id) {
-                    services.settings.updateThreadPreferences(thread.id) {
-                        it.copy(appearance = action.appearance, textScale = scale)
-                    }
-                }
+            SmsAction.OpenThreadCustomization -> mutableState.update {
+                if (it.route is SmsRoute.Thread && it.access.read && it.threadPreferencesReady) {
+                    it.copy(threadCustomizationOpen = true, threadCustomizationFailed = false)
+                } else it
             }
+            is SmsAction.CloseThreadCustomization -> if (!state.value.threadCustomizationSaving) {
+                mutableState.update { it.copy(threadCustomizationOpen = false, threadCustomizationFailed = false) }
+                viewModelScope.launch { services.wallpapers.discardDraft(action.draftPhoto) }
+            }
+            is SmsAction.SaveThreadCustomization -> saveThreadCustomization(action)
             SmsAction.StartThreadSelection -> if (state.value.access.read && state.value.route is SmsRoute.Thread) {
                 mutableState.update { it.copy(threadSelectionMode = true) }
             }
@@ -702,6 +704,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 inboxSelection = emptyMap(), inboxDelete = emptyList(),
                 folderPicker = null, dailyInboxSection = null,
                 threadPreferences = if (nextThread?.id == previousThread?.id) it.threadPreferences else ThreadPreferences(),
+                threadPreferencesReady = nextThread != null && nextThread.id == previousThread?.id && it.threadPreferencesReady,
+                threadCustomizationOpen = false, threadCustomizationSaving = false, threadCustomizationFailed = false,
                 threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false,
                 threadBlocked = it.threadBlocked.takeIf { sameThread },
                 threadBlockUpdating = sameThread && it.threadBlockUpdating,
@@ -974,6 +978,30 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
+    private fun saveThreadCustomization(action: SmsAction.SaveThreadCustomization) {
+        val current = state.value
+        if ((current.route as? SmsRoute.Thread)?.id != action.threadId || !current.access.read ||
+            !current.threadCustomizationOpen || current.threadCustomizationSaving
+        ) return
+        mutableState.update { it.copy(threadCustomizationSaving = true, threadCustomizationFailed = false) }
+        viewModelScope.launch {
+            val saved = try {
+                services.wallpapers.save(action.threadId, action.style, services.settings)
+                true
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                false
+            }
+            mutableState.update {
+                if ((it.route as? SmsRoute.Thread)?.id != action.threadId || !it.threadCustomizationSaving) it
+                else it.copy(
+                    threadPreferences = if (saved) it.threadPreferences.copy(visual = action.style) else it.threadPreferences,
+                    threadCustomizationSaving = false, threadCustomizationOpen = !saved, threadCustomizationFailed = !saved,
+                )
+            }
+        }
+    }
+
     private fun observeThreadPreferences() = viewModelScope.launch {
         state.map { (it.route as? SmsRoute.Thread)?.id?.takeIf { _ -> it.access.read } }
             .distinctUntilChanged().collectLatest { id ->
@@ -983,7 +1011,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     alert(R.string.settings_read_error)
                 }.collect { profile ->
                     mutableState.update { current ->
-                        if ((current.route as? SmsRoute.Thread)?.id == id) current.copy(threadPreferences = profile) else current
+                        if ((current.route as? SmsRoute.Thread)?.id == id) {
+                            current.copy(threadPreferences = profile, threadPreferencesReady = true)
+                        } else current
                     }
                 }
             }

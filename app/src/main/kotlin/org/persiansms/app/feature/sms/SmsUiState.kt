@@ -5,7 +5,7 @@ import org.persiansms.app.diagnostics.ClassificationFeedback
 import android.net.Uri
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxPreferences
-import org.persiansms.app.data.ThreadAppearance
+import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.DailyInboxSummary
@@ -78,6 +78,10 @@ internal data class SmsUiState(
     val threadBlockUpdating: Boolean = false,
     val threadMuted: Boolean? = null,
     val threadPreferences: ThreadPreferences = ThreadPreferences(),
+    val threadPreferencesReady: Boolean = false,
+    val threadCustomizationOpen: Boolean = false,
+    val threadCustomizationSaving: Boolean = false,
+    val threadCustomizationFailed: Boolean = false,
     val threadSelectionMode: Boolean = false,
     val selectedMessageIds: Set<Long> = emptySet(),
     val threadDeleteConfirm: Boolean = false,
@@ -171,7 +175,9 @@ internal sealed interface SmsAction {
     data class SetThreadSound(val threadId: Long, val sound: Uri?) : SmsAction
     data class SetThreadSim(val id: Int?) : SmsAction
     data class SetThreadCategory(val category: String?) : SmsAction
-    data class SetThreadAppearance(val appearance: ThreadAppearance, val scale: Float?) : SmsAction
+    data object OpenThreadCustomization : SmsAction
+    data class CloseThreadCustomization(val draftPhoto: String?) : SmsAction
+    data class SaveThreadCustomization(val threadId: Long, val style: ConversationStyle) : SmsAction
     data object StartThreadSelection : SmsAction
     data object ExitThreadSelection : SmsAction
     data class SelectThreadMessage(val threadId: Long, val id: Long) : SmsAction

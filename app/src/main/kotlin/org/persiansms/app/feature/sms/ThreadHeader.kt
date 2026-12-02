@@ -53,7 +53,6 @@ internal fun ThreadHeader(
     contact: SmsContact?,
     state: SmsUiState,
     searching: Boolean,
-    defaultScale: Float,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -90,6 +89,11 @@ internal fun ThreadHeader(
                         SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
                             onAction(SmsAction.StartThreadSelection)
                         },
+                        if (state.threadPreferencesReady) {
+                            SmsMenuItem(R.string.sms_thread_customization, R.drawable.ic_thread_appearance) {
+                                onAction(SmsAction.OpenThreadCustomization)
+                            }
+                        } else null,
                         if (senderRule) null else SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
                             val target = InboxTarget(thread.id, thread.address, 0)
                             onAction(SmsAction.ApplyInboxOperation(InboxOperation.NotSpam, target))
@@ -224,7 +228,7 @@ internal fun ThreadHeader(
             }
         }
         if (state.access.read) {
-            ThreadOptionsButton(thread.id, state, defaultScale, searching, onSearch, onAction)
+            ThreadOptionsButton(thread.id, state, searching, onSearch, onAction)
         }
     }
     if (confirmBlock && number != null && state.threadBlocked == false) {

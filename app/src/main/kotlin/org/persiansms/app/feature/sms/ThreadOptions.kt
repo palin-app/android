@@ -21,21 +21,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,31 +40,24 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
-import java.text.NumberFormat
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
-import org.persiansms.app.data.ThreadAppearance
-import org.persiansms.app.data.ThreadPreferences
-import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.ExplicitDismissDialogProperties
-import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.SelectionToolbarSurface
 
-private enum class ThreadPanel { Menu, Category, Appearance, Sim }
+private enum class ThreadPanel { Menu, Category, Sim }
 
 @Composable
 internal fun ThreadOptionsButton(
     threadId: Long,
     state: SmsUiState,
-    defaultScale: Float,
     searching: Boolean,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
@@ -129,8 +118,8 @@ internal fun ThreadOptionsButton(
                         ) { dismissThen { panel = ThreadPanel.Category } }
                         ThreadOptionRow(
                             R.drawable.ic_thread_appearance, R.string.sms_thread_customization,
-                            stringResource(profile.appearance.label()), enabled = enabled,
-                        ) { dismissThen { panel = ThreadPanel.Appearance } }
+                            enabled = enabled && state.threadPreferencesReady,
+                        ) { dismissThen { onAction(SmsAction.OpenThreadCustomization) } }
                         AppPanelDivider()
                         ThreadOptionRow(R.drawable.ic_select, R.string.sms_thread_select_messages, enabled = enabled) {
                             dismissThen { onAction(SmsAction.StartThreadSelection) }
@@ -176,10 +165,6 @@ internal fun ThreadOptionsButton(
         }
         ThreadPanel.Category -> ConversationFolderSheet(category, inbox?.folderNames.orEmpty(), close) {
             onAction(SmsAction.SetThreadCategory(it))
-        }
-        ThreadPanel.Appearance -> AppearanceDialog(profile, defaultScale, close) { appearance, scale ->
-            onAction(SmsAction.SetThreadAppearance(appearance, scale))
-            close()
         }
         ThreadPanel.Sim -> AppAlertDialog(
             onDismissRequest = close,
@@ -255,65 +240,6 @@ private fun ThreadChoice(label: String, checked: Boolean, onClick: () -> Unit) {
         RadioButton(checked, onClick = null)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
-}
-
-@Composable
-private fun AppearanceDialog(
-    profile: ThreadPreferences,
-    defaultScale: Float,
-    close: () -> Unit,
-    save: (ThreadAppearance, Float?) -> Unit,
-) {
-    var appearance by rememberSaveable { mutableStateOf(profile.appearance) }
-    var scale by rememberSaveable { mutableFloatStateOf(profile.textScale ?: defaultScale) }
-    var usesDefault by rememberSaveable { mutableStateOf(profile.textScale == null) }
-    val locale = LocalAppLocale.current
-    val percentage = remember(locale) { NumberFormat.getPercentInstance(locale) }
-    AppAlertDialog(
-        onDismissRequest = close,
-        properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(R.string.sms_thread_customization)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                Column(Modifier.selectableGroup()) {
-                    ThreadAppearance.entries.forEach { style ->
-                        ThreadChoice(stringResource(style.label()), appearance == style) { appearance = style }
-                    }
-                }
-                HorizontalDivider()
-                val scaleLabel = stringResource(R.string.sms_thread_text_scale, percentage.format(scale))
-                Text(scaleLabel, style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = scale,
-                    onValueChange = {
-                        scale = it
-                        usesDefault = false
-                    },
-                    valueRange = messageTextScaleRange,
-                    modifier = Modifier.semantics { contentDescription = scaleLabel },
-                )
-                TextButton(onClick = {
-                    scale = defaultScale
-                    usesDefault = true
-                }) {
-                    Text(stringResource(R.string.sms_thread_reset_text))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { save(appearance, scale.takeUnless { usesDefault }) }) {
-                Text(stringResource(R.string.sms_thread_apply))
-            }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.sms_cancel_send)) } },
-    )
-}
-
-@StringRes
-private fun ThreadAppearance.label(): Int = when (this) {
-    ThreadAppearance.Default -> R.string.sms_thread_appearance_default
-    ThreadAppearance.Calm -> R.string.sms_thread_appearance_calm
-    ThreadAppearance.Contrast -> R.string.sms_thread_appearance_contrast
 }
 
 @Composable
