@@ -24,6 +24,7 @@ import org.persiansms.app.data.sms.UnsubscribeCandidate
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.data.sms.UnsubscribeSelection
 import org.persiansms.app.data.sms.UnsubscribeServiceSender
+import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.ProtectionSignal
 import org.persiansms.app.sms.classification.classifyOrNull
@@ -41,6 +42,12 @@ internal data class UnsubscribeSelectAll(
     val refreshed: UnsubscribeScanSummary?,
 )
 
+internal data class UnsubscribeDestination(val sim: Int, val recipient: String)
+
+internal data class UnsubscribeApproval(val selection: UnsubscribeSelection, val sim: SmsSimIdentity) {
+    val destination: UnsubscribeDestination get() = UnsubscribeDestination(sim.id, selection.destinationKey)
+}
+
 internal class BulkUnsubscribeRepository(
     private val database: SmsMetadataDatabase,
     private val access: SmsAccessManager,
@@ -56,7 +63,6 @@ internal class BulkUnsubscribeRepository(
     private var scannedThrough: Long? = null
 
     val progress = dao.progress().distinctUntilChanged()
-    val reviewSims = dao.reviewSims().distinctUntilChanged()
 
     init {
         scope.launch {
@@ -78,19 +84,21 @@ internal class BulkUnsubscribeRepository(
         }
     }
 
-    fun review(sim: Int, after: String) = dao.review(sim, after, BULK_UNSUBSCRIBE_PAGE + 1).distinctUntilChanged()
+    fun review(after: UnsubscribeSource) = dao.review(after.sim, after.recipient, BULK_UNSUBSCRIBE_PAGE + 1).distinctUntilChanged()
 
-    fun recipientCounts(sim: Int) = dao.recipientCounts(sim).distinctUntilChanged()
+    fun recipientCounts() = dao.recipientCounts().distinctUntilChanged()
+
+    suspend fun selectionCatalog() = dao.selectionCatalog()
 
     suspend fun scan() = withContext(Dispatchers.IO) {
         control.withLock { recoverLocked() }
         scanLock.withLock { scanLocked() }
     }
 
-    suspend fun selectAll(sim: Int) = withContext(Dispatchers.IO) {
+    suspend fun selectAll() = withContext(Dispatchers.IO) {
         scanLock.withLock {
             val refreshed = if (scannedThrough != provider.latestIncomingId()) scanLocked() else null
-            UnsubscribeSelectAll(dao.selectAll(sim), refreshed)
+            UnsubscribeSelectAll(dao.selectionCatalog(), refreshed)
         }
     }
 
@@ -135,8 +143,7 @@ internal class BulkUnsubscribeRepository(
     }
 
     suspend fun start(
-        sim: Int,
-        recipients: Map<String, String>,
+        recipients: Collection<UnsubscribeApproval>,
         individual: UnsubscribeRecipient? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         require(recipients.isNotEmpty())
@@ -146,17 +153,26 @@ internal class BulkUnsubscribeRepository(
             control.withLock {
                 recoverLocked()
                 val current = dao.batch()
-                if (!canUse(sim) || dao.hasInFlight() || (current != null && current.status in openStates)) {
+                if (!access.snapshot().canSend || dao.hasInFlight() || (current != null && current.status in openStates)) {
                     return@withContext false
                 }
-                val approved = recipients.keys.chunked(APPROVAL_PAGE).flatMap {
-                    dao.approvedCandidates(sim, it.toSet())
+                val bySource = recipients.associateBy { it.selection.key }
+                if (bySource.size != recipients.size || recipients.map { it.destination }.toSet().size != recipients.size) {
+                    return@withContext false
                 }
+                val approved = bySource.keys.groupBy(UnsubscribeSource::sim).flatMap { (sim, keys) ->
+                    keys.chunked(APPROVAL_PAGE).flatMap { page ->
+                        dao.candidates(sim, page.map(UnsubscribeSource::recipient).toSet())
+                    }
+                }
+                val subscriptions = activeSubscriptions()
                 val requiredKind = if (individual == null) "bulk" else "individual"
-                val destinations = approved.mapNotNull(UnsubscribeCandidate::destinationKey).toSet()
-                if (approved.associate { it.recipient to it.address } != recipients ||
-                    destinations.size != approved.size ||
-                    approved.any { it.kind != requiredKind } ||
+                if (approved.size != recipients.size ||
+                    approved.any { candidate ->
+                        val approval = bySource.getValue(UnsubscribeSource(candidate.sim, candidate.recipient))
+                        candidate.address != approval.selection.address || candidate.destinationKey != approval.selection.destinationKey ||
+                            candidate.kind != requiredKind || !routeMatches(candidate.sim, approval.sim, subscriptions)
+                    } ||
                     individual != null && approved.single().let {
                         it.sourceId != individual.sourceId || it.sourceDate != individual.sourceDate || it.sim != individual.sourceSim ||
                             it.spanStart != individual.spanStart || it.spanEnd != individual.spanEnd
@@ -167,15 +183,17 @@ internal class BulkUnsubscribeRepository(
                 val token = UUID.randomUUID().toString()
                 withContext(NonCancellable) {
                     database.withTransaction {
-                        dao.saveBatch(UnsubscribeBatch(token = token, sim = sim, total = approved.size))
+                        dao.saveBatch(UnsubscribeBatch(token = token, total = approved.size))
                         var index = 0
                         for (page in approved.chunked(APPROVAL_PAGE)) {
                             dao.addAttempts(page.map { candidate ->
+                                val sim = bySource.getValue(UnsubscribeSource(candidate.sim, candidate.recipient)).sim
                                 UnsubscribeAttempt(
                                     "$BULK_UNSUBSCRIBE_PREFIX$token-${(index++).toString().padStart(10, '0')}",
-                                    token, sim, checkNotNull(candidate.destinationKey), candidate.address, candidate.messageCount,
+                                    token, sim.id, checkNotNull(candidate.destinationKey), candidate.address, candidate.messageCount,
                                     sourceSim = candidate.sim,
                                     sourceKey = candidate.sourceKey, sourceId = candidate.sourceId, sourceDate = candidate.sourceDate,
+                                    simSlot = sim.slot, simCardId = sim.cardId,
                                     kind = candidate.kind,
                                 )
                             })
@@ -195,7 +213,12 @@ internal class BulkUnsubscribeRepository(
             when (action) {
                 UnsubscribeControl.Pause -> dao.transition(batch.token, "running", "paused") == 1
                 UnsubscribeControl.Resume -> {
-                    if (!canUse(batch.sim) || dao.transition(batch.token, "paused", "running") != 1) {
+                    if (batch.status != "paused" || !access.snapshot().canSend) return@withLock false
+                    if (dao.next(batch.token)?.let { !routeMatches(it) } == true) {
+                        dao.stop(batch.token, "sim_changed")
+                        return@withLock true
+                    }
+                    if (dao.transition(batch.token, "paused", "running") != 1) {
                         return@withLock false
                     }
                     runRequests.trySend(batch.token)
@@ -290,14 +313,18 @@ internal class BulkUnsubscribeRepository(
     }
 
     private suspend fun dispatchNext(token: String): UnsubscribeAttempt? {
-        val batch = dao.batch()?.takeIf { it.token == token && it.status == "running" } ?: return null
+        dao.batch()?.takeIf { it.token == token && it.status == "running" } ?: return null
         val attempt = dao.next(token)
         if (attempt == null) {
             dao.finishDrained()
             return null
         }
-        if (!canUse(batch.sim)) {
+        if (!access.snapshot().canSend) {
             dao.stop(token, "access")
+            return null
+        }
+        if (!routeMatches(attempt)) {
+            dao.stop(token, "sim_changed")
             return null
         }
         val dialAddress = unsubscribeDialAddress(attempt.address)
@@ -307,8 +334,9 @@ internal class BulkUnsubscribeRepository(
         }
         var started = false
         try {
-            val message = transport.send(dialAddress, "11", batch.sim, attempt.key) {
+            val message = transport.send(dialAddress, "11", attempt.sim, attempt.key, validateSim = { routeMatches(attempt) }) {
                 val through = recheck(attempt, dialAddress) ?: return@send false
+                if (!routeMatches(attempt)) throw SmsSimUnavailable()
                 started = dao.begin(attempt.key, System.currentTimeMillis(), through) == 1
                 started
             }
@@ -318,10 +346,13 @@ internal class BulkUnsubscribeRepository(
             }
         } catch (_: SmsSendDeclined) {
             dao.skip(attempt.key)
+        } catch (_: SmsSimUnavailable) {
+            if (started) dao.stopForSimChange(attempt.key) else dao.stop(token, "sim_changed")
+            return null
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             if (started) dao.uncertain(attempt.key)
-            else dao.stop(token, if (error is SmsSimUnavailable || error is SecurityException) "access" else "verification")
+            else dao.stop(token, if (error is SecurityException) "access" else "verification")
             return null
         }
         return attempt
@@ -352,7 +383,21 @@ internal class BulkUnsubscribeRepository(
         }
     }
 
-    private fun canUse(sim: Int): Boolean = access.snapshot().canSend && access.resolveSim(sim) == sim
+    private fun routeMatches(attempt: UnsubscribeAttempt): Boolean {
+        val slot = attempt.simSlot ?: return false
+        return routeMatches(attempt.sourceSim, SmsSimIdentity(attempt.sim, slot, attempt.simCardId), activeSubscriptions())
+    }
+
+    private fun routeMatches(source: Int, target: SmsSimIdentity, active: Map<Int, SmsSim>): Boolean =
+        active[target.id]?.identity == target && (source == target.id || source !in active)
+
+    private fun activeSubscriptions(): Map<Int, SmsSim> = try {
+        access.activeSims().verifiedSubscriptions()
+    } catch (_: SecurityException) {
+        emptyMap()
+    } catch (_: UnsupportedOperationException) {
+        emptyMap()
+    }
 
     private suspend fun recoverLocked() {
         if (!recovered) {

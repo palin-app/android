@@ -327,7 +327,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeServiceSender::class,
     ],
     views = [SmsReview::class],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -340,7 +340,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                .addMigrations(MIGRATION_8_9)
+                .addMigrations(MIGRATION_8_9, MIGRATION_9_10)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -495,6 +495,26 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX index_unsubscribe_attempts_sim_recipient ON unsubscribe_attempts(sim, recipient)")
                 db.execSQL("CREATE UNIQUE INDEX index_unsubscribe_attempts_batch_recipient ON unsubscribe_attempts(batch, recipient)")
                 db.execSQL("CREATE INDEX index_unsubscribe_attempts_batch_state_key ON unsubscribe_attempts(batch, state, `key`)")
+            }
+        }
+
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE unsubscribe_attempts ADD COLUMN simSlot INTEGER")
+                db.execSQL("ALTER TABLE unsubscribe_attempts ADD COLUMN simCardId INTEGER")
+                db.execSQL("DROP INDEX index_unsubscribe_attempts_batch_recipient")
+                db.execSQL("CREATE UNIQUE INDEX index_unsubscribe_attempts_batch_sim_recipient ON unsubscribe_attempts(batch, sim, recipient)")
+                db.execSQL("CREATE INDEX index_unsubscribe_attempts_sourceSim_recipient ON unsubscribe_attempts(sourceSim, recipient)")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_batch_new (id INTEGER NOT NULL PRIMARY KEY, token TEXT NOT NULL,
+                        total INTEGER NOT NULL, status TEXT NOT NULL, stopReason TEXT)""",
+                )
+                db.execSQL(
+                    """INSERT INTO unsubscribe_batch_new (id, token, total, status, stopReason)
+                        SELECT id, token, total, status, stopReason FROM unsubscribe_batch""",
+                )
+                db.execSQL("DROP TABLE unsubscribe_batch")
+                db.execSQL("ALTER TABLE unsubscribe_batch_new RENAME TO unsubscribe_batch")
             }
         }
     }

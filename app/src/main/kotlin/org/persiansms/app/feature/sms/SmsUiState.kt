@@ -6,6 +6,7 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.MmsRecord
+import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.MmsPreview
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
@@ -13,6 +14,7 @@ import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsRecipient
 import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
 import org.persiansms.app.sms.key
 import java.util.UUID
@@ -165,14 +167,14 @@ internal sealed interface SmsAction {
         data object Open : Unsubscribe
         data object Close : Unsubscribe
         data object Scan : Unsubscribe
-        data class SelectSim(val id: Int) : Unsubscribe
-        data class Toggle(val recipient: String) : Unsubscribe
+        data class AssignSim(val source: Int, val target: Int?) : Unsubscribe
+        data class Toggle(val recipient: UnsubscribeSource) : Unsubscribe
         data object ToggleAll : Unsubscribe
         data class Page(val next: Boolean) : Unsubscribe
-        data class Inspect(val recipient: String) : Unsubscribe
+        data class Inspect(val recipient: UnsubscribeSource) : Unsubscribe
         data object CloseInspection : Unsubscribe
         data object ConfirmIndividual : Unsubscribe
-        data object Start : Unsubscribe
+        data class Start(val reviewed: List<UnsubscribeApproval>) : Unsubscribe
         data class Change(val control: UnsubscribeControl) : Unsubscribe
     }
     data class PickMmsImage(val uri: Uri) : SmsAction

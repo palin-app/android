@@ -39,7 +39,8 @@ internal data class UnsubscribeServiceSender(@PrimaryKey val recipient: String)
     tableName = "unsubscribe_attempts",
     indices = [
         Index(value = ["sim", "recipient"]),
-        Index(value = ["batch", "recipient"], unique = true),
+        Index(value = ["sourceSim", "recipient"]),
+        Index(value = ["batch", "sim", "recipient"], unique = true),
         Index(value = ["batch", "state", "key"]),
     ],
 )
@@ -60,6 +61,8 @@ internal data class UnsubscribeAttempt(
     val sourceKey: String? = null,
     val sourceId: Long? = null,
     val sourceDate: Long? = null,
+    val simSlot: Int? = null,
+    val simCardId: Int? = null,
     @ColumnInfo(defaultValue = "'bulk'") val kind: String = "bulk",
 )
 
@@ -67,14 +70,12 @@ internal data class UnsubscribeAttempt(
 internal data class UnsubscribeBatch(
     @PrimaryKey val id: Int = 1,
     val token: String,
-    val sim: Int,
     val total: Int,
     val status: String = "running",
     val stopReason: String? = null,
 )
 
 internal data class UnsubscribeProgress(
-    val sim: Int,
     val total: Int,
     val status: String,
     val stopReason: String?,
@@ -94,21 +95,35 @@ internal data class UnsubscribeRecipient(
     val sourceDate: Long?,
     val spanStart: Int?,
     val spanEnd: Int?,
-    val sourceSim: Int?,
+    val sourceSim: Int,
+    val destinationKey: String?,
+    val lastAttemptSim: Int?,
     val kind: String,
     val mixedUse: Boolean,
 ) {
     val selectable: Boolean get() = kind == "bulk"
     val individual: Boolean get() = kind == "individual"
+    val key: UnsubscribeSource get() = UnsubscribeSource(sourceSim, recipient)
+
+    fun selection(): UnsubscribeSelection? = destinationKey?.let {
+        UnsubscribeSelection(sourceSim, recipient, it, address, mixedUse, kind)
+    }
 }
 
-internal data class UnsubscribeSelection(val recipient: String, val address: String, val mixedUse: Boolean)
+internal data class UnsubscribeSource(val sim: Int, val recipient: String)
 
-internal data class UnsubscribeRecipientCount(val kind: String, val total: Int)
+internal data class UnsubscribeSelection(
+    val sourceSim: Int,
+    val recipient: String,
+    val destinationKey: String,
+    val address: String,
+    val mixedUse: Boolean,
+    val kind: String,
+) {
+    val key: UnsubscribeSource get() = UnsubscribeSource(sourceSim, recipient)
+}
 
-private const val reviewCandidateSim = """(c.sim = :sim OR (c.sim = -1 AND NOT EXISTS (
-    SELECT 1 FROM unsubscribe_candidates known WHERE known.sim = :sim AND known.recipient = c.recipient
-)))"""
+internal data class UnsubscribeRecipientCount(val sourceSim: Int, val kind: String, val total: Int)
 
 @Dao
 internal abstract class BulkUnsubscribeDao {
@@ -135,58 +150,47 @@ internal abstract class BulkUnsubscribeDao {
     abstract suspend fun candidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
 
     @Query(
-        """SELECT c.* FROM unsubscribe_candidates c WHERE $reviewCandidateSim
-            AND c.recipient IN (:recipients) ORDER BY c.recipient""",
+        """SELECT sim AS sourceSim, recipient, destinationKey, address, mixedUse, kind FROM unsubscribe_candidates
+            WHERE kind IN ('bulk', 'individual') AND destinationKey IS NOT NULL ORDER BY sim, recipient""",
     )
-    abstract suspend fun approvedCandidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
+    abstract suspend fun selectionCatalog(): List<UnsubscribeSelection>
 
     @Query(
-        """SELECT c.recipient, c.address, c.mixedUse FROM unsubscribe_candidates c
-            WHERE $reviewCandidateSim AND c.kind = 'bulk' ORDER BY c.recipient""",
-    )
-    abstract suspend fun selectAll(sim: Int): List<UnsubscribeSelection>
-
-    @Query(
-        """SELECT CASE priority WHEN 0 THEN 'bulk' WHEN 1 THEN 'individual' WHEN 2 THEN 'ambiguous'
+        """SELECT sourceSim, CASE priority WHEN 0 THEN 'bulk' WHEN 1 THEN 'individual' WHEN 2 THEN 'ambiguous'
                      WHEN 3 THEN 'no_reply' ELSE 'invalid' END AS kind, COUNT(*) AS total
             FROM (
-                SELECT MIN(CASE c.kind WHEN 'bulk' THEN 0 WHEN 'individual' THEN 1 WHEN 'ambiguous' THEN 2
+                SELECT c.sim AS sourceSim, MIN(CASE c.kind WHEN 'bulk' THEN 0 WHEN 'individual' THEN 1 WHEN 'ambiguous' THEN 2
                              WHEN 'no_reply' THEN 3 ELSE 4 END) AS priority
                 FROM unsubscribe_candidates c
-                WHERE $reviewCandidateSim AND c.kind <> 'alternative'
-                GROUP BY COALESCE(c.destinationKey, NULLIF(c.sourceKey, ''), NULLIF(c.sourceAddress, ''), c.recipient)
-            ) GROUP BY priority ORDER BY priority""",
+                WHERE c.kind <> 'alternative'
+                GROUP BY c.sim, COALESCE(c.destinationKey, NULLIF(c.sourceKey, ''), NULLIF(c.sourceAddress, ''), c.recipient)
+            ) GROUP BY sourceSim, priority ORDER BY sourceSim, priority""",
     )
-    abstract fun recipientCounts(sim: Int): Flow<List<UnsubscribeRecipientCount>>
+    abstract fun recipientCounts(): Flow<List<UnsubscribeRecipientCount>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun saveCandidates(candidates: List<UnsubscribeCandidate>)
 
     @Query(
-        """SELECT c.recipient, c.address, c.messageCount + CASE WHEN c.sim = -1 THEN 0 ELSE COALESCE((
-                    SELECT u.messageCount FROM unsubscribe_candidates u WHERE u.sim = -1 AND u.recipient = c.recipient
-                   ), 0) END AS messageCount,
+        """SELECT c.recipient, c.address, c.messageCount,
                    a.state, a.startedAt, a.delivered, a.confirmedAt, c.sourceAddress, c.sourceId, c.sourceDate,
-                   c.spanStart, c.spanEnd, c.sim AS sourceSim, c.kind, c.mixedUse
+                   c.spanStart, c.spanEnd, c.sim AS sourceSim, c.destinationKey, a.sim AS lastAttemptSim, c.kind, c.mixedUse
             FROM unsubscribe_candidates c LEFT JOIN unsubscribe_attempts a ON a.rowid = (
-                SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sim = :sim AND h.recipient = c.destinationKey
+                SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sourceSim = c.sim AND h.recipient = c.destinationKey
                 ORDER BY h.rowid DESC LIMIT 1
             )
-            WHERE $reviewCandidateSim AND c.recipient > :after
+            WHERE c.sim > :afterSim OR (c.sim = :afterSim AND c.recipient > :after)
             UNION ALL
             SELECT a.recipient, a.address, a.messageCount, a.state, a.startedAt, a.delivered, a.confirmedAt,
                    NULL AS sourceAddress, NULL AS sourceId, NULL AS sourceDate, NULL AS spanStart, NULL AS spanEnd,
-                   NULL AS sourceSim, 'history' AS kind, 0 AS mixedUse
-            FROM unsubscribe_attempts a WHERE a.sim = :sim AND a.recipient > :after
-              AND a.rowid = (SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sim = a.sim AND h.recipient = a.recipient
+                   a.sourceSim, NULL AS destinationKey, a.sim AS lastAttemptSim, 'history' AS kind, 0 AS mixedUse
+            FROM unsubscribe_attempts a WHERE (a.sourceSim > :afterSim OR (a.sourceSim = :afterSim AND a.recipient > :after))
+              AND a.rowid = (SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sourceSim = a.sourceSim AND h.recipient = a.recipient
                   ORDER BY h.rowid DESC LIMIT 1)
-              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim IN (a.sim, -1) AND c.destinationKey = a.recipient)
-            ORDER BY recipient LIMIT :limit""",
+              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim = a.sourceSim AND c.destinationKey = a.recipient)
+            ORDER BY sourceSim, recipient LIMIT :limit""",
     )
-    abstract fun review(sim: Int, after: String, limit: Int): Flow<List<UnsubscribeRecipient>>
-
-    @Query("SELECT sim FROM unsubscribe_candidates UNION SELECT sim FROM unsubscribe_attempts ORDER BY sim")
-    abstract fun reviewSims(): Flow<List<Int>>
+    abstract fun review(afterSim: Int, after: String, limit: Int): Flow<List<UnsubscribeRecipient>>
 
     @Insert
     abstract suspend fun addAttempts(attempts: List<UnsubscribeAttempt>)
@@ -202,7 +206,7 @@ internal abstract class BulkUnsubscribeDao {
     abstract suspend fun hasInFlight(): Boolean
 
     @Query(
-        """SELECT b.sim, b.total, b.status, b.stopReason, (SELECT COUNT(*) FROM unsubscribe_attempts a
+        """SELECT b.total, b.status, b.stopReason, (SELECT COUNT(*) FROM unsubscribe_attempts a
             WHERE a.batch = b.token AND a.state IN ('sent', 'failed', 'uncertain', 'skipped')) AS finished
             FROM unsubscribe_batch b WHERE b.id = 1""",
     )
@@ -219,6 +223,9 @@ internal abstract class BulkUnsubscribeDao {
 
     @Query("UPDATE unsubscribe_attempts SET state = 'skipped' WHERE `key` = :key AND state = 'pending'")
     abstract suspend fun skip(key: String)
+
+    @Query("UPDATE unsubscribe_attempts SET state = 'skipped' WHERE `key` = :key AND state = 'sending' AND sentResult IS NULL")
+    protected abstract suspend fun skipUnsubmitted(key: String)
 
     @Query("SELECT state FROM unsubscribe_attempts WHERE `key` = :key")
     abstract fun attemptState(key: String): Flow<String?>
@@ -254,7 +261,7 @@ internal abstract class BulkUnsubscribeDao {
     )
     protected abstract suspend fun stopForAttempt(key: String, reason: String)
 
-    @Query("UPDATE unsubscribe_batch SET status = 'stopped', stopReason = :reason WHERE token = :batch AND status = 'running'")
+    @Query("UPDATE unsubscribe_batch SET status = 'stopped', stopReason = :reason WHERE token = :batch AND status IN ('running', 'paused')")
     abstract suspend fun stop(batch: String, reason: String)
 
     @Query("UPDATE unsubscribe_batch SET status = :next WHERE token = :batch AND status = :previous")
@@ -309,6 +316,12 @@ internal abstract class BulkUnsubscribeDao {
     @Transaction
     open suspend fun uncertain(key: String) {
         if (markUncertain(key) == 1) stopForAttempt(key, "uncertain")
+    }
+
+    @Transaction
+    open suspend fun stopForSimChange(key: String) {
+        skipUnsubmitted(key)
+        stopForAttempt(key, "sim_changed")
     }
 
     @Transaction

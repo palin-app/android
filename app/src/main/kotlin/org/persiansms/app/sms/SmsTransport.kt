@@ -204,6 +204,7 @@ internal class SmsTransport(
         body: String,
         selectedSim: Int?,
         requestKey: String,
+        validateSim: (() -> Boolean)? = null,
         beforeSend: (suspend () -> Boolean)? = null,
     ): SmsMessageRow =
         withContext(Dispatchers.IO) {
@@ -231,6 +232,7 @@ internal class SmsTransport(
                     val message = checkNotNull(provider.get(id))
                     val sent = ArrayList(parts.indices.map { callback(id, it, false, requestKey) })
                     val delivered = ArrayList(parts.indices.map { callback(id, it, true, requestKey) })
+                    if (validateSim?.invoke() == false) throw SmsSimUnavailable()
                     if (parts.size == 1) {
                         manager.sendTextMessage(normalized, null, parts.single(), sent.single(), delivered.single())
                     } else {
@@ -247,7 +249,7 @@ internal class SmsTransport(
                             stored
                         }
                     }
-                    if (error is CancellationException) throw error
+                    if (error is CancellationException || error is SmsSimUnavailable) throw error
                     checkNotNull(provider.get(id))
                 }
             }

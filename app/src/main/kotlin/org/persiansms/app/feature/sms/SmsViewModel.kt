@@ -144,6 +144,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch {
             unsubscribe.state.collect { bulk -> mutableState.update { it.copy(unsubscribe = bulk) } }
         }
+        viewModelScope.launch {
+            state.map { it.sims }.distinctUntilChanged().collect(unsubscribe::updateSims)
+        }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
         observeThreadPreferences()
@@ -447,7 +450,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
             is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
-            is SmsAction.Unsubscribe -> unsubscribe.onAction(action, state.value.sims.singleOrNull()?.id)
+            is SmsAction.Unsubscribe -> unsubscribe.onAction(action)
             is SmsAction.PickMmsImage -> pickMmsImage(action.uri)
             SmsAction.RemoveMmsImage -> edit { it.copy(image = null) }
             is SmsAction.RetryFailedSms -> {

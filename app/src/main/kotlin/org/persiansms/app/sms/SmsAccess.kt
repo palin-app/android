@@ -40,7 +40,14 @@ internal data class SmsAccess(
     }.toTypedArray()
 }
 
-internal data class SmsSim(val id: Int, val slot: Int, val name: String)
+internal data class SmsSimIdentity(val id: Int, val slot: Int, val cardId: Int?)
+
+internal data class SmsSim(val id: Int, val slot: Int, val name: String, val cardId: Int? = null) {
+    val identity: SmsSimIdentity get() = SmsSimIdentity(id, slot, cardId)
+}
+
+internal fun List<SmsSim>.verifiedSubscriptions(): Map<Int, SmsSim> =
+    groupBy(SmsSim::id).mapNotNull { (id, entries) -> entries.singleOrNull()?.let { id to it } }.toMap()
 
 internal class SmsAccessManager(private val context: Context) {
     private val roleReady = BuildConfig.DEBUG && context.resources.getBoolean(R.bool.sms_role_ready)
@@ -88,9 +95,12 @@ internal class SmsAccessManager(private val context: Context) {
         return context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
             .filter { it.subscriptionId >= 0 && it.simSlotIndex >= 0 }
             .map {
-                SmsSim(it.subscriptionId, it.simSlotIndex, it.carrierName?.toString().orEmpty().ifBlank {
-                    it.displayName?.toString().orEmpty()
-                })
+                SmsSim(
+                    it.subscriptionId,
+                    it.simSlotIndex,
+                    it.carrierName?.toString().orEmpty().ifBlank { it.displayName?.toString().orEmpty() },
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) it.cardId.takeIf { cardId -> cardId >= 0 } else null,
+                )
             }
             .sortedWith(compareBy(SmsSim::slot, SmsSim::id))
     }

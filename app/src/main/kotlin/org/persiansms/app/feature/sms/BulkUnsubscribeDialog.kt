@@ -60,6 +60,8 @@ import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsAction.Unsubscribe
 import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.SmsSimIdentity
+import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
 import java.text.NumberFormat
 
@@ -69,10 +71,9 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     val bulk = state.unsubscribe
     val progress = bulk.progress
     val rows = bulk.rows.orEmpty()
-    val activeSim = state.sims.any { it.id == bulk.sim }
-    val canSelect = bulk.scanned && !bulk.scanning && !bulk.active && !bulk.busy && activeSim && state.access.canSend
+    val canSelect = bulk.scanned && !bulk.scanning && !bulk.active && !bulk.busy && state.access.canSend
     val canReview = canSelect && bulk.selected.isNotEmpty()
-    var confirmSend by rememberSaveable { mutableStateOf(false) }
+    var reviewSelection by remember { mutableStateOf<List<UnsubscribeApproval>?>(null) }
     var confirmCancel by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -128,16 +129,25 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                             color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        UnsubscribeSimPicker(bulk, state.sims) { onAction(Unsubscribe.SelectSim(it)) }
                         if (!state.access.sims) {
                             TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
                                 Text(stringResource(R.string.sms_sim_access_request))
                             }
                         }
                         UnsubscribeSelectionSummary(bulk, state.access.read && !bulk.busy) { onAction(Unsubscribe.Scan) }
+                        for (sim in bulk.activeSims.values.takeIf { bulk.scanned }.orEmpty()) {
+                            Text(
+                                stringResource(
+                                    R.string.sms_unsubscribe_sim_recipient_count,
+                                    unsubscribeSimLabel(sim.id, bulk.activeSims.values),
+                                    localizedNumber(bulk.eligibleBySim[sim.id] ?: 0),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         if (progress != null) {
                             UnsubscribeProgressPanel(
-                                progress, state.sims, canCancel = bulk.active && progress.status != "stopped" && !bulk.busy,
+                                progress, canCancel = bulk.active && progress.status != "stopped" && !bulk.busy,
                                 cancel = { confirmCancel = true },
                             )
                         }
@@ -149,15 +159,20 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         }
                     }
                 }
+                items(bulk.assignmentSources.entries.toList(), key = { "assignment-${it.key}" }) { (source, count) ->
+                    UnsubscribeSimAssignment(source, count, bulk, canSelect) {
+                        onAction(Unsubscribe.AssignSim(source, it))
+                    }
+                }
                 item("recipients_header") {
-                    if (bulk.sim != null && !bulk.scanning) {
+                    if (!bulk.scanning && (bulk.scanned || rows.isNotEmpty())) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.sms_unsubscribe_recipients),
                                 modifier = Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium,
                             )
-                            if (activeSim && bulk.eligibleCount > 0) {
+                            if (bulk.eligibleCount > 0) {
                                 val allSelected = bulk.selected.size == bulk.eligibleCount
                                 TextButton(onClick = { onAction(Unsubscribe.ToggleAll) }, enabled = canSelect) {
                                     Text(stringResource(if (allSelected) R.string.sms_unsubscribe_clear_all else R.string.sms_unsubscribe_select_all))
@@ -166,19 +181,21 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         }
                     }
                 }
-                if (!bulk.scanning && bulk.sim != null && bulk.rows == null) {
+                if (!bulk.scanning && bulk.scanned && bulk.rows == null) {
                     item("loading") {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
-                } else if (bulk.sim != null && rows.isEmpty() && bulk.scanned) {
+                } else if (rows.isEmpty() && bulk.scanned) {
                     item("empty") { Text(stringResource(R.string.sms_unsubscribe_empty), color = colors.onSurfaceVariant) }
                 }
-                items(rows, key = { "recipient-" + it.recipient }, contentType = { "recipient" }) { row ->
-                    val checked = row.recipient in bulk.selected
+                items(rows, key = { "recipient-${it.sourceSim}-${it.recipient}" }, contentType = { "recipient" }) { row ->
+                    val destination = bulk.destinationFor(row)
                     UnsubscribeRecipientRow(
-                        row, checked, canSelect,
-                        toggle = { onAction(Unsubscribe.Toggle(row.recipient)) },
-                        inspect = { onAction(Unsubscribe.Inspect(row.recipient)) },
+                        row, bulk,
+                        checked = destination != null && destination in bulk.selected,
+                        enabled = canSelect && destination != null && destination in bulk.available,
+                        toggle = { onAction(Unsubscribe.Toggle(row.key)) },
+                        inspect = { onAction(Unsubscribe.Inspect(row.key)) },
                     )
                 }
                 if (bulk.hasNextPage || bulk.hasPreviousPage) {
@@ -186,13 +203,13 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = {
                                 onAction(Unsubscribe.Page(false))
-                                scope.launch { list.scrollToItem(1) }
+                                scope.launch { list.scrollToItem(bulk.assignmentSources.size + 1) }
                             }, enabled = bulk.hasPreviousPage) {
                                 Text(stringResource(R.string.sms_unsubscribe_previous))
                             }
                             TextButton(onClick = {
                                 onAction(Unsubscribe.Page(true))
-                                scope.launch { list.scrollToItem(1) }
+                                scope.launch { list.scrollToItem(bulk.assignmentSources.size + 1) }
                             }, enabled = bulk.hasNextPage) {
                                 Text(stringResource(R.string.sms_unsubscribe_next))
                             }
@@ -202,47 +219,60 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
             }
             UnsubscribeSheetActions(
                 state, canReview, onAction,
-                review = { confirmSend = true },
+                review = { reviewSelection = bulk.selected.values.toList() },
                 cancel = { confirmCancel = true },
             )
         }
     }
 
-    val sim = bulk.sim
-    if (sim != null && bulk.inspection != null) {
-        UnsubscribeInspectionDialog(bulk.inspection, sim, state.sims, canSelect, onAction)
+    if (bulk.inspection != null) {
+        UnsubscribeInspectionDialog(bulk.inspection, bulk, canSelect, onAction)
     }
-    if (confirmSend && sim != null) {
+    val reviewed = reviewSelection
+    if (reviewed != null) {
+        val groups = remember(reviewed) { reviewed.groupBy(UnsubscribeApproval::sim) }
+        val selectionChanged = reviewed != bulk.selected.values.toList()
         AlertDialog(
-            onDismissRequest = { confirmSend = false },
+            onDismissRequest = { reviewSelection = null },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_unsubscribe_confirm_title)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 330.dp), verticalArrangement = Arrangement.spacedBy(Space.small)) {
                     item("warning") {
-                        Text(
-                            stringResource(
-                                R.string.sms_unsubscribe_confirm_text,
-                                localizedNumber(bulk.selected.size), unsubscribeSimLabel(sim, state.sims),
-                            ),
-                        )
+                        Text(stringResource(R.string.sms_unsubscribe_confirm_text, localizedNumber(reviewed.size)))
+                        if (selectionChanged) {
+                            Text(stringResource(R.string.sms_unsubscribe_review_changed), color = colors.error)
+                        }
                     }
-                    items(bulk.selected.values.toList(), key = { it.recipient }) { selection ->
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                            UnsubscribeAddress(selection.address)
-                            if (selection.mixedUse) MixedUseWarning()
+                    for ((sim, approvals) in groups) {
+                        item("sim-${sim.id}") {
+                            Text(
+                                stringResource(
+                                    R.string.sms_unsubscribe_sim_recipient_count,
+                                    unsubscribeSimLabel(sim, bulk.activeSims.values),
+                                    localizedNumber(approvals.size),
+                                ),
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        items(approvals, key = { "approval-${it.sim.id}-${it.selection.destinationKey}" }) { approval ->
+                            Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                                UnsubscribeAddress(approval.selection.address)
+                                if (approval.selection.mixedUse) MixedUseWarning()
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmSend = false
-                    onAction(Unsubscribe.Start)
-                }, enabled = canReview) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
+                    reviewSelection = null
+                    onAction(Unsubscribe.Start(reviewed))
+                }, enabled = canReview && !selectionChanged) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmSend = false }) { Text(stringResource(R.string.sms_cancel_send)) }
+                TextButton(onClick = { reviewSelection = null }) { Text(stringResource(R.string.sms_cancel_send)) }
             },
         )
     }
@@ -296,7 +326,7 @@ private fun UnsubscribeSheetActions(
             }
             val enabled = when (progress?.status) {
                 "running", "stopped" -> !bulk.busy
-                "paused" -> !bulk.busy && state.access.canSend && state.sims.any { it.id == progress.sim }
+                "paused" -> !bulk.busy && state.access.canSend
                 else -> canReview
             }
             Button(
@@ -322,7 +352,10 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val summary = state.summary
-    val unique = state.counts.sumOf { it.total }
+    val counts = remember(state.counts) { state.counts.groupBy { it.kind }.mapValues { (_, rows) -> rows.sumOf { it.total } } }
+    val excluded = state.counts.sumOf { count ->
+        if (count.kind != "bulk" || state.routeFor(count.sourceSim) == null) count.total else 0
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (state.scanning) {
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
@@ -337,13 +370,11 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
         } else if (summary == null) {
             TextButton(onClick = scan, enabled = canScan) { Text(stringResource(R.string.sms_unsubscribe_scan)) }
         } else {
-            if (state.sim != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                    UnsubscribeMetric(
-                        state.eligibleCount, R.string.sms_unsubscribe_eligible_short, Modifier.weight(1f), highlighted = true,
-                    )
-                    UnsubscribeMetric(unique - state.eligibleCount, R.string.sms_unsubscribe_excluded_short, Modifier.weight(1f))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                UnsubscribeMetric(
+                    state.eligibleCount, R.string.sms_unsubscribe_eligible_short, Modifier.weight(1f), highlighted = true,
+                )
+                UnsubscribeMetric(excluded, R.string.sms_unsubscribe_excluded_short, Modifier.weight(1f))
             }
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
                 Column(Modifier.fillMaxWidth()) {
@@ -366,19 +397,16 @@ private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState, canScan: 
                             Text(stringResource(R.string.sms_unsubscribe_scanned_total, localizedNumber(summary.scanned)))
                             Text(stringResource(R.string.sms_unsubscribe_matching_count, localizedNumber(summary.matching)))
                             Text(stringResource(R.string.sms_unsubscribe_raw_senders, localizedNumber(summary.rawSenders)))
-                            if (state.sim != null) {
-                                Text(stringResource(R.string.sms_unsubscribe_unique_recipients, localizedNumber(unique)))
-                                for (count in state.counts) {
-                                    val reason = when (count.kind) {
-                                        "individual" -> R.string.sms_unsubscribe_excluded_individual
-                                        "ambiguous" -> R.string.sms_unsubscribe_excluded_ambiguous
-                                        "no_reply" -> R.string.sms_unsubscribe_excluded_no_reply
-                                        "invalid" -> R.string.sms_unsubscribe_excluded_invalid
-                                        else -> null
-                                    }
-                                    if (reason != null) {
-                                        Text(stringResource(reason, localizedNumber(count.total)), style = MaterialTheme.typography.bodySmall)
-                                    }
+                            for ((kind, count) in counts) {
+                                val reason = when (kind) {
+                                    "individual" -> R.string.sms_unsubscribe_excluded_individual
+                                    "ambiguous" -> R.string.sms_unsubscribe_excluded_ambiguous
+                                    "no_reply" -> R.string.sms_unsubscribe_excluded_no_reply
+                                    "invalid" -> R.string.sms_unsubscribe_excluded_invalid
+                                    else -> null
+                                }
+                                if (reason != null) {
+                                    Text(stringResource(reason, localizedNumber(count)), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                             TextButton(onClick = scan, enabled = canScan) { Text(stringResource(R.string.sms_unsubscribe_scan)) }
@@ -407,15 +435,22 @@ private fun UnsubscribeMetric(count: Int, label: Int, modifier: Modifier, highli
 }
 
 @Composable
-private fun UnsubscribeSimPicker(state: BulkUnsubscribeUiState, sims: List<SmsSim>, select: (Int) -> Unit) {
-    val choices = (sims.map(SmsSim::id) + state.reviewSims).distinct()
+private fun UnsubscribeSimAssignment(
+    source: Int,
+    count: Int,
+    state: BulkUnsubscribeUiState,
+    enabled: Boolean,
+    select: (Int?) -> Unit,
+) {
+    val sims = state.activeSims.values
+    val assigned = state.assignments[source]
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
         Surface(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth(),
-            enabled = choices.isNotEmpty() && !state.busy,
+            enabled = enabled && sims.isNotEmpty(),
             shape = MaterialTheme.shapes.large,
             color = colors.surfaceContainer,
         ) {
@@ -433,12 +468,16 @@ private fun UnsubscribeSimPicker(state: BulkUnsubscribeUiState, sims: List<SmsSi
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.sms_unsubscribe_choose_sim),
+                        stringResource(
+                            R.string.sms_unsubscribe_sim_assignment_count,
+                            unsubscribeSimLabel(source, sims),
+                            localizedNumber(count),
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                     )
                     Text(
-                        state.sim?.let { unsubscribeSimLabel(it, sims) } ?: stringResource(R.string.sms_unsubscribe_no_sim_selected),
+                        assigned?.let { unsubscribeSimLabel(it, sims) } ?: stringResource(R.string.sms_unsubscribe_choose_sim),
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }
@@ -450,16 +489,25 @@ private fun UnsubscribeSimPicker(state: BulkUnsubscribeUiState, sims: List<SmsSi
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            choices.forEach { id ->
+            if (assigned != null) {
                 DropdownMenuItem(
-                    text = { Text(unsubscribeSimLabel(id, sims)) },
+                    text = { Text(stringResource(R.string.sms_unsubscribe_clear_sim)) },
                     onClick = {
                         expanded = false
-                        select(id)
+                        select(null)
                     },
-                    modifier = Modifier.semantics { selected = id == state.sim },
+                )
+            }
+            sims.forEach { sim ->
+                DropdownMenuItem(
+                    text = { Text(unsubscribeSimLabel(sim.id, sims)) },
+                    onClick = {
+                        expanded = false
+                        select(sim.id)
+                    },
+                    modifier = Modifier.semantics { selected = sim.identity == assigned },
                     trailingIcon = {
-                        if (id == state.sim) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+                        if (sim.identity == assigned) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
                     },
                 )
             }
@@ -468,17 +516,23 @@ private fun UnsubscribeSimPicker(state: BulkUnsubscribeUiState, sims: List<SmsSi
 }
 
 @Composable
-private fun unsubscribeSimLabel(id: Int, sims: List<SmsSim>): String {
+private fun unsubscribeSimLabel(id: Int, sims: Collection<SmsSim>): String {
     if (id == -1) return stringResource(R.string.sms_unsubscribe_unknown_sim)
     val sim = sims.firstOrNull { it.id == id }
         ?: return stringResource(R.string.sms_unsubscribe_inactive_sim, localizedNumber(id))
-    val slot = localizedNumber(sim.slot + 1)
-    return if (sim.name.isBlank()) stringResource(R.string.sms_sim_slot, slot)
-    else stringResource(R.string.sms_sim_slot_carrier, slot, sim.name)
+    return unsubscribeSimLabel(sim.identity, sims)
 }
 
 @Composable
-private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<SmsSim>, canCancel: Boolean, cancel: () -> Unit) {
+private fun unsubscribeSimLabel(identity: SmsSimIdentity, sims: Collection<SmsSim>): String {
+    val carrier = sims.firstOrNull { it.identity == identity }?.name.orEmpty()
+    val slot = localizedNumber(identity.slot + 1)
+    return if (carrier.isBlank()) stringResource(R.string.sms_sim_slot, slot)
+    else stringResource(R.string.sms_sim_slot_carrier, slot, carrier)
+}
+
+@Composable
+private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, canCancel: Boolean, cancel: () -> Unit) {
     val status = when (progress.status) {
         "running" -> R.string.sms_unsubscribe_running
         "paused" -> R.string.sms_unsubscribe_paused
@@ -491,6 +545,7 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<S
         "premium" -> R.string.sms_unsubscribe_stop_premium
         "network" -> R.string.sms_unsubscribe_stop_network
         "access" -> R.string.sms_unsubscribe_stop_access
+        "sim_changed" -> R.string.sms_unsubscribe_stop_sim
         "uncertain" -> R.string.sms_unsubscribe_stop_uncertain
         "verification" -> R.string.sms_unsubscribe_stop_verification
         else -> null
@@ -499,7 +554,6 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<S
     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
             Text(stringResource(status), style = MaterialTheme.typography.titleSmall)
-            Text(unsubscribeSimLabel(progress.sim, sims), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Text(
                 stringResource(R.string.sms_unsubscribe_progress, localizedNumber(progress.finished), localizedNumber(progress.total)),
                 style = MaterialTheme.typography.bodyMedium,
@@ -518,6 +572,7 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, sims: List<S
 @Composable
 private fun UnsubscribeRecipientRow(
     row: UnsubscribeRecipient,
+    bulk: BulkUnsubscribeUiState,
     checked: Boolean,
     enabled: Boolean,
     toggle: () -> Unit,
@@ -530,7 +585,7 @@ private fun UnsubscribeRecipientRow(
         color = if (checked) colors.secondaryContainer else colors.surfaceContainer,
         contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
     ) {
-        val available = row.selectable
+        val available = row.selectable && bulk.destinationFor(row)?.let(bulk.available::containsKey) == true
         val modifier = if (available) Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
         else Modifier
         Row(
@@ -548,6 +603,25 @@ private fun UnsubscribeRecipientRow(
                 val locale = LocalAppLocale.current
                 val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
                 Text(stringResource(R.string.sms_unsubscribe_matching_count, count), style = MaterialTheme.typography.bodySmall)
+                val sims = bulk.activeSims.values
+                if (row.kind != "history") {
+                    Text(
+                        stringResource(R.string.sms_unsubscribe_received_on, unsubscribeSimLabel(row.sourceSim, sims)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    bulk.assignments[row.sourceSim]?.let {
+                        Text(
+                            stringResource(R.string.sms_unsubscribe_send_from, unsubscribeSimLabel(it, sims)),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                row.lastAttemptSim?.let {
+                    Text(
+                        stringResource(R.string.sms_unsubscribe_attempt_sim, unsubscribeSimLabel(it, sims)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 if (row.mixedUse) MixedUseWarning()
                 val status = when (row.state) {
                     "pending" -> R.string.sms_unsubscribe_pending
@@ -597,12 +671,13 @@ private fun UnsubscribeRecipientRow(
 @Composable
 private fun UnsubscribeInspectionDialog(
     inspection: UnsubscribeInspection,
-    sim: Int,
-    sims: List<SmsSim>,
+    bulk: BulkUnsubscribeUiState,
     canSend: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     val row = inspection.row
+    val sim = inspection.target
+    val routeValid = sim != null && sim == bulk.routeFor(row.sourceSim)
     val close = { onAction(Unsubscribe.CloseInspection) }
     AlertDialog(
         onDismissRequest = close,
@@ -631,7 +706,16 @@ private fun UnsubscribeInspectionDialog(
                         UnsubscribeAddress(row.address)
                         if (row.mixedUse) MixedUseWarning()
                         if (row.individual) {
-                            Text(stringResource(R.string.sms_unsubscribe_individual_warning, unsubscribeSimLabel(sim, sims)))
+                            if (routeValid) {
+                                Text(
+                                    stringResource(
+                                        R.string.sms_unsubscribe_individual_warning,
+                                        unsubscribeSimLabel(sim, bulk.activeSims.values),
+                                    ),
+                                )
+                            } else {
+                                Text(stringResource(R.string.sms_unsubscribe_review_route))
+                            }
                         }
                     }
                 }
@@ -641,7 +725,7 @@ private fun UnsubscribeInspectionDialog(
             if (row.individual) {
                 TextButton(
                     onClick = { onAction(Unsubscribe.ConfirmIndividual) },
-                    enabled = canSend && !inspection.loading && inspection.excerpt != null,
+                    enabled = canSend && routeValid && !inspection.loading && inspection.excerpt != null,
                 ) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
             }
         },

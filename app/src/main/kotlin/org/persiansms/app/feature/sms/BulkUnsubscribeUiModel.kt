@@ -3,7 +3,6 @@ package org.persiansms.app.feature.sms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -12,13 +11,20 @@ import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.data.sms.UnsubscribeRecipientCount
 import org.persiansms.app.data.sms.UnsubscribeSelection
+import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.BULK_UNSUBSCRIBE_PAGE
 import org.persiansms.app.sms.BulkUnsubscribeRepository
+import org.persiansms.app.sms.SmsSim
+import org.persiansms.app.sms.SmsSimIdentity
+import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
+import org.persiansms.app.sms.UnsubscribeDestination
 import org.persiansms.app.sms.UnsubscribeScanSummary
+import org.persiansms.app.sms.verifiedSubscriptions
 
 internal data class UnsubscribeInspection(
     val row: UnsubscribeRecipient,
+    val target: SmsSimIdentity?,
     val excerpt: String? = null,
     val loading: Boolean = true,
 )
@@ -32,15 +38,25 @@ internal data class BulkUnsubscribeUiState(
     val progress: UnsubscribeProgress? = null,
     val summary: UnsubscribeScanSummary? = null,
     val counts: List<UnsubscribeRecipientCount> = emptyList(),
-    val reviewSims: List<Int> = emptyList(),
-    val sim: Int? = null,
+    val activeSims: Map<Int, SmsSim> = emptyMap(),
+    val assignments: Map<Int, SmsSimIdentity> = emptyMap(),
+    val assignmentSources: Map<Int, Int> = emptyMap(),
+    val available: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
+    val eligibleBySim: Map<Int, Int> = emptyMap(),
     val rows: List<UnsubscribeRecipient>? = null,
     val hasNextPage: Boolean = false,
     val hasPreviousPage: Boolean = false,
-    val selected: Map<String, UnsubscribeSelection> = emptyMap(),
+    val selected: Map<UnsubscribeDestination, UnsubscribeApproval> = emptyMap(),
     val inspection: UnsubscribeInspection? = null,
 ) {
-    val eligibleCount: Int get() = counts.firstOrNull { it.kind == "bulk" }?.total ?: 0
+    val eligibleCount: Int get() = available.size
+
+    fun routeFor(source: Int): SmsSimIdentity? = activeSims[source]?.identity ?: assignments[source]
+
+    fun destinationFor(row: UnsubscribeRecipient): UnsubscribeDestination? {
+        val sim = routeFor(row.sourceSim) ?: return null
+        return row.destinationKey?.let { UnsubscribeDestination(sim.id, it) }
+    }
 
     val active: Boolean get() = when (progress?.status) {
         "running", "paused", "stopped" -> true
@@ -54,43 +70,50 @@ internal class BulkUnsubscribeUiModel(
 ) {
     private val mutableState = MutableStateFlow(BulkUnsubscribeUiState())
     val state = mutableState.asStateFlow()
-    private val pages = mutableListOf("")
+    private val startOfList = UnsubscribeSource(Int.MIN_VALUE, "")
+    private val pages = mutableListOf(startOfList)
+    private var catalog = emptyList<UnsubscribeSelection>()
     private var observing: Job? = null
     private var reviewing: Job? = null
     private var counting: Job? = null
     private var inspecting: Job? = null
 
-    fun onAction(action: SmsAction.Unsubscribe, defaultSim: Int?) {
+    fun onAction(action: SmsAction.Unsubscribe) {
         if (action != SmsAction.Unsubscribe.Open && !state.value.open) return
         when (action) {
-            SmsAction.Unsubscribe.Open -> open(defaultSim)
+            SmsAction.Unsubscribe.Open -> open()
             SmsAction.Unsubscribe.Close -> close()
             SmsAction.Unsubscribe.Scan -> scan()
-            is SmsAction.Unsubscribe.SelectSim -> selectSim(action.id)
+            is SmsAction.Unsubscribe.AssignSim -> assignSim(action.source, action.target)
             is SmsAction.Unsubscribe.Toggle -> toggle(action.recipient)
             SmsAction.Unsubscribe.ToggleAll -> toggleAll()
             is SmsAction.Unsubscribe.Page -> page(action.next)
             is SmsAction.Unsubscribe.Inspect -> inspect(action.recipient)
             SmsAction.Unsubscribe.CloseInspection -> closeInspection()
             SmsAction.Unsubscribe.ConfirmIndividual -> startIndividual()
-            SmsAction.Unsubscribe.Start -> start()
+            is SmsAction.Unsubscribe.Start -> start(action.reviewed)
             is SmsAction.Unsubscribe.Change -> operation { repository.change(action.control) }
         }
     }
 
-    private fun open(defaultSim: Int?) {
+    fun updateSims(sims: List<SmsSim>) {
+        val active = sims.verifiedSubscriptions()
+        mutableState.update { current ->
+            if (current.activeSims == active) current else withRouting(current.copy(
+                activeSims = active,
+                assignments = current.assignments.filter { (source, target) ->
+                    source !in active && active[target.id]?.identity == target
+                },
+            ))
+        }
+    }
+
+    private fun open() {
         if (state.value.open) return
-        mutableState.update { it.copy(open = true, sim = it.sim ?: defaultSim, error = false) }
+        mutableState.update { withRouting(it.copy(open = true, assignments = emptyMap(), error = false)) }
         observing = scope.launch {
             try {
-                coroutineScope {
-                    launch { repository.progress.collect { progress -> mutableState.update { it.copy(progress = progress) } } }
-                    launch {
-                        repository.reviewSims.collect { sims ->
-                            mutableState.update { it.copy(reviewSims = sims) }
-                        }
-                    }
-                }
+                repository.progress.collect { progress -> mutableState.update { it.copy(progress = progress) } }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(error = true) }
@@ -117,13 +140,15 @@ internal class BulkUnsubscribeUiModel(
         reviewing?.cancel()
         counting?.cancel()
         resetPages()
+        catalog = emptyList()
         mutableState.update {
-            it.copy(scanning = true, scanned = false, error = false, summary = null, counts = emptyList(), selected = emptyMap())
+            withRouting(it.copy(scanning = true, scanned = false, error = false, summary = null, counts = emptyList(), selected = emptyMap()))
         }
         scope.launch {
             try {
                 val summary = repository.scan()
-                mutableState.update { it.copy(scanned = true, summary = summary) }
+                catalog = repository.selectionCatalog()
+                mutableState.update { withRouting(it.copy(scanned = true, summary = summary)) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(error = true) }
@@ -137,17 +162,37 @@ internal class BulkUnsubscribeUiModel(
         }
     }
 
-    private fun selectSim(sim: Int) {
-        if (state.value.sim == sim || state.value.busy) return
-        resetPages()
-        mutableState.update { it.copy(sim = sim, counts = emptyList(), selected = emptyMap()) }
-        if (state.value.scanned) observeCounts()
-        observePage()
+    private fun assignSim(source: Int, target: Int?) {
+        val current = state.value
+        if (!canSelect(current) || source !in current.assignmentSources) return
+        val assignments = if (target == null) current.assignments - source else {
+            val identity = current.activeSims[target]?.identity ?: return
+            current.assignments + (source to identity)
+        }
+        mutableState.update { withRouting(it.copy(assignments = assignments)) }
+    }
+
+    private fun withRouting(state: BulkUnsubscribeUiState): BulkUnsubscribeUiState {
+        val available = buildMap {
+            for (row in catalog) {
+                if (row.kind != "bulk") continue
+                val sim = state.routeFor(row.sourceSim) ?: continue
+                val approval = UnsubscribeApproval(row, sim)
+                if (approval.destination !in this || row.sourceSim == sim.id) put(approval.destination, approval)
+            }
+        }
+        return state.copy(
+            assignmentSources = catalog.asSequence().filter { it.sourceSim !in state.activeSims }
+                .groupingBy { it.sourceSim }.eachCount(),
+            available = available,
+            eligibleBySim = available.keys.groupingBy { it.sim }.eachCount(),
+            selected = state.selected.filter { (destination, approval) -> available[destination] == approval },
+        )
     }
 
     private fun resetPages() {
         pages.clear()
-        pages.add("")
+        pages.add(startOfList)
         mutableState.update { it.copy(rows = null, hasPreviousPage = false, hasNextPage = false) }
     }
 
@@ -155,7 +200,7 @@ internal class BulkUnsubscribeUiModel(
         val current = state.value
         if (next) {
             if (!current.hasNextPage) return
-            pages.add(current.rows?.lastOrNull()?.recipient ?: return)
+            pages.add(current.rows?.lastOrNull()?.key ?: return)
         } else {
             if (pages.size <= 1) return
             pages.removeAt(pages.lastIndex)
@@ -166,14 +211,13 @@ internal class BulkUnsubscribeUiModel(
     private fun observePage() {
         reviewing?.cancel()
         val current = state.value
-        val sim = current.sim ?: return
         if (current.scanning) return
         val after = pages.last()
         val hasPrevious = pages.size > 1
         mutableState.update { it.copy(rows = null, hasPreviousPage = hasPrevious, hasNextPage = false) }
         reviewing = scope.launch {
             try {
-                repository.review(sim, after).collect { rows ->
+                repository.review(after).collect { rows ->
                     mutableState.update {
                         it.copy(rows = rows.take(BULK_UNSUBSCRIBE_PAGE), hasNextPage = rows.size > BULK_UNSUBSCRIBE_PAGE)
                     }
@@ -187,10 +231,9 @@ internal class BulkUnsubscribeUiModel(
 
     private fun observeCounts() {
         counting?.cancel()
-        val sim = state.value.sim ?: return
         counting = scope.launch {
             try {
-                repository.recipientCounts(sim).collect { counts ->
+                repository.recipientCounts().collect { counts ->
                     mutableState.update { it.copy(counts = counts) }
                 }
             } catch (error: Exception) {
@@ -200,52 +243,54 @@ internal class BulkUnsubscribeUiModel(
         }
     }
 
-    private fun toggle(recipient: String) {
+    private fun toggle(source: UnsubscribeSource) {
         val current = state.value
         if (!canSelect(current)) return
-        val row = current.rows?.firstOrNull { it.recipient == recipient && it.selectable } ?: return
-        val selected = if (recipient in current.selected) current.selected - recipient
-        else current.selected + (recipient to UnsubscribeSelection(recipient, row.address, row.mixedUse))
+        val row = current.rows?.firstOrNull { it.key == source && it.selectable } ?: return
+        val destination = current.destinationFor(row) ?: return
+        val approval = current.available[destination] ?: return
+        val selected = if (destination in current.selected) current.selected - destination
+        else current.selected + (destination to approval)
         mutableState.update { it.copy(selected = selected) }
     }
 
     private fun toggleAll() {
         val current = state.value
-        val sim = current.sim ?: return
         if (!canSelect(current)) return
         if (current.eligibleCount > 0 && current.selected.size == current.eligibleCount) {
             mutableState.update { it.copy(selected = emptyMap()) }
             return
         }
         operation {
-            val selection = repository.selectAll(sim)
+            val selection = repository.selectAll()
+            catalog = selection.recipients
             if (selection.refreshed != null) {
                 resetPages()
                 if (state.value.open) observePage()
             }
             mutableState.update {
-                it.copy(summary = selection.refreshed ?: it.summary, selected = selection.recipients.associateBy { row -> row.recipient })
+                val routed = withRouting(it.copy(summary = selection.refreshed ?: it.summary))
+                routed.copy(selected = routed.available)
             }
             true
         }
     }
 
-    private fun start() {
+    private fun start(reviewed: List<UnsubscribeApproval>) {
         val current = state.value
-        val sim = current.sim ?: return
-        if (!canSelect(current) || current.selected.isEmpty()) return
+        if (!canSelect(current) || reviewed.isEmpty() || current.selected.values.toList() != reviewed) return
         operation {
-            repository.start(sim, current.selected.mapValues { it.value.address }).also { started ->
+            repository.start(reviewed).also { started ->
                 if (started) mutableState.update { it.copy(selected = emptyMap()) }
             }
         }
     }
 
-    private fun inspect(recipient: String) {
+    private fun inspect(source: UnsubscribeSource) {
         val current = state.value
-        val row = current.rows?.firstOrNull { it.recipient == recipient && it.sourceId != null } ?: return
+        val row = current.rows?.firstOrNull { it.key == source && it.sourceId != null } ?: return
         closeInspection()
-        mutableState.update { it.copy(inspection = UnsubscribeInspection(row)) }
+        mutableState.update { it.copy(inspection = UnsubscribeInspection(row, current.routeFor(row.sourceSim))) }
         inspecting = scope.launch {
             val excerpt = try {
                 repository.excerpt(row)
@@ -267,13 +312,15 @@ internal class BulkUnsubscribeUiModel(
 
     private fun startIndividual() {
         val current = state.value
-        val sim = current.sim ?: return
         val inspection = current.inspection ?: return
         val row = inspection.row
+        val sim = inspection.target ?: return
+        val selection = row.selection() ?: return
         if (!canSelect(current) || !row.individual || inspection.loading || inspection.excerpt == null) return
+        if (current.routeFor(row.sourceSim) != sim) return
         closeInspection()
         operation {
-            repository.start(sim, mapOf(row.recipient to row.address), individual = row).also { started ->
+            repository.start(listOf(UnsubscribeApproval(selection, sim)), individual = row).also { started ->
                 if (started) mutableState.update { it.copy(selected = emptyMap()) }
             }
         }
