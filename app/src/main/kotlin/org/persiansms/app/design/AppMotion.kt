@@ -140,9 +140,10 @@ internal fun AppIconButton(
     val interactions = remember { MutableInteractionSource() }
     val description = stringResource(label)
     val tonal = tonalContainerColor.isSpecified
+    val dark = LocalAppDarkTheme.current
     val touchTarget = if (tonal) Modifier.size(Space.touch) else Modifier
-    val iconSize = if (tonal) Modifier.size(20.dp) else Modifier
-    val container = if (tonal && enabled) {
+    val iconSize = if (tonal) Modifier.size(if (dark) 20.dp else 22.dp) else Modifier
+    val container = if (tonal && dark && enabled) {
         Modifier.size(Space.large).glassSurface(CircleShape, tonalContainerColor)
     } else Modifier
     IconButton(
