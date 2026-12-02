@@ -86,6 +86,7 @@ import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.SettingsPage
+import org.persiansms.app.feature.settings.AboutSettings
 import org.persiansms.app.feature.settings.AppearanceSettings
 import org.persiansms.app.feature.settings.LanguageSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
@@ -126,6 +127,7 @@ private enum class Destination(
     Backup(SettingsPage.Backup.title, depth = 2, settingsPage = SettingsPage.Backup),
     SpamSenders(SettingsPage.SpamSenders.title, depth = 2, settingsPage = SettingsPage.SpamSenders),
     Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
+    About(SettingsPage.About.title, depth = 2, settingsPage = SettingsPage.About),
 }
 
 private enum class HomeItem(
@@ -369,6 +371,7 @@ private fun AppShell(
                                             SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
                                             SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
                                             SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
+                                            SettingsPage.About -> AboutSettings()
                                         }
                                     }
                                 }

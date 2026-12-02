@@ -55,6 +55,7 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
     Backup(R.string.sms_backup_title, R.drawable.ic_copy),
     SpamSenders(R.string.sms_spam_senders_title, R.drawable.ic_spam),
     Access(R.string.sms_access_title, R.drawable.ic_lock),
+    About(R.string.about_title, R.drawable.ic_settings),
 }
 
 @Composable
@@ -121,16 +122,23 @@ internal fun SettingsScreen(
             ) { onOpen(SettingsPage.SpamSenders) }
         }
         SettingsSection(R.string.about_title) {
-            Row(
-                Modifier.fillMaxWidth().padding(Space.medium),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.compact),
+            Surface(
+                onClick = { onOpen(SettingsPage.About) },
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surfaceContainerLow,
             ) {
-                BrandLockup(Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.about_version, localizedAppVersion()),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                )
+                Row(
+                    Modifier.padding(Space.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                ) {
+                    BrandLockup(Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.about_version, localizedAppVersion()),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                    )
+                    SettingsArrow()
+                }
             }
         }
     }
