@@ -3,8 +3,7 @@ package org.persiansms.app
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +49,7 @@ import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AppIcon
-import org.persiansms.app.design.Motion
+import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.ScreenLoading
 import org.persiansms.app.design.ScreenLoadingHost
@@ -215,10 +214,10 @@ private fun AppShell(
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                    Crossfade(
+                    AnimatedContent(
                         targetState = selected,
                         modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
-                        animationSpec = tween(Motion.ScreenFadeMillis),
+                        transitionSpec = { navigationMotion().using(null) },
                         label = "destination",
                     ) { destination ->
                         ScreenLoadingScope(enabled = destination == selected) {

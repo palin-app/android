@@ -20,20 +20,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,15 +44,16 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import java.text.NumberFormat
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.messageTextScaleRange
+import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
@@ -65,7 +62,6 @@ import org.persiansms.app.design.UnicodeTextField
 
 private enum class ThreadPanel { Menu, Category, Appearance, Sim }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ThreadOptionsButton(
     threadId: Long,
@@ -94,62 +90,48 @@ internal fun ThreadOptionsButton(
 
     SmsIconButton(R.drawable.ic_thread_more, R.string.sms_thread_options, { panel = ThreadPanel.Menu })
     when (panel) {
-        ThreadPanel.Menu -> ModalBottomSheet(
-            onDismissRequest = close,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            sheetMaxWidth = 480.dp,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter)
-                    .padding(bottom = Space.large),
-                verticalArrangement = Arrangement.spacedBy(Space.medium),
-            ) {
-                Text(
-                    stringResource(R.string.sms_thread_options),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { heading() },
-                )
+        ThreadPanel.Menu -> ActionSheet(R.string.sms_thread_options, close, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
+            Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column {
-                        ThreadOptionRow(R.drawable.ic_search, if (searching) R.string.sms_close_search else R.string.sms_search) {
-                            close()
-                            onSearch()
+                        ThreadOptionRow(R.drawable.ic_search, if (searching) R.string.sms_close_search else R.string.sms_search, enabled = enabled) {
+                            dismissThen(onSearch)
                         }
                         ThreadOptionRow(
                             R.drawable.ic_bell,
                             R.string.sms_thread_sound,
                             stringResource(if (profile.sound == null) R.string.sms_thread_sound_default else R.string.sms_thread_sound_custom),
+                            enabled = enabled,
                         ) {
-                            close()
-                            val systemDefault = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, soundTitle)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, systemDefault)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, profile.sound ?: systemDefault)
-                            try {
-                                ringtone.launch(intent)
-                            } catch (_: ActivityNotFoundException) {
-                                onAction(SmsAction.ThreadSettingsUnavailable)
-                            } catch (_: SecurityException) {
-                                onAction(SmsAction.ThreadSettingsUnavailable)
+                            dismissThen {
+                                val systemDefault = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                                val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, soundTitle)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, systemDefault)
+                                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, profile.sound ?: systemDefault)
+                                try {
+                                    ringtone.launch(intent)
+                                } catch (_: ActivityNotFoundException) {
+                                    onAction(SmsAction.ThreadSettingsUnavailable)
+                                } catch (_: SecurityException) {
+                                    onAction(SmsAction.ThreadSettingsUnavailable)
+                                }
                             }
                         }
                         ThreadOptionRow(
                             R.drawable.ic_thread_category, R.string.sms_thread_category,
-                            category ?: stringResource(R.string.sms_thread_category_none),
-                        ) { panel = ThreadPanel.Category }
+                            category ?: stringResource(R.string.sms_thread_category_none), enabled = enabled,
+                        ) { dismissThen { panel = ThreadPanel.Category } }
                         ThreadOptionRow(
                             R.drawable.ic_thread_appearance, R.string.sms_thread_customization,
-                            stringResource(profile.appearance.label()),
-                        ) { panel = ThreadPanel.Appearance }
+                            stringResource(profile.appearance.label()), enabled = enabled,
+                        ) { dismissThen { panel = ThreadPanel.Appearance } }
                         HorizontalDivider()
-                        ThreadOptionRow(R.drawable.ic_select, R.string.sms_thread_select_messages) {
-                            close()
-                            onAction(SmsAction.StartThreadSelection)
+                        ThreadOptionRow(R.drawable.ic_select, R.string.sms_thread_select_messages, enabled = enabled) {
+                            dismissThen { onAction(SmsAction.StartThreadSelection) }
                         }
                     }
                 }
@@ -162,12 +144,13 @@ internal fun ThreadOptionsButton(
                         val sim = state.sims.firstOrNull { it.id == profile.sendingSim } ?: state.sims.singleOrNull()
                         TextButton(
                             onClick = {
-                                if (state.access.available && !state.access.sims) {
-                                    close()
-                                    onAction(SmsAction.RequestPermission(SmsPermission.Sim))
-                                } else panel = ThreadPanel.Sim
+                                dismissThen {
+                                    if (state.access.available && !state.access.sims) {
+                                        onAction(SmsAction.RequestPermission(SmsPermission.Sim))
+                                    } else panel = ThreadPanel.Sim
+                                }
                             },
-                            enabled = state.sims.isNotEmpty() || state.access.available && !state.access.sims,
+                            enabled = enabled && (state.sims.isNotEmpty() || state.access.available && !state.access.sims),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(painterResource(R.drawable.ic_sim_card), contentDescription = null)
@@ -197,7 +180,7 @@ internal fun ThreadOptionsButton(
             onAction(SmsAction.SetThreadAppearance(appearance, scale))
             close()
         }
-        ThreadPanel.Sim -> AlertDialog(
+        ThreadPanel.Sim -> AppAlertDialog(
             onDismissRequest = close,
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_sending_sim)) },
@@ -229,11 +212,12 @@ private fun ThreadOptionRow(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     detail: String? = null,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Space.touch).clickable(role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().heightIn(min = Space.touch).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.medium, vertical = Space.compact),
         horizontalArrangement = Arrangement.spacedBy(Space.medium),
         verticalAlignment = Alignment.CenterVertically,
@@ -277,7 +261,7 @@ private fun CategoryDialog(selected: String?, categories: List<String>, close: (
     var name by rememberSaveable { mutableStateOf("") }
     val locale = LocalAppLocale.current
     val ordered = remember(categories, locale) { categories.sortedWith(java.text.Collator.getInstance(locale)) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = close,
         properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_thread_category)) },
@@ -312,7 +296,7 @@ private fun AppearanceDialog(
     var usesDefault by rememberSaveable { mutableStateOf(profile.textScale == null) }
     val locale = LocalAppLocale.current
     val percentage = remember(locale) { NumberFormat.getPercentInstance(locale) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = close,
         properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_thread_customization)) },
@@ -385,7 +369,7 @@ internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAc
         }
     }
     if (state.threadDeleteConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { onAction(SmsAction.DismissThreadDelete) },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_delete_messages)) },

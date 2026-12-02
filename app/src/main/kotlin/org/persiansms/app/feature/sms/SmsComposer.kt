@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.Space
@@ -148,7 +148,7 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
 @Composable
 private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
     val dismiss = { onAction(SmsAction.CancelSendSim) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = dismiss,
         properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_choose_send_sim)) },

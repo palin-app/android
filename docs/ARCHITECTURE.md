@@ -15,6 +15,8 @@ Centered SMS dialogs use shared Compose properties so dismissal happens through 
 
 The Conversations and Contacts overflow menus share a modal sheet for Spam and Settings. Shared navigation rows and headers keep these destinations consistent with Spam tools.
 
+Modal sheets use Material motion and defer programmatic navigation until the hide animation completes. The app uses fade transitions between destinations, direction-aware motion within multistep sheets, and platform window animations for centered dialogs.
+
 ## Message paths
 
 The protected WAP receiver is an Android default-SMS-role compatibility component with no payload handling. Database version 15 leaves legacy multimedia rows and files in place during upgrade. New installations have no multimedia table.

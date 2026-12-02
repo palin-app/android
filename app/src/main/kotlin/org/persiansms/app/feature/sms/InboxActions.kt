@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsConversation
@@ -167,7 +167,7 @@ private fun InboxOperationItem(
 
 @Composable
 internal fun InboxDeleteDialog(count: Int, onAction: (SmsAction) -> Unit) {
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { onAction(SmsAction.DismissInboxDelete) },
         properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_inbox_delete)) },

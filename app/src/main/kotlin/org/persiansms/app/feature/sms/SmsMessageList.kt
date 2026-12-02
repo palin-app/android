@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,6 +69,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -421,7 +421,7 @@ private fun MessageBubble(
         if (alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))
     }
     if (confirmRetry && selectedForAction == null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmRetry = false },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_resend)) },

@@ -48,10 +48,6 @@ internal object Space {
     val contentWidth = 640.dp
 }
 
-internal object Motion {
-    const val ScreenFadeMillis = 160
-}
-
 private val shape = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),

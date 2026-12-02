@@ -1,6 +1,6 @@
 package org.persiansms.app.feature.sms
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -13,41 +13,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.DestinationRow
+import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
+import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 
 internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToolsPage? = null) {
@@ -57,7 +49,6 @@ internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToo
     Patterns(R.string.sms_adaptive_rules, Adaptive),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpamToolsSheet(
     page: SpamToolsPage,
@@ -67,68 +58,52 @@ internal fun SpamToolsSheet(
     onNavigate: (SpamToolsPage?) -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
-    val sheet = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
-    val colors = MaterialTheme.colorScheme
-    var closing by remember { mutableStateOf(false) }
-    fun close(afterClose: (() -> Unit)? = null) {
-        if (closing) return
-        closing = true
-        scope.launch {
-            sheet.hide()
-            onNavigate(null)
-            afterClose?.invoke()
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = { onNavigate(null) },
-        sheetState = sheet,
-        sheetMaxWidth = Space.contentWidth,
-        shape = RoundedCornerShape(topStart = Space.large, topEnd = Space.large),
-        containerColor = colors.surfaceContainerLow,
-        dragHandle = null,
-        sheetGesturesEnabled = false,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-    ) {
-        BackHandler {
-            if (page.parent == null) close() else if (!closing) onNavigate(page.parent)
-        }
+    val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    SlidingSheet(
+        onDismiss = { onNavigate(null) },
+        gesturesEnabled = false,
+        onBack = page.parent?.let { parent -> { onNavigate(parent) } },
+    ) { enabled, dismissThen ->
         val height = if (page == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
         Column(height.fillMaxWidth()) {
             SheetHeader(
                 page.title,
-                onClose = { close() },
+                onClose = { dismissThen {} },
                 onBack = page.parent?.let { parent -> { onNavigate(parent) } },
-                enabled = !closing,
+                enabled = enabled,
             )
-            pageState.SaveableStateProvider(page.name) {
-                when (page) {
-                    SpamToolsPage.Menu -> SpamToolsMenu(
-                        state.spamByMessage,
-                        showHistory = { onNavigate(SpamToolsPage.History) },
-                        showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
-                        showUnsubscribe = { close { onAction(SmsAction.Unsubscribe.Open) } },
-                        changeMode = { byMessage ->
-                            close {
-                                if (byMessage != state.spamByMessage) onAction(SmsAction.ToggleSpamListMode)
-                            }
-                        },
-                    )
-                    SpamToolsPage.History -> SpamHistoryPanel(
-                        scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
-                    )
-                    SpamToolsPage.Adaptive, SpamToolsPage.Patterns -> AdaptiveSpamPanel(
-                        adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
-                        state,
-                        showPatterns = page == SpamToolsPage.Patterns,
-                        onManagePatterns = { onNavigate(SpamToolsPage.Patterns) },
-                        onAction = onAction,
-                    )
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    navigationMotion(if (targetState.ordinal > initialState.ordinal) forward else -forward).using(null)
+                },
+                label = "spam tool page",
+            ) { visiblePage ->
+                pageState.SaveableStateProvider(visiblePage.name) {
+                    when (visiblePage) {
+                        SpamToolsPage.Menu -> SpamToolsMenu(
+                            state.spamByMessage,
+                            showHistory = { onNavigate(SpamToolsPage.History) },
+                            showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
+                            showUnsubscribe = { dismissThen { onAction(SmsAction.Unsubscribe.Open) } },
+                            changeMode = { byMessage ->
+                                dismissThen {
+                                    if (byMessage != state.spamByMessage) onAction(SmsAction.ToggleSpamListMode)
+                                }
+                            },
+                        )
+                        SpamToolsPage.History -> SpamHistoryPanel(
+                            scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
+                        )
+                        SpamToolsPage.Adaptive, SpamToolsPage.Patterns -> AdaptiveSpamPanel(
+                            adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
+                            state,
+                            showPatterns = visiblePage == SpamToolsPage.Patterns,
+                            onManagePatterns = { onNavigate(SpamToolsPage.Patterns) },
+                            onAction = onAction,
+                        )
+                    }
                 }
             }
         }

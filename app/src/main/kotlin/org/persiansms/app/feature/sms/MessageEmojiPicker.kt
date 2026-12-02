@@ -3,7 +3,6 @@ package org.persiansms.app.feature.sms
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.emoji2.emojipicker.EmojiPickerView
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 
 @Composable
@@ -39,7 +39,7 @@ internal fun MessageEmojiPicker(enabled: Boolean, onEmojiPicked: (String) -> Uni
     } else {
         androidx.appcompat.R.style.ThemeOverlay_AppCompat_Light
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { expanded = false },
         properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_choose_emoji)) },

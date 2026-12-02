@@ -13,19 +13,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +42,8 @@ import org.persiansms.app.R
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
+import org.persiansms.app.design.SheetHeader
+import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 
 @Composable
@@ -72,7 +71,6 @@ internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
     val applied = state.inboxFilters
@@ -83,18 +81,9 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
     val draft = InboxFilters(sim, order, read, pinnedOnly)
     val colors = MaterialTheme.colorScheme
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceContainerLow,
-        sheetMaxWidth = 480.dp,
-    ) {
+    SlidingSheet(onDismiss, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
+        SheetHeader(R.string.sms_inbox_filters, onClose = { dismissThen {} }, enabled = enabled)
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(bottom = Space.medium)) {
-            Text(
-                stringResource(R.string.sms_inbox_filters),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(bottom = Space.medium).semantics { heading() },
-            )
             Column(
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.medium),
@@ -154,17 +143,16 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                         read = InboxReadFilter.All
                         pinnedOnly = false
                     },
-                    enabled = draft != InboxFilters(),
+                    enabled = enabled && draft != InboxFilters(),
                     modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(stringResource(R.string.sms_inbox_reset_filters))
                 }
                 Button(
                     onClick = {
-                        onAction(SmsAction.ApplyInboxFilters(draft))
-                        onDismiss()
+                        dismissThen { onAction(SmsAction.ApplyInboxFilters(draft)) }
                     },
-                    enabled = state.inboxPreferences != null,
+                    enabled = enabled && state.inboxPreferences != null,
                     modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(stringResource(R.string.sms_thread_apply))

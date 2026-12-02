@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
@@ -189,7 +189,7 @@ internal fun ThreadHeader(
         }
     }
     if (confirmBlock && number != null && state.threadBlocked == false) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmBlock = false },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_block)) },

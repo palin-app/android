@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
+import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -66,7 +66,7 @@ internal fun AdaptiveSpamPanel(
     pendingRemoval?.let { fingerprint ->
         val reset = fingerprint.isEmpty()
         val title = if (reset) R.string.sms_adaptive_reset else R.string.sms_adaptive_remove
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingRemoval = null },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(title)) },
