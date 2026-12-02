@@ -1,16 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#205844" android:pathData="M0,0 H108 V108 H0 Z" />
-    <path
-        android:fillColor="#D9EFE1"
-        android:pathData="M37,38 H71 Q76,38 76,43 V60 Q76,65 71,65 H68 V74 L56,65 H37 Q32,65 32,60 V43 Q32,38 37,38 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M42,48 H66 M50,55 H66"
-        android:strokeColor="#205844"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.5" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="48dp" android:height="48dp" />
+            <gradient android:angle="315" android:startColor="#164C46" android:endColor="#081F23" />
+        </shape>
+    </item>
+    <item android:width="48dp" android:height="48dp" android:gravity="fill">
+        <inset android:drawable="@drawable/ic_launcher_art" android:inset="8.3333%" />
+    </item>
+</layer-list>
