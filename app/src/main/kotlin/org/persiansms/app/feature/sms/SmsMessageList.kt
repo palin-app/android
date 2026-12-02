@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -388,9 +387,9 @@ private fun MessageBubble(
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (alignToStart) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (selectedForAction != null) Checkbox(
+        if (selectedForAction != null) SmsSelectionMark(
             checked = selectedForAction,
-            onCheckedChange = null,
+            enabled = true,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
         if (!alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false))

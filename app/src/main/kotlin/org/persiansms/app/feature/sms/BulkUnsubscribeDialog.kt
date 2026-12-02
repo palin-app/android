@@ -21,10 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +76,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.CenterLastItem
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.sms.UnsubscribeProgress
@@ -161,10 +163,10 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     state = list,
                     contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
-                    verticalArrangement = if (showEmpty) CenterLastItem(Space.small) else Arrangement.spacedBy(Space.small),
+                    verticalArrangement = if (showEmpty) CenterLastItem(Space.small) else Arrangement.Top,
                 ) {
                     item("overview") {
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
+                        Column(Modifier.padding(bottom = Space.small), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
                             Text(
                                 stringResource(R.string.sms_unsubscribe_description),
                                 color = colors.onSurfaceVariant,
@@ -201,13 +203,15 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         }
                     }
                     items(bulk.assignmentSources.entries.toList(), key = { "assignment-${it.key}" }) { (source, count) ->
-                        UnsubscribeSimAssignment(source, count, bulk, canSelect) {
-                            onAction(Unsubscribe.AssignSim(source, it))
+                        Box(Modifier.padding(bottom = Space.small)) {
+                            UnsubscribeSimAssignment(source, count, bulk, canSelect) {
+                                onAction(Unsubscribe.AssignSim(source, it))
+                            }
                         }
                     }
                     item("recipients_header") {
                         if (!bulk.scanning && (bulk.scanned || rows.isNotEmpty())) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().padding(bottom = Space.small), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     stringResource(R.string.sms_unsubscribe_recipients),
                                     modifier = Modifier.weight(1f).semantics { heading() },
@@ -224,19 +228,23 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                     if (!bulk.scanning && bulk.scanned && bulk.rows == null) {
                         item("loading", "loading") { InlineLoadingProgress(true) }
                     }
-                    items(rows, key = { "recipient-${it.sourceSim}-${it.recipient}" }, contentType = { "recipient" }) { row ->
+                    itemsIndexed(rows, key = { _, row -> "recipient-${row.sourceSim}-${row.recipient}" },
+                        contentType = { _, _ -> "recipient" },
+                    ) { index, row ->
                         val destination = bulk.destinationFor(row)
                         UnsubscribeRecipientRow(
                             row, bulk,
                             checked = destination != null && destination in bulk.selected,
                             enabled = canSelect && destination != null && destination in bulk.available,
+                            first = index == 0,
+                            last = index == rows.lastIndex,
                             toggle = { onAction(Unsubscribe.Toggle(row.key)) },
                             inspect = { onAction(Unsubscribe.Inspect(row.key)) },
                         )
                     }
                     if (bulk.hasNextPage || bulk.hasPreviousPage) {
                         item("pages") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth().padding(top = Space.small), horizontalArrangement = Arrangement.SpaceBetween) {
                                 TextButton(onClick = {
                                     onAction(Unsubscribe.Page(false))
                                     scope.launch { list.scrollToItem(bulk.assignmentSources.size + 1) }
@@ -748,6 +756,8 @@ private fun UnsubscribeRecipientRow(
     bulk: BulkUnsubscribeUiState,
     checked: Boolean,
     enabled: Boolean,
+    first: Boolean,
+    last: Boolean,
     toggle: () -> Unit,
     inspect: () -> Unit,
 ) {
@@ -757,11 +767,13 @@ private fun UnsubscribeRecipientRow(
         animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
         label = "recipient selection",
     )
+    val top = if (first) Space.gutter else 0.dp
+    val bottom = if (last) Space.gutter else 0.dp
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
         color = container,
-        contentColor = if (checked) colors.onSecondaryContainer else colors.onSurface,
+        contentColor = colors.onSurface,
     ) {
         val available = row.selectable && bulk.destinationFor(row)?.let(bulk.available::containsKey) == true
         val modifier = if (available) Modifier.toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = { toggle() })
@@ -779,7 +791,6 @@ private fun UnsubscribeRecipientRow(
                     horizontalArrangement = Arrangement.spacedBy(Space.small),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (available) Checkbox(checked, onCheckedChange = null, enabled = enabled)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         UnsubscribeAddress(row.address, style = MaterialTheme.typography.titleMedium)
                     }
@@ -788,6 +799,7 @@ private fun UnsubscribeRecipientRow(
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium,
                     )
+                    if (available) SmsSelectionMark(checked, enabled)
                 }
                 val source = row.sourceAddress
                 if (source != null && row.recipient.startsWith("individual|")) {
@@ -860,6 +872,7 @@ private fun UnsubscribeRecipientRow(
                     }
                 }
             }
+            if (!last) AppPanelDivider()
         }
     }
 }

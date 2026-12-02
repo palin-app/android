@@ -3,6 +3,7 @@ package org.persiansms.app.feature.sms
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -43,6 +45,23 @@ internal fun SmsIconButton(
     enabled: Boolean = true,
 ) {
     AppIconButton(icon, label, onClick, enabled)
+}
+
+@Composable
+internal fun SmsSelectionMark(checked: Boolean, enabled: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val opacity = if (enabled) 1f else 0.38f
+    Surface(
+        modifier = modifier.size(22.dp),
+        shape = CircleShape,
+        color = if (checked) colors.primary.copy(alpha = opacity) else Color.Transparent,
+        contentColor = colors.onPrimary,
+        border = if (checked) null else BorderStroke(1.dp, colors.outline.copy(alpha = opacity)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp))
+        }
+    }
 }
 
 internal data class SmsMenuItem(
