@@ -73,11 +73,9 @@ import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.design.AnimatedPage
-import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.unreadBadgeColor
-import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
@@ -149,11 +147,6 @@ private enum class HomeItem(
     Spam(R.string.tab_spam, R.drawable.ic_spam, R.drawable.ic_spam, Destination.Spam),
     Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
 }
-
-private val menuDestinations = listOf(
-    Destination.Spam to R.drawable.ic_spam,
-    Destination.Settings to R.drawable.ic_settings,
-)
 
 @Composable
 internal fun PersianSmsApp(
@@ -271,7 +264,6 @@ private fun AppShell(
     contacts: SmsContacts?,
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
-    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
@@ -279,11 +271,7 @@ private fun AppShell(
     fun goBack() {
         selected = if (selected.settingsPage != null) Destination.Settings else Destination.Inbox
     }
-    val openMore = {
-        if (selected == Destination.Inbox) {
-            moreOpen = true
-        }
-    }
+    val openSettings = { selected = Destination.Settings }
     val openContacts = { onSmsAction(SmsAction.OpenContactPicker(forNewMessage = true)) }
     val selectHomeItem: (HomeItem) -> Unit = { item ->
         val destination = item.destination
@@ -292,14 +280,12 @@ private fun AppShell(
     BackHandler(enabled = visibleDestination != Destination.Inbox, onBack = ::goBack)
     LaunchedEffect(smsState.openInbox) {
         if (openingInbox) {
-            moreOpen = false
             opened = smsState.openInbox
             selected = Destination.Inbox
         }
     }
     LaunchedEffect(smsState.unsubscribe.open) {
         if (smsState.unsubscribe.open && selected != Destination.Spam) {
-            moreOpen = false
             selected = Destination.Spam
         }
     }
@@ -372,7 +358,7 @@ private fun AppShell(
                                         threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
                                         spamScan = spamScan,
                                         adaptiveSpam = adaptiveSpam,
-                                        onOpenMenu = openMore,
+                                        onOpenSettings = openSettings,
                                         defaultTextScale = settings.messageTextScale,
                                         onAction = onSmsAction,
                                         spam = destination == Destination.Spam,
@@ -434,20 +420,6 @@ private fun AppShell(
                 }
             }
             smsState.classificationReport?.let { report -> ClassificationReportSheet(report, onSmsAction) }
-            if (moreOpen && primary) {
-                ActionSheet(
-                    R.string.sms_more_options,
-                    onDismiss = { moreOpen = false },
-                    maxWidth = 480.dp,
-                    showDragHandle = true,
-                ) { enabled, dismissThen ->
-                    for ((destination, icon) in menuDestinations) {
-                        DestinationRow(destination.title, destination.description, icon, enabled = enabled, card = true) {
-                            dismissThen { selected = destination }
-                        }
-                    }
-                }
-            }
         }
     }
 }

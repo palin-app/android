@@ -149,7 +149,7 @@ internal fun SmsInboxScreen(
     contacts: SmsContacts?,
     inboxPages: Flow<PagingData<SmsConversation>>,
     threadPages: Flow<PagingData<SmsMessageRow>>,
-    onOpenMenu: () -> Unit,
+    onOpenSettings: () -> Unit,
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
     spam: Boolean = false,
@@ -222,7 +222,7 @@ internal fun SmsInboxScreen(
                     returnPosition = null
                 }
                 ConversationList(
-                    state, conversations, contacts, onOpenMenu, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
+                    state, conversations, contacts, onOpenSettings, inboxScroll, textCache, waitingForSearch, spam, query, defaultTextScale,
                     spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
                 ) { action ->
                     if (action is SmsAction.OpenThread) {
@@ -366,7 +366,7 @@ private fun ConversationList(
     state: SmsUiState,
     conversations: LazyPagingItems<SmsConversation>,
     contacts: SmsContacts?,
-    onOpenMenu: () -> Unit,
+    onOpenSettings: () -> Unit,
     listState: LazyListState,
     textCache: SmsTextCache,
     waitingForSearch: Boolean,
@@ -429,7 +429,7 @@ private fun ConversationList(
                 if (!spam) {
                     if (!state.access.read) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, onOpenMenu)
+                            SmsIconButton(R.drawable.ic_settings, R.string.tab_settings, onOpenSettings)
                         }
                     }
                     DailyInboxCards(state.dailyInbox?.counts, enabled = state.access.read && !selecting) {
@@ -453,7 +453,7 @@ private fun ConversationList(
                             updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
                             spam = spam,
                             floating = !spam && toolbarPinned,
-                            onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else onOpenMenu() },
+                            onMenu = { if (spam) spamToolsPage = SpamToolsPage.Menu else onOpenSettings() },
                             searching = searching,
                             query = query,
                             focusSearch = searchOpen,
@@ -723,8 +723,8 @@ private fun InboxToolbar(
             onSearch,
         )
         SmsIconButton(
-            R.drawable.ic_more,
-            R.string.sms_more_options,
+            R.drawable.ic_settings,
+            R.string.tab_settings,
             {
                 focusManager.clearFocus()
                 onMenu()
