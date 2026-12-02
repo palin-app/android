@@ -61,6 +61,7 @@ internal fun InlineLoadingProgress(
 internal fun LoadingListPlaceholder() {
     if (!showLoadingFeedback(true)) return
     val colors = MaterialTheme.colorScheme
+    val placeholder = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHighest
     val shape = MaterialTheme.shapes.medium
     val description = stringResource(R.string.app_loading)
     Column(
@@ -76,10 +77,10 @@ internal fun LoadingListPlaceholder() {
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(Space.extraLarge).background(colors.surfaceContainerHighest, CircleShape))
+                Box(Modifier.size(Space.extraLarge).background(placeholder, CircleShape))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                    Box(Modifier.fillMaxWidth(0.42f).height(12.dp).background(colors.surfaceContainerHighest, CircleShape))
-                    Box(Modifier.fillMaxWidth(0.7f).height(Space.small).background(colors.surfaceContainerHighest, CircleShape))
+                    Box(Modifier.fillMaxWidth(0.42f).height(12.dp).background(placeholder, CircleShape))
+                    Box(Modifier.fillMaxWidth(0.7f).height(Space.small).background(placeholder, CircleShape))
                 }
             }
         }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +54,7 @@ import org.persiansms.app.design.DetailRow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.PageHeading
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.sms.SmsAccess
 import kotlin.math.abs
 
@@ -67,8 +67,6 @@ internal fun OnboardingScreen(
     onSkip: () -> Unit,
 ) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val dark = LocalAppDarkTheme.current
-    val colors = MaterialTheme.colorScheme
     val steps = OnboardingStep.entries
     val pager = rememberPagerState { steps.size }
     val scope = rememberCoroutineScope()
@@ -176,10 +174,7 @@ internal fun OnboardingScreen(
                         },
                         enabled = !pager.isScrollInProgress,
                         modifier = Modifier.weight(1f).heightIn(min = Space.touch),
-                        colors = if (dark) ButtonDefaults.buttonColors(
-                            containerColor = colors.primaryContainer,
-                            contentColor = colors.onPrimaryContainer,
-                        ) else ButtonDefaults.buttonColors(),
+                        colors = primaryButtonColors(),
                     ) {
                         if (!last && rtl) {
                             Box(Modifier.padding(end = Space.small)) { AppIcon(R.drawable.ic_back) }

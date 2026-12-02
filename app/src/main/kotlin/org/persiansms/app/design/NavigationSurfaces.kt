@@ -53,13 +53,13 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 
 @Composable
-internal fun PageToolbar(@StringRes title: Int, onBack: () -> Unit) {
+internal fun PageToolbar(@StringRes title: Int, modifier: Modifier = Modifier, onBack: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = Space.small),
+        modifier.fillMaxWidth().padding(bottom = Space.small),
         horizontalArrangement = Arrangement.spacedBy(Space.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack)
+        AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, tonal = true)
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
@@ -82,7 +82,7 @@ internal fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, enabled)
+            AppIconButton(R.drawable.ic_back, R.string.sms_back, onBack, enabled, tonal = true)
         }
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
@@ -216,6 +216,21 @@ internal fun AppPanel(
 @Composable
 internal fun AppPanelDivider() {
     HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+internal fun SelectionToolbarSurface(content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
+    val shape = MaterialTheme.shapes.medium
+    val glass = if (dark) Modifier.glassSurface(shape, DarkBottomBarColor) else Modifier
+    Surface(
+        modifier = glass,
+        shape = shape,
+        color = if (dark) Color.Transparent else colors.secondaryContainer,
+        contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
+        content = content,
+    )
 }
 
 @Composable

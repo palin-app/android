@@ -1237,7 +1237,7 @@ internal fun SmsAccessPanel(state: SmsUiState, onAction: (SmsAction) -> Unit) {
         !access.held -> R.string.sms_role_description
         else -> R.string.sms_role_active
     }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    AppPanel {
         Column(Modifier.fillMaxWidth().padding(Space.medium)) {
             Text(stringResource(description), style = MaterialTheme.typography.bodyMedium)
             when {
@@ -1424,8 +1424,10 @@ internal fun ResetListOnChange(list: LazyListState, value: String) {
 
 @Composable
 internal fun ErrorRow(onRetry: () -> Unit) {
-    Column {
-        Text(stringResource(R.string.sms_read_error))
-        TextButton(onClick = onRetry) { Text(stringResource(R.string.sms_retry)) }
+    AppPanel {
+        Column(Modifier.fillMaxWidth().padding(Space.medium)) {
+            Text(stringResource(R.string.sms_read_error), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.sms_retry)) }
+        }
     }
 }

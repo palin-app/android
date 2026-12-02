@@ -34,6 +34,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -191,7 +192,18 @@ internal fun PersianSmsApp(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .widthIn(max = Space.contentWidth),
-            )
+            ) { data ->
+                if (LocalAppDarkTheme.current) {
+                    val colors = MaterialTheme.colorScheme
+                    Snackbar(
+                        snackbarData = data,
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
+                        dismissActionContentColor = colors.onSurfaceVariant,
+                    )
+                } else Snackbar(data)
+            }
         }
     }
 }
@@ -290,7 +302,7 @@ private fun AppShell(
                             ) {
                                 val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
                                 if (scrollable || destination == Destination.Spam && !spamThread) {
-                                    PageToolbar(destination.title, ::goBack)
+                                    PageToolbar(destination.title, onBack = ::goBack)
                                 }
                                 when (destination) {
                                     Destination.Inbox, Destination.Spam -> SmsInboxScreen(

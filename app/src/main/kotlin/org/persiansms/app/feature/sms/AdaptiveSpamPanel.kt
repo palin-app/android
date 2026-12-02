@@ -40,11 +40,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
+import org.persiansms.app.design.AppPanel
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.ClassificationReason
 
@@ -84,11 +86,11 @@ internal fun AdaptiveSpamPanel(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        InlineLoadingProgress(busy || state == null && !ui.adaptiveSpamLoadFailed, Modifier.padding(horizontal = Space.gutter))
+        InlineLoadingProgress(busy || state == null && !ui.adaptiveSpamLoadFailed, Modifier.padding(horizontal = Space.medium))
         if (ui.adaptiveSpamActionFailed) {
             Text(
                 stringResource(R.string.sms_adaptive_action_failed),
-                Modifier.padding(horizontal = Space.gutter, vertical = Space.small)
+                Modifier.padding(horizontal = Space.medium, vertical = Space.small)
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 color = colors.error,
                 style = MaterialTheme.typography.bodyMedium,
@@ -96,7 +98,7 @@ internal fun AdaptiveSpamPanel(
         }
         if (state == null || ui.adaptiveSpamLoadFailed) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = Space.gutter),
+                Modifier.fillMaxWidth().padding(horizontal = Space.medium),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 Text(
@@ -110,7 +112,7 @@ internal fun AdaptiveSpamPanel(
         val showEmpty = showPatterns && state.rules.isEmpty()
         LazyColumn(
             modifier = if (showEmpty) Modifier.fillMaxWidth().fillMaxHeight() else Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = Space.small, bottom = Space.medium),
+            contentPadding = PaddingValues(start = Space.medium, end = Space.medium, top = Space.small, bottom = Space.medium),
             verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.medium),
         ) {
             if (!showPatterns) {
@@ -150,7 +152,7 @@ internal fun AdaptiveSpamPanel(
                     }
                 }
                 item("manage") {
-                    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+                    AppPanel(color = colors.surfaceContainer) {
                         DestinationRow(R.string.sms_adaptive_rules, null, R.drawable.ic_thread_category, onClick = onManagePatterns)
                     }
                 }
@@ -246,7 +248,7 @@ private fun AdaptiveStats(learned: Int, active: Int, corrections: Int, filtered:
                         Surface(
                             Modifier.weight(1f).fillMaxHeight(),
                             shape = MaterialTheme.shapes.medium,
-                            color = colors.surfaceContainerHigh,
+                            color = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHigh,
                         ) {
                             Column(Modifier.padding(Space.compact), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                                 Text(localizedNumber(count), style = MaterialTheme.typography.titleLarge, color = colors.primary)

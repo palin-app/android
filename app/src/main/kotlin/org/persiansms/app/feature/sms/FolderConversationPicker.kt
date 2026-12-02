@@ -37,6 +37,7 @@ import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
@@ -174,6 +175,7 @@ internal fun FolderConversationPicker(
                 InlineLoadingProgress(picker.saving)
                 Button(
                     onClick = { onAction(SmsAction.ConfirmFolderPicker) },
+                    colors = primaryButtonColors(),
                     enabled = enabled && picker.selected.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
                 ) {

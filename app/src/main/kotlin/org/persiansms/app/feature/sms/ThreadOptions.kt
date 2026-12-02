@@ -61,6 +61,7 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.SelectionToolbarSurface
 import org.persiansms.app.design.UnicodeTextField
 
 private enum class ThreadPanel { Menu, Category, Appearance, Sim }
@@ -349,7 +350,7 @@ private fun ThreadAppearance.label(): Int = when (this) {
 @Composable
 internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAction: (SmsAction) -> Unit) {
     val count = state.selectedMessageIds.size
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+    SelectionToolbarSurface {
         Row(Modifier.fillMaxWidth().padding(end = Space.tiny), verticalAlignment = Alignment.CenterVertically) {
             SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ExitThreadSelection) }, !state.threadActionRunning)
             Text(

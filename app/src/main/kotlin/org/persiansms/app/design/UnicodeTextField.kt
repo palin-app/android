@@ -103,6 +103,8 @@ internal fun UnicodeTextField(
     }
     if (compactSearch) {
         val colors = MaterialTheme.colorScheme
+        val container = if (LocalAppDarkTheme.current) Modifier.glassSurface(CircleShape, colors.surfaceContainer)
+        else Modifier.background(colors.surfaceContainerHigh, CircleShape)
         BasicTextField(
             value = current,
             onValueChange = edit,
@@ -115,7 +117,7 @@ internal fun UnicodeTextField(
             decorationBox = { input ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                        .background(colors.surfaceContainerHigh, CircleShape)
+                        .then(container)
                         .padding(horizontal = Space.medium, vertical = Space.small),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -193,7 +195,7 @@ internal fun UnicodeTextField(
             maxLines = maxLines,
             shape = RoundedCornerShape(20.dp),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceContainerHigh,
+                focusedContainerColor = if (LocalAppDarkTheme.current) colors.surfaceVariant else colors.surfaceContainerHigh,
                 unfocusedContainerColor = colors.surfaceContainer,
                 disabledContainerColor = colors.surfaceContainerLow,
                 focusedIndicatorColor = Color.Transparent,

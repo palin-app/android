@@ -9,7 +9,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.SelectionToolbarSurface
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsSim
@@ -111,7 +111,7 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, onAction: (
     }
 
     Box(Modifier.fillMaxWidth().background(colors.background).padding(bottom = Space.small)) {
-        Surface(shape = MaterialTheme.shapes.medium, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+        SelectionToolbarSurface {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ClearInboxSelection) })
                 Text(

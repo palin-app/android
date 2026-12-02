@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -35,15 +34,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.DarkChatColors
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppDarkTheme
+import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.UnicodeTextField
@@ -54,15 +54,8 @@ import org.persiansms.app.sms.SmsSim
 @Composable
 internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
-            Text(
-                stringResource(R.string.sms_new_conversation),
-                modifier = Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
-        HorizontalDivider()
+        PageToolbar(R.string.sms_new_conversation) { onAction(SmsAction.Back) }
+        AppPanelDivider()
         Spacer(Modifier.weight(1f))
         if (state.access.canSend) {
             Column(Modifier.verticalScroll(rememberScrollState())) {

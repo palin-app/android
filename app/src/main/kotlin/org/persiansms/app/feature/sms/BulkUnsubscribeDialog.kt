@@ -26,7 +26,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -75,18 +74,22 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.CenterLastItem
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.LocalAppLocale
+import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chevronMotion
+import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.feature.sms.SmsAction.Unsubscribe
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.SmsSimIdentity
@@ -295,27 +298,17 @@ private fun UnsubscribeSendReview(
     val selectionChanged = reviewed != bulk.selected.values.toList()
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
-            horizontalArrangement = Arrangement.spacedBy(Space.medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledTonalIconButton(onClick = back, modifier = Modifier.size(Space.touch)) {
-                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.sms_back))
-            }
-            Text(
-                stringResource(R.string.sms_unsubscribe_confirm_title),
-                modifier = Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
+        PageToolbar(
+            R.string.sms_unsubscribe_confirm_title, Modifier.padding(horizontal = Space.medium, vertical = Space.small),
+            onBack = back,
+        )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = Space.medium, vertical = Space.small),
             verticalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             item("summary", "summary") {
-                Surface(shape = MaterialTheme.shapes.large, color = colors.secondaryContainer) {
+                AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.secondaryContainer) {
                     Column(
                         Modifier.fillMaxWidth().padding(Space.medium),
                         verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -381,6 +374,7 @@ private fun UnsubscribeSendReview(
                     }
                     Button(
                         onClick = send,
+                        colors = primaryButtonColors(),
                         enabled = canReview && !selectionChanged,
                         modifier = Modifier.weight(2f).heightIn(min = Space.touch),
                     ) {
@@ -435,6 +429,7 @@ private fun UnsubscribeSheetActions(
                     }
                 },
                 enabled = enabled,
+                colors = primaryButtonColors(),
                 modifier = Modifier.weight(2f).heightIn(min = Space.touch),
             ) {
                 Text(stringResource(label))
@@ -724,7 +719,7 @@ private fun UnsubscribeProgressPanel(progress: UnsubscribeProgress, canCancel: B
         else -> null
     }
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+    AppPanel(color = colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
             Text(stringResource(status), style = MaterialTheme.typography.titleSmall)
             Text(
@@ -955,20 +950,10 @@ private fun UnsubscribeInspectionScreen(
     LaunchedEffect(inspection.before) { list.scrollToItem(0) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
-            horizontalArrangement = Arrangement.spacedBy(Space.medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilledTonalIconButton(onClick = back, modifier = Modifier.size(Space.touch)) {
-                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.sms_back))
-            }
-            Text(
-                stringResource(R.string.sms_unsubscribe_inspect_title),
-                modifier = Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
+        PageToolbar(
+            R.string.sms_unsubscribe_inspect_title, Modifier.padding(horizontal = Space.medium, vertical = Space.small),
+            onBack = back,
+        )
         InlineLoadingProgress(inspection.loading, Modifier.padding(horizontal = Space.medium))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -985,7 +970,7 @@ private fun UnsubscribeInspectionScreen(
             }
             if (row.recipient.startsWith("individual|")) {
                 item("destination", "summary") {
-                    Surface(shape = MaterialTheme.shapes.large, color = colors.secondaryContainer) {
+                    AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.secondaryContainer) {
                         Column(
                             Modifier.fillMaxWidth().padding(Space.medium),
                             verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -1056,6 +1041,7 @@ private fun UnsubscribeInspectionScreen(
                     if (row.individual) {
                         Button(
                             onClick = { onAction(Unsubscribe.ConfirmIndividual) },
+                            colors = primaryButtonColors(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
                             enabled = canSend && routeValid && inspection.canApprove,
                         ) { Text(stringResource(R.string.sms_unsubscribe_confirm_send)) }
@@ -1071,7 +1057,7 @@ private fun UnsubscribeInspectionSummary(row: UnsubscribeRecipient, sims: Collec
     val colors = MaterialTheme.colorScheme
     val locale = LocalAppLocale.current
     val count = remember(locale, row.messageCount) { NumberFormat.getIntegerInstance(locale).format(row.messageCount) }
-    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+    AppPanel(color = colors.surfaceContainer) {
         Row(
             Modifier.fillMaxWidth().padding(Space.medium),
             horizontalArrangement = Arrangement.spacedBy(Space.medium),
@@ -1112,7 +1098,7 @@ private fun UnsubscribeHistoryMessage(message: UnsubscribeMessage, latest: Boole
     var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
     var previewOverflows by remember(message.id) { mutableStateOf(false) }
     val showFull = latest || expanded
-    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest) {
+    AppPanel(color = if (LocalAppDarkTheme.current) colors.surfaceContainer else colors.surfaceContainerLowest) {
         Column(
             Modifier.fillMaxWidth().animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))
                 .padding(Space.medium),

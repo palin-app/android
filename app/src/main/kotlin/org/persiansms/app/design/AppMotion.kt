@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -129,14 +130,18 @@ internal fun AppIconButton(
     @StringRes label: Int,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    tonal: Boolean = false,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val description = stringResource(label)
+    val glass = if (tonal && enabled && LocalAppDarkTheme.current) {
+        Modifier.glassSurface(CircleShape, MaterialTheme.colorScheme.surfaceContainer)
+    } else Modifier
     IconButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactions,
-        modifier = Modifier.semantics { contentDescription = description },
+        modifier = glass.semantics { contentDescription = description },
     ) {
         AnimatedContent(
             targetState = icon,

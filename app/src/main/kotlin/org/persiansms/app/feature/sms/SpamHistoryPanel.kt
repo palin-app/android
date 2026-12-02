@@ -22,6 +22,7 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.primaryButtonColors
 
 @Composable
 internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
@@ -43,7 +44,7 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.medium),
+        contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
         item("scan") {
@@ -78,6 +79,7 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
                 }
                 Button(
                     modifier = Modifier.fillMaxWidth(),
+                    colors = primaryButtonColors(),
                     enabled = !state.spamScanUpdating && !state.restoringSpamNotices,
                     onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) },
                 ) { Text(stringResource(control)) }

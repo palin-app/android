@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +71,7 @@ internal fun EmptyState(
             }
         }
         if (actionLabel != null && onAction != null) {
-            Button(onClick = onAction, modifier = Modifier.heightIn(min = Space.touch)) {
+            Button(onClick = onAction, modifier = Modifier.heightIn(min = Space.touch), colors = primaryButtonColors()) {
                 Text(stringResource(actionLabel), textAlign = TextAlign.Center)
             }
         }
@@ -80,6 +81,15 @@ internal fun EmptyState(
 @Composable
 private fun EmptyStateArt(@DrawableRes icon: Int) {
     val colors = MaterialTheme.colorScheme
+    if (LocalAppDarkTheme.current) {
+        Box(
+            Modifier.size(76.dp).glassSurface(CircleShape, colors.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
+        }
+        return
+    }
     Box(Modifier.size(144.dp, 104.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val scale = size.minDimension

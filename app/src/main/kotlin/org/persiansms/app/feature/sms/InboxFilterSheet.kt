@@ -45,6 +45,7 @@ import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.primaryButtonColors
 
 @Composable
 internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
@@ -139,6 +140,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                     onClick = {
                         dismissThen { onAction(SmsAction.ApplyInboxFilters(draft)) }
                     },
+                    colors = primaryButtonColors(),
                     enabled = enabled && state.inboxPreferences != null,
                     modifier = Modifier.weight(1f, fill = false),
                 ) {
