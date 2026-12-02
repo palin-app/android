@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -150,18 +151,15 @@ internal fun AppIconButton(
         interactionSource = interactions,
         modifier = touchTarget.semantics { contentDescription = description },
     ) {
-        AnimatedContent(
-            targetState = icon,
-            modifier = container,
-            contentAlignment = Alignment.Center,
-            transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
-            label = "action icon",
-        ) { currentIcon ->
-            Icon(
-                painterResource(currentIcon),
-                contentDescription = null,
-                modifier = iconSize.pressFeedback(interactions, enabled),
-            )
+        Box(modifier = container, contentAlignment = Alignment.Center) {
+            AnimatedContent(
+                targetState = icon,
+                modifier = Modifier.pressFeedback(interactions, enabled),
+                transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
+                label = "action icon",
+            ) { currentIcon ->
+                Icon(painterResource(currentIcon), contentDescription = null, modifier = iconSize)
+            }
         }
     }
 }
