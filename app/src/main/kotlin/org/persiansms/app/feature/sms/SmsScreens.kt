@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -123,6 +124,7 @@ import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.unreadBadgeColor
+import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.glassSurface
@@ -249,9 +251,8 @@ internal fun SmsInboxScreen(
                 ) {
                     val interactions = remember { MutableInteractionSource() }
                     val colors = MaterialTheme.colorScheme
-                    val glass = Modifier.glassSurface(
-                        CircleShape, if (LocalAppDarkTheme.current) colors.surfaceContainerHigh else colors.surfaceContainerLow,
-                    )
+                    val dark = LocalAppDarkTheme.current
+                    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainerHigh) else Modifier
                     FilledTonalIconButton(
                         onClick = {
                             if (showJump) {
@@ -266,9 +267,9 @@ internal fun SmsInboxScreen(
                         },
                         modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ).then(glass),
+                        ).lightFloatingShadow().then(glass),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = Color.Transparent,
+                            containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
                             contentColor = colors.onSurface,
                         ),
                         shape = CircleShape,
@@ -295,10 +296,12 @@ internal fun SmsInboxScreen(
                         onClick = { if (showCompose) onAction(SmsAction.Write) },
                         modifier = Modifier.size(composeSize).then(
                             if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ),
+                        ).lightFloatingShadow(),
                         shape = CircleShape,
-                        containerColor = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow,
+                        containerColor = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLowest,
                         contentColor = colors.onSurface,
+                        elevation = if (dark) FloatingActionButtonDefaults.elevation()
+                        else FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         interactionSource = interactions,
                     ) {
                         Icon(

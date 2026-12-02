@@ -50,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -82,6 +81,7 @@ import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.floatingBarTint
+import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
@@ -398,7 +398,7 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
     Surface(
         modifier = modifier.widthIn(max = 240.dp * fontScale).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
-            .then(if (dark) Modifier else Modifier.shadow(3.dp, CircleShape, clip = false))
+            .lightFloatingShadow()
             .then(glass),
         color = Color.Transparent,
         shape = CircleShape,
