@@ -437,6 +437,7 @@ private fun ConversationList(
                     } else {
                         InboxToolbar(
                             state = state,
+                            listState = listState,
                             updatingResults = waitingForSearch || (query.isNotBlank() && conversations.isLoadingFirstPage()),
                             spam = spam,
                             floating = !spam && toolbarPinned,
@@ -681,6 +682,7 @@ private fun DailyInboxCard(
 @Composable
 private fun InboxToolbar(
     state: SmsUiState,
+    listState: LazyListState,
     updatingResults: Boolean,
     spam: Boolean,
     floating: Boolean,
@@ -733,20 +735,18 @@ private fun InboxToolbar(
             }
         }
     }
-    Column(
-        Modifier.fillMaxWidth().then(toolbarBackground)
-            .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
-    ) {
+    val sizeMotion = Modifier.animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))
+    Column(Modifier.fillMaxWidth().then(toolbarBackground).then(if (spam) Modifier else sizeMotion)) {
         if (!spam) {
             Spacer(Modifier.height(Space.medium))
         }
         Column(
             Modifier.fillMaxWidth().background(if (spam) colors.background else Color.Transparent)
                 .padding(bottom = Space.small),
-            verticalArrangement = Arrangement.spacedBy(Space.small),
+            verticalArrangement = Arrangement.spacedBy(if (spam) 0.dp else Space.small),
         ) {
             if (spam) {
-                SpamListControls(state, searching, onSearch, {
+                SpamListControls(state, listState, searching, onSearch, {
                     focusManager.clearFocus()
                     onMenu()
                 }, onAction)
@@ -783,10 +783,14 @@ private fun InboxToolbar(
                     }
                 }
             }
-            if (searching) {
-                Box(Modifier.fillMaxWidth().clip(CircleShape)) {
-                    MessageSearchField(query, onAction, autoFocus = focusSearch)
-                    InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
+            if (spam || searching) {
+                Box(if (spam) sizeMotion else Modifier) {
+                    if (searching) {
+                        Box(Modifier.fillMaxWidth().padding(top = if (spam) Space.small else 0.dp).clip(CircleShape)) {
+                            MessageSearchField(query, onAction, autoFocus = focusSearch)
+                            InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
+                        }
+                    }
                 }
             }
         }
