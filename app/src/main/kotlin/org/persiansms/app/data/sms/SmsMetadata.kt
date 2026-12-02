@@ -565,7 +565,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                     """CREATE TABLE unsubscribe_provider_sends (sim INTEGER NOT NULL, recipient TEXT NOT NULL,
                         date INTEGER NOT NULL, PRIMARY KEY (sim, recipient))""",
                 )
-                db.execSQL("CREATE VIEW unsubscribe_eligible_candidates AS $UNSUBSCRIBE_ELIGIBLE_QUERY")
+                db.execSQL("CREATE VIEW `unsubscribe_eligible_candidates` AS $UNSUBSCRIBE_ELIGIBLE_QUERY")
             }
         }
     }
