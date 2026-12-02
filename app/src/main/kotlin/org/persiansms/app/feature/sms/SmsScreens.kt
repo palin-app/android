@@ -343,7 +343,7 @@ private fun ConversationList(
             Column(
                 Modifier.fillMaxWidth().padding(
                     top = if (spam) 0.dp else Space.small,
-                    bottom = if (spam || !state.access.read) Space.medium else Space.tiny,
+                    bottom = if (spam || !state.access.read) Space.medium else 0.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
@@ -569,10 +569,10 @@ private fun InboxToolbar(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     var creatingFolder by rememberSaveable { mutableStateOf(false) }
-    val fade = animateFloatAsState(
-        targetValue = if (floating && !searching) 1f else 0f,
+    val pinnedProgress = animateFloatAsState(
+        targetValue = if (floating) 1f else 0f,
         animationSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-        label = "sticky toolbar fade",
+        label = "pinned toolbar opacity",
     )
     val actions: @Composable () -> Unit = {
         InboxFilterMenu(state, onAction)
@@ -593,12 +593,17 @@ private fun InboxToolbar(
     Column(Modifier.fillMaxWidth()) {
         if (!spam) {
             Box(
-                Modifier.fillMaxWidth().height(Space.compact).drawWithCache {
+                Modifier.fillMaxWidth().height(Space.medium).drawWithCache {
                     val gradient = Brush.verticalGradient(
-                        listOf(colors.background, colors.background.copy(alpha = 0f)),
+                        0f to colors.background,
+                        0.35f to colors.background.copy(alpha = 0.68f),
+                        0.7f to colors.background.copy(alpha = 0.19f),
+                        1f to colors.background.copy(alpha = 0f),
                     )
                     onDrawBehind {
-                        if (fade.value > 0f) drawRect(gradient, alpha = fade.value)
+                        if (!searching && pinnedProgress.value > 0f) {
+                            drawRect(gradient, alpha = pinnedProgress.value)
+                        }
                     }
                 },
             )
@@ -632,11 +637,7 @@ private fun InboxToolbar(
                     }
                 }
             } else {
-                val container by animateColorAsState(
-                    if (floating) colors.surfaceContainerHigh.copy(alpha = 0.94f) else Color.Transparent,
-                    tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
-                    label = "sticky toolbar container",
-                )
+                val container = colors.surfaceContainerHigh.copy(alpha = pinnedProgress.value)
                 val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
                     Surface(modifier = modifier, shape = CircleShape, color = container) {
                         Row(
