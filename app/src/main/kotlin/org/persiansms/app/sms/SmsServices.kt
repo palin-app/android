@@ -43,7 +43,7 @@ internal class SmsServices private constructor(context: Context) {
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(context, access, provider, database, notifications, classificationLock, adaptiveSpam)
-    val bulkUnsubscribe = BulkUnsubscribeRepository(database, access, provider, transport, background)
+    val bulkUnsubscribe = BulkUnsubscribeRepository(context, database, access, provider, transport)
     val mms = MmsInbox(context, access, metadata, notifications)
     val blockedNumbers = SmsBlockedNumbers(context)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)

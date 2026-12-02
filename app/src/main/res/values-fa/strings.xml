@@ -324,6 +324,7 @@
     <string name="sms_unsubscribe_cancel_queue">لغو صف</string>
     <string name="sms_unsubscribe_cancel_text">پیامک‌هایی که هنوز به اندروید تحویل داده نشده‌اند از صف خارج می‌شوند. پیامک‌هایی که به اندروید تحویل داده شده‌اند ممکن است همچنان ارسال شوند.</string>
     <string name="sms_unsubscribe_progress">%1$s از %2$s پردازش شده</string>
+    <string name="sms_unsubscribe_notification_result">%1$s ارسال شد · %2$s ناموفق · %3$s نامشخص</string>
     <string name="sms_unsubscribe_running">صف در حال اجرا</string>
     <string name="sms_unsubscribe_paused">صف در توقف موقت است</string>
     <string name="sms_unsubscribe_stopped">صف متوقف شد</string>

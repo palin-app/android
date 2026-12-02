@@ -178,6 +178,12 @@ private fun AppShell(
             selected = Destination.Inbox
         }
     }
+    LaunchedEffect(smsState.unsubscribe.open) {
+        if (smsState.unsubscribe.open && selected != Destination.Spam) {
+            returnTo = selected.takeIf { it in mainDestinations } ?: Destination.Inbox
+            selected = Destination.Spam
+        }
+    }
     LaunchedEffect(selected) {
         onSmsAction(
             SmsAction.SurfaceShown(

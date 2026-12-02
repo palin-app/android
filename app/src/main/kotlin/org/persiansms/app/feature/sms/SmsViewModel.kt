@@ -277,6 +277,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         show(SmsRoute.Media, SmsDraft(), external = true)
                     }
                     "inbox" -> if (parts == listOf("inbox", "0")) show(SmsRoute.Inbox, SmsDraft(), external = true)
+                    "unsubscribe" -> if (parts.size == 1) {
+                        show(SmsRoute.Inbox, SmsDraft())
+                        unsubscribe.onAction(SmsAction.Unsubscribe.Open)
+                    }
                 }
             }
             intent.action == Intent.ACTION_SENDTO -> {

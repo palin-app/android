@@ -89,10 +89,15 @@ internal data class UnsubscribeBatch(
 )
 
 internal data class UnsubscribeProgress(
+    val token: String,
     val total: Int,
     val status: String,
     val stopReason: String?,
     val finished: Int,
+    val sent: Int,
+    val failed: Int,
+    val uncertain: Int,
+    val inFlight: Int,
 )
 
 internal data class UnsubscribeRecipient(
@@ -258,9 +263,14 @@ internal abstract class BulkUnsubscribeDao {
     abstract suspend fun hasInFlight(): Boolean
 
     @Query(
-        """SELECT b.total, b.status, b.stopReason, (SELECT COUNT(*) FROM unsubscribe_attempts a
-            WHERE a.batch = b.token AND a.state IN ('sent', 'failed', 'uncertain', 'skipped')) AS finished
-            FROM unsubscribe_batch b WHERE b.id = 1""",
+        """SELECT b.token, b.total, b.status, b.stopReason,
+            COUNT(CASE WHEN a.state IN ('sent', 'failed', 'uncertain', 'skipped') THEN 1 END) AS finished,
+            COUNT(CASE WHEN a.state = 'sent' THEN 1 END) AS sent,
+            COUNT(CASE WHEN a.state = 'failed' THEN 1 END) AS failed,
+            COUNT(CASE WHEN a.state = 'uncertain' THEN 1 END) AS uncertain,
+            COUNT(CASE WHEN a.state = 'sending' THEN 1 END) AS inFlight
+            FROM unsubscribe_batch b LEFT JOIN unsubscribe_attempts a ON a.batch = b.token
+            WHERE b.id = 1 GROUP BY b.id""",
     )
     abstract fun progress(): Flow<UnsubscribeProgress?>
 

@@ -324,6 +324,7 @@
     <string name="sms_unsubscribe_cancel_queue">Cancel queue</string>
     <string name="sms_unsubscribe_cancel_text">This cancels the queued messages that have yet to be submitted. Any SMS already submitted may still go through.</string>
     <string name="sms_unsubscribe_progress">%1$s of %2$s processed</string>
+    <string name="sms_unsubscribe_notification_result">%1$s sent · %2$s failed · %3$s uncertain</string>
     <string name="sms_unsubscribe_running">Queue running</string>
     <string name="sms_unsubscribe_paused">Queue paused</string>
     <string name="sms_unsubscribe_stopped">Queue stopped</string>

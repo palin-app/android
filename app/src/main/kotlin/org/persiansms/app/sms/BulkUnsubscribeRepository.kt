@@ -1,17 +1,15 @@
 package org.persiansms.app.sms
 
 import android.app.Activity
+import android.content.Context
 import android.telephony.SmsManager
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -73,39 +71,24 @@ internal data class UnsubscribeApproval(val selection: UnsubscribeSelection, val
 }
 
 internal class BulkUnsubscribeRepository(
+    private val context: Context,
     private val database: SmsMetadataDatabase,
     private val access: SmsAccessManager,
     private val provider: SmsProvider,
     private val transport: SmsTransport,
-    scope: CoroutineScope,
 ) {
     private val dao = database.bulkUnsubscribe()
     private val control = Mutex()
     private val scanLock = Mutex()
-    private val runRequests = Channel<String>(Channel.CONFLATED)
+    private val execution = Mutex()
     private var recovered = false
     private var scannedThrough: Long? = null
 
     val progress = dao.progress().distinctUntilChanged()
 
-    init {
-        scope.launch {
-            for (token in runRequests) {
-                try {
-                    runBatch(token)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    control.withLock {
-                        recovered = false
-                        try {
-                            recoverLocked()
-                        } catch (recoveryError: Exception) {
-                            if (recoveryError is CancellationException) throw recoveryError
-                        }
-                    }
-                }
-            }
-        }
+    suspend fun settledProgress() = control.withLock {
+        dao.finishDrained()
+        progress.first()
     }
 
     fun review(after: UnsubscribeSource) = dao.review(after.sim, after.recipient, BULK_UNSUBSCRIBE_PAGE + 1).distinctUntilChanged()
@@ -225,7 +208,7 @@ internal class BulkUnsubscribeRepository(
                 val token = UUID.randomUUID().toString()
                 withContext(NonCancellable) {
                     database.withTransaction {
-                        dao.saveBatch(UnsubscribeBatch(token = token, total = approved.size))
+                        dao.saveBatch(UnsubscribeBatch(token = token, total = approved.size, status = "paused"))
                         var index = 0
                         for (page in approved.chunked(APPROVAL_PAGE)) {
                             dao.addAttempts(page.map { candidate ->
@@ -241,32 +224,53 @@ internal class BulkUnsubscribeRepository(
                             })
                         }
                     }
-                    runRequests.trySend(token)
+                    BulkUnsubscribeService.request(context, token, UnsubscribeControl.Resume)
                 }
-                true
             }
         }
     }
 
-    suspend fun change(action: UnsubscribeControl): Boolean = withContext(Dispatchers.IO + NonCancellable) {
+    suspend fun change(action: UnsubscribeControl, foregroundToken: String? = null): Boolean = withContext(Dispatchers.IO + NonCancellable) {
         control.withLock {
             recoverLocked()
             val batch = dao.batch() ?: return@withLock false
+            if (foregroundToken != null && batch.token != foregroundToken) return@withLock false
             when (action) {
                 UnsubscribeControl.Pause -> dao.transition(batch.token, "running", "paused") == 1
                 UnsubscribeControl.Resume -> {
                     if (batch.status != "paused" || !access.snapshot().canSend) return@withLock false
+                    if (foregroundToken == null) return@withLock BulkUnsubscribeService.request(context, batch.token, action)
                     if (dao.next(batch.token)?.let { !routeMatches(it) } == true) {
                         dao.stop(batch.token, "sim_changed")
-                        return@withLock true
+                        return@withLock false
                     }
                     if (dao.transition(batch.token, "paused", "running") != 1) {
                         return@withLock false
                     }
-                    runRequests.trySend(batch.token)
                     true
                 }
                 UnsubscribeControl.Cancel -> dao.cancel(batch.token)
+            }
+        }
+    }
+
+    suspend fun runForeground(token: String, onReady: () -> Unit) = withContext(Dispatchers.IO) {
+        execution.withLock {
+            try {
+                val resumed = change(UnsubscribeControl.Resume, token)
+                onReady()
+                if (resumed) runBatch(token)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            } finally {
+                onReady()
+                withContext(NonCancellable) {
+                    control.withLock {
+                        if (dao.batch()?.let { it.token == token && (it.status == "running" || dao.hasInFlight()) } == true) {
+                            dao.recover()
+                        }
+                    }
+                }
             }
         }
     }
