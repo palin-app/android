@@ -17,7 +17,7 @@ Dark appearance uses a neutral palette with black screen edges and charcoal list
 
 Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls. Bulk Unsubscribe opens as a bottom sheet with an explicit close action and a fixed selection footer. Recipient history and send review open inside the sheet and preserve the recipient list position. Send review groups the approved selection by SIM and keeps confirmation in a fixed footer.
 
-The Conversations and Contacts overflow menus open a shared page with rounded options for Spam and Settings. Back navigation returns through the options page to its source tab. Anchored dropdown menus use the shared `AppDropdownMenu` for their rounded surface without a border.
+The Conversations and Contacts overflow menus share a bottom sheet with rounded options for Spam and Settings. The sheet closes before navigation and the destination returns to its source tab. Settings and tool panels share rounded cards and inset separators. Bottom sheets, anchored menus, and dialogs use the charcoal surface palette in dark mode.
 
 On compact screens, main content has a 10 dp side inset. The centered bottom navigation pill floats 20 dp above the system navigation inset. Tabs stack icons above labels and can expand with the system font scale. The Conversations badge shows unread inbox messages, with counts above 999 abbreviated. List content fades behind the translucent bar and down through the system navigation area. The centered 40 dp scroll-to-top button and the 56 dp new-message button at the trailing edge share a horizontal centerline above the bar. The lists leave enough space at the end for the last row to scroll clear of the navigation.
 

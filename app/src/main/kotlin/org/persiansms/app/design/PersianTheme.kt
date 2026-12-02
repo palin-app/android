@@ -63,6 +63,7 @@ internal val vazirmatn = FontFamily(
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDateLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDarkTheme = staticCompositionLocalOf { false }
+internal val DarkBottomBarColor = Color(0xFF38383A)
 internal val DarkUnreadBadge = Color(0xFFC44E1E)
 private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
@@ -174,7 +175,7 @@ private val dark = darkColorScheme(
     surfaceDim = Color(0xFF171719),
     surfaceContainerLowest = Color.Black,
     surfaceContainerLow = Color(0xFF171719),
-    surfaceContainer = Color(0xFF38383A),
+    surfaceContainer = Color(0xFF262628),
     surfaceContainerHigh = Color(0xFF3A3A3C),
     surfaceContainerHighest = Color(0xFF4A4A4C),
     outline = Color(0xFF858589),

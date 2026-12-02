@@ -111,6 +111,8 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.CenterLastItem
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.ExplicitDismissDialogProperties
@@ -1292,26 +1294,20 @@ internal fun SmsSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
             stringResource(R.string.sms_access_title),
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SmsAccessPanel(state, onAction)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column {
+        AppPanel {
+            PermissionSetting(
+                R.string.tab_contacts, R.string.sms_contacts_access_description,
+                R.string.sms_contacts_permission, access.contacts,
+            ) { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }
+            if (access.available) {
+                AppPanelDivider()
                 PermissionSetting(
-                    R.string.tab_contacts, R.string.sms_contacts_access_description,
-                    R.string.sms_contacts_permission, access.contacts,
-                ) { onAction(SmsAction.RequestPermission(SmsPermission.Contacts)) }
-                if (access.available) {
-                    HorizontalDivider()
-                    PermissionSetting(
-                        R.string.sms_sim_access_title, R.string.sms_sim_access_description,
-                        R.string.sms_sim_access_request, access.sims,
-                    ) { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }
-                }
+                    R.string.sms_sim_access_title, R.string.sms_sim_access_description,
+                    R.string.sms_sim_access_request, access.sims,
+                ) { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }
             }
         }
         TextButton(onClick = { onAction(SmsAction.OpenPermissionSettings) }) {

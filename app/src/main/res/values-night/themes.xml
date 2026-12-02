@@ -3,5 +3,5 @@
         <item name="android:windowBackground">@color/launch_background</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
-    <color name="launch_background">#0F1622</color>
+    <color name="launch_background">#000000</color>
 </resources>

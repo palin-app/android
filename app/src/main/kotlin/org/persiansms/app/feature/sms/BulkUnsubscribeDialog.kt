@@ -157,7 +157,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     state = list,
-                    contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.medium),
+                    contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
                     verticalArrangement = if (showEmpty) CenterLastItem(Space.small) else Arrangement.spacedBy(Space.small),
                 ) {
                     item("overview") {
@@ -296,7 +296,7 @@ private fun UnsubscribeSendReview(
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
+            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
             horizontalArrangement = Arrangement.spacedBy(Space.medium),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -311,7 +311,7 @@ private fun UnsubscribeSendReview(
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.small),
+            contentPadding = PaddingValues(horizontal = Space.medium, vertical = Space.small),
             verticalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             item("summary", "summary") {
@@ -365,7 +365,7 @@ private fun UnsubscribeSendReview(
         HorizontalDivider(color = colors.outlineVariant)
         Surface(color = colors.surfaceContainer) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.small),
+                Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
                 if (selectionChanged) {
@@ -406,7 +406,7 @@ private fun UnsubscribeSheetActions(
     HorizontalDivider(color = palette.outlineVariant)
     Surface(color = palette.surfaceContainer) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
+            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.compact),
             horizontalArrangement = Arrangement.spacedBy(Space.medium),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -956,7 +956,7 @@ private fun UnsubscribeInspectionScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
+            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
             horizontalArrangement = Arrangement.spacedBy(Space.medium),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -969,11 +969,11 @@ private fun UnsubscribeInspectionScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
         }
-        InlineLoadingProgress(inspection.loading, Modifier.padding(horizontal = Space.gutter))
+        InlineLoadingProgress(inspection.loading, Modifier.padding(horizontal = Space.medium))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = list,
-            contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.compact),
+            contentPadding = PaddingValues(horizontal = Space.medium, vertical = Space.compact),
             verticalArrangement = if (history?.messages?.isEmpty() == true) {
                 CenterLastItem(Space.compact)
             } else {
@@ -1036,7 +1036,7 @@ private fun UnsubscribeInspectionScreen(
             HorizontalDivider(color = colors.outlineVariant)
             Surface(color = colors.surfaceContainer) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.small),
+                    Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
                     verticalArrangement = Arrangement.spacedBy(Space.small),
                 ) {
                     if (hasPrevious || hasNext) {

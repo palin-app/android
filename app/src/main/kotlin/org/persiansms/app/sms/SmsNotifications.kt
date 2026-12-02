@@ -295,10 +295,10 @@ internal class SmsNotifications(
         val center = size / 2f
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffd9e7f9.toInt() }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff373739.toInt() }
         canvas.drawCircle(center, center, center, paint)
         val initial = name.firstOrNull(Char::isLetter)
-        val foreground = 0xff213a55.toInt()
+        val foreground = 0xffe2e2e4.toInt()
         if (initial == null) {
             ContextCompat.getDrawable(context, R.drawable.ic_person)?.mutate()?.apply {
                 setTint(foreground)

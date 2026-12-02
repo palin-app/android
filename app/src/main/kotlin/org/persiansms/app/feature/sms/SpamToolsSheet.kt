@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -39,6 +38,8 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
+import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 
@@ -120,7 +121,7 @@ private fun SpamToolsMenu(
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
-            start = Space.gutter, end = Space.gutter, bottom = Space.medium,
+            start = Space.medium, end = Space.medium, bottom = Space.medium,
         ),
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
@@ -136,17 +137,15 @@ private fun SpamToolsMenu(
                 SpamModeChoice(R.string.sms_spam_show_messages, R.drawable.ic_thread_category, byMessage) { changeMode(true) }
             }
         }
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column {
-                DestinationRow(R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search, onClick = showHistory)
-                HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
-                DestinationRow(R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter, onClick = showAdaptive)
-                HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
-                DestinationRow(
-                    R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_bell,
-                    onClick = showUnsubscribe,
-                )
-            }
+        AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
+            DestinationRow(R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search, onClick = showHistory)
+            AppPanelDivider()
+            DestinationRow(R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter, onClick = showAdaptive)
+            AppPanelDivider()
+            DestinationRow(
+                R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_bell,
+                onClick = showUnsubscribe,
+            )
         }
     }
 }
@@ -174,7 +173,7 @@ private fun SpamModeChoice(@StringRes label: Int, @DrawableRes icon: Int, select
 
 @Composable
 internal fun SpamToolCard(content: @Composable () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().padding(Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.compact),

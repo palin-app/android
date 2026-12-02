@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,8 @@ import org.persiansms.app.R
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
+import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.design.DestinationRow
@@ -47,23 +47,20 @@ internal fun SettingsScreen(
     val version = localizedAppVersion()
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Space.gutter),
+        verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
-        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+        AppPanel {
             DestinationRow(
                 R.string.notification_settings_title, R.string.notification_settings_summary, R.drawable.ic_bell,
                 onClick = onOpenNotifications,
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
             SectionTitle(stringResource(R.string.language_title))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = colors.surfaceContainerLow,
-            ) {
+            AppPanel {
                 Column(Modifier.selectableGroup()) {
-                    AppLanguage.entries.forEach { option ->
+                    AppLanguage.entries.forEachIndexed { index, option ->
+                        if (index > 0) AppPanelDivider()
                         val label = when (option) {
                             AppLanguage.Persian -> R.string.language_persian
                             AppLanguage.English -> R.string.language_english
@@ -78,55 +75,52 @@ internal fun SettingsScreen(
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
             SectionTitle(stringResource(R.string.settings_appearance))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = colors.surfaceContainerLow,
-            ) {
-                Column {
-                    Text(
-                        stringResource(R.string.theme_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = Space.medium, top = Space.medium, bottom = Space.tiny),
-                    )
-                    Column(Modifier.selectableGroup()) {
-                        ThemeMode.entries.forEach { theme ->
-                            val label = when (theme) {
-                                ThemeMode.System -> R.string.theme_system
-                                ThemeMode.Light -> R.string.theme_light
-                                ThemeMode.Dark -> R.string.theme_dark
-                                ThemeMode.Amoled -> R.string.theme_amoled
-                            }
-                            PreferenceOption(
-                                label = label,
-                                selected = settings.theme == theme,
-                                onClick = { onAction(AppAction.ChooseTheme(theme)) },
-                            )
+            AppPanel {
+                Text(
+                    stringResource(R.string.theme_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = Space.medium, top = Space.medium, bottom = Space.tiny),
+                )
+                Column(Modifier.selectableGroup()) {
+                    ThemeMode.entries.forEachIndexed { index, theme ->
+                        if (index > 0) AppPanelDivider()
+                        val label = when (theme) {
+                            ThemeMode.System -> R.string.theme_system
+                            ThemeMode.Light -> R.string.theme_light
+                            ThemeMode.Dark -> R.string.theme_dark
+                            ThemeMode.Amoled -> R.string.theme_amoled
                         }
+                        PreferenceOption(
+                            label = label,
+                            selected = settings.theme == theme,
+                            onClick = { onAction(AppAction.ChooseTheme(theme)) },
+                        )
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        HorizontalDivider(color = colors.outlineVariant)
-                        DynamicColorOption(settings) { onAction(AppAction.UseDynamicColor(it)) }
-                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    AppPanelDivider()
+                    DynamicColorOption(settings) { onAction(AppAction.UseDynamicColor(it)) }
                 }
             }
         }
         smsSettings()
-        Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
             SectionTitle(stringResource(R.string.about_title))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.medium),
-            ) {
-                BrandLockup(Modifier.weight(1f))
-                Text(
-                    stringResource(R.string.about_version, version),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
+            AppPanel {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(Space.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.medium),
+                ) {
+                    BrandLockup(Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.about_version, version),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -136,9 +130,9 @@ internal fun SettingsScreen(
 private fun SectionTitle(title: String) {
     Text(
         title,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.semantics { heading() },
+        modifier = Modifier.padding(horizontal = Space.medium).semantics { heading() },
     )
 }
 

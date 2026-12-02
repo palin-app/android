@@ -70,10 +70,14 @@ import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.AnimatedPage
+import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.DarkBottomBarColor
 import org.persiansms.app.design.DarkUnreadBadge
+import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
@@ -111,10 +115,9 @@ private enum class Destination(
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people),
     ContactComposer(R.string.sms_new_conversation, R.drawable.ic_add, depth = 1),
-    More(R.string.sms_more_options, R.drawable.ic_more, depth = 1),
-    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 2),
-    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 2),
-    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 3),
+    Spam(R.string.tab_spam, R.drawable.ic_spam, R.string.sms_spam_menu_description, depth = 1),
+    Settings(R.string.tab_settings, R.drawable.ic_settings, R.string.sms_settings_menu_description, depth = 1),
+    Notifications(R.string.notification_settings_title, R.drawable.ic_settings, depth = 2),
 }
 
 private val mainDestinations = listOf(Destination.Inbox, Destination.Contacts)
@@ -215,7 +218,7 @@ private fun AppShell(
 ) {
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var returnTo by rememberSaveable { mutableStateOf(Destination.Inbox) }
-    var menuOrigin by rememberSaveable { mutableStateOf(Destination.Inbox) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
@@ -229,15 +232,13 @@ private fun AppShell(
     fun goBack() {
         selected = when {
             selected == Destination.Notifications -> Destination.Settings
-            selected == Destination.More -> menuOrigin
             selected in mainDestinations -> Destination.Inbox
             else -> returnTo
         }
     }
     val openMore = {
         if (selected in mainDestinations) {
-            menuOrigin = selected
-            selected = Destination.More
+            moreOpen = true
         }
     }
     BackHandler(enabled = visibleDestination != Destination.Inbox) {
@@ -245,13 +246,15 @@ private fun AppShell(
     }
     LaunchedEffect(smsState.openInbox) {
         if (openingInbox) {
+            moreOpen = false
             opened = smsState.openInbox
             selected = Destination.Inbox
         }
     }
     LaunchedEffect(smsState.unsubscribe.open) {
         if (smsState.unsubscribe.open && selected != Destination.Spam) {
-            returnTo = selected.takeIf { it in mainDestinations || it == Destination.More } ?: Destination.Inbox
+            moreOpen = false
+            returnTo = selected.takeIf { it in mainDestinations } ?: Destination.Inbox
             selected = Destination.Spam
         }
     }
@@ -295,8 +298,7 @@ private fun AppShell(
                         direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.More || destination == Destination.Settings ||
-                                destination == Destination.Notifications
+                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
                                 Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
@@ -326,10 +328,6 @@ private fun AppShell(
                                     )
                                     Destination.Contacts -> SmsContactsScreen(smsState, contacts, openMore, onSmsAction, bottomOverlay)
                                     Destination.ContactComposer -> Composer(smsState, onSmsAction)
-                                    Destination.More -> MoreOptions {
-                                        returnTo = Destination.More
-                                        selected = it
-                                    }
                                     Destination.Settings, Destination.Notifications -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                             .padding(top = Space.small, bottom = Space.medium),
@@ -372,37 +370,23 @@ private fun AppShell(
                     },
                 ) { selected = it }
             }
-        }
-    }
-}
-
-@Composable
-private fun MoreOptions(onSelect: (Destination) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = Space.small),
-        verticalArrangement = Arrangement.spacedBy(Space.compact),
-    ) {
-        for (destination in menuDestinations) {
-            Surface(
-                onClick = { onSelect(destination) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = colors.surfaceContainerLow,
-                contentColor = colors.onSurface,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                        .padding(horizontal = Space.medium, vertical = Space.small),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(stringResource(destination.title), style = MaterialTheme.typography.titleMedium)
-                    destination.description?.let {
-                        Text(
-                            stringResource(it),
-                            color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+            if (moreOpen && primary) {
+                ActionSheet(
+                    R.string.sms_more_options,
+                    onDismiss = { moreOpen = false },
+                    maxWidth = 480.dp,
+                    showDragHandle = true,
+                ) { enabled, dismissThen ->
+                    val origin = selected
+                    for (destination in menuDestinations) {
+                        AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
+                            DestinationRow(destination.title, destination.description, icon = null, enabled = enabled) {
+                                dismissThen {
+                                    returnTo = origin
+                                    selected = destination
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -415,7 +399,7 @@ private fun BottomNavigation(selected: Destination, unread: Int, modifier: Modif
     val colors = MaterialTheme.colorScheme
     val dark = LocalAppDarkTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainer) else Modifier
+    val glass = if (dark) Modifier.glassSurface(CircleShape, DarkBottomBarColor) else Modifier
     Surface(
         modifier = modifier.widthIn(max = 240.dp * fontScale).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)

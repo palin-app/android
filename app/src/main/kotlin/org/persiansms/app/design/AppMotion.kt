@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -157,6 +158,8 @@ internal fun AppAlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
@@ -171,6 +174,11 @@ internal fun AppAlertDialog(
             title()
         },
         text = text,
+        shape = MaterialTheme.shapes.large,
+        containerColor = if (dark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        titleContentColor = colors.onSurface,
+        textContentColor = colors.onSurfaceVariant,
+        tonalElevation = 0.dp,
         properties = properties,
     )
 }

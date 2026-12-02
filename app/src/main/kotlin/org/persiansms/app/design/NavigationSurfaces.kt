@@ -3,6 +3,7 @@ package org.persiansms.app.design
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -21,6 +23,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -37,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -69,9 +74,11 @@ internal fun SheetHeader(
     onBack: (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.compact),
-        horizontalArrangement = Arrangement.spacedBy(Space.compact),
+        Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
+        horizontalArrangement = Arrangement.spacedBy(Space.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -79,9 +86,19 @@ internal fun SheetHeader(
         }
         Text(
             stringResource(title), Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
         )
-        FilledTonalIconButton(onClick = onClose, enabled = enabled, modifier = Modifier.size(Space.touch)) {
+        val glass = if (dark && enabled) Modifier.glassSurface(CircleShape, colors.secondaryContainer) else Modifier
+        FilledTonalIconButton(
+            onClick = onClose,
+            enabled = enabled,
+            modifier = Modifier.size(Space.touch).padding(Space.tiny).then(glass),
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (dark) Color.Transparent else colors.secondaryContainer,
+                contentColor = if (dark) colors.onSurface else colors.onSecondaryContainer,
+            ),
+        ) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.sms_scan_close))
         }
     }
@@ -93,13 +110,17 @@ internal fun AppDropdownMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.widthIn(min = 208.dp, max = 288.dp),
         offset = DpOffset(0.dp, Space.tiny),
         shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (dark) colors.surfaceContainer else colors.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        border = if (dark) BorderStroke(Dp.Hairline, colors.outlineVariant) else null,
         content = content,
     )
 }
@@ -116,8 +137,8 @@ internal fun ActionSheet(
         SheetHeader(title, onClose = { select {} }, enabled = enabled)
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = Space.gutter, end = Space.gutter, bottom = Space.medium),
-            verticalArrangement = Arrangement.spacedBy(Space.medium),
+                .padding(start = Space.medium, end = Space.medium, bottom = Space.medium),
+            verticalArrangement = Arrangement.spacedBy(Space.compact),
         ) { content(enabled, select) }
     }
 }
@@ -133,6 +154,8 @@ internal fun SlidingSheet(
     showDragHandle: Boolean = false,
     content: @Composable ColumnScope.(enabled: Boolean, dismissThen: (() -> Unit) -> Unit) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
     val sheet = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -159,7 +182,10 @@ internal fun SlidingSheet(
         sheetState = sheet,
         sheetMaxWidth = maxWidth,
         shape = RoundedCornerShape(topStart = Space.large, topEnd = Space.large),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (dark) colors.surfaceContainerLow.copy(alpha = 0.98f) else colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+        scrimColor = if (dark) Color.Black.copy(alpha = 0.64f) else BottomSheetDefaults.ScrimColor,
         sheetGesturesEnabled = gesturesEnabled && !closing,
         dragHandle = if (showDragHandle) ({ BottomSheetDefaults.DragHandle() }) else null,
         properties = ModalBottomSheetProperties(
@@ -173,29 +199,54 @@ internal fun SlidingSheet(
 }
 
 @Composable
+internal fun AppPanel(
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = color,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+internal fun AppPanelDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = Space.medium), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
 internal fun DestinationRow(
     @StringRes label: Int,
     @StringRes description: Int?,
-    @DrawableRes icon: Int,
+    @DrawableRes icon: Int?,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, color = colors.surfaceContainer) {
+    Surface(onClick = onClick, enabled = enabled, color = Color.Transparent, contentColor = colors.onSurface) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                .padding(horizontal = Space.medium, vertical = Space.compact),
+                .padding(horizontal = Space.medium, vertical = Space.small),
             horizontalArrangement = Arrangement.spacedBy(Space.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TonalIcon(icon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+            if (icon != null) {
+                Icon(painterResource(icon), null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
                 if (description != null) {
                     Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
-            Icon(painterResource(R.drawable.ic_arrow_forward), null, tint = colors.onSurfaceVariant)
+            Icon(
+                painterResource(R.drawable.ic_arrow_forward), null,
+                modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
+            )
         }
     }
 }
@@ -205,7 +256,7 @@ internal fun TonalIcon(@DrawableRes icon: Int) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.size(Space.extraLarge),
-        shape = MaterialTheme.shapes.small,
+        shape = CircleShape,
         color = colors.secondaryContainer,
         contentColor = colors.onSecondaryContainer,
     ) {

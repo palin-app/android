@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -54,6 +55,8 @@ import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.messageTextScaleRange
 import org.persiansms.app.design.ActionSheet
+import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
@@ -92,7 +95,7 @@ internal fun ThreadOptionsButton(
     when (panel) {
         ThreadPanel.Menu -> ActionSheet(R.string.sms_thread_options, close, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
             Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column {
                         ThreadOptionRow(R.drawable.ic_search, if (searching) R.string.sms_close_search else R.string.sms_search, enabled = enabled) {
                             dismissThen(onSearch)
@@ -129,7 +132,7 @@ internal fun ThreadOptionsButton(
                             R.drawable.ic_thread_appearance, R.string.sms_thread_customization,
                             stringResource(profile.appearance.label()), enabled = enabled,
                         ) { dismissThen { panel = ThreadPanel.Appearance } }
-                        HorizontalDivider()
+                        AppPanelDivider()
                         ThreadOptionRow(R.drawable.ic_select, R.string.sms_thread_select_messages, enabled = enabled) {
                             dismissThen { onAction(SmsAction.StartThreadSelection) }
                         }
@@ -218,14 +221,14 @@ private fun ThreadOptionRow(
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = Space.touch).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.medium, vertical = Space.compact),
-        horizontalArrangement = Arrangement.spacedBy(Space.medium),
+            .padding(horizontal = Space.medium, vertical = Space.small),
+        horizontalArrangement = Arrangement.spacedBy(Space.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.primary)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
             Text(stringResource(label), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }

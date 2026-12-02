@@ -83,7 +83,7 @@ internal fun FolderConversationPicker(
                 value = picker.query,
                 onValueChange = { onAction(SmsAction.SearchFolderPicker(it)) },
                 label = stringResource(R.string.sms_search),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.medium),
                 kind = InputKind.Search,
                 filled = true,
                 enabled = enabled,
@@ -91,7 +91,7 @@ internal fun FolderConversationPicker(
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 state = scroll,
-                contentPadding = PaddingValues(horizontal = Space.gutter, vertical = Space.small),
+                contentPadding = PaddingValues(horizontal = Space.medium, vertical = Space.small),
                 verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.spacedBy(Space.tiny),
             ) {
                 when {
@@ -158,7 +158,7 @@ internal fun FolderConversationPicker(
                 }
             }
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(bottom = Space.medium),
+                Modifier.fillMaxWidth().padding(horizontal = Space.medium).padding(bottom = Space.medium),
                 verticalArrangement = Arrangement.spacedBy(Space.tiny),
             ) {
                 if (moveOtherFolders) {

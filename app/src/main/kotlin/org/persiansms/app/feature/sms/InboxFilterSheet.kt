@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +42,7 @@ import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
 import org.persiansms.app.design.SheetHeader
+import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 
@@ -82,7 +82,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
 
     SlidingSheet(onDismiss, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
         SheetHeader(R.string.sms_inbox_filters, onClose = { dismissThen {} }, enabled = enabled)
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(bottom = Space.medium)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.medium).padding(bottom = Space.medium)) {
             Column(
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.medium),
@@ -100,7 +100,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                     FilterChoice(stringResource(R.string.sms_filter_unread), read == InboxReadFilter.Unread) { read = InboxReadFilter.Unread }
                     FilterChoice(stringResource(R.string.sms_inbox_read_only), read == InboxReadFilter.Read) { read = InboxReadFilter.Read }
                 }
-                Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
+                AppPanel(color = colors.surfaceContainer) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Space.touch).toggleable(
                             value = pinnedOnly, role = Role.Switch, onValueChange = { pinnedOnly = it },
@@ -152,7 +152,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
 @Composable
 private fun FilterGroup(@StringRes title: Int, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
+    AppPanel(color = colors.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(vertical = Space.tiny).selectableGroup()) {
             Text(
                 stringResource(title),
