@@ -2,6 +2,7 @@ package org.persiansms.app.feature.sms
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -56,7 +57,13 @@ internal fun ConversationHeaderColor(argb: Int?, content: @Composable () -> Unit
     if (argb == null) content()
     else {
         val color = Color(argb)
-        Surface(Modifier.fillMaxWidth(), color = color, contentColor = readableColor(color)) { content() }
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            color = color,
+            contentColor = readableColor(color),
+            content = content,
+        )
     }
 }
 
