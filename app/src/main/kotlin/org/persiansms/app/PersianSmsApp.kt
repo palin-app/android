@@ -117,9 +117,15 @@ private enum class Destination(
     Notifications(R.string.notification_settings_title, depth = 2),
 }
 
-private enum class HomeItem(@StringRes val title: Int, @DrawableRes val railIcon: Int, @DrawableRes val barIcon: Int) {
-    Inbox(R.string.tab_inbox, R.drawable.ic_inbox, R.drawable.ic_chat_tab),
+private enum class HomeItem(
+    @StringRes val title: Int,
+    @DrawableRes val railIcon: Int,
+    @DrawableRes val barIcon: Int,
+    val destination: Destination? = null,
+) {
+    Inbox(R.string.tab_inbox, R.drawable.ic_inbox, R.drawable.ic_chat_tab, Destination.Inbox),
     Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
+    Spam(R.string.tab_spam, R.drawable.ic_spam, R.drawable.ic_spam, Destination.Spam),
 }
 
 private val menuDestinations = listOf(Destination.Spam, Destination.Settings)
@@ -251,6 +257,10 @@ private fun AppShell(
         }
     }
     val openContacts = { onSmsAction(SmsAction.OpenContactPicker(forNewMessage = true)) }
+    val selectHomeItem: (HomeItem) -> Unit = { item ->
+        val destination = item.destination
+        if (destination == null) openContacts() else selected = destination
+    }
     BackHandler(enabled = visibleDestination != Destination.Inbox, onBack = ::goBack)
     LaunchedEffect(smsState.openInbox) {
         if (openingInbox) {
@@ -287,13 +297,14 @@ private fun AppShell(
         }
         val wide = maxWidth >= 600.dp && maxHeight - bottomInset >= 320.dp
         val primary = visibleDestination == Destination.Inbox && smsState.route == SmsRoute.Inbox
-        val showBottomNavigation = !wide && primary
+        val showHomeNavigation = primary || visibleDestination == Destination.Spam && smsState.route == SmsRoute.Inbox
+        val showBottomNavigation = !wide && showHomeNavigation
         var navigationHeight by remember(density) { mutableStateOf(84.dp) }
         val bottomOverlay = if (showBottomNavigation) navigationHeight + bottomInset + Space.small else 0.dp
         Box(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxSize().padding(bottom = if (showBottomNavigation) 0.dp else bottomInset)) {
-                if (wide && primary) {
-                    SideNavigation(openContacts)
+                if (wide && showHomeNavigation) {
+                    SideNavigation(visibleDestination, selectHomeItem)
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -367,10 +378,11 @@ private fun AppShell(
                 )
                 BottomNavigation(
                     smsState.inboxUnread,
+                    visibleDestination,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).onSizeChanged {
                         navigationHeight = with(density) { it.height.toDp() }
                     },
-                    onOpenContacts = openContacts,
+                    onSelect = selectHomeItem,
                 )
             }
             if (primary) {
@@ -399,13 +411,13 @@ private fun AppShell(
 }
 
 @Composable
-private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: () -> Unit) {
+private fun BottomNavigation(unread: Int, destination: Destination, modifier: Modifier, onSelect: (HomeItem) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = LocalAppDarkTheme.current
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val glass = Modifier.glassSurface(CircleShape, floatingBarTint())
     Surface(
-        modifier = modifier.widthIn(max = 240.dp * fontScale).fillMaxWidth()
+        modifier = modifier.widthIn(max = 320.dp * fontScale).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
             .lightFloatingShadow()
             .then(glass),
@@ -417,9 +429,10 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
             horizontalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             HomeItem.entries.forEach { item ->
-                val active = item == HomeItem.Inbox
-                val interaction = if (active) Modifier.selectable(selected = true, role = Role.Tab, onClick = {})
-                else Modifier.clickable(role = Role.Button, onClick = onOpenContacts)
+                val active = item.destination == destination
+                val interaction = if (item.destination != null) {
+                    Modifier.selectable(selected = active, role = Role.Tab) { onSelect(item) }
+                } else Modifier.clickable(role = Role.Button) { onSelect(item) }
                 Surface(
                     modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape).then(interaction),
                     shape = CircleShape,
@@ -431,7 +444,7 @@ private fun BottomNavigation(unread: Int, modifier: Modifier, onOpenContacts: ()
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        if (active) {
+                        if (item == HomeItem.Inbox) {
                             BadgedBox(badge = {
                                 if (unread > 0) InboxUnreadBadge(unread)
                             }) { AppIcon(item.barIcon) }
@@ -471,7 +484,7 @@ private fun InboxUnreadBadge(count: Int) {
 }
 
 @Composable
-private fun SideNavigation(onOpenContacts: () -> Unit) {
+private fun SideNavigation(destination: Destination, onSelect: (HomeItem) -> Unit) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
         windowInsets = WindowInsets(0, 0, 0, 0),
@@ -479,8 +492,8 @@ private fun SideNavigation(onOpenContacts: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             HomeItem.entries.forEach { item ->
                 NavigationRailItem(
-                    selected = item == HomeItem.Inbox,
-                    onClick = { if (item == HomeItem.Contacts) onOpenContacts() },
+                    selected = item.destination == destination,
+                    onClick = { onSelect(item) },
                     icon = { AppIcon(item.railIcon) },
                     label = {
                         Text(
