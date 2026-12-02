@@ -151,7 +151,7 @@ internal fun ComposeControls(
                         if (emojiOpen) R.string.sms_emoji_hide_picker else R.string.sms_choose_emoji,
                         onClick = {
                             emojiOpen = !emojiOpen
-                            if (emojiOpen) keyboard?.hide()
+                            if (emojiOpen) keyboardRequested = true
                         },
                         enabled = editingMessage,
                     )

@@ -638,25 +638,20 @@ private fun DailyInboxCards(counts: DailyInboxCounts?, enabled: Boolean, onSelec
         ).toDp()
     }
     val arrowWidth = if (enabled) dailyInboxArrowSize + Space.tiny else 0.dp
-    val cardWidth = labelWidth + arrowWidth + Space.large + Space.small * 3
-    val cards: @Composable (Modifier) -> Unit = { modifier ->
-        DailyInboxSection.entries.forEach { section ->
-            DailyInboxCard(stringResource(section.title), labelStyle, section.icon, section.count(counts), enabled, modifier) {
-                onSelect(section)
-            }
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= cardWidth * 2 + Space.small) {
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(Space.small),
-            ) {
-                cards(Modifier.weight(1f).fillMaxHeight())
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                cards(Modifier.fillMaxWidth())
+        val cardWidth = (maxWidth - Space.small) / 2
+        val availableLabelWidth = cardWidth - arrowWidth - Space.large - Space.small * 3
+        val labelScale = (availableLabelWidth / labelWidth).coerceIn(0.83f, 1f)
+        val fittedStyle = labelStyle.copy(fontSize = labelStyle.fontSize * labelScale)
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+        ) {
+            DailyInboxSection.entries.forEach { section ->
+                DailyInboxCard(
+                    stringResource(section.title), fittedStyle, section.icon, section.count(counts), enabled,
+                    Modifier.weight(1f).fillMaxHeight(),
+                ) { onSelect(section) }
             }
         }
     }
