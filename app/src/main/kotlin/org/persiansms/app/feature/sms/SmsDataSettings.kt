@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
@@ -44,11 +43,6 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
     val colors = MaterialTheme.colorScheme
     var confirmImport by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
-        Text(
-            stringResource(R.string.sms_backup_title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-        )
         AppPanel(color = colors.surfaceContainer) {
             DestinationRow(R.string.sms_backup_all, null, R.drawable.ic_copy, enabled) {
                 onAction(SmsAction.PickBackupDestination(spamOnly = false))
@@ -204,7 +198,6 @@ internal fun SpamSenderSettings(state: SmsUiState, onAction: (SmsAction) -> Unit
     var address by rememberSaveable { mutableStateOf("") }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        Text(stringResource(R.string.sms_spam_senders_title), style = MaterialTheme.typography.titleSmall)
         AppPanel {
             DestinationRow(R.string.sms_spam_sender_new, R.string.sms_spam_sender_settings_note, R.drawable.ic_spam, enabled) {
                 address = ""

@@ -69,7 +69,7 @@ private fun SettingsAmoledPreview() {
     PreviewPage(ThemeMode.Amoled) { settings ->
         Column {
             PageToolbar(R.string.settings_title, onBack = {})
-            SettingsScreen(settings, AppLanguage.Persian, onAction = {}, onOpenNotifications = {})
+            SettingsScreen(settings, AppLanguage.Persian, SmsUiState(), onOpen = {})
         }
     }
 }

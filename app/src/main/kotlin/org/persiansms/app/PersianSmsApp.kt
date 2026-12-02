@@ -85,12 +85,17 @@ import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
+import org.persiansms.app.feature.settings.SettingsPage
+import org.persiansms.app.feature.settings.AppearanceSettings
+import org.persiansms.app.feature.settings.LanguageSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.DailyInboxSheet
 import org.persiansms.app.feature.sms.SmsRoute
-import org.persiansms.app.feature.sms.SmsSettings
+import org.persiansms.app.feature.sms.SmsPermissionSettings
+import org.persiansms.app.feature.sms.SmsBackupSettings
+import org.persiansms.app.feature.sms.SpamSenderSettings
 import org.persiansms.app.feature.sms.SmsSurface
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.localizedNumber
@@ -110,11 +115,17 @@ private enum class Destination(
     @StringRes val title: Int,
     @StringRes val description: Int? = null,
     val depth: Int = 0,
+    val settingsPage: SettingsPage? = null,
 ) {
     Inbox(R.string.tab_inbox),
     Spam(R.string.tab_spam, R.string.sms_spam_menu_description, depth = 1),
     Settings(R.string.tab_settings, R.string.sms_settings_menu_description, depth = 1),
-    Notifications(R.string.notification_settings_title, depth = 2),
+    Appearance(SettingsPage.Appearance.title, depth = 2, settingsPage = SettingsPage.Appearance),
+    Language(SettingsPage.Language.title, depth = 2, settingsPage = SettingsPage.Language),
+    Notifications(SettingsPage.Notifications.title, depth = 2, settingsPage = SettingsPage.Notifications),
+    Backup(SettingsPage.Backup.title, depth = 2, settingsPage = SettingsPage.Backup),
+    SpamSenders(SettingsPage.SpamSenders.title, depth = 2, settingsPage = SettingsPage.SpamSenders),
+    Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
 }
 
 private enum class HomeItem(
@@ -249,7 +260,7 @@ private fun AppShell(
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
     val visibleDestination = if (openingInbox) Destination.Inbox else selected
     fun goBack() {
-        selected = if (selected == Destination.Notifications) Destination.Settings else Destination.Inbox
+        selected = if (selected.settingsPage != null) Destination.Settings else Destination.Inbox
     }
     val openMore = {
         if (selected == Destination.Inbox) {
@@ -314,7 +325,7 @@ private fun AppShell(
                         direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
                         scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings || destination == Destination.Notifications
+                            val scrollable = destination == Destination.Settings || destination.settingsPage != null
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
                                 Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
@@ -342,18 +353,22 @@ private fun AppShell(
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
                                     )
-                                    Destination.Settings, Destination.Notifications -> Column(
+                                    else -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                            .padding(top = Space.small, bottom = Space.medium),
+                                            .padding(horizontal = Space.small, vertical = Space.medium),
                                     ) {
-                                        if (destination == Destination.Settings) {
-                                            SettingsScreen(settings, language, onAction, onOpenNotifications = {
-                                                selected = Destination.Notifications
-                                            }) { SmsSettings(smsState, onSmsAction) }
-                                        } else {
-                                            NotificationSettingsScreen(
+                                        when (destination.settingsPage) {
+                                            null -> SettingsScreen(settings, language, smsState) { page ->
+                                                selected = Destination.entries.first { it.settingsPage == page }
+                                            }
+                                            SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
+                                            SettingsPage.Language -> LanguageSettings(language, onAction)
+                                            SettingsPage.Notifications -> NotificationSettingsScreen(
                                                 settings.notifications, smsState, onAction, onSmsAction,
                                             )
+                                            SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
+                                            SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
+                                            SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
                                         }
                                     }
                                 }

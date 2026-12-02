@@ -33,6 +33,8 @@ Shared Compose motion in `design/AppMotion.kt` animates navigation, icon feedbac
 
 The home navigation shows Conversations, Spam, and Contacts in that order. It stays available on the Conversations and Spam lists. Contacts opens Android's contact picker.
 
+Settings opens on an overview with SMS access status, current appearance and language, notification status, backup, and sender rules. Each category has its own page and returns to the overview with Back. Theme previews use the app palettes, and settings retain their existing storage and system permission flows.
+
 Initial list loading can show a static placeholder after a short delay. Inbox, spam, conversation, and folder-picker searches share a compact pill field with a glass surface in dark mode. Opening search from a toolbar or menu focuses the field and requests the software keyboard. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
 
 ## Message paths

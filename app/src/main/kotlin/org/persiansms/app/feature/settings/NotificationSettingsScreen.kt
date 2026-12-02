@@ -12,12 +12,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import org.persiansms.app.AppAction
@@ -27,7 +25,6 @@ import org.persiansms.app.data.NotificationSettings
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.DestinationRow
-import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.feature.sms.SmsAction
@@ -64,7 +61,7 @@ internal fun NotificationSettingsScreen(
                 onSmsAction(SmsAction.OpenNotificationSettings)
             }
         }
-        AppPanel {
+        SettingsSection(R.string.settings_notification_behavior) {
             NotificationToggle(R.string.notification_sound, options.sound) {
                 onAction(AppAction.SetNotificationOption(NotificationOption.Sound, it))
             }
@@ -72,12 +69,12 @@ internal fun NotificationSettingsScreen(
             NotificationToggle(R.string.notification_vibration, options.vibration) {
                 onAction(AppAction.SetNotificationOption(NotificationOption.Vibration, it))
             }
-            AppPanelDivider()
+        }
+        SettingsSection(R.string.settings_notification_privacy) {
             NotificationToggle(R.string.notification_previews, options.previews) {
                 onAction(AppAction.SetNotificationOption(NotificationOption.Previews, it))
             }
-        }
-        AppPanel {
+            AppPanelDivider()
             DestinationRow(
                 if (Build.VERSION.SDK_INT >= 26) R.string.notification_channel_settings else R.string.notification_lock_screen_settings,
                 null, R.drawable.ic_lock,
@@ -106,8 +103,6 @@ private fun NotificationToggle(@StringRes label: Int, checked: Boolean, enabled:
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors = if (LocalAppDarkTheme.current) SwitchDefaults.colors()
-            else SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2C67E7)),
         )
     }
 }

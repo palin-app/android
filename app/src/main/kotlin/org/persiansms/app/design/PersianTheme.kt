@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -213,11 +214,7 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
         ThemeMode.Light -> false
         ThemeMode.Dark, ThemeMode.Amoled -> true
     }
-    val scheme = when {
-        settings.theme == ThemeMode.Amoled -> amoled
-        isDark -> dark
-        else -> light
-    }
+    val scheme = appColorScheme(settings.theme, systemDark)
 
     val language = stringResource(R.string.app_locale)
     val configuredLocales = LocalConfiguration.current.locales
@@ -240,4 +237,11 @@ internal fun PersianTheme(settings: AppSettings, content: @Composable (Boolean) 
             content(isDark)
         }
     }
+}
+
+internal fun appColorScheme(theme: ThemeMode, systemDark: Boolean): ColorScheme = when (theme) {
+    ThemeMode.System -> if (systemDark) dark else light
+    ThemeMode.Light -> light
+    ThemeMode.Dark -> dark
+    ThemeMode.Amoled -> amoled
 }

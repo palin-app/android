@@ -1316,17 +1316,9 @@ internal fun MessageSearchField(
 }
 
 @Composable
-internal fun SmsSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SmsPermissionSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val access = state.access
     Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        SmsBackupSettings(state, onAction)
-        SpamSenderSettings(state, onAction)
-        Text(
-            stringResource(R.string.sms_access_title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         SmsAccessPanel(state, onAction)
         AppPanel {
             PermissionSetting(
