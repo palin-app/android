@@ -1120,11 +1120,7 @@ private fun ConversationRow(
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     val container by animateColorAsState(
-        when {
-            checked -> colors.secondaryContainer
-            conversation.pinned -> colors.surfaceContainer
-            else -> colors.surfaceContainerLow
-        },
+        if (checked) colors.secondaryContainer else colors.surfaceContainerLow,
         tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
         label = "conversation selection",
     )
