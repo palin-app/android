@@ -20,12 +20,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,6 +79,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -452,26 +454,32 @@ private fun ConversationList(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DailyInboxCards(counts: DailyInboxCounts?) {
     val colors = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val cards: @Composable (Modifier) -> Unit = { modifier ->
+        DailyInboxCard(
+            R.string.sms_today_inbox, R.drawable.ic_inbox, counts?.messages,
+            colors.primaryContainer, colors.onPrimaryContainer, modifier,
+        )
+        DailyInboxCard(
+            R.string.sms_today_spam, R.drawable.ic_spam, counts?.spam,
+            colors.tertiaryContainer, colors.onTertiaryContainer, modifier,
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            maxItemsInEachRow = if (maxWidth >= 280.dp * fontScale) 2 else 1,
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-            verticalArrangement = Arrangement.spacedBy(Space.small),
-        ) {
-            DailyInboxCard(
-                R.string.sms_today_inbox, R.drawable.ic_inbox, counts?.messages,
-                colors.primaryContainer, colors.onPrimaryContainer, Modifier.weight(1f).fillMaxRowHeight(),
-            )
-            DailyInboxCard(
-                R.string.sms_today_spam, R.drawable.ic_spam, counts?.spam,
-                colors.tertiaryContainer, colors.onTertiaryContainer, Modifier.weight(1f).fillMaxRowHeight(),
-            )
+        if (maxWidth >= 280.dp * fontScale) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(Space.small),
+            ) {
+                cards(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                cards(Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -487,29 +495,33 @@ private fun DailyInboxCard(
 ) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         color = color,
         contentColor = contentColor,
     ) {
-        Column(
-            Modifier.padding(horizontal = Space.compact, vertical = Space.small).semantics(mergeDescendants = true) {},
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.compact, vertical = Space.small)
+                .semantics(mergeDescendants = true) {},
+            horizontalArrangement = Arrangement.spacedBy(Space.small),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Space.small),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
                 val countModifier = if (count == null) {
                     val unavailable = stringResource(R.string.sms_today_count_unavailable)
                     Modifier.clearAndSetSemantics { contentDescription = unavailable }
                 } else Modifier
                 Text(
                     if (count == null) "—" else localizedNumber(count),
-                    modifier = Modifier.weight(1f).then(countModifier),
-                    style = MaterialTheme.typography.titleLarge,
+                    modifier = countModifier,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
                 )
-                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(Space.gutter))
+            }
+            Box(
+                Modifier.size(Space.large).background(contentColor.copy(alpha = 0.09f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }
