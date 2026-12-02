@@ -153,11 +153,6 @@ internal fun DiagnosticsSettings() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                     Text(stringResource(R.string.diagnostics_enable), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(if (recording) R.string.diagnostics_recording_on else R.string.diagnostics_recording_off),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (recording) colors.onSurface else colors.onSurfaceVariant,
-                    )
                     Text(stringResource(R.string.diagnostics_retention), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 Switch(

@@ -2,8 +2,6 @@
     <string name="diagnostics_title">Diagnostics &amp; bug reporting</string>
     <string name="diagnostics_support">Support</string>
     <string name="diagnostics_enable">Record diagnostics</string>
-    <string name="diagnostics_recording_on">Recording is on</string>
-    <string name="diagnostics_recording_off">Recording is off</string>
     <string name="diagnostics_retention">Kept on this device for up to 7 days and 5 MB. Sharing is manual.</string>
     <string name="diagnostics_search">Search diagnostic codes</string>
     <string name="diagnostics_all_severities">All severities</string>

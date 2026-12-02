@@ -2,8 +2,6 @@
     <string name="diagnostics_title">عیب‌یابی و گزارش خطا</string>
     <string name="diagnostics_support">پشتیبانی</string>
     <string name="diagnostics_enable">ثبت رویدادهای عیب‌یابی</string>
-    <string name="diagnostics_recording_on">ثبت رویدادها روشن است</string>
-    <string name="diagnostics_recording_off">ثبت رویدادها خاموش است</string>
     <string name="diagnostics_retention">رویدادها تا ۷ روز و حداکثر ۵ مگابایت روی همین دستگاه نگه داشته می‌شوند. اشتراک‌گذاری دستی است.</string>
     <string name="diagnostics_search">جست‌وجو در کدهای عیب‌یابی</string>
     <string name="diagnostics_all_severities">همه سطح‌ها</string>
