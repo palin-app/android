@@ -32,7 +32,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.persiansms.app.R
+
+internal val ExplicitDismissDialogProperties = DialogProperties(
+    dismissOnBackPress = false,
+    dismissOnClickOutside = false,
+)
 
 @Composable
 internal fun BrandLockup(modifier: Modifier = Modifier) {

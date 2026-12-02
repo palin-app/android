@@ -11,6 +11,8 @@ The single `:app` module keeps package boundaries explicit. Compose renders stat
 | `sms/` | SMS transport and provider, MMS transport and PDU parsing, contacts, SIM access, notifications, recovery and orchestration |
 | `data/`, `data/sms/` | DataStore settings, Room metadata, and keyset paging infrastructure |
 
+Centered SMS dialogs use shared Compose properties so dismissal happens through their own controls.
+
 ## Message paths
 
 - `SmsTransport` journals an incoming delivery in private storage before writing it to Telephony. Room records the receipt and routing metadata. A fresh insert clears routing owned by an earlier message if Telephony reused its ID. Recovery replays pending operations using receipt keys and provider checks and preserves routing already assigned to the recovered message. The journal is removed after metadata completion. Replay streams journal names when platform support is available, processes outgoing status in bounded batches, and checks that a stored receipt still identifies the matching provider row. A conflicting provider date on archived routing also identifies reuse during replay or a history scan.

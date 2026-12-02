@@ -57,6 +57,7 @@ import org.persiansms.app.R
 import org.persiansms.app.data.ThreadAppearance
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.messageTextScaleRange
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
@@ -198,6 +199,7 @@ internal fun ThreadOptionsButton(
         }
         ThreadPanel.Sim -> AlertDialog(
             onDismissRequest = close,
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_sending_sim)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
@@ -277,6 +279,7 @@ private fun CategoryDialog(selected: String?, categories: List<String>, close: (
     val ordered = remember(categories, locale) { categories.sortedWith(java.text.Collator.getInstance(locale)) }
     AlertDialog(
         onDismissRequest = close,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_thread_category)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -311,6 +314,7 @@ private fun AppearanceDialog(
     val percentage = remember(locale) { NumberFormat.getPercentInstance(locale) }
     AlertDialog(
         onDismissRequest = close,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_thread_customization)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -383,6 +387,7 @@ internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAc
     if (state.threadDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { onAction(SmsAction.DismissThreadDelete) },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_delete_messages)) },
             text = { Text(pluralStringResource(R.plurals.sms_thread_delete_confirm, count, localizedNumber(count))) },
             confirmButton = {

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.smsDestination
@@ -186,6 +187,7 @@ internal fun ThreadHeader(
     if (confirmBlock && number != null && state.threadBlocked == false) {
         AlertDialog(
             onDismissRequest = { confirmBlock = false },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_thread_block)) },
             text = { Text(stringResource(R.string.sms_thread_block_description)) },
             confirmButton = {

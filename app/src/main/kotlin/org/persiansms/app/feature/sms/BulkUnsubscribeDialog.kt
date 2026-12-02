@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsAction.Unsubscribe
@@ -57,6 +58,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
 
     AlertDialog(
         onDismissRequest = close,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_unsubscribe_title)) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -171,6 +173,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     if (confirmSend && sim != null) {
         AlertDialog(
             onDismissRequest = { confirmSend = false },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_unsubscribe_confirm_title)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 330.dp), verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -202,6 +205,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     if (confirmCancel) {
         AlertDialog(
             onDismissRequest = { confirmCancel = false },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_unsubscribe_cancel_queue)) },
             text = { Text(stringResource(R.string.sms_unsubscribe_cancel_text)) },
             confirmButton = {
@@ -356,6 +360,7 @@ private fun UnsubscribeInspectionDialog(
     val close = { onAction(Unsubscribe.CloseInspection) }
     AlertDialog(
         onDismissRequest = close,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_unsubscribe_inspect_title)) },
         text = {
             LazyColumn(Modifier.heightIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(Space.small)) {

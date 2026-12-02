@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.persiansms.app.R
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsSim
@@ -168,6 +169,7 @@ private fun InboxOperationItem(
 internal fun InboxDeleteDialog(count: Int, onAction: (SmsAction) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAction(SmsAction.DismissInboxDelete) },
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_inbox_delete)) },
         text = { Text(pluralStringResource(R.plurals.sms_inbox_delete_confirm, count, localizedNumber(count))) },
         confirmButton = {

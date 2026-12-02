@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.emoji2.emojipicker.EmojiPickerView
 import org.persiansms.app.R
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 
 @Composable
 internal fun MessageEmojiPicker(enabled: Boolean, onEmojiPicked: (String) -> Unit) {
@@ -40,6 +41,7 @@ internal fun MessageEmojiPicker(enabled: Boolean, onEmojiPicked: (String) -> Uni
     }
     AlertDialog(
         onDismissRequest = { expanded = false },
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_choose_emoji)) },
         text = {
             AndroidView(

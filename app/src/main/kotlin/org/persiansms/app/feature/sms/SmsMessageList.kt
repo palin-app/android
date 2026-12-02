@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppDateLocale
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.ScreenLoading
@@ -401,6 +402,7 @@ private fun MessageBubble(
     if (confirmRetry && selectedForAction == null) {
         AlertDialog(
             onDismissRequest = { confirmRetry = false },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(R.string.sms_resend)) },
             text = { Text(stringResource(R.string.sms_resend_description)) },
             confirmButton = {

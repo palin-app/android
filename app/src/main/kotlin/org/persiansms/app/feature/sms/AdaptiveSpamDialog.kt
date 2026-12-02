@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.ClassificationReason
 
@@ -52,6 +53,7 @@ internal fun AdaptiveSpamDialog(
     if (removal != null) {
         AlertDialog(
             onDismissRequest = { pendingRemoval = null },
+            properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(if (removal.isEmpty()) R.string.sms_adaptive_reset else R.string.sms_adaptive_remove)) },
             text = { Text(stringResource(R.string.sms_adaptive_remove_description)) },
             confirmButton = {
@@ -72,6 +74,7 @@ internal fun AdaptiveSpamDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_adaptive_title)) },
         text = {
             LazyColumn(

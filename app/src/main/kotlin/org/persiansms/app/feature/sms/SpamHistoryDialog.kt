@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
 
 @Composable
@@ -39,6 +40,7 @@ internal fun SpamHistoryDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_scan_title)) },
         text = {
             Column(

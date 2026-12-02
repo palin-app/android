@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.UnicodeTextField
@@ -166,6 +167,7 @@ private fun SendSimDialog(sims: List<SmsSim>, onAction: (SmsAction) -> Unit) {
     val dismiss = { onAction(SmsAction.CancelSendSim) }
     AlertDialog(
         onDismissRequest = dismiss,
+        properties = ExplicitDismissDialogProperties,
         title = { Text(stringResource(R.string.sms_choose_send_sim)) },
         text = {
             Column(
