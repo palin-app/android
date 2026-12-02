@@ -39,7 +39,7 @@
 - Verify an exhausted provider window independently before completing a history scan. Reconcile stale routing when the provider row date identifies a different message.
 - Batch SMS recovery, retain interrupted work until storage is confirmed, and coalesce redundant retries.
 - Require explicit approval for each bulk unsubscribe batch. Persist each recipient and SIM before sending exactly `11`, wait for the SENT result, and space attempts by at least one second. Stop on platform restrictions, network rejection, or uncertainty. Keep delivery receipts separate from sender confirmation.
-- Keep ambiguous and alternative unsubscribe commands review-only. Require individual approval for a different destination, exclude protected and prior-send history, and revalidate recent evidence before dispatch.
+- Use valid unsubscribe instructions across all incoming SMS. Keep ambiguous and alternative commands review-only, require individual approval for a different destination, and recheck the approved instruction before dispatch. Warn about mixed-use senders and deduplicate only within each approved batch.
 
 ## Verification and Git
 

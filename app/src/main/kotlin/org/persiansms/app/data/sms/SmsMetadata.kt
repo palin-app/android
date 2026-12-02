@@ -324,10 +324,10 @@ internal abstract class SmsMetadataDao {
         UnsubscribeCandidate::class,
         UnsubscribeAttempt::class,
         UnsubscribeBatch::class,
-        UnsubscribeHistory::class,
+        UnsubscribeServiceSender::class,
     ],
     views = [SmsReview::class],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -340,6 +340,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_8_9)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -467,6 +468,33 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE unsubscribe_attempts ADD COLUMN reviewedThrough INTEGER")
                 db.execSQL("ALTER TABLE unsubscribe_attempts ADD COLUMN kind TEXT NOT NULL DEFAULT 'bulk'")
                 db.execSQL("UPDATE unsubscribe_attempts SET state = 'skipped' WHERE state = 'pending'")
+            }
+        }
+
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM unsubscribe_candidates")
+                db.execSQL("ALTER TABLE unsubscribe_candidates ADD COLUMN mixedUse INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DROP TABLE unsubscribe_history")
+                db.execSQL("CREATE TABLE unsubscribe_service_senders (recipient TEXT NOT NULL PRIMARY KEY)")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_attempts_new (`key` TEXT NOT NULL PRIMARY KEY, batch TEXT NOT NULL,
+                        sim INTEGER NOT NULL, recipient TEXT NOT NULL, address TEXT NOT NULL, messageCount INTEGER NOT NULL,
+                        sourceSim INTEGER NOT NULL, state TEXT NOT NULL, startedAt INTEGER, incomingThrough INTEGER,
+                        sentResult INTEGER, delivered INTEGER, confirmedAt INTEGER, sourceKey TEXT, sourceId INTEGER,
+                        sourceDate INTEGER, kind TEXT NOT NULL DEFAULT 'bulk')""",
+                )
+                db.execSQL(
+                    """INSERT INTO unsubscribe_attempts_new (`key`, batch, sim, recipient, address, messageCount, sourceSim,
+                        state, startedAt, incomingThrough, sentResult, delivered, confirmedAt, sourceKey, sourceId, sourceDate, kind)
+                        SELECT `key`, batch, sim, recipient, address, messageCount, sim, state, startedAt, incomingThrough,
+                        sentResult, delivered, confirmedAt, sourceKey, sourceId, sourceDate, kind FROM unsubscribe_attempts""",
+                )
+                db.execSQL("DROP TABLE unsubscribe_attempts")
+                db.execSQL("ALTER TABLE unsubscribe_attempts_new RENAME TO unsubscribe_attempts")
+                db.execSQL("CREATE INDEX index_unsubscribe_attempts_sim_recipient ON unsubscribe_attempts(sim, recipient)")
+                db.execSQL("CREATE UNIQUE INDEX index_unsubscribe_attempts_batch_recipient ON unsubscribe_attempts(batch, recipient)")
+                db.execSQL("CREATE INDEX index_unsubscribe_attempts_batch_state_key ON unsubscribe_attempts(batch, state, `key`)")
             }
         }
     }

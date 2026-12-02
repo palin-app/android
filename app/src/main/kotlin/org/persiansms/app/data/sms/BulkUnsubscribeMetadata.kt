@@ -29,14 +29,19 @@ internal data class UnsubscribeCandidate(
     val spanStart: Int,
     val spanEnd: Int,
     val kind: String,
+    @ColumnInfo(defaultValue = "0") val mixedUse: Boolean = false,
 )
 
-@Entity(tableName = "unsubscribe_history", primaryKeys = ["recipient", "sim", "kind"])
-internal data class UnsubscribeHistory(val recipient: String, val sim: Int, val kind: String)
+@Entity(tableName = "unsubscribe_service_senders")
+internal data class UnsubscribeServiceSender(@PrimaryKey val recipient: String)
 
 @Entity(
     tableName = "unsubscribe_attempts",
-    indices = [Index(value = ["sim", "recipient"], unique = true), Index(value = ["batch", "state", "key"])],
+    indices = [
+        Index(value = ["sim", "recipient"]),
+        Index(value = ["batch", "recipient"], unique = true),
+        Index(value = ["batch", "state", "key"]),
+    ],
 )
 internal data class UnsubscribeAttempt(
     @PrimaryKey val key: String,
@@ -45,6 +50,7 @@ internal data class UnsubscribeAttempt(
     val recipient: String,
     val address: String,
     val messageCount: Long,
+    val sourceSim: Int,
     val state: String = "pending",
     val startedAt: Long? = null,
     val incomingThrough: Long? = null,
@@ -54,7 +60,6 @@ internal data class UnsubscribeAttempt(
     val sourceKey: String? = null,
     val sourceId: Long? = null,
     val sourceDate: Long? = null,
-    val reviewedThrough: Long? = null,
     @ColumnInfo(defaultValue = "'bulk'") val kind: String = "bulk",
 )
 
@@ -89,75 +94,76 @@ internal data class UnsubscribeRecipient(
     val sourceDate: Long?,
     val spanStart: Int?,
     val spanEnd: Int?,
+    val sourceSim: Int?,
     val kind: String,
+    val mixedUse: Boolean,
 ) {
-    val selectable: Boolean get() = state == null && kind == "bulk"
-    val individual: Boolean get() = state == null && kind == "individual"
+    val selectable: Boolean get() = kind == "bulk"
+    val individual: Boolean get() = kind == "individual"
 }
+
+private const val reviewCandidateSim = """(c.sim = :sim OR (c.sim = -1 AND NOT EXISTS (
+    SELECT 1 FROM unsubscribe_candidates known WHERE known.sim = :sim AND known.recipient = c.recipient
+)))"""
 
 @Dao
 internal abstract class BulkUnsubscribeDao {
     @Query("DELETE FROM unsubscribe_candidates")
     abstract suspend fun clearCandidates()
 
-    @Query("DELETE FROM unsubscribe_history")
-    abstract suspend fun clearHistory()
+    @Query("DELETE FROM unsubscribe_service_senders")
+    abstract suspend fun clearServiceSenders()
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun saveHistory(rows: List<UnsubscribeHistory>)
+    abstract suspend fun saveServiceSenders(rows: List<UnsubscribeServiceSender>)
 
-    @Query("SELECT recipient FROM unsubscribe_history WHERE recipient IN (:keys) AND sim = -1 AND kind = 'protected'")
-    abstract suspend fun protectedKeys(keys: Set<String>): List<String>
-
-    @Query(
-        """UPDATE unsubscribe_candidates SET kind = 'protected' WHERE kind IN ('bulk', 'individual')
-            AND EXISTS (SELECT 1 FROM unsubscribe_history h
-              WHERE h.recipient IN (sourceKey, destinationKey) AND h.sim = -1 AND h.kind = 'protected')""",
-    )
-    abstract suspend fun excludeProtected()
+    @Query("SELECT recipient FROM unsubscribe_service_senders WHERE recipient IN (:keys)")
+    abstract suspend fun serviceSenders(keys: Set<String>): List<String>
 
     @Query(
-        """UPDATE unsubscribe_candidates SET kind = 'outgoing' WHERE kind IN ('bulk', 'individual')
-            AND (EXISTS (SELECT 1 FROM unsubscribe_history h
-              WHERE h.recipient = destinationKey AND h.sim IN (-1, unsubscribe_candidates.sim) AND h.kind = 'outgoing')
-              OR (destinationKey LIKE '+%' AND EXISTS (SELECT 1 FROM unsubscribe_attempts a
-                WHERE a.recipient = '00' || SUBSTR(destinationKey, 2) AND a.sim = unsubscribe_candidates.sim)))""",
+        """UPDATE unsubscribe_candidates SET mixedUse = 1 WHERE EXISTS (
+            SELECT 1 FROM unsubscribe_service_senders s WHERE s.recipient IN (sourceKey, destinationKey)
+        )""",
     )
-    abstract suspend fun excludeOutgoing()
-
-    @Query(
-        """UPDATE unsubscribe_candidates SET kind = 'expired' WHERE kind IN ('bulk', 'individual')
-            AND (sourceDate < :cutoff OR sourceDate > :now)""",
-    )
-    abstract suspend fun excludeExpired(cutoff: Long, now: Long)
+    abstract suspend fun markMixedUse()
 
     @Query("SELECT * FROM unsubscribe_candidates WHERE sim = :sim AND recipient IN (:recipients) ORDER BY recipient")
     abstract suspend fun candidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
+
+    @Query(
+        """SELECT c.* FROM unsubscribe_candidates c WHERE $reviewCandidateSim
+            AND c.recipient IN (:recipients) ORDER BY c.recipient""",
+    )
+    abstract suspend fun approvedCandidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun saveCandidates(candidates: List<UnsubscribeCandidate>)
 
     @Query(
-        """SELECT c.recipient, COALESCE(a.address, c.address) AS address, c.messageCount,
+        """SELECT c.recipient, c.address, c.messageCount + CASE WHEN c.sim = -1 THEN 0 ELSE COALESCE((
+                    SELECT u.messageCount FROM unsubscribe_candidates u WHERE u.sim = -1 AND u.recipient = c.recipient
+                   ), 0) END AS messageCount,
                    a.state, a.startedAt, a.delivered, a.confirmedAt, c.sourceAddress, c.sourceId, c.sourceDate,
-                   c.spanStart, c.spanEnd, c.kind
-            FROM unsubscribe_candidates c LEFT JOIN unsubscribe_attempts a
-              ON a.sim = c.sim AND a.recipient = c.destinationKey
-            WHERE c.sim = :sim AND c.recipient > :after
+                   c.spanStart, c.spanEnd, c.sim AS sourceSim, c.kind, c.mixedUse
+            FROM unsubscribe_candidates c LEFT JOIN unsubscribe_attempts a ON a.rowid = (
+                SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sim = :sim AND h.recipient = c.destinationKey
+                ORDER BY h.rowid DESC LIMIT 1
+            )
+            WHERE $reviewCandidateSim AND c.recipient > :after
             UNION ALL
             SELECT a.recipient, a.address, a.messageCount, a.state, a.startedAt, a.delivered, a.confirmedAt,
-                   NULL AS sourceAddress, NULL AS sourceId, NULL AS sourceDate, NULL AS spanStart, NULL AS spanEnd, 'history' AS kind
+                   NULL AS sourceAddress, NULL AS sourceId, NULL AS sourceDate, NULL AS spanStart, NULL AS spanEnd,
+                   NULL AS sourceSim, 'history' AS kind, 0 AS mixedUse
             FROM unsubscribe_attempts a WHERE a.sim = :sim AND a.recipient > :after
-              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim = a.sim AND c.destinationKey = a.recipient)
+              AND a.rowid = (SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sim = a.sim AND h.recipient = a.recipient
+                  ORDER BY h.rowid DESC LIMIT 1)
+              AND NOT EXISTS (SELECT 1 FROM unsubscribe_candidates c WHERE c.sim IN (a.sim, -1) AND c.destinationKey = a.recipient)
             ORDER BY recipient LIMIT :limit""",
     )
     abstract fun review(sim: Int, after: String, limit: Int): Flow<List<UnsubscribeRecipient>>
 
-    @Query("SELECT DISTINCT sim FROM unsubscribe_attempts ORDER BY sim")
-    abstract fun attemptedSims(): Flow<List<Int>>
-
-    @Query("SELECT recipient FROM unsubscribe_attempts WHERE sim = :sim AND recipient IN (:recipients)")
-    abstract suspend fun reservedRecipients(sim: Int, recipients: Set<String>): List<String>
+    @Query("SELECT sim FROM unsubscribe_candidates UNION SELECT sim FROM unsubscribe_attempts ORDER BY sim")
+    abstract fun reviewSims(): Flow<List<Int>>
 
     @Insert
     abstract suspend fun addAttempts(attempts: List<UnsubscribeAttempt>)
@@ -208,9 +214,11 @@ internal abstract class BulkUnsubscribeDao {
     abstract suspend fun recordDelivery(key: String, success: Boolean)
 
     @Query(
-        """UPDATE unsubscribe_attempts SET confirmedAt = :date
-            WHERE sim = :sim AND recipient = :recipient AND state IN ('sending', 'sent', 'uncertain')
-              AND confirmedAt IS NULL AND :smsId > incomingThrough AND :date > startedAt""",
+        """UPDATE unsubscribe_attempts SET confirmedAt = :date WHERE confirmedAt IS NULL AND rowid = (
+            SELECT rowid FROM unsubscribe_attempts WHERE sim = :sim AND recipient = :recipient
+              AND state IN ('sending', 'sent', 'uncertain') AND :smsId > incomingThrough AND :date > startedAt
+            ORDER BY startedAt DESC, rowid DESC LIMIT 1
+        )""",
     )
     abstract suspend fun confirm(sim: Int, recipient: String, smsId: Long, date: Long)
 

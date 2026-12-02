@@ -21,6 +21,8 @@ internal data class UnsubscribeInspection(
     val loading: Boolean = true,
 )
 
+internal data class UnsubscribeSelection(val address: String, val mixedUse: Boolean)
+
 internal data class BulkUnsubscribeUiState(
     val open: Boolean = false,
     val scanning: Boolean = false,
@@ -28,12 +30,12 @@ internal data class BulkUnsubscribeUiState(
     val busy: Boolean = false,
     val error: Boolean = false,
     val progress: UnsubscribeProgress? = null,
-    val historySims: List<Int> = emptyList(),
+    val reviewSims: List<Int> = emptyList(),
     val sim: Int? = null,
     val rows: List<UnsubscribeRecipient>? = null,
     val hasNextPage: Boolean = false,
     val hasPreviousPage: Boolean = false,
-    val selected: Map<String, String> = emptyMap(),
+    val selected: Map<String, UnsubscribeSelection> = emptyMap(),
     val inspection: UnsubscribeInspection? = null,
 ) {
     val active: Boolean get() = when (progress?.status) {
@@ -79,8 +81,8 @@ internal class BulkUnsubscribeUiModel(
                 coroutineScope {
                     launch { repository.progress.collect { progress -> mutableState.update { it.copy(progress = progress) } } }
                     launch {
-                        repository.attemptedSims.collect { sims ->
-                            mutableState.update { it.copy(historySims = sims) }
+                        repository.reviewSims.collect { sims ->
+                            mutableState.update { it.copy(reviewSims = sims) }
                         }
                     }
                 }
@@ -168,10 +170,10 @@ internal class BulkUnsubscribeUiModel(
     private fun toggle(recipient: String) {
         val current = state.value
         if (!canSelect(current)) return
-        val address = current.rows?.firstOrNull { it.recipient == recipient && it.selectable }?.address ?: return
+        val row = current.rows?.firstOrNull { it.recipient == recipient && it.selectable } ?: return
         val selected = when {
             recipient in current.selected -> current.selected - recipient
-            current.selected.size < BULK_UNSUBSCRIBE_MAX -> current.selected + (recipient to address)
+            current.selected.size < BULK_UNSUBSCRIBE_MAX -> current.selected + (recipient to UnsubscribeSelection(row.address, row.mixedUse))
             else -> return
         }
         mutableState.update { it.copy(selected = selected) }
@@ -185,7 +187,8 @@ internal class BulkUnsubscribeUiModel(
             current.selected - available.map(UnsubscribeRecipient::recipient).toSet()
         } else {
             current.selected + available.asSequence().filterNot { it.recipient in current.selected }
-                .take(BULK_UNSUBSCRIBE_MAX - current.selected.size).associate { it.recipient to it.address }
+                .take(BULK_UNSUBSCRIBE_MAX - current.selected.size)
+                .associate { it.recipient to UnsubscribeSelection(it.address, it.mixedUse) }
         }
         mutableState.update { it.copy(selected = selected) }
     }
@@ -195,7 +198,7 @@ internal class BulkUnsubscribeUiModel(
         val sim = current.sim ?: return
         if (!canSelect(current) || current.selected.isEmpty()) return
         operation {
-            repository.start(sim, current.selected).also { started ->
+            repository.start(sim, current.selected.mapValues { it.value.address }).also { started ->
                 if (started) mutableState.update { it.copy(selected = emptyMap()) }
             }
         }
@@ -203,13 +206,12 @@ internal class BulkUnsubscribeUiModel(
 
     private fun inspect(recipient: String) {
         val current = state.value
-        val sim = current.sim ?: return
         val row = current.rows?.firstOrNull { it.recipient == recipient && it.sourceId != null } ?: return
         closeInspection()
         mutableState.update { it.copy(inspection = UnsubscribeInspection(row)) }
         inspecting = scope.launch {
             val excerpt = try {
-                repository.excerpt(sim, row)
+                repository.excerpt(row)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 null

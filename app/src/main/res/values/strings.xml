@@ -288,13 +288,14 @@
     <string name="mms_preview">View multimedia message</string>
     <string name="mms_preview_unavailable">This multimedia message cannot be displayed. You can save the original file.</string>
     <string name="sms_unsubscribe_title">Bulk Unsubscribe</string>
-    <string name="sms_unsubscribe_description">Review numbers with instructions to reply with 11. The list includes messages with a replyable number and a known SIM.</string>
+    <string name="sms_unsubscribe_description">Review incoming messages with instructions to reply with 11. Choose the SIM for sending.</string>
     <string name="sms_unsubscribe_access">Sending requires PersianSMS to be the default SMS app with SMS permissions.</string>
     <string name="sms_unsubscribe_scan">Scan SMS history</string>
     <string name="sms_unsubscribe_scanning">Checking incoming SMS history…</string>
     <string name="sms_unsubscribe_empty">No matching recipients or previous attempts for this SIM.</string>
     <string name="sms_unsubscribe_choose_sim">Choose SIM</string>
     <string name="sms_unsubscribe_inactive_sim">Inactive SIM (ID %1$s)</string>
+    <string name="sms_unsubscribe_unknown_sim">Messages with an unknown SIM</string>
     <string name="sms_unsubscribe_matching_count">Matching messages: %1$s</string>
     <string name="sms_unsubscribe_select_page">Select this page</string>
     <string name="sms_unsubscribe_clear_page">Clear this page’s selection</string>
@@ -317,7 +318,7 @@
     <string name="sms_unsubscribe_stop_premium">Android blocked a premium or short-code SMS.</string>
     <string name="sms_unsubscribe_stop_network">The network rejected the SMS or is unavailable.</string>
     <string name="sms_unsubscribe_stop_access">The selected SIM or permission to send is unavailable.</string>
-    <string name="sms_unsubscribe_stop_uncertain">The send result is uncertain. This recipient stays excluded from future bulk sends.</string>
+    <string name="sms_unsubscribe_stop_uncertain">The send result is uncertain. Check your SMS history before approving another attempt.</string>
     <string name="sms_unsubscribe_pending">Pending</string>
     <string name="sms_unsubscribe_waiting">Waiting for send result</string>
     <string name="sms_unsubscribe_sent">Sent</string>
@@ -328,7 +329,7 @@
     <string name="sms_unsubscribe_attempt">%1$s · %2$s</string>
     <string name="sms_unsubscribe_confirmed">Unsubscribe confirmed by sender · %1$s</string>
     <string name="sms_unsubscribe_error">Could not complete the request. Check the queue and SIM status.</string>
-    <string name="sms_unsubscribe_retry_blocked">Check this message in Bulk Unsubscribe. Each recipient is attempted once per SIM.</string>
+    <string name="sms_unsubscribe_retry_blocked">Use Bulk Unsubscribe to review and approve another attempt.</string>
     <string name="sms_unsubscribe_inspect">Review instruction</string>
     <string name="sms_unsubscribe_inspect_title">Unsubscribe instruction</string>
     <string name="sms_unsubscribe_instruction_source">Original sender</string>
@@ -338,9 +339,7 @@
     <string name="sms_unsubscribe_ambiguous">Ambiguous instruction. Available for review.</string>
     <string name="sms_unsubscribe_alternative">Uses a different code or a link.</string>
     <string name="sms_unsubscribe_invalid">This instruction has an invalid or unsupported reply destination.</string>
-    <string name="sms_unsubscribe_protected">Protected message history for the sender or destination.</string>
-    <string name="sms_unsubscribe_prior_outgoing">An outgoing 11 already appears in SMS history.</string>
-    <string name="sms_unsubscribe_expired">A recent unsubscribe instruction is required.</string>
+    <string name="sms_unsubscribe_mixed_use">The sender or destination also appears in verification, banking, or service messages.</string>
     <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
     <string name="sms_unsubscribe_skipped">Skipped after checking current SMS history.</string>
     <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>

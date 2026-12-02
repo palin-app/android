@@ -360,43 +360,6 @@ internal class SmsProvider(context: Context) {
             )
         }
 
-    suspend fun unsubscribeOutgoingPage(after: Long, through: Long, limit: Int): List<ScanSms> =
-        queryWindow(
-            scanProjectionWithSim, unsubscribeOutgoingSelection, listOf(after.toString(), through.toString()),
-            "${BaseColumns._ID} ASC", limit,
-            ordered = { rows ->
-                var previous = after
-                rows.all { row -> (row.id > previous && row.id <= through).also { previous = row.id } }
-            },
-        ) { ScanSms(it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3), it.subscriptionId(4)) }
-
-    fun hasUnsubscribeOutgoingAfter(after: Long, through: Long): Boolean =
-        checkNotNull(
-            resolver.query(
-                Sms.CONTENT_URI, arrayOf(BaseColumns._ID), unsubscribeOutgoingSelection,
-                arrayOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC",
-            ),
-        ).use { it.moveToFirst() }
-
-    suspend fun unsubscribeNewerIncoming(after: Long, through: Long, thread: Long, sim: Int, limit: Int): List<ScanSms> =
-        queryWindow(
-            scanProjectionWithSim,
-            unsubscribeSourceSelection,
-            listOf(after.toString(), through.toString(), thread.toString(), sim.toString()),
-            "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
-            ordered = { rows ->
-                var previous = after
-                rows.all { row -> (row.id > previous && row.id <= through).also { previous = row.id } }
-            },
-        ) { ScanSms(it.getLong(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3), it.subscriptionId(4)) }
-
-    fun hasNewerUnsubscribeIncoming(after: Long, through: Long, thread: Long, sim: Int): Boolean =
-        incomingIds(
-            unsubscribeSourceSelection,
-            arrayOf(after.toString(), through.toString(), thread.toString(), sim.toString()),
-            ascending = true,
-        ).use { it.moveToFirst() }
-
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 
     suspend fun messagesByIds(ids: List<Long>, subscriptionId: Int? = null): Map<Long, SmsMessageRow> =
@@ -526,11 +489,6 @@ internal class SmsProvider(context: Context) {
     private companion object {
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
         val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
-        val unsubscribeOutgoingSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND " +
-            "${Columns.TYPE} IN (${Columns.MESSAGE_TYPE_SENT}, ${Columns.MESSAGE_TYPE_OUTBOX}, " +
-            "${Columns.MESSAGE_TYPE_QUEUED}, ${Columns.MESSAGE_TYPE_FAILED})"
-        val unsubscribeSourceSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND " +
-            "${Columns.THREAD_ID} = ? AND ${Columns.SUBSCRIPTION_ID} = ?"
         val projection = arrayOf(
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
             Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,

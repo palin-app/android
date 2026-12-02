@@ -59,9 +59,6 @@ internal fun confirmsUnsubscribe(body: String): Boolean =
         confirmations.any { it.matches(line.trim()) }
     }
 
-internal fun isUnsubscribeReply(body: String): Boolean =
-    body.length <= MAX_OUTGOING_SMS_LENGTH && normalizeUnsubscribeText(body).text.trim() == "11"
-
 internal fun unsubscribeAddress(raw: String): String? {
     if (raw.length !in 1..64) return null
     val address = normalizeUnsubscribeText(raw).text.trim()
