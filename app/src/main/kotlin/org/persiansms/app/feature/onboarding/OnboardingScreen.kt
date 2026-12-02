@@ -52,7 +52,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.sms.SmsAccess
 import kotlin.math.abs
 
-private enum class OnboardingStep { Inbox, Spam, Access }
+private enum class OnboardingStep { Spam, Review, Access }
 
 @Composable
 internal fun OnboardingScreen(
@@ -128,9 +128,9 @@ internal fun OnboardingScreen(
                                 },
                             )
                             PageHeading(
-                                title = stringResource(if (spam) R.string.onboarding_spam_title else R.string.onboarding_title),
+                                title = stringResource(if (spam) R.string.onboarding_spam_title else R.string.onboarding_review_title),
                                 description = stringResource(
-                                    if (spam) R.string.onboarding_spam_description else R.string.onboarding_description,
+                                    if (spam) R.string.onboarding_spam_description else R.string.onboarding_review_description,
                                 ),
                             )
                         }
@@ -147,7 +147,7 @@ internal fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(Space.small),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (step != OnboardingStep.Inbox) {
+                    if (step != OnboardingStep.Spam) {
                         AppIconButton(
                             if (rtl) R.drawable.ic_arrow_forward else R.drawable.ic_back,
                             R.string.sms_back, { turnPage(-1) }, !pager.isScrollInProgress,
