@@ -102,7 +102,12 @@ import java.text.NumberFormat
 import java.util.Date
 
 @Composable
-internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun BulkUnsubscribeDialog(
+    state: SmsUiState,
+    onClose: () -> Unit,
+    onBackToTools: (() -> Unit)?,
+    onAction: (SmsAction) -> Unit,
+) {
     val bulk = state.unsubscribe
     val progress = bulk.progress
     val rows = bulk.rows.orEmpty()
@@ -119,10 +124,10 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
     val back: (() -> Unit)? = when {
         reviewSelection != null -> ({ reviewSelection = null })
         bulk.inspection != null -> ({ onAction(Unsubscribe.CloseInspection) })
-        else -> null
+        else -> onBackToTools?.let { navigate -> { onClose(); navigate() } }
     }
     SlidingSheet(
-        onDismiss = { onAction(Unsubscribe.Close) },
+        onDismiss = onClose,
         gesturesEnabled = false,
         dismissOnOutside = false,
         onBack = back,
@@ -157,7 +162,12 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                     }
                     return@Column
                 }
-                SheetHeader(R.string.sms_unsubscribe_title, onClose = { dismissThen {} }, enabled = enabled)
+                SheetHeader(
+                    R.string.sms_unsubscribe_title,
+                    onClose = { dismissThen {} },
+                    onBack = onBackToTools?.let { navigate -> { dismissThen(navigate) } },
+                    enabled = enabled,
+                )
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     state = list,

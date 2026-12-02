@@ -62,22 +62,24 @@ internal fun SpamToolsSheet(
     scanUpdates: Flow<SmsScan?>,
     adaptiveUpdates: Flow<AdaptiveSpamState?>,
     onNavigate: (SpamToolsPage?) -> Unit,
+    onOpenUnsubscribe: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     val pageState = rememberSaveableStateHolder()
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val back = page.parent?.let { parent -> { onNavigate(parent) } }
     SlidingSheet(
         onDismiss = { onNavigate(null) },
         gesturesEnabled = page == SpamToolsPage.Menu,
         showDragHandle = page == SpamToolsPage.Menu,
-        onBack = page.parent?.let { parent -> { onNavigate(parent) } },
+        onBack = back,
     ) { enabled, dismissThen ->
         val height = if (page == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
         Column(height.fillMaxWidth()) {
             SheetHeader(
                 page.title,
                 onClose = { dismissThen {} },
-                onBack = page.parent?.let { parent -> { onNavigate(parent) } },
+                onBack = back,
                 enabled = enabled,
             )
             AnimatedContent(
@@ -95,7 +97,7 @@ internal fun SpamToolsSheet(
                             enabled,
                             showHistory = { onNavigate(SpamToolsPage.History) },
                             showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
-                            showUnsubscribe = { dismissThen { onAction(SmsAction.Unsubscribe.Open) } },
+                            showUnsubscribe = { dismissThen(onOpenUnsubscribe) },
                         )
                         SpamToolsPage.History -> SpamHistoryPanel(
                             scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
