@@ -7,7 +7,8 @@
     <string name="sms_spam_show_conversations">Conversations</string>
     <string name="sms_spam_tools">Spam tools</string>
     <string name="sms_spam_list_scope_all">All SIMs</string>
-    <string name="sms_spam_view_mode">View as</string>
+    <string name="sms_spam_tools_learning_on">Learning is on</string>
+    <string name="sms_spam_tools_learning_off">Learning is off</string>
     <string name="sms_spam_open_conversation">Open conversation</string>
     <string name="sms_spam_message_timestamp">%1$s · %2$s</string>
     <string name="sms_scan_menu_description">Find promotions in older messages</string>

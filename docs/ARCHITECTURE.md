@@ -35,6 +35,8 @@ The home navigation shows Conversations, Spam, and Contacts in that order. It st
 
 Spam keeps its SIM scope, search, filters, and tools in the list toolbar. A segmented control switches between conversations and individual messages. Separate cards present message previews and expose restore actions from their overflow menus.
 
+The Spam tools sheet has separate entries for history scanning, adaptive filtering, and bulk unsubscribe. It shows the current scan and learning status when available. The list toolbar owns the view mode.
+
 Settings opens on an overview with SMS access status, current appearance and language, notification status, backup, and sender rules. Each category has its own page and returns to the overview with Back. Theme previews use the app palettes, and settings retain their existing storage and system permission flows.
 
 The About page uses the shared app branding and version and opens the developer's GitHub profile in an external app.

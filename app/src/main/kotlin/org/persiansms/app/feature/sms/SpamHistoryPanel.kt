@@ -39,14 +39,7 @@ internal fun SpamHistoryScanCard(
         ScanStatus.COMPLETE -> R.string.sms_scan_again
         else -> startLabel
     }
-    val status = when (scan?.status) {
-        ScanStatus.RUNNING -> R.string.sms_scan_running
-        ScanStatus.PAUSED -> R.string.sms_scan_paused
-        ScanStatus.CANCELLED -> R.string.sms_scan_cancelled
-        ScanStatus.COMPLETE -> R.string.sms_scan_complete
-        ScanStatus.FAILED -> R.string.sms_scan_failed
-        null -> null
-    }
+    val status = scan?.status?.label()
     val colors = MaterialTheme.colorScheme
     SpamToolCard {
         Text(

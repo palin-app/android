@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,28 +24,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
+import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
-import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.navigationMotion
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.AppPanel
-import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.TonalIcon
 
 internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToolsPage? = null) {
     Menu(R.string.sms_spam_tools),
     History(R.string.sms_scan_title, Menu),
     Adaptive(R.string.sms_adaptive_title, Menu),
     Patterns(R.string.sms_adaptive_rules, Adaptive),
+}
+
+@StringRes
+internal fun ScanStatus.label(): Int = when (this) {
+    ScanStatus.RUNNING -> R.string.sms_scan_running
+    ScanStatus.PAUSED -> R.string.sms_scan_paused
+    ScanStatus.CANCELLED -> R.string.sms_scan_cancelled
+    ScanStatus.COMPLETE -> R.string.sms_scan_complete
+    ScanStatus.FAILED -> R.string.sms_scan_failed
 }
 
 @Composable
@@ -63,7 +68,8 @@ internal fun SpamToolsSheet(
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     SlidingSheet(
         onDismiss = { onNavigate(null) },
-        gesturesEnabled = false,
+        gesturesEnabled = page == SpamToolsPage.Menu,
+        showDragHandle = page == SpamToolsPage.Menu,
         onBack = page.parent?.let { parent -> { onNavigate(parent) } },
     ) { enabled, dismissThen ->
         val height = if (page == SpamToolsPage.Menu) Modifier else Modifier.fillMaxHeight(0.9f)
@@ -84,15 +90,12 @@ internal fun SpamToolsSheet(
                 pageState.SaveableStateProvider(visiblePage.name) {
                     when (visiblePage) {
                         SpamToolsPage.Menu -> SpamToolsMenu(
-                            state.spamByMessage,
+                            scanUpdates.collectAsStateWithLifecycle(initialValue = null).value,
+                            adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
+                            enabled,
                             showHistory = { onNavigate(SpamToolsPage.History) },
                             showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
                             showUnsubscribe = { dismissThen { onAction(SmsAction.Unsubscribe.Open) } },
-                            changeMode = { byMessage ->
-                                dismissThen {
-                                    if (byMessage != state.spamByMessage) onAction(SmsAction.ToggleSpamListMode)
-                                }
-                            },
                         )
                         SpamToolsPage.History -> SpamHistoryPanel(
                             scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
@@ -113,60 +116,69 @@ internal fun SpamToolsSheet(
 
 @Composable
 private fun SpamToolsMenu(
-    byMessage: Boolean,
+    scan: SmsScan?,
+    adaptive: AdaptiveSpamState?,
+    enabled: Boolean,
     showHistory: () -> Unit,
     showAdaptive: () -> Unit,
     showUnsubscribe: () -> Unit,
-    changeMode: (Boolean) -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
             start = Space.medium, end = Space.medium, bottom = Space.medium,
         ),
-        verticalArrangement = Arrangement.spacedBy(Space.medium),
+        verticalArrangement = Arrangement.spacedBy(Space.small),
     ) {
-        SpamToolCard {
-            Text(
-                stringResource(R.string.sms_spam_view_mode),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(Modifier.fillMaxWidth().selectableGroup()) {
-                SpamModeChoice(R.string.sms_spam_show_conversations, R.drawable.ic_inbox, !byMessage) { changeMode(false) }
-                SpamModeChoice(R.string.sms_spam_show_messages, R.drawable.ic_thread_category, byMessage) { changeMode(true) }
-            }
-        }
-        AppPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
-            DestinationRow(R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search, onClick = showHistory)
-            AppPanelDivider()
-            DestinationRow(R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter, onClick = showAdaptive)
-            AppPanelDivider()
-            DestinationRow(
-                R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_bell,
-                onClick = showUnsubscribe,
-            )
-        }
+        SpamToolDestination(
+            R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search,
+            scan?.status?.label(), enabled, showHistory,
+        )
+        SpamToolDestination(
+            R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter,
+            adaptive?.let { if (it.learning) R.string.sms_spam_tools_learning_on else R.string.sms_spam_tools_learning_off },
+            enabled, showAdaptive,
+        )
+        SpamToolDestination(
+            R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_mute,
+            null, enabled, showUnsubscribe,
+        )
     }
 }
 
 @Composable
-private fun SpamModeChoice(@StringRes label: Int, @DrawableRes icon: Int, selected: Boolean, onClick: () -> Unit) {
+private fun SpamToolDestination(
+    @StringRes label: Int,
+    @StringRes description: Int,
+    @DrawableRes icon: Int,
+    @StringRes status: Int?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                .selectable(selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = Space.small, vertical = Space.tiny),
+            Modifier.heightIn(min = Space.touch).padding(Space.medium),
             horizontalArrangement = Arrangement.spacedBy(Space.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(icon), null)
-            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            RadioButton(selected = selected, onClick = null)
+            TonalIcon(icon)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (status != null) {
+                    Text(stringResource(status), style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                }
+            }
+            Icon(
+                painterResource(R.drawable.ic_arrow_forward), contentDescription = null,
+                modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
+            )
         }
     }
 }

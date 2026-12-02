@@ -7,7 +7,8 @@
     <string name="sms_spam_show_conversations">گفت‌وگوها</string>
     <string name="sms_spam_list_scope_all">همه سیم‌کارت‌ها</string>
     <string name="sms_spam_tools">ابزارهای هرزنامه</string>
-    <string name="sms_spam_view_mode">شیوه نمایش</string>
+    <string name="sms_spam_tools_learning_on">یادگیری روشن است</string>
+    <string name="sms_spam_tools_learning_off">یادگیری خاموش است</string>
     <string name="sms_spam_open_conversation">باز کردن گفت‌وگو</string>
     <string name="sms_spam_message_timestamp">%1$s · %2$s</string>
     <string name="sms_scan_menu_description">پیدا کردن تبلیغات در پیامک‌های قدیمی</string>
