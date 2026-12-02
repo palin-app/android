@@ -263,7 +263,7 @@ private fun AppShell(
                             val scrollable = destination == Destination.Settings || destination == Destination.Notifications
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
-                                Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else Space.small)
+                                Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
                                     .padding(top = if (inboxList) 0.dp else Space.small, bottom = Space.small),
                             ) {
                                 val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true

@@ -233,9 +233,10 @@ internal fun SmsInboxScreen(
                 val hasEarlierPages = !conversations.loadState.prepend.endOfPaginationReached
                 val showJump = state.access.read && conversations.itemCount > 0 && !waitingForSearch &&
                     state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
+                val jumpBottom = if (bottomOverlay > 0.dp) bottomOverlay - Space.compact else Space.small
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomOverlay + Space.small),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = jumpBottom),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -252,7 +253,7 @@ internal fun SmsInboxScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.size(Space.touch).then(
+                        modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ),
                         shape = CircleShape,
