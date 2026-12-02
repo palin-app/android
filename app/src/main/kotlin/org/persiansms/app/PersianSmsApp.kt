@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -44,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -128,7 +133,7 @@ internal fun PersianSmsApp(
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Box(Modifier.fillMaxSize()) {
             val page = when {
                 state.loading -> AppPage.Loading
                 state.settings.onboardingComplete -> AppPage.Main
@@ -137,7 +142,10 @@ internal fun PersianSmsApp(
             AnimatedPage(page, Modifier.fillMaxSize(), direction = { from, _ ->
                 if (from == AppPage.Onboarding) 1 else 0
             }) { visiblePage ->
-                Box(Modifier.fillMaxSize()) {
+                Box(
+                    if (visiblePage == AppPage.Main) Modifier.fillMaxSize()
+                    else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+                ) {
                     when (visiblePage) {
                         AppPage.Loading -> if (showLoadingFeedback(true)) {
                             val loading = stringResource(R.string.app_loading)
@@ -168,7 +176,9 @@ internal fun PersianSmsApp(
             }
             SnackbarHost(
                 hostState = snackbars,
-                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = Space.contentWidth),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .widthIn(max = Space.contentWidth),
             )
         }
     }
@@ -236,14 +246,21 @@ private fun AppShell(
             ),
         )
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 600.dp && maxHeight >= 320.dp
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .imePadding(),
+    ) {
+        val density = LocalDensity.current
+        val bottomInset = with(density) {
+            (WindowInsets.safeDrawing.getBottom(this) - WindowInsets.ime.getBottom(this)).coerceAtLeast(0).toDp()
+        }
+        val wide = maxWidth >= 600.dp && maxHeight - bottomInset >= 320.dp
         val primary = visibleDestination in mainDestinations &&
             (visibleDestination != Destination.Inbox || smsState.route == SmsRoute.Inbox)
         val showBottomNavigation = !wide && primary
-        val density = LocalDensity.current
         var navigationHeight by remember(density) { mutableStateOf(84.dp) }
-        val bottomOverlay = if (showBottomNavigation) navigationHeight else 0.dp
+        val bottomOverlay = if (showBottomNavigation) navigationHeight + bottomInset + Space.small else 0.dp
         val menu = menuDestinations.map { destination ->
             SmsMenuItem(destination.title, destination.icon, destination.description) {
                 returnTo = selected
@@ -251,7 +268,7 @@ private fun AppShell(
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().padding(bottom = if (showBottomNavigation) 0.dp else bottomInset)) {
                 if (wide && primary) {
                     SideNavigation(visibleDestination) { selected = it }
                 }
@@ -267,7 +284,10 @@ private fun AppShell(
                             val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
                             Column(
                                 Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
-                                    .padding(top = if (inboxList) 0.dp else Space.small, bottom = Space.small),
+                                    .padding(
+                                        top = if (inboxList) 0.dp else Space.small,
+                                        bottom = if (showBottomNavigation) 0.dp else Space.small,
+                                    ),
                             ) {
                                 val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
                                 if (scrollable || destination == Destination.Spam && !spamThread) {
@@ -313,19 +333,20 @@ private fun AppShell(
             if (showBottomNavigation) {
                 val background = MaterialTheme.colorScheme.background
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp + bottomInset)
                         .background(
                             Brush.verticalGradient(
                                 0f to background.copy(alpha = 0f),
-                                0.5f to background.copy(alpha = 0.45f),
-                                0.875f to background,
+                                0.24f to background.copy(alpha = 0.10f),
+                                0.52f to background.copy(alpha = 0.45f),
+                                0.8f to background.copy(alpha = 0.86f),
                                 1f to background,
                             ),
                         ),
                 )
                 BottomNavigation(
                     visibleDestination,
-                    Modifier.align(Alignment.BottomCenter).onSizeChanged {
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).onSizeChanged {
                         navigationHeight = with(density) { it.height.toDp() }
                     },
                 ) { selected = it }
@@ -341,7 +362,7 @@ private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect
     Surface(
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp),
-        color = colors.surfaceContainer,
+        color = colors.surfaceContainer.copy(alpha = 0.90f),
         shape = MaterialTheme.shapes.large,
     ) {
         Row(
@@ -351,7 +372,7 @@ private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect
             mainDestinations.forEach { destination ->
                 val active = selected == destination
                 val indicator by animateColorAsState(
-                    if (active) colors.primaryContainer else colors.surfaceContainer,
+                    if (active) colors.primaryContainer.copy(alpha = 0.90f) else Color.Transparent,
                     tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
                     label = "tab indicator",
                 )

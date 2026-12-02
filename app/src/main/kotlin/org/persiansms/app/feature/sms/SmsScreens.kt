@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -637,23 +638,25 @@ private fun InboxToolbar(
             },
         )
     }
-    Column(Modifier.fillMaxWidth()) {
-        if (!spam) {
-            Box(
-                Modifier.fillMaxWidth().height(Space.medium).drawWithCache {
-                    val gradient = Brush.verticalGradient(
-                        0f to colors.background,
-                        0.35f to colors.background.copy(alpha = 0.68f),
-                        0.7f to colors.background.copy(alpha = 0.19f),
-                        1f to colors.background.copy(alpha = 0f),
-                    )
-                    onDrawBehind {
-                        if (pinnedProgress.value > 0f) {
-                            drawRect(gradient, alpha = pinnedProgress.value)
-                        }
-                    }
-                },
+    val toolbarBackground = if (spam) {
+        Modifier
+    } else {
+        Modifier.drawWithCache {
+            val gradient = Brush.verticalGradient(
+                0f to colors.background,
+                0.22f to colors.background.copy(alpha = 0.76f),
+                0.5f to colors.background.copy(alpha = 0.35f),
+                0.8f to colors.background.copy(alpha = 0.08f),
+                1f to colors.background.copy(alpha = 0f),
             )
+            onDrawBehind {
+                if (pinnedProgress.value > 0f) drawRect(gradient, alpha = pinnedProgress.value)
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().then(toolbarBackground)) {
+        if (!spam) {
+            Spacer(Modifier.height(Space.medium))
         }
         Column(
             Modifier.fillMaxWidth().background(if (spam) colors.background else Color.Transparent)
@@ -684,7 +687,7 @@ private fun InboxToolbar(
                     }
                 }
             } else {
-                val container = colors.surfaceContainerHigh.copy(alpha = pinnedProgress.value)
+                val container = colors.surfaceContainerHigh.copy(alpha = 0.86f * pinnedProgress.value)
                 val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
                     Surface(modifier = modifier, shape = CircleShape, color = container) {
                         Row(
