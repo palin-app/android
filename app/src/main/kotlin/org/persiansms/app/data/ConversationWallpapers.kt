@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -81,20 +82,40 @@ internal class ConversationWallpapers private constructor(private val context: C
         if (key != null && drafts.wallpaper(key).delete() && !saved.wallpaper(key).exists()) evict(key)
     }
 
-    suspend fun save(threadId: Long, style: ConversationStyle, settings: SettingsRepository) = withContext(worker) {
+    suspend fun save(threadId: Long, style: ConversationStyle?, settings: SettingsRepository) =
+        saveStyle(style, settings, previous = { settings.loadThreadPreferences(threadId).visual?.photo }) {
+            settings.updateThreadPreferences(threadId) { it.copy(visual = style) }
+        }
+
+    suspend fun saveGlobal(style: ConversationStyle, settings: SettingsRepository): AppSettings =
+        saveStyle(style, settings, previous = { settings.load().conversationStyle.photo }) {
+            settings.setConversationStyle(style)
+        }
+
+    private suspend fun <T> saveStyle(
+        style: ConversationStyle?,
+        settings: SettingsRepository,
+        previous: suspend () -> String?,
+        commit: suspend () -> T,
+    ): T = withContext(worker) {
         edits.withLock {
-            val previous = settings.loadThreadPreferences(threadId).visual.photo
-            style.photo?.let { key ->
-                if (previous != key || !saved.wallpaper(key).isFile) {
-                    val draft = drafts.wallpaper(key)
-                    check(draft.isFile)
-                    val destination = saved.ensureDirectory().wallpaper(key)
-                    draft.copyTo(destination, overwrite = true)
+            val oldKey = previous()
+            val newKey = style?.photo
+            if (newKey != null && !saved.wallpaper(newKey).isFile) {
+                val draft = drafts.wallpaper(newKey)
+                check(draft.isFile)
+                val pending = File.createTempFile("wallpaper-", ".tmp", saved.ensureDirectory())
+                try {
+                    draft.copyTo(pending, overwrite = true)
+                    check(pending.renameTo(saved.wallpaper(newKey)))
+                } finally {
+                    pending.delete()
                 }
             }
-            settings.updateThreadPreferences(threadId) { it.copy(visual = style) }
-            style.photo?.let { drafts.wallpaper(it).delete() }
-            if (previous != null && previous != style.photo) deleteSaved(previous)
+            val result = commit()
+            newKey?.let { drafts.wallpaper(it).delete() }
+            if (oldKey != null && oldKey != newKey) removeUnused(setOf(oldKey), settings)
+            result
         }
     }
 
@@ -102,7 +123,7 @@ internal class ConversationWallpapers private constructor(private val context: C
         edits.withLock {
             val unused = settings.savedWallpapers(ids)
             settings.forgetThreads(ids)
-            unused.forEach(::deleteSaved)
+            removeUnused(unused, settings)
         }
     }
 
@@ -112,10 +133,21 @@ internal class ConversationWallpapers private constructor(private val context: C
             saved.listFiles().orEmpty().forEach { file ->
                 val key = file.nameWithoutExtension
                 if (file.extension == "jpg" && wallpaperKey.matches(key) && key !in referenced) deleteSaved(key)
+                if (file.extension == "tmp" && file.name.startsWith("wallpaper-")) file.delete()
             }
             val expired = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
             drafts.listFiles().orEmpty().filter { it.lastModified() < expired }.forEach { it.delete() }
         }
+    }
+
+    private suspend fun removeUnused(keys: Set<String>, settings: SettingsRepository) {
+        if (keys.isEmpty()) return
+        val referenced = try {
+            settings.savedWallpapers()
+        } catch (_: IOException) {
+            return
+        }
+        (keys - referenced).forEach(::deleteSaved)
     }
 
     private fun deleteSaved(key: String) {

@@ -51,6 +51,7 @@ import org.persiansms.app.feature.sms.localizedNumber
 
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
+    ConversationAppearance(R.string.settings_conversation_appearance, R.drawable.ic_chat_tab),
     Language(R.string.language_title, R.drawable.ic_language),
     Calendar(R.string.calendar_title, R.drawable.ic_calendar),
     Notifications(R.string.notification_settings_title, R.drawable.ic_bell),
@@ -104,6 +105,11 @@ internal fun SettingsScreen(
             SettingsRow(SettingsPage.Appearance.title, SettingsPage.Appearance.icon, stringResource(settings.theme.label())) {
                 onOpen(SettingsPage.Appearance)
             }
+            AppPanelDivider()
+            SettingsRow(
+                SettingsPage.ConversationAppearance.title, SettingsPage.ConversationAppearance.icon,
+                stringResource(R.string.settings_conversation_appearance_summary),
+            ) { onOpen(SettingsPage.ConversationAppearance) }
             AppPanelDivider()
             SettingsRow(SettingsPage.Language.title, SettingsPage.Language.icon, stringResource(language.label())) {
                 onOpen(SettingsPage.Language)

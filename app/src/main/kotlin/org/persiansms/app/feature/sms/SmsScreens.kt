@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
@@ -157,6 +158,7 @@ internal fun SmsInboxScreen(
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     bottomOverlay: Dp = 0.dp,
     folderPickerPages: Flow<PagingData<SmsConversation>> = emptyFlow(),
+    globalStyle: ConversationStyle = ConversationStyle(),
 ) {
     val route = state.route.takeIf {
         when (it) {
@@ -332,16 +334,26 @@ internal fun SmsInboxScreen(
             is SmsRoute.Thread -> key(visibleRoute.id) {
                 val messages = threadPages.collectAsLazyPagingItems()
                 val conversationState = rememberSaveableStateHolder()
-                if (state.threadCustomizationOpen) {
-                    ThreadCustomizationScreen(visibleRoute.id, state, defaultTextScale, onAction)
+                val visual = state.threadPreferences.resolveStyle(globalStyle)
+                if (state.threadCustomizationOpen) key(visibleRoute.id) {
+                    ThreadCustomizationScreen(
+                        title = R.string.sms_thread_customization,
+                        savedStyle = state.threadPreferences.visual,
+                        globalStyle = globalStyle,
+                        defaultScale = defaultTextScale,
+                        saving = state.threadCustomizationSaving,
+                        saveFailed = state.threadCustomizationFailed,
+                        onSave = { onAction(SmsAction.SaveThreadCustomization(visibleRoute.id, it)) },
+                        onClose = { onAction(SmsAction.CloseThreadCustomization(it)) },
+                    )
                 } else conversationState.SaveableStateProvider(visibleRoute.id) {
-                    ConversationTheme(state.threadPreferences.visual.theme) {
+                    ConversationTheme(visual.theme) {
                         Surface(
                             Modifier.fillMaxSize(),
-                            color = conversationBackground(state.threadPreferences.visual.theme, LocalAppDarkTheme.current),
+                            color = conversationBackground(visual.theme, LocalAppDarkTheme.current),
                             contentColor = MaterialTheme.colorScheme.onBackground,
                         ) {
-                            MessageList(state, visibleRoute, messages, threadScroll, contacts, textCache, defaultTextScale, onAction)
+                            MessageList(state, visibleRoute, messages, threadScroll, contacts, textCache, visual, defaultTextScale, onAction)
                         }
                     }
                 }

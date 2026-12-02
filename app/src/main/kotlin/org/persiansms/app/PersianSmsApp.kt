@@ -64,8 +64,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import org.persiansms.app.data.AppLanguage
-import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -95,6 +93,7 @@ import org.persiansms.app.feature.settings.CalendarSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsInboxScreen
+import org.persiansms.app.feature.sms.ThreadCustomizationScreen
 import org.persiansms.app.feature.sms.DailyInboxSheet
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsPermissionSettings
@@ -127,6 +126,7 @@ private enum class Destination(
     Spam(R.string.tab_spam, R.string.sms_spam_menu_description, depth = 1),
     Settings(R.string.tab_settings, R.string.sms_settings_menu_description, depth = 1),
     Appearance(SettingsPage.Appearance.title, depth = 2, settingsPage = SettingsPage.Appearance),
+    ConversationAppearance(SettingsPage.ConversationAppearance.title, depth = 2, settingsPage = SettingsPage.ConversationAppearance),
     Language(SettingsPage.Language.title, depth = 2, settingsPage = SettingsPage.Language),
     Calendar(SettingsPage.Calendar.title, depth = 2, settingsPage = SettingsPage.Calendar),
     Notifications(SettingsPage.Notifications.title, depth = 2, settingsPage = SettingsPage.Notifications),
@@ -176,7 +176,9 @@ internal fun PersianSmsApp(
 
     val colors = MaterialTheme.colorScheme
     val conversation = !state.loading && state.settings.onboardingComplete && smsState.route != SmsRoute.Inbox
-    val threadTheme = if (smsState.route is SmsRoute.Thread) smsState.threadPreferences.visual.theme else ThreadTheme.App
+    val threadTheme = if (smsState.route is SmsRoute.Thread) {
+        smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme
+    } else ThreadTheme.App
     Surface(
         Modifier.fillMaxSize(),
         color = if (conversation && !smsState.threadCustomizationOpen) {
@@ -210,8 +212,7 @@ internal fun PersianSmsApp(
                             onFinish = { onAction(AppAction.CompleteOnboarding) },
                         )
                         AppPage.Main -> AppShell(
-                            settings = state.settings,
-                            language = state.language,
+                            state = state,
                             onAction = onAction,
                             smsState = smsState,
                             inboxPages = inboxPages,
@@ -248,8 +249,7 @@ internal fun PersianSmsApp(
 
 @Composable
 private fun AppShell(
-    settings: AppSettings,
-    language: AppLanguage,
+    state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState,
     inboxPages: Flow<PagingData<SmsConversation>>,
@@ -263,6 +263,7 @@ private fun AppShell(
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
 ) {
+    val settings = state.settings
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
@@ -335,16 +336,32 @@ private fun AppShell(
                         modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
                         direction = { from, to -> to.depth.compareTo(from.depth) },
                     ) { destination ->
-                        scrollStates.SaveableStateProvider(destination.name) {
+                        val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
+                        val pagePadding = Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
+                            .padding(
+                                top = if (inboxList) 0.dp else Space.small,
+                                bottom = if (showBottomNavigation) 0.dp else Space.small,
+                            )
+                        if (destination == Destination.ConversationAppearance) {
+                            Box(pagePadding) {
+                                ThreadCustomizationScreen(
+                                    title = destination.title,
+                                    savedStyle = settings.conversationStyle,
+                                    globalStyle = null,
+                                    defaultScale = settings.messageTextScale,
+                                    saving = state.conversationStyleSaving,
+                                    saveFailed = state.conversationStyleSaveFailed,
+                                    onSave = { if (it != null) onAction(AppAction.SaveConversationStyle(it)) },
+                                    onClose = {
+                                        onAction(AppAction.CloseConversationStyle(it))
+                                        goBack()
+                                    },
+                                    active = destination == visibleDestination,
+                                )
+                            }
+                        } else scrollStates.SaveableStateProvider(destination.name) {
                             val scrollable = destination == Destination.Settings || destination.settingsPage != null
-                            val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
-                            Column(
-                                Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
-                                    .padding(
-                                        top = if (inboxList) 0.dp else Space.small,
-                                        bottom = if (showBottomNavigation) 0.dp else Space.small,
-                                    ),
-                            ) {
+                            Column(pagePadding) {
                                 val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
                                 if (scrollable || destination == Destination.Spam && !spamThread) {
                                     PageToolbar(destination.title, onBack = ::goBack)
@@ -360,6 +377,7 @@ private fun AppShell(
                                         adaptiveSpam = adaptiveSpam,
                                         onOpenSettings = openSettings,
                                         defaultTextScale = settings.messageTextScale,
+                                        globalStyle = settings.conversationStyle,
                                         onAction = onSmsAction,
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
@@ -369,11 +387,12 @@ private fun AppShell(
                                             .padding(horizontal = Space.small, vertical = Space.medium),
                                     ) {
                                         when (destination.settingsPage) {
-                                            null -> SettingsScreen(settings, language, smsState) { page ->
+                                            null -> SettingsScreen(settings, state.language, smsState) { page ->
                                                 selected = Destination.entries.first { it.settingsPage == page }
                                             }
                                             SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
-                                            SettingsPage.Language -> LanguageSettings(language, onAction)
+                                            SettingsPage.ConversationAppearance -> Unit
+                                            SettingsPage.Language -> LanguageSettings(state.language, onAction)
                                             SettingsPage.Calendar -> CalendarSettings(settings.calendar, onAction)
                                             SettingsPage.Notifications -> NotificationSettingsScreen(
                                                 settings.notifications, smsState, onAction, onSmsAction,

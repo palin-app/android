@@ -200,6 +200,8 @@
     <string name="language_english">English</string>
     <string name="language_system">System default</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_conversation_appearance">Global conversation appearance</string>
+    <string name="settings_conversation_appearance_summary">Default appearance for conversations</string>
     <string name="settings_personalization">Personalization</string>
     <string name="settings_data_and_messages">Messages and data</string>
     <string name="settings_sms_status_title">SMS access</string>
@@ -443,6 +445,7 @@
     <string name="thread_style_save">Save</string>
     <string name="thread_style_saving">Saving…</string>
     <string name="thread_style_reset">Reset defaults</string>
+    <string name="thread_style_restore_global">Use global appearance</string>
     <string name="thread_style_photo_error">Couldn’t load the photo. Choose a different image.</string>
     <string name="sms_thread_appearance_default">App theme</string>
     <string name="sms_thread_appearance_calm">Soft tones</string>

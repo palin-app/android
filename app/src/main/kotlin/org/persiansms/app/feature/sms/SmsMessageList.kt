@@ -97,6 +97,7 @@ internal fun MessageList(
     listState: LazyListState,
     contacts: SmsContacts?,
     textCache: SmsTextCache,
+    visual: ConversationStyle,
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -143,7 +144,6 @@ internal fun MessageList(
     if (openingMessage != null && !staleMessages && messageCount > 0) {
         LaunchedEffect(openingMessage.id) { onAction(SmsAction.ThreadHistoryLoaded(openingMessage.id)) }
     }
-    val visual = state.threadPreferences.visual
     val appearance = visual.appearance
     val scheme = MaterialTheme.colorScheme
     val palette = chatPalette()

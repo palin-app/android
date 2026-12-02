@@ -3,6 +3,7 @@ package org.persiansms.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -12,6 +13,8 @@ import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.CalendarMode
+import org.persiansms.app.data.ConversationStyle
+import org.persiansms.app.data.ConversationWallpapers
 import org.persiansms.app.data.NotificationOption
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -24,6 +27,8 @@ internal data class AppUiState(
     val loading: Boolean = true,
     val notice: Int? = null,
     val language: AppLanguage = AppLanguage.Device,
+    val conversationStyleSaving: Boolean = false,
+    val conversationStyleSaveFailed: Boolean = false,
 )
 
 internal sealed interface AppAction {
@@ -31,12 +36,17 @@ internal sealed interface AppAction {
     data class ChooseTheme(val theme: ThemeMode) : AppAction
     data class ChooseLanguage(val language: AppLanguage) : AppAction
     data class ChooseCalendar(val calendar: CalendarMode) : AppAction
+    data class SaveConversationStyle(val style: ConversationStyle) : AppAction
+    data class CloseConversationStyle(val draftPhoto: String?) : AppAction
     data class SetNotificationOption(val option: NotificationOption, val enabled: Boolean) : AppAction
     data object NotificationPermissionRequested : AppAction
     data object DismissNotice : AppAction
 }
 
-internal class AppViewModel(private val repository: SettingsRepository) : ViewModel() {
+internal class AppViewModel(
+    private val repository: SettingsRepository,
+    private val wallpapers: ConversationWallpapers,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(AppUiState())
     private val settingsMutex = Mutex()
     val state = mutableState.asStateFlow()
@@ -63,6 +73,11 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
             AppAction.CompleteOnboarding -> save(repository::completeOnboarding)
             is AppAction.ChooseTheme -> save { repository.setTheme(action.theme) }
             is AppAction.ChooseCalendar -> save { repository.setCalendar(action.calendar) }
+            is AppAction.SaveConversationStyle -> saveConversationStyle(action.style)
+            is AppAction.CloseConversationStyle -> {
+                mutableState.update { it.copy(conversationStyleSaveFailed = false) }
+                viewModelScope.launch { wallpapers.discardDraft(action.draftPhoto) }
+            }
             is AppAction.ChooseLanguage -> {
                 if (mutableState.value.settings.languageInitialized) {
                     setLanguage(action.language)
@@ -119,6 +134,23 @@ internal class AppViewModel(private val repository: SettingsRepository) : ViewMo
                 } catch (error: IOException) {
                     Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
                     mutableState.update { it.copy(notice = R.string.settings_write_error) }
+                }
+            }
+        }
+    }
+
+    private fun saveConversationStyle(style: ConversationStyle) {
+        if (mutableState.value.conversationStyleSaving) return
+        mutableState.update { it.copy(conversationStyleSaving = true, conversationStyleSaveFailed = false) }
+        viewModelScope.launch {
+            settingsMutex.withLock {
+                try {
+                    val settings = wallpapers.saveGlobal(style, repository)
+                    mutableState.update { it.copy(settings = settings, conversationStyleSaving = false) }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
+                    mutableState.update { it.copy(conversationStyleSaving = false, conversationStyleSaveFailed = true) }
                 }
             }
         }

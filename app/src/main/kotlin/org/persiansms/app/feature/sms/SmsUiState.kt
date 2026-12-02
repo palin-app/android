@@ -177,7 +177,7 @@ internal sealed interface SmsAction {
     data class SetThreadCategory(val category: String?) : SmsAction
     data object OpenThreadCustomization : SmsAction
     data class CloseThreadCustomization(val draftPhoto: String?) : SmsAction
-    data class SaveThreadCustomization(val threadId: Long, val style: ConversationStyle) : SmsAction
+    data class SaveThreadCustomization(val threadId: Long, val style: ConversationStyle?) : SmsAction
     data object StartThreadSelection : SmsAction
     data object ExitThreadSelection : SmsAction
     data class SelectThreadMessage(val threadId: Long, val id: Long) : SmsAction

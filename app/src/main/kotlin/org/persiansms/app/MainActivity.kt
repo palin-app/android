@@ -25,7 +25,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -44,7 +43,7 @@ class MainActivity : AppCompatActivity() {
     private val services by lazy { SmsServices.get(applicationContext) }
     private val model by viewModels<AppViewModel> {
         viewModelFactory {
-            initializer { AppViewModel(SettingsRepository(applicationContext)) }
+            initializer { AppViewModel(services.settings, services.wallpapers) }
         }
     }
     private val sms by viewModels<SmsViewModel> {
@@ -109,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             }
             PersianTheme(state.settings) { dark ->
                 val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
-                    smsState.threadPreferences.visual.theme.isDark(dark)
+                    smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
                 } else dark
                 LaunchedEffect(chromeDark) {
                     val bars = if (chromeDark) {

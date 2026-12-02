@@ -42,6 +42,7 @@ internal data class AppSettings(
     val notifications: NotificationSettings = NotificationSettings(),
     val notificationPermissionRequested: Boolean = false,
     val calendar: CalendarMode = CalendarMode.Automatic,
+    val conversationStyle: ConversationStyle = ConversationStyle(),
 )
 
 internal data class NotificationSettings(
@@ -96,10 +97,12 @@ internal data class ThreadDraft(val body: String = "")
 internal enum class ThreadAppearance { Default, Calm, Contrast }
 
 internal data class ThreadPreferences(
-    val visual: ConversationStyle = ConversationStyle(),
+    val visual: ConversationStyle? = null,
     val sound: Uri? = null,
     val sendingSim: Int? = null,
-)
+) {
+    fun resolveStyle(global: ConversationStyle): ConversationStyle = visual ?: global
+}
 
 internal val messageTextScaleRange = 0.875f..2f
 
@@ -107,6 +110,7 @@ private val Context.settingsStore by preferencesDataStore(name = "settings")
 private val onboardingKey = booleanPreferencesKey("onboarding_complete")
 private val themeKey = stringPreferencesKey("theme_mode")
 private val calendarKey = stringPreferencesKey("calendar_mode")
+private val conversationStyleKey = stringPreferencesKey("global_conversation_style")
 private val languageInitializedKey = booleanPreferencesKey("language_initialized")
 private val messageTextScaleKey = floatPreferencesKey("message_text_scale")
 private val threadCategoriesKey = stringPreferencesKey("thread_categories")
@@ -247,20 +251,28 @@ internal class SettingsRepository(
         store.edit { preferences ->
             val profile = transform(preferences[key].toThreadPreferences())
             if (profile == ThreadPreferences()) preferences.remove(key)
-            else preferences[key] = profile.visual.json()
+            else preferences[key] = (profile.visual?.json()?.put("visual_override", true) ?: JSONObject())
                 .put("sound", profile.sound?.toString())
                 .put("sim", profile.sendingSim)
                 .toString()
         }
     }
 
-    suspend fun savedWallpapers(): Set<String> = store.data.first().asMap().entries.mapNotNull { (key, value) ->
-        if (key.name.startsWith("thread_profile_")) (value as? String).toThreadPreferences().visual.photo else null
-    }.toSet()
+    suspend fun savedWallpapers(): Set<String> {
+        val preferences = store.data.first()
+        return buildSet {
+            preferences[conversationStyleKey].wallpaper()?.let { add(it) }
+            preferences.asMap().forEach { (key, value) ->
+                if (key.name.startsWith("thread_profile_")) {
+                    (value as? String).wallpaper()?.let { add(it) }
+                }
+            }
+        }
+    }
 
     suspend fun savedWallpapers(ids: Set<Long>): Set<String> {
         val preferences = store.data.first()
-        return ids.mapNotNull { preferences[profileKey(it)].toThreadPreferences().visual.photo }.toSet()
+        return ids.mapNotNull { preferences[profileKey(it)].wallpaper() }.toSet()
     }
 
     suspend fun setThreadCategory(id: Long, value: String?) {
@@ -329,11 +341,13 @@ internal class SettingsRepository(
     private fun String?.toThreadPreferences(): ThreadPreferences {
         val json = asJson()
         return ThreadPreferences(
-            visual = ConversationStyle.read(json),
+            visual = ConversationStyle.read(json).takeIf { json.optBoolean("visual_override") || it != ConversationStyle() },
             sound = json.optString("sound").takeIf(String::isNotEmpty)?.let(Uri::parse),
             sendingSim = json.optInt("sim", -1).takeIf { it >= 0 },
         )
     }
+
+    private fun String?.wallpaper(): String? = asJson().optString("photo").takeIf(wallpaperKey::matches)
 
     suspend fun load(): AppSettings = store.data.first().toSettings()
 
@@ -345,6 +359,12 @@ internal class SettingsRepository(
 
     suspend fun setCalendar(calendar: CalendarMode): AppSettings =
         store.edit { it[calendarKey] = calendar.key }.toSettings()
+
+    suspend fun setConversationStyle(style: ConversationStyle): AppSettings =
+        store.edit { it[conversationStyleKey] = style.json().toString() }.toSettings()
+
+    private fun Preferences.conversationStyle(): ConversationStyle =
+        ConversationStyle.read(this[conversationStyleKey].asJson())
 
     suspend fun markLanguageInitialized(): AppSettings =
         store.edit { it[languageInitializedKey] = true }.toSettings()
@@ -378,6 +398,7 @@ internal class SettingsRepository(
         onboardingComplete = this[onboardingKey] ?: false,
         theme = ThemeMode.entries.find { it.key == this[themeKey] } ?: defaultTheme,
         calendar = CalendarMode.entries.find { it.key == this[calendarKey] } ?: CalendarMode.Automatic,
+        conversationStyle = conversationStyle(),
         languageInitialized = this[languageInitializedKey] ?: false,
         messageTextScale = this[messageTextScaleKey]?.takeIf(Float::isFinite)?.coerceIn(messageTextScaleRange) ?: 1f,
         notifications = NotificationSettings(

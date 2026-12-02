@@ -200,6 +200,8 @@
     <string name="language_english">English</string>
     <string name="language_system">زبان دستگاه</string>
     <string name="settings_appearance">ظاهر برنامه</string>
+    <string name="settings_conversation_appearance">ظاهر سراسری گفت‌وگوها</string>
+    <string name="settings_conversation_appearance_summary">ظاهر پیش‌فرض گفت‌وگوها</string>
     <string name="settings_personalization">شخصی‌سازی</string>
     <string name="settings_data_and_messages">پیام‌ها و داده‌ها</string>
     <string name="settings_sms_status_title">دسترسی پیامک</string>
@@ -442,6 +444,7 @@
     <string name="thread_style_save">ذخیره</string>
     <string name="thread_style_saving">در حال ذخیره…</string>
     <string name="thread_style_reset">بازنشانی ظاهر</string>
+    <string name="thread_style_restore_global">بازگشت به ظاهر سراسری</string>
     <string name="thread_style_photo_error">عکس باز نشد. عکس دیگری انتخاب کنید.</string>
     <string name="sms_thread_appearance_default">پوسته برنامه</string>
     <string name="sms_thread_appearance_calm">رنگ‌های ملایم</string>

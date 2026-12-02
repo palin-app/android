@@ -106,39 +106,48 @@ private enum class ColorTarget(@StringRes val title: Int) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThreadCustomizationScreen(
-    threadId: Long,
-    state: SmsUiState,
+    @StringRes title: Int,
+    savedStyle: ConversationStyle?,
+    globalStyle: ConversationStyle?,
     defaultScale: Float,
-    onAction: (SmsAction) -> Unit,
+    saving: Boolean,
+    saveFailed: Boolean,
+    onSave: (ConversationStyle?) -> Unit,
+    onClose: (String?) -> Unit,
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
     val wallpapers = remember(context) { ConversationWallpapers.get(context) }
     val scope = rememberCoroutineScope()
-    var style by rememberSaveable(threadId, stateSaver = styleSaver) { mutableStateOf(state.threadPreferences.visual) }
-    var section by rememberSaveable(threadId) { mutableStateOf(StyleSection.Wallpaper) }
-    var colorTarget by rememberSaveable(threadId) { mutableStateOf<ColorTarget?>(null) }
+    var draft by rememberSaveable(stateSaver = styleSaver) { mutableStateOf(savedStyle ?: globalStyle ?: ConversationStyle()) }
+    var inherit by rememberSaveable { mutableStateOf(savedStyle == null && globalStyle != null) }
+    var section by rememberSaveable { mutableStateOf(StyleSection.Wallpaper) }
+    var colorTarget by rememberSaveable { mutableStateOf<ColorTarget?>(null) }
     var importing by remember { mutableStateOf(false) }
     var importFailed by remember { mutableStateOf(false) }
-    val saving = state.threadCustomizationSaving
     val enabled = !importing && !saving
 
-    fun update(next: ConversationStyle) {
-        val old = style.photo
-        style = next
+    fun currentStyle() = if (inherit) globalStyle ?: draft else draft
+    val style = currentStyle()
+
+    fun update(next: ConversationStyle, useGlobal: Boolean = false) {
+        val old = draft.photo
+        draft = next
+        inherit = useGlobal
         if (old != null && old != next.photo) scope.launch { wallpapers.discardDraft(old) }
     }
 
     val close = {
-        if (!saving) onAction(SmsAction.CloseThreadCustomization(style.photo))
+        if (!saving) onClose(draft.photo)
     }
-    BackHandler(onBack = close)
+    BackHandler(enabled = active, onBack = close)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && !importing) scope.launch {
             importing = true
             importFailed = false
             try {
                 val photo = wallpapers.import(uri)
-                update(style.copy(photo = photo, background = null, zoom = 1f, cropX = 0f, cropY = 0f))
+                update(currentStyle().copy(photo = photo, background = null, zoom = 1f, cropX = 0f, cropY = 0f))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 importFailed = true
@@ -156,17 +165,18 @@ internal fun ThreadCustomizationScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageToolbar(R.string.sms_thread_customization, onBack = close)
+        PageToolbar(title, onBack = close)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth >= 640.dp
             val availableHeight = maxHeight
             val crop = section == StyleSection.Wallpaper && style.photo != null && enabled
             val editCrop: (Float, Float, Float) -> Unit = { zoom, x, y ->
-                style = style.copy(
-                    zoom = (style.zoom * zoom).coerceIn(1f, 3f),
-                    cropX = (style.cropX - x).coerceIn(-1f, 1f),
-                    cropY = (style.cropY - y).coerceIn(-1f, 1f),
-                )
+                val current = currentStyle()
+                update(current.copy(
+                    zoom = (current.zoom * zoom).coerceIn(1f, 3f),
+                    cropX = (current.cropX - x).coerceIn(-1f, 1f),
+                    cropY = (current.cropY - y).coerceIn(-1f, 1f),
+                ))
             }
             val controls: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.small)) {
@@ -186,9 +196,9 @@ internal fun ThreadCustomizationScreen(
                         verticalArrangement = Arrangement.spacedBy(Space.medium),
                     ) {
                         when (section) {
-                            StyleSection.Wallpaper -> WallpaperOptions(style, enabled, choosePhoto, { colorTarget = ColorTarget.Background }, ::update)
+                            StyleSection.Wallpaper -> WallpaperOptions(style, enabled, choosePhoto, { colorTarget = ColorTarget.Background }) { update(it) }
                             StyleSection.Colors -> ColorOptions(style, enabled) { colorTarget = it }
-                            StyleSection.Layout -> LayoutOptions(style, defaultScale, enabled, ::update)
+                            StyleSection.Layout -> LayoutOptions(style, defaultScale, enabled) { update(it) }
                         }
                     }
                 }
@@ -209,7 +219,7 @@ internal fun ThreadCustomizationScreen(
                 }
             }
         }
-        if (importFailed || state.threadCustomizationFailed) {
+        if (importFailed || saveFailed) {
             Text(
                 stringResource(if (importFailed) R.string.thread_style_photo_error else R.string.settings_write_error),
                 Modifier.padding(vertical = Space.tiny), color = MaterialTheme.colorScheme.error,
@@ -222,13 +232,20 @@ internal fun ThreadCustomizationScreen(
             horizontalArrangement = Arrangement.spacedBy(Space.tiny, Alignment.End),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { update(ConversationStyle()); importFailed = false }, enabled = enabled) {
-                Text(stringResource(R.string.thread_style_reset))
+            TextButton(
+                onClick = {
+                    update(globalStyle ?: ConversationStyle(), useGlobal = globalStyle != null)
+                    importFailed = false
+                },
+                enabled = enabled && !inherit,
+            ) {
+                Text(stringResource(if (globalStyle == null) R.string.thread_style_reset else R.string.thread_style_restore_global))
             }
             TextButton(onClick = close, enabled = !saving) { Text(stringResource(R.string.sms_cancel_send)) }
+            val styleToSave = draft.takeUnless { inherit }
             Button(
-                onClick = { onAction(SmsAction.SaveThreadCustomization(threadId, style)) },
-                enabled = enabled && style != state.threadPreferences.visual,
+                onClick = { onSave(styleToSave) },
+                enabled = enabled && styleToSave != savedStyle,
                 colors = primaryButtonColors(),
             ) {
                 Text(stringResource(if (saving) R.string.thread_style_saving else R.string.thread_style_save))
@@ -237,7 +254,7 @@ internal fun ThreadCustomizationScreen(
     }
     colorTarget?.let { target ->
         StyleColorDialog(target, style.color(target), onDismiss = { colorTarget = null }) { color ->
-            update(style.withColor(target, color))
+            update(currentStyle().withColor(target, color))
             colorTarget = null
         }
     }
