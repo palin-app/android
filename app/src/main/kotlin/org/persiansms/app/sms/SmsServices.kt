@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.icu.util.Calendar
 import android.icu.util.GregorianCalendar
+import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +75,7 @@ internal class SmsServices private constructor(context: Context) {
     )
     val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, adaptiveSpam)
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val notificationRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
     private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
     private val inboxDays = callbackFlow {
@@ -111,13 +113,20 @@ internal class SmsServices private constructor(context: Context) {
         }
         background.launch {
             var contactRevision = contacts.revision.value
-            observeSms.flatMapLatest {
-                if (it) merge(messageChanges, contacts.revision.drop(1).map { Unit }) else flowOf(Unit)
+            observeSms.flatMapLatest { readable ->
+                if (readable) {
+                    merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit }).map { true }
+                } else flowOf(false)
             }
-                .conflate().collect {
+                .conflate().collect { readable ->
                 try {
                     val revision = contacts.revision.value
-                    notifications.reconcile(refresh = revision != contactRevision)
+                    val launcherUnread = when {
+                        Build.VERSION.SDK_INT < 26 -> null
+                        !readable || !notifications.enabled() -> 0
+                        else -> readInboxUnread()
+                    }
+                    notifications.reconcile(refresh = revision != contactRevision, launcherUnread = launcherUnread)
                     contactRevision = revision
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -129,6 +138,7 @@ internal class SmsServices private constructor(context: Context) {
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         observeSms.value = state.held && state.read
         observeContacts.value = state.read && state.contacts
+        notificationRefresh.tryEmit(Unit)
         if (state.read) adaptiveSpam.schedule()
     }
 
@@ -149,14 +159,14 @@ internal class SmsServices private constructor(context: Context) {
             .distinctUntilChanged()
     }
 
-    fun inboxUnreadCounts() = messageChanges.conflate().map {
-        try {
-            countInboxUnread()
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            null
-        }
-    }.filterNotNull().distinctUntilChanged()
+    fun inboxUnreadCounts() = messageChanges.conflate().map { readInboxUnread() }.filterNotNull().distinctUntilChanged()
+
+    private suspend fun readInboxUnread(): Int? = try {
+        countInboxUnread()
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
+    }
 
     private suspend fun countInboxUnread(): Int = withContext(Dispatchers.IO) {
         val through = provider.latestSmsId()

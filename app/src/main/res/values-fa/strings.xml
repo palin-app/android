@@ -209,6 +209,7 @@
     <string name="sms_channel_vibration">پیام‌های دریافتی با لرزش</string>
     <string name="sms_channel_silent">پیام‌های دریافتی بدون صدا و لرزش</string>
     <string name="sms_channel_summary">خلاصه اعلان پیام‌ها</string>
+    <string name="sms_channel_launcher_badge">نشان پیام‌های خوانده‌نشده</string>
     <string name="sms_notification_title">پیامک جدید</string>
     <string name="sms_notification_body">برای خواندن پیام، گفت‌وگو را باز کنید.</string>
     <string name="sms_notification_you">شما</string>
