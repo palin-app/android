@@ -297,12 +297,11 @@
     <string name="sms_unsubscribe_inactive_sim">Inactive SIM (ID %1$s)</string>
     <string name="sms_unsubscribe_unknown_sim">Messages with an unknown SIM</string>
     <string name="sms_unsubscribe_matching_count">Matching messages: %1$s</string>
-    <string name="sms_unsubscribe_select_page">Select this page</string>
-    <string name="sms_unsubscribe_clear_page">Clear this page’s selection</string>
+    <string name="sms_unsubscribe_select_all">Select all eligible recipients</string>
+    <string name="sms_unsubscribe_clear_all">Clear selection</string>
     <string name="sms_unsubscribe_previous">Previous</string>
     <string name="sms_unsubscribe_next">Next</string>
     <string name="sms_unsubscribe_review">Review %1$s selected</string>
-    <string name="sms_unsubscribe_batch_limit">Each batch can include up to %1$s recipients.</string>
     <string name="sms_unsubscribe_confirm_title">Confirm unsubscribe messages</string>
     <string name="sms_unsubscribe_confirm_text">Send %1$s SMS from %2$s, one per number listed below, with the text 11. Your carrier may charge for each SMS, including premium rates for some numbers.</string>
     <string name="sms_unsubscribe_confirm_send">Confirm and send</string>
@@ -343,4 +342,15 @@
     <string name="sms_unsubscribe_excerpt_unavailable">The original SMS is unavailable or has changed.</string>
     <string name="sms_unsubscribe_skipped">Skipped after checking current SMS history.</string>
     <string name="sms_unsubscribe_stop_verification">SMS history could not be verified. Cancel the remaining queue and scan again.</string>
+    <string name="sms_unsubscribe_scanned_total">Incoming messages scanned: %1$s</string>
+    <string name="sms_unsubscribe_raw_senders">Distinct senders before validation: %1$s</string>
+    <string name="sms_unsubscribe_unique_recipients">Unique recipients for this SIM: %1$s</string>
+    <string name="sms_unsubscribe_eligible_recipients">Eligible for bulk sending: %1$s</string>
+    <string name="sms_unsubscribe_excluded_recipients">Excluded from bulk sending: %1$s</string>
+    <string name="sms_unsubscribe_excluded_individual">Individual confirmation required: %1$s</string>
+    <string name="sms_unsubscribe_excluded_ambiguous">Ambiguous instruction: %1$s</string>
+    <string name="sms_unsubscribe_excluded_no_reply">Reply prohibited by the message: %1$s</string>
+    <string name="sms_unsubscribe_excluded_invalid">Invalid or unsupported destination: %1$s</string>
+    <string name="sms_unsubscribe_selected_total">Total selected: %1$s</string>
+    <string name="sms_unsubscribe_no_reply">The instruction conflicts with a no-reply notice.</string>
 </resources>

@@ -102,6 +102,10 @@ internal data class UnsubscribeRecipient(
     val individual: Boolean get() = kind == "individual"
 }
 
+internal data class UnsubscribeSelection(val recipient: String, val address: String, val mixedUse: Boolean)
+
+internal data class UnsubscribeRecipientCount(val kind: String, val total: Int)
+
 private const val reviewCandidateSim = """(c.sim = :sim OR (c.sim = -1 AND NOT EXISTS (
     SELECT 1 FROM unsubscribe_candidates known WHERE known.sim = :sim AND known.recipient = c.recipient
 )))"""
@@ -135,6 +139,25 @@ internal abstract class BulkUnsubscribeDao {
             AND c.recipient IN (:recipients) ORDER BY c.recipient""",
     )
     abstract suspend fun approvedCandidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
+
+    @Query(
+        """SELECT c.recipient, c.address, c.mixedUse FROM unsubscribe_candidates c
+            WHERE $reviewCandidateSim AND c.kind = 'bulk' ORDER BY c.recipient""",
+    )
+    abstract suspend fun selectAll(sim: Int): List<UnsubscribeSelection>
+
+    @Query(
+        """SELECT CASE priority WHEN 0 THEN 'bulk' WHEN 1 THEN 'individual' WHEN 2 THEN 'ambiguous'
+                     WHEN 3 THEN 'no_reply' ELSE 'invalid' END AS kind, COUNT(*) AS total
+            FROM (
+                SELECT MIN(CASE c.kind WHEN 'bulk' THEN 0 WHEN 'individual' THEN 1 WHEN 'ambiguous' THEN 2
+                             WHEN 'no_reply' THEN 3 ELSE 4 END) AS priority
+                FROM unsubscribe_candidates c
+                WHERE $reviewCandidateSim AND c.kind <> 'alternative'
+                GROUP BY COALESCE(c.destinationKey, NULLIF(c.sourceKey, ''), NULLIF(c.sourceAddress, ''), c.recipient)
+            ) GROUP BY priority ORDER BY priority""",
+    )
+    abstract fun recipientCounts(sim: Int): Flow<List<UnsubscribeRecipientCount>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun saveCandidates(candidates: List<UnsubscribeCandidate>)

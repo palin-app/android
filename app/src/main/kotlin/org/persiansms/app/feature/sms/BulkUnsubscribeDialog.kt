@@ -39,7 +39,6 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsAction.Unsubscribe
-import org.persiansms.app.sms.BULK_UNSUBSCRIBE_MAX
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.UnsubscribeControl
 import java.text.NumberFormat
@@ -84,6 +83,17 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         }
                     }
                 }
+                if (activeSim && bulk.eligibleCount > 0) {
+                    item("select") {
+                        val allSelected = bulk.selected.size == bulk.eligibleCount
+                        TextButton(onClick = { onAction(Unsubscribe.ToggleAll) }, enabled = canSelect) {
+                            Text(stringResource(if (allSelected) R.string.sms_unsubscribe_clear_all else R.string.sms_unsubscribe_select_all))
+                        }
+                    }
+                }
+                item("selection_summary") {
+                    UnsubscribeSelectionSummary(bulk)
+                }
                 if (!state.access.canSend) {
                     item("access") { Text(stringResource(R.string.sms_unsubscribe_access)) }
                 }
@@ -109,26 +119,10 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                         item("empty") { Text(stringResource(R.string.sms_unsubscribe_empty)) }
                     }
                 }
-                if (canSelect && rows.any(UnsubscribeRecipient::selectable)) {
-                    item("select") {
-                        val allSelected = rows.filter(UnsubscribeRecipient::selectable).all { it.recipient in bulk.selected }
-                        TextButton(
-                            onClick = { onAction(Unsubscribe.TogglePage) },
-                            enabled = allSelected || bulk.selected.size < BULK_UNSUBSCRIBE_MAX,
-                        ) {
-                            Text(stringResource(if (allSelected) R.string.sms_unsubscribe_clear_page else R.string.sms_unsubscribe_select_page))
-                        }
-                    }
-                }
-                if (bulk.selected.size == BULK_UNSUBSCRIBE_MAX) {
-                    item("limit") {
-                        Text(stringResource(R.string.sms_unsubscribe_batch_limit, localizedNumber(BULK_UNSUBSCRIBE_MAX)))
-                    }
-                }
                 items(rows, key = { "recipient-" + it.recipient }, contentType = { "recipient" }) { row ->
                     val checked = row.recipient in bulk.selected
                     UnsubscribeRecipientRow(
-                        row, checked, canSelect && (checked || bulk.selected.size < BULK_UNSUBSCRIBE_MAX),
+                        row, checked, canSelect,
                         toggle = { onAction(Unsubscribe.Toggle(row.recipient)) },
                         inspect = { onAction(Unsubscribe.Inspect(row.recipient)) },
                     )
@@ -185,7 +179,7 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                             ),
                         )
                     }
-                    items(bulk.selected.entries.toList(), key = { it.key }) { (_, selection) ->
+                    items(bulk.selected.values.toList(), key = { it.recipient }) { selection ->
                         Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                             UnsubscribeAddress(selection.address)
                             if (selection.mixedUse) MixedUseWarning()
@@ -221,6 +215,36 @@ internal fun BulkUnsubscribeDialog(state: SmsUiState, onAction: (SmsAction) -> U
                 TextButton(onClick = { confirmCancel = false }) { Text(stringResource(R.string.sms_scan_close)) }
             },
         )
+    }
+}
+
+@Composable
+private fun UnsubscribeSelectionSummary(state: BulkUnsubscribeUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+        state.summary?.let { summary ->
+            Text(stringResource(R.string.sms_unsubscribe_scanned_total, localizedNumber(summary.scanned)))
+            Text(stringResource(R.string.sms_unsubscribe_matching_count, localizedNumber(summary.matching)))
+            Text(stringResource(R.string.sms_unsubscribe_raw_senders, localizedNumber(summary.rawSenders)))
+            if (state.sim != null) {
+                val unique = state.counts.sumOf { it.total }
+                Text(stringResource(R.string.sms_unsubscribe_unique_recipients, localizedNumber(unique)))
+                Text(stringResource(R.string.sms_unsubscribe_eligible_recipients, localizedNumber(state.eligibleCount)))
+                Text(stringResource(R.string.sms_unsubscribe_excluded_recipients, localizedNumber(unique - state.eligibleCount)))
+                for (count in state.counts) {
+                    val reason = when (count.kind) {
+                        "individual" -> R.string.sms_unsubscribe_excluded_individual
+                        "ambiguous" -> R.string.sms_unsubscribe_excluded_ambiguous
+                        "no_reply" -> R.string.sms_unsubscribe_excluded_no_reply
+                        "invalid" -> R.string.sms_unsubscribe_excluded_invalid
+                        else -> null
+                    }
+                    if (reason != null) {
+                        Text(stringResource(reason, localizedNumber(count.total)), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Text(stringResource(R.string.sms_unsubscribe_selected_total, localizedNumber(state.selected.size)))
     }
 }
 
@@ -337,6 +361,7 @@ private fun UnsubscribeRecipientRow(
                 "individual" -> R.string.sms_unsubscribe_individual_required
                 "ambiguous" -> R.string.sms_unsubscribe_ambiguous
                 "alternative" -> R.string.sms_unsubscribe_alternative
+                "no_reply" -> R.string.sms_unsubscribe_no_reply
                 "invalid" -> R.string.sms_unsubscribe_invalid
                 else -> null
             }
@@ -412,5 +437,6 @@ private fun MixedUseWarning() {
 
 @Composable
 private fun UnsubscribeAddress(address: String) {
-    Text(address, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+    val visible = remember(address) { address.filterNot { Character.getType(it) == Character.FORMAT.toInt() } }
+    Text(visible, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
 }

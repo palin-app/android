@@ -10,18 +10,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.UnsubscribeProgress
 import org.persiansms.app.data.sms.UnsubscribeRecipient
-import org.persiansms.app.sms.BULK_UNSUBSCRIBE_MAX
+import org.persiansms.app.data.sms.UnsubscribeRecipientCount
+import org.persiansms.app.data.sms.UnsubscribeSelection
 import org.persiansms.app.sms.BULK_UNSUBSCRIBE_PAGE
 import org.persiansms.app.sms.BulkUnsubscribeRepository
 import org.persiansms.app.sms.UnsubscribeControl
+import org.persiansms.app.sms.UnsubscribeScanSummary
 
 internal data class UnsubscribeInspection(
     val row: UnsubscribeRecipient,
     val excerpt: String? = null,
     val loading: Boolean = true,
 )
-
-internal data class UnsubscribeSelection(val address: String, val mixedUse: Boolean)
 
 internal data class BulkUnsubscribeUiState(
     val open: Boolean = false,
@@ -30,6 +30,8 @@ internal data class BulkUnsubscribeUiState(
     val busy: Boolean = false,
     val error: Boolean = false,
     val progress: UnsubscribeProgress? = null,
+    val summary: UnsubscribeScanSummary? = null,
+    val counts: List<UnsubscribeRecipientCount> = emptyList(),
     val reviewSims: List<Int> = emptyList(),
     val sim: Int? = null,
     val rows: List<UnsubscribeRecipient>? = null,
@@ -38,6 +40,8 @@ internal data class BulkUnsubscribeUiState(
     val selected: Map<String, UnsubscribeSelection> = emptyMap(),
     val inspection: UnsubscribeInspection? = null,
 ) {
+    val eligibleCount: Int get() = counts.firstOrNull { it.kind == "bulk" }?.total ?: 0
+
     val active: Boolean get() = when (progress?.status) {
         "running", "paused", "stopped" -> true
         else -> false
@@ -53,6 +57,7 @@ internal class BulkUnsubscribeUiModel(
     private val pages = mutableListOf("")
     private var observing: Job? = null
     private var reviewing: Job? = null
+    private var counting: Job? = null
     private var inspecting: Job? = null
 
     fun onAction(action: SmsAction.Unsubscribe, defaultSim: Int?) {
@@ -63,7 +68,7 @@ internal class BulkUnsubscribeUiModel(
             SmsAction.Unsubscribe.Scan -> scan()
             is SmsAction.Unsubscribe.SelectSim -> selectSim(action.id)
             is SmsAction.Unsubscribe.Toggle -> toggle(action.recipient)
-            SmsAction.Unsubscribe.TogglePage -> togglePage()
+            SmsAction.Unsubscribe.ToggleAll -> toggleAll()
             is SmsAction.Unsubscribe.Page -> page(action.next)
             is SmsAction.Unsubscribe.Inspect -> inspect(action.recipient)
             SmsAction.Unsubscribe.CloseInspection -> closeInspection()
@@ -91,12 +96,18 @@ internal class BulkUnsubscribeUiModel(
                 mutableState.update { it.copy(error = true) }
             }
         }
-        if (state.value.scanned) observePage() else scan()
+        if (state.value.busy && state.value.scanned) {
+            observeCounts()
+            observePage()
+        } else {
+            scan()
+        }
     }
 
     private fun close() {
         observing?.cancel()
         reviewing?.cancel()
+        counting?.cancel()
         closeInspection()
         mutableState.update { it.copy(open = false) }
     }
@@ -104,18 +115,24 @@ internal class BulkUnsubscribeUiModel(
     private fun scan() {
         if (state.value.scanning || state.value.busy) return
         reviewing?.cancel()
+        counting?.cancel()
         resetPages()
-        mutableState.update { it.copy(scanning = true, scanned = false, error = false, selected = emptyMap()) }
+        mutableState.update {
+            it.copy(scanning = true, scanned = false, error = false, summary = null, counts = emptyList(), selected = emptyMap())
+        }
         scope.launch {
             try {
-                repository.scan()
-                mutableState.update { it.copy(scanned = true) }
+                val summary = repository.scan()
+                mutableState.update { it.copy(scanned = true, summary = summary) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(error = true) }
             } finally {
                 mutableState.update { it.copy(scanning = false) }
-                if (state.value.open) observePage()
+                if (state.value.open) {
+                    if (state.value.scanned) observeCounts()
+                    observePage()
+                }
             }
         }
     }
@@ -123,7 +140,8 @@ internal class BulkUnsubscribeUiModel(
     private fun selectSim(sim: Int) {
         if (state.value.sim == sim || state.value.busy) return
         resetPages()
-        mutableState.update { it.copy(sim = sim, selected = emptyMap()) }
+        mutableState.update { it.copy(sim = sim, counts = emptyList(), selected = emptyMap()) }
+        if (state.value.scanned) observeCounts()
         observePage()
     }
 
@@ -167,30 +185,49 @@ internal class BulkUnsubscribeUiModel(
         }
     }
 
+    private fun observeCounts() {
+        counting?.cancel()
+        val sim = state.value.sim ?: return
+        counting = scope.launch {
+            try {
+                repository.recipientCounts(sim).collect { counts ->
+                    mutableState.update { it.copy(counts = counts) }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.update { it.copy(error = true) }
+            }
+        }
+    }
+
     private fun toggle(recipient: String) {
         val current = state.value
         if (!canSelect(current)) return
         val row = current.rows?.firstOrNull { it.recipient == recipient && it.selectable } ?: return
-        val selected = when {
-            recipient in current.selected -> current.selected - recipient
-            current.selected.size < BULK_UNSUBSCRIBE_MAX -> current.selected + (recipient to UnsubscribeSelection(row.address, row.mixedUse))
-            else -> return
-        }
+        val selected = if (recipient in current.selected) current.selected - recipient
+        else current.selected + (recipient to UnsubscribeSelection(recipient, row.address, row.mixedUse))
         mutableState.update { it.copy(selected = selected) }
     }
 
-    private fun togglePage() {
+    private fun toggleAll() {
         val current = state.value
+        val sim = current.sim ?: return
         if (!canSelect(current)) return
-        val available = current.rows.orEmpty().filter(UnsubscribeRecipient::selectable)
-        val selected = if (available.all { it.recipient in current.selected }) {
-            current.selected - available.map(UnsubscribeRecipient::recipient).toSet()
-        } else {
-            current.selected + available.asSequence().filterNot { it.recipient in current.selected }
-                .take(BULK_UNSUBSCRIBE_MAX - current.selected.size)
-                .associate { it.recipient to UnsubscribeSelection(it.address, it.mixedUse) }
+        if (current.eligibleCount > 0 && current.selected.size == current.eligibleCount) {
+            mutableState.update { it.copy(selected = emptyMap()) }
+            return
         }
-        mutableState.update { it.copy(selected = selected) }
+        operation {
+            val selection = repository.selectAll(sim)
+            if (selection.refreshed != null) {
+                resetPages()
+                if (state.value.open) observePage()
+            }
+            mutableState.update {
+                it.copy(summary = selection.refreshed ?: it.summary, selected = selection.recipients.associateBy { row -> row.recipient })
+            }
+            true
+        }
     }
 
     private fun start() {

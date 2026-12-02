@@ -40,6 +40,7 @@
 - Batch SMS recovery, retain interrupted work until storage is confirmed, and coalesce redundant retries.
 - Require explicit approval for each bulk unsubscribe batch. Persist each recipient and SIM before sending exactly `11`, wait for the SENT result, and space attempts by at least one second. Stop on platform restrictions, network rejection, or uncertainty. Keep delivery receipts separate from sender confirmation.
 - Use valid unsubscribe instructions across all incoming SMS. Keep ambiguous and alternative commands review-only, require individual approval for a different destination, and recheck the approved instruction before dispatch. Warn about mixed-use senders and deduplicate only within each approved batch.
+- Bulk Unsubscribe selects all eligible recipients for the chosen SIM across the completed scan. Page only the displayed rows, keep scan and selection totals separate from queue progress, and preserve the original service destination while using a separate key for deduplication.
 
 ## Verification and Git
 

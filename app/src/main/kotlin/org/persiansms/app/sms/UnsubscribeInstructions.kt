@@ -59,27 +59,33 @@ internal fun confirmsUnsubscribe(body: String): Boolean =
         confirmations.any { it.matches(line.trim()) }
     }
 
-internal fun unsubscribeAddress(raw: String): String? {
+internal fun unsubscribeAddress(raw: String): String? =
+    raw.trim().takeIf { unsubscribeDialAddress(raw) != null }
+
+internal fun unsubscribeDialAddress(raw: String): String? {
     if (raw.length !in 1..64) return null
     val address = normalizeUnsubscribeText(raw).text.trim()
     if (!phoneToken.matches(address)) return null
     val number = address.filter { it == '+' || it in '0'..'9' }
     val digits = number.removePrefix("+")
-    val international = digits.startsWith("00")
-    if (digits.toSet().size < 2) return null
+    if (digits.all { it == '0' } || (digits.length > 6 && digits.all { it == digits.first() })) return null
     return number.takeIf {
         when {
+            iranServiceNumber.matches(it) -> true
             it.startsWith("+") -> digits.length in 7..15 && digits.first() != '0'
-            international -> digits.length in 9..17 && digits[2] != '0'
+            it.startsWith("00") -> digits.length in 9..17 && digits[2] != '0'
             else -> digits.length in 4..15
         }
     }
 }
 
-internal fun unsubscribeRecipient(address: String): String = when {
-    internationalIranNumber.matches(address) -> "0" + address.takeLast(10)
-    address.startsWith("00") -> "+" + address.substring(2)
-    else -> address
+internal fun unsubscribeRecipient(address: String): String {
+    val number = unsubscribeDialAddress(address) ?: return address
+    return when {
+        internationalIranNumber.matches(number) -> "0" + number.takeLast(10)
+        number.startsWith("00") -> "+" + number.substring(2)
+        else -> number
+    }
 }
 
 internal fun unsubscribeSenderKey(address: String): String? =
@@ -87,7 +93,12 @@ internal fun unsubscribeSenderKey(address: String): String? =
         ?: address.takeIf { it.length in 1..64 }?.let { normalizeUnsubscribeText(it).text.trim() }
             ?.takeIf { it.isNotBlank() }?.let { "sender|$it" }
 
-private data class NormalizedUnsubscribeText(val text: String, val starts: List<Int>, val ends: List<Int>) {
+private data class NormalizedUnsubscribeText(
+    val original: String,
+    val text: String,
+    val starts: List<Int>,
+    val ends: List<Int>,
+) {
     fun originalSpan(start: Int, end: Int): IntRange = starts[start] until ends[end - 1]
 }
 
@@ -127,7 +138,7 @@ private fun normalizeUnsubscribeText(value: String): NormalizedUnsubscribeText {
         }
         offset = next
     }
-    return NormalizedUnsubscribeText(text.toString(), starts, ends)
+    return NormalizedUnsubscribeText(value, text.toString(), starts, ends)
 }
 
 private data class InstructionGrammar(
@@ -154,20 +165,23 @@ private fun parseInstruction(
     val after = input.substring(commandEnd, (commandEnd + 96).coerceAtMost(input.length))
     if (numericContinuation.containsMatchIn(after) || nonInstructionTail.containsMatchIn(after)) return null
 
-    val explicitBefore = if (grammar.commandGroup == 2) match.groups[1]?.value else null
+    val explicitBefore = if (grammar.commandGroup == 2) match.groups[1] else null
     val routeStart = if (grammar.reverse) match.range.last + 1 else commandEnd
     val routeTail = input.substring(routeStart, (routeStart + 192).coerceAtMost(input.length))
-    val explicitAfter = at(route, routeTail)?.value
-    val destinationText = explicitBefore ?: explicitAfter
-    val rawDestination = destinationText?.let {
-        at(route, it)?.groups?.get(1)?.value.orEmpty().trimEnd('.', ',', '،', ')', ']', '»', '"', '\'')
+    val explicitAfter = at(route, routeTail)
+    val destinationMatch = if (explicitBefore != null) at(route, explicitBefore.value) else explicitAfter
+    val destinationText = destinationMatch?.groups?.get(1)
+    val normalizedDestination = destinationText?.value.orEmpty().trimEnd('.', ',', '،', ')', ']', '»', '"', '\'')
+    val rawDestination = destinationText?.takeIf { normalizedDestination.isNotEmpty() }?.let {
+        val offset = (explicitBefore?.range?.first ?: routeStart) + it.range.first
+        normalized.original.substring(normalized.originalSpan(offset, offset + normalizedDestination.length))
     }
-    val saysSameSender = rawDestination != null && sameSender.matches(rawDestination)
-    val codeSuffix = if (!grammar.reverse && destinationText == null && command.all { it in '0'..'9' }) {
+    val saysSameSender = sameSender.matches(normalizedDestination)
+    val codeSuffix = if (!grammar.reverse && destinationMatch == null && command.all { it in '0'..'9' }) {
         at(domainSuffix, after)
     } else null
-    val commandTail = if (destinationText == null) at(replyAction, after) else null
-    if (!grammar.reverse && command.all { it in '0'..'9' } && destinationText == null &&
+    val commandTail = if (destinationMatch == null) at(replyAction, after) else null
+    if (!grammar.reverse && command.all { it in '0'..'9' } && destinationMatch == null &&
         codeSuffix == null && commandTail == null && after.firstOrNull()?.isLetterOrDigit() == true &&
         at(repeatedShorthand, after) == null
     ) return null
@@ -179,15 +193,16 @@ private fun parseInstruction(
     val labeledDestination = rawDestination?.takeUnless { saysSameSender }
     val target = if (labeledDestination == null) sender else unsubscribeAddress(labeledDestination)
     val crossDestination = target != null && target.let(::unsubscribeRecipient) != sender?.let(::unsubscribeRecipient)
-    val routeEnd = routeStart + explicitAfter.orEmpty().length
+    val routeEnd = routeStart + explicitAfter?.value.orEmpty().length
     val anchorEnd = maxOf(match.range.last + 1, routeEnd, commandEnd + (codeSuffix?.value ?: commandTail?.value).orEmpty().length)
     val localText = input.substring(start, (anchorEnd + 28).coerceAtMost(input.length))
     val issue = when {
         codeSuffix != null -> UnsubscribeIssue.UrlSuffix
         command != "11" -> UnsubscribeIssue.Alternative
-        explicitBefore != null && explicitAfter != null && explicitBefore != explicitAfter -> UnsubscribeIssue.Conflicting
-        target == null || destinationText != null && rawDestination.isNullOrBlank() ||
-            explicitAfter != null && at(continuedDestination, routeTail.substring(explicitAfter.length)) != null ->
+        explicitBefore != null && explicitAfter != null && explicitBefore.value != explicitAfter.value ->
+            UnsubscribeIssue.Conflicting
+        target == null || destinationMatch != null && rawDestination.isNullOrBlank() ||
+            explicitAfter != null && at(continuedDestination, routeTail.substring(explicitAfter.value.length)) != null ->
             UnsubscribeIssue.InvalidDestination
         negativeInstruction.containsMatchIn(localText) || (noReply && !crossDestination) -> UnsubscribeIssue.NoReply
         else -> null
@@ -197,7 +212,7 @@ private fun parseInstruction(
         command, labeledDestination, normalized.originalSpan(start, anchorEnd),
         when {
             ambiguous -> UnsubscribeConfidence.Ambiguous
-            grammar.action || commandTail != null || destinationText != null -> UnsubscribeConfidence.Explicit
+            grammar.action || commandTail != null || destinationMatch != null -> UnsubscribeConfidence.Explicit
             else -> UnsubscribeConfidence.Shorthand
         },
         ambiguous,
@@ -213,7 +228,8 @@ private fun parseInstruction(
 private fun at(pattern: Regex, input: String): MatchResult? = pattern.find(input)?.takeIf { it.range.first == 0 }
 
 private val internationalIranNumber = Regex("""(?:\+98|0098|98)[1-9][0-9]{9}""")
-private val phoneToken = Regex("""\+?[0-9]+(?:[ -][0-9]+)*""")
+private val iranServiceNumber = Regex("""(?:\+98|0098|98)?(?:1000|2000|3000|5000|9000)[0-9]{0,11}""")
+private val phoneToken = Regex("""\+?[0-9() -]+""")
 private const val edge = """(?<![\p{L}\p{N}/@])"""
 private const val gap = """[\s:=،؛;,.!؟?«»"'“”()\[\]*/#|‐-]{0,40}"""
 private const val contextGap = """[ :=،؛;,.«»"'()\[\]*/#|-]{0,24}"""
