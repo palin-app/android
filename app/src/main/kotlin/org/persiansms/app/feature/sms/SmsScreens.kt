@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -244,31 +245,11 @@ private fun ConversationList(
     onAction: (SmsAction) -> Unit,
 ) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var scanOpen by rememberSaveable { mutableStateOf(false) }
-    var adaptiveOpen by rememberSaveable { mutableStateOf(false) }
+    var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
-    val inboxMenu = when {
-        !spam -> menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
-        state.access.read -> listOf(
-            SmsMenuItem(if (state.spamByMessage) R.string.sms_spam_show_conversations else R.string.sms_spam_show_messages) {
-                onAction(SmsAction.ToggleSpamListMode)
-            },
-            SmsMenuItem(R.string.sms_scan_title) { scanOpen = true },
-            SmsMenuItem(R.string.sms_adaptive_title) { adaptiveOpen = true },
-            SmsMenuItem(R.string.sms_unsubscribe_title) { onAction(SmsAction.Unsubscribe.Open) },
-        )
-        else -> emptyList()
-    }
-    if (scanOpen && spam && state.access.read) {
-        SpamHistoryDialog(
-            spamScan, state.restoringSpamNotices, state.restoredSpamNoticeCount,
-            onDismiss = { scanOpen = false }, onAction = onAction,
-        )
-    }
-    if (adaptiveOpen && spam && state.access.read) {
-        AdaptiveSpamDialog(adaptiveSpam, state.adaptiveSpamBusy, onDismiss = { adaptiveOpen = false }, onAction = onAction)
-    }
+    val inboxMenu = if (spam) emptyList() else menu + SmsMenuItem(R.string.mms_title) { onAction(SmsAction.Media) }
     if (spam && state.unsubscribe.open) {
+        LaunchedEffect(Unit) { spamToolsPage = null }
         BulkUnsubscribeDialog(state, onAction)
     }
     val closeSearch = {
@@ -311,6 +292,7 @@ private fun ConversationList(
                     InboxToolbar(
                         state = state,
                         menu = inboxMenu,
+                        openSpamTools = if (spam) ({ spamToolsPage = SpamToolsPage.Menu }) else null,
                         searching = searching,
                         query = query,
                         focusSearch = searchOpen,
@@ -389,12 +371,18 @@ private fun ConversationList(
             }
         }
     }
+    if (spam && state.access.read && !state.unsubscribe.open) {
+        spamToolsPage?.let { page ->
+            SpamToolsSheet(page, state, spamScan, adaptiveSpam, { spamToolsPage = it }, onAction)
+        }
+    }
 }
 
 @Composable
 private fun InboxToolbar(
     state: SmsUiState,
     menu: List<SmsMenuItem>,
+    openSpamTools: (() -> Unit)?,
     searching: Boolean,
     query: String,
     focusSearch: Boolean,
@@ -429,7 +417,13 @@ private fun InboxToolbar(
                     if (searching) R.string.sms_close_search else R.string.sms_search,
                     onSearch,
                 )
-                if (menu.isNotEmpty()) SmsMenu(menu)
+                if (openSpamTools != null) {
+                    val focus = LocalFocusManager.current
+                    SmsIconButton(R.drawable.ic_more, R.string.sms_spam_tools, {
+                        focus.clearFocus()
+                        openSpamTools()
+                    })
+                } else if (menu.isNotEmpty()) SmsMenu(menu)
             }
         }
         if (searching) {
@@ -454,54 +448,46 @@ private fun SpamMessageListRow(
     onAction: (SmsAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = messageBubbleShape(leading = true)
+    val shape = MaterialTheme.shapes.large
     var menuOpen by remember(message.id) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = Space.tiny, vertical = Space.compact),
-        verticalArrangement = Arrangement.spacedBy(Space.small),
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = Space.small).clip(shape).combinedClickable(
+            onClickLabel = stringResource(R.string.sms_spam_open_conversation),
+            onLongClickLabel = stringResource(R.string.sms_message_actions),
+            onLongClick = { menuOpen = true },
+            onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
+        ),
+        shape = shape,
+        color = colors.surfaceContainer,
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.padding(start = Space.medium, end = Space.small, top = Space.tiny, bottom = Space.compact),
+            verticalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
-            SmsAvatar(contact, size = 28.dp)
-            SmsIdentity(contact, message.address, Modifier.weight(1f))
-            if (!message.read) {
-                val unread = pluralStringResource(R.plurals.sms_unread, 1, localizedNumber(1))
-                Box(
-                    Modifier.size(7.dp).background(colors.tertiary, CircleShape)
-                        .semantics { contentDescription = unread },
-                )
-            }
-            Text(
-                date,
-                modifier = Modifier.weight(0.55f, fill = false),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.tiny),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Surface(
-                modifier = Modifier.weight(0.78f, fill = false).heightIn(min = Space.touch).clip(shape).combinedClickable(
-                    onLongClickLabel = stringResource(R.string.sms_message_actions),
-                    onLongClick = { menuOpen = true },
-                    onClick = { onAction(SmsAction.OpenThread(message, fromSearch = true, spam = true)) },
-                ),
-                shape = shape,
-                color = colors.surfaceContainerHigh,
-                contentColor = colors.onSurface,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.small),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    SmsBubbleText(
-                        smsText(message.body, textCache, linkColor = colors.primary, activeLinks = false),
-                        textScale,
-                        Modifier.padding(horizontal = Space.medium, vertical = Space.compact),
+                SmsAvatar(contact, size = 36.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                    SmsIdentity(contact, message.address)
+                    val time = remember(message.date, clock) { clock.format(Date(message.date)) }
+                    Text(
+                        stringResource(R.string.sms_spam_message_timestamp, date, time),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
                     )
+                }
+                if (!message.read) {
+                    val unread = pluralStringResource(R.plurals.sms_unread, 1, localizedNumber(1))
+                    Box(
+                        Modifier.size(7.dp).background(colors.tertiary, CircleShape)
+                            .semantics { contentDescription = unread },
+                    )
+                }
+                Box {
+                    SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_not_spam)) },
@@ -515,7 +501,11 @@ private fun SpamMessageListRow(
                     }
                 }
             }
-            MessageStamp(message, clock, Modifier.weight(0.22f, fill = false))
+            SmsBubbleText(
+                smsText(message.body, textCache, linkColor = colors.primary, activeLinks = false),
+                textScale,
+                Modifier.padding(end = Space.small),
+            )
         }
     }
 }

@@ -62,7 +62,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         .catch { if (it is CancellationException) throw it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val adaptiveSpam = services.adaptiveSpam.state
-        .catch { if (it is CancellationException) throw it else alert(R.string.sms_storage_error) }
+        .catch {
+            if (it is CancellationException) throw it
+            mutableState.update { state -> state.copy(adaptiveSpamLoadFailed = true) }
+            alert(R.string.sms_storage_error)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val contacts = services.contacts
     private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
@@ -993,20 +997,24 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun changeSpamScan(pause: Boolean) {
-        if (!state.value.access.read || state.value.restoringSpamNotices) return
+        val snapshot = state.value
+        if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScanUpdating) return
+        mutableState.update { it.copy(spamScanUpdating = true, spamScanCommandFailed = false) }
         viewModelScope.launch {
             try {
                 if (pause) services.classification.stop(ScanStatus.PAUSED) else services.classification.start()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                alert(R.string.sms_scan_failed)
+                mutableState.update { it.copy(spamScanCommandFailed = true) }
+            } finally {
+                mutableState.update { it.copy(spamScanUpdating = false) }
             }
         }
     }
 
     private fun changeAdaptiveSpam(action: SmsAction.Adaptive) {
         if (state.value.adaptiveSpamBusy) return
-        mutableState.update { it.copy(adaptiveSpamBusy = true) }
+        mutableState.update { it.copy(adaptiveSpamBusy = true, adaptiveSpamActionFailed = false) }
         viewModelScope.launch {
             try {
                 val adaptive = services.adaptiveSpam
@@ -1020,7 +1028,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                alert(R.string.sms_storage_error)
+                mutableState.update { it.copy(adaptiveSpamActionFailed = true) }
             } finally {
                 mutableState.update { it.copy(adaptiveSpamBusy = false) }
             }
@@ -1029,15 +1037,19 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun restoreSpamNotices() {
         val snapshot = state.value
-        if (!snapshot.access.read || snapshot.restoringSpamNotices || spamScan.value?.status == ScanStatus.RUNNING) return
-        mutableState.update { it.copy(restoringSpamNotices = true, restoredSpamNoticeCount = null) }
+        if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScanUpdating ||
+            spamScan.value?.status == ScanStatus.RUNNING
+        ) return
+        mutableState.update {
+            it.copy(restoringSpamNotices = true, restoreSpamNoticesFailed = false, restoredSpamNoticeCount = null)
+        }
         viewModelScope.launch {
             try {
                 val count = services.classification.restoreTransactionNotices()
                 mutableState.update { it.copy(restoredSpamNoticeCount = count) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                alert(R.string.sms_spam_error)
+                mutableState.update { it.copy(restoreSpamNoticesFailed = true) }
             } finally {
                 mutableState.update { it.copy(restoringSpamNotices = false) }
             }
