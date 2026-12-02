@@ -122,7 +122,7 @@ import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.UnreadBadgeColor
+import org.persiansms.app.design.unreadBadgeColor
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.glassSurface
@@ -1179,14 +1179,14 @@ private fun ConversationRow(
                                         painterResource(R.drawable.ic_pin),
                                         stringResource(R.string.sms_inbox_pinned),
                                         modifier = Modifier.size(16.dp),
-                                        tint = colors.onSurfaceVariant,
+                                        tint = if (LocalAppDarkTheme.current) colors.onSurfaceVariant else Color(0xFF8C8C91),
                                     )
                                 }
                                 if (conversation.unread > 0) {
                                     val number = localizedNumber(conversation.unread)
                                     val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
                                     Surface(
-                                        color = UnreadBadgeColor,
+                                        color = unreadBadgeColor(),
                                         contentColor = Color.White,
                                         shape = CircleShape,
                                     ) {

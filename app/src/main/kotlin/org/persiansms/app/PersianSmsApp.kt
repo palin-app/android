@@ -74,7 +74,7 @@ import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.BrandLockup
-import org.persiansms.app.design.UnreadBadgeColor
+import org.persiansms.app.design.unreadBadgeColor
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
@@ -450,7 +450,7 @@ private fun InboxUnreadBadge(count: Int) {
     val label = if (overflow) stringResource(R.string.sms_unread_badge_more, number)
     else pluralStringResource(R.plurals.sms_unread, count, number)
     Badge(
-        containerColor = UnreadBadgeColor,
+        containerColor = unreadBadgeColor(),
         contentColor = Color.White,
     ) {
         Text(

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.sms.SmsContact
 
 @Composable
@@ -101,16 +102,22 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
             contentScale = ContentScale.Crop,
         )
     } else {
+        val colors = MaterialTheme.colorScheme
+        val dark = LocalAppDarkTheme.current
         Surface(
             modifier = Modifier.size(size),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = if (dark) colors.secondaryContainer else colors.surfaceContainerHigh,
+            contentColor = colors.onSecondaryContainer,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val initial = name.firstOrNull(Char::isLetter)
                 if (initial == null) {
-                    Icon(painterResource(R.drawable.ic_person), contentDescription = null)
+                    Icon(
+                        painterResource(R.drawable.ic_person),
+                        contentDescription = null,
+                        tint = if (dark) colors.onSecondaryContainer else Color(0xFFAFAFB0),
+                    )
                 } else {
                     Text(initial.uppercase(), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }

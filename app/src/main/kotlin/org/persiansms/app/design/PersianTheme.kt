@@ -60,7 +60,8 @@ internal val vazirmatn = FontFamily(
 internal val LocalAppLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDateLocale = staticCompositionLocalOf { Locale.ENGLISH }
 internal val LocalAppDarkTheme = staticCompositionLocalOf { false }
-internal val UnreadBadgeColor = Color(0xFFC44E1E)
+@Composable
+internal fun unreadBadgeColor() = if (LocalAppDarkTheme.current) Color(0xFFC44E1E) else Color(0xFFE65B17)
 private val persianDateLocale = Locale.forLanguageTag("fa-IR-u-ca-persian")
 
 internal data class ChatPalette(
@@ -130,7 +131,7 @@ private fun typography(locale: Locale, isRtl: Boolean): Typography {
 private val light = lightColorScheme(
     primary = Color(0xFF343438),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD9D9DD),
+    primaryContainer = Color(0xFFDDDDE0),
     onPrimaryContainer = Color(0xFF202023),
     inversePrimary = Color(0xFFE2E2E4),
     secondary = Color(0xFF58585F),
@@ -139,14 +140,14 @@ private val light = lightColorScheme(
     onSecondaryContainer = Color(0xFF48484E),
     tertiary = Color(0xFF505056),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE2E2E6),
-    onTertiaryContainer = Color(0xFF28282C),
-    background = Color(0xFFEFEFF0),
-    onBackground = Color(0xFF202023),
-    surface = Color(0xFFF8F8FA),
-    onSurface = Color(0xFF202023),
+    tertiaryContainer = Color(0xFFE4E4E7),
+    onTertiaryContainer = Color(0xFF08080A),
+    background = Color(0xFFF1F1F3),
+    onBackground = Color(0xFF08080A),
+    surface = Color(0xFFFCFCFF),
+    onSurface = Color(0xFF08080A),
     surfaceVariant = Color(0xFFE2E2E6),
-    onSurfaceVariant = Color(0xFF63636A),
+    onSurfaceVariant = Color(0xFF707076),
     surfaceTint = Color(0xFF343438),
     inverseSurface = Color(0xFF303033),
     inverseOnSurface = Color(0xFFF2F2F4),
@@ -154,15 +155,15 @@ private val light = lightColorScheme(
     onError = Color.White,
     errorContainer = Color(0xFFFFDADD),
     onErrorContainer = Color(0xFF61121F),
-    surfaceBright = Color(0xFFFBFBFC),
+    surfaceBright = Color(0xFFFCFCFF),
     surfaceDim = Color(0xFFDADADD),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8F8FA),
+    surfaceContainerLow = Color(0xFFFCFCFF),
     surfaceContainer = Color(0xFFF2F2F4),
-    surfaceContainerHigh = Color(0xFFE5E5E8),
+    surfaceContainerHigh = Color(0xFFE8E8EB),
     surfaceContainerHighest = Color(0xFFDADADD),
     outline = Color(0xFF74747B),
-    outlineVariant = Color(0xFFD9D9DE),
+    outlineVariant = Color(0xFFE8E8EB),
 )
 
 private val dark = darkColorScheme(
