@@ -61,7 +61,11 @@ internal fun UnicodeTextField(
 
     val baseStyle = MaterialTheme.typography.bodyLarge
     val style = baseStyle.copy(
-        textDirection = if (kind == InputKind.Phone) TextDirection.Ltr else baseStyle.textDirection,
+        textDirection = when {
+            kind == InputKind.Phone -> TextDirection.Ltr
+            kind == InputKind.Search && current.text.isNotBlank() -> TextDirection.ContentOrLtr
+            else -> baseStyle.textDirection
+        },
         textAlign = if (kind == InputKind.Phone) TextAlign.Left else TextAlign.Start,
     )
     val options = when (kind) {
@@ -94,7 +98,9 @@ internal fun UnicodeTextField(
                     if (current.text.isEmpty()) {
                         Text(label, style = style, color = colors.onSurfaceVariant, maxLines = 1)
                     }
-                    input()
+                    Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) {
+                        input()
+                    }
                 }
             },
         )
