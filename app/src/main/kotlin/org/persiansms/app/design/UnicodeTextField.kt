@@ -1,7 +1,14 @@
 package org.persiansms.app.design
 
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -13,8 +20,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -38,6 +47,7 @@ internal fun UnicodeTextField(
     maxLines: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
     filled: Boolean = false,
+    compactSearch: Boolean = false,
     trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
 ) {
     var editing by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -62,6 +72,33 @@ internal fun UnicodeTextField(
     val edit: (TextFieldValue) -> Unit = { next ->
         editing = next
         if (next.text != value) onValueChange(next.text)
+    }
+    if (compactSearch) {
+        val colors = MaterialTheme.colorScheme
+        BasicTextField(
+            value = current,
+            onValueChange = edit,
+            modifier = modifier.semantics { contentDescription = label },
+            enabled = enabled,
+            textStyle = style.copy(color = colors.onSurface),
+            keyboardOptions = options,
+            singleLine = true,
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { input ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = Space.touch)
+                        .background(colors.surfaceContainerHigh, CircleShape)
+                        .padding(horizontal = Space.medium, vertical = Space.small),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (current.text.isEmpty()) {
+                        Text(label, style = style, color = colors.onSurfaceVariant, maxLines = 1)
+                    }
+                    input()
+                }
+            },
+        )
+        return
     }
     if (filled) {
         val colors = MaterialTheme.colorScheme

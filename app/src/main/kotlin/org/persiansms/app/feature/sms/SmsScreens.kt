@@ -604,7 +604,7 @@ private fun InboxToolbar(
                         1f to colors.background.copy(alpha = 0f),
                     )
                     onDrawBehind {
-                        if (!searching && pinnedProgress.value > 0f) {
+                        if (pinnedProgress.value > 0f) {
                             drawRect(gradient, alpha = pinnedProgress.value)
                         }
                     }
@@ -612,7 +612,7 @@ private fun InboxToolbar(
             )
         }
         Column(
-            Modifier.fillMaxWidth().background(if (spam || searching) colors.background else Color.Transparent)
+            Modifier.fillMaxWidth().background(if (spam) colors.background else Color.Transparent)
                 .padding(bottom = Space.small)
                 .animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)),
             verticalArrangement = Arrangement.spacedBy(Space.small),
@@ -690,8 +690,17 @@ private fun InboxToolbar(
             }
             if (searching) {
                 val focus = remember { FocusRequester() }
-                MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
-                InlineLoadingProgress(updatingResults)
+                if (spam) {
+                    MessageSearchField(query, onAction, filled = true, modifier = Modifier.focusRequester(focus))
+                    InlineLoadingProgress(updatingResults)
+                } else {
+                    Box(Modifier.fillMaxWidth().clip(CircleShape)) {
+                        MessageSearchField(
+                            query, onAction, modifier = Modifier.focusRequester(focus), compact = true,
+                        )
+                        InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
+                    }
+                }
                 LaunchedEffect(focusSearch) {
                     if (focusSearch) focus.requestFocus()
                 }
@@ -1187,6 +1196,7 @@ internal fun MessageSearchField(
     filled: Boolean = false,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     UnicodeTextField(
         value = query,
@@ -1195,6 +1205,7 @@ internal fun MessageSearchField(
         modifier = modifier.fillMaxWidth(),
         kind = InputKind.Search,
         filled = filled,
+        compactSearch = compact,
         trailingIcon = if (onClose == null) null else {
             { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }
         },
