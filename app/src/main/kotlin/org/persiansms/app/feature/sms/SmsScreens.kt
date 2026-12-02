@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -282,7 +284,7 @@ internal fun SmsInboxScreen(
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
                 AnimatedVisibility(
                     visible = showCompose,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = actionsBottom),
+                    modifier = Modifier.align(AbsoluteAlignment.BottomRight).absolutePadding(right = 14.dp, bottom = actionsBottom),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {

@@ -197,20 +197,22 @@ internal class SmsProvider(context: Context) {
     }
 
     suspend fun unreadWindow(
-        threads: List<Long>,
+        threads: List<Long>?,
         subscriptionId: Int?,
         afterId: Long,
         limit: Int,
         throughId: Long = Long.MAX_VALUE,
         includeOutgoing: Boolean = false,
     ): List<UnreadSms> {
-        if (threads.isEmpty()) return emptyList()
+        if (threads?.isEmpty() == true) return emptyList()
         val sim = if (subscriptionId == null) "" else " AND ${Columns.SUBSCRIPTION_ID}=?"
         val inbox = if (includeOutgoing) "" else " AND ${Columns.TYPE}=${Columns.MESSAGE_TYPE_INBOX}"
+        val scope = if (threads == null) "${Columns.THREAD_ID}>0"
+        else inClause(Columns.THREAD_ID, threads.size)
         val where = "${Columns.READ}=0 AND ${BaseColumns._ID}>? AND ${BaseColumns._ID}<=? AND " +
-            "${Columns.THREAD_ID} IN (${threads.joinToString(",") { "?" }})$inbox$sim"
+            "$scope$inbox$sim"
         val args = listOf(afterId.toString(), throughId.toString()) +
-            threads.map(Long::toString) + listOfNotNull(subscriptionId?.toString())
+            threads.orEmpty().map(Long::toString) + listOfNotNull(subscriptionId?.toString())
         return queryWindow(
             arrayOf(BaseColumns._ID, Columns.THREAD_ID), where, args, "${BaseColumns._ID} ASC", limit,
             ordered = { rows ->

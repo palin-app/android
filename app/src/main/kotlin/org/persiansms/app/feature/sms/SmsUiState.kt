@@ -56,6 +56,7 @@ internal data class SmsUiState(
     val inboxPreferences: InboxPreferences? = null,
     val folderPicker: FolderPicker? = null,
     val dailyInbox: DailyInboxSummary? = null,
+    val inboxUnread: Int = 0,
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
     val inboxActionRunning: Boolean = false,

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -42,6 +43,7 @@ import org.persiansms.app.data.sms.ArchivedPosition
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
+internal const val MAX_INBOX_UNREAD_BADGE = 999
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SmsServices private constructor(context: Context) {
@@ -145,6 +147,34 @@ internal class SmsServices private constructor(context: Context) {
             }
             .onStart { emit(DailyInboxSummary(day.start)) }
             .distinctUntilChanged()
+    }
+
+    fun inboxUnreadCounts() = messageChanges.conflate().map {
+        try {
+            countInboxUnread()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            null
+        }
+    }.filterNotNull().distinctUntilChanged()
+
+    private suspend fun countInboxUnread(): Int = withContext(Dispatchers.IO) {
+        val through = provider.latestSmsId()
+        var after = 0L
+        var count = 0
+        while (after < through && count <= MAX_INBOX_UNREAD_BADGE) {
+            val rows = classificationLock.withLock {
+                val batch = provider.unreadWindow(null, null, after, 100, through)
+                if (batch.isNotEmpty()) {
+                    val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+                    count += batch.count { it.id !in archived }
+                }
+                batch
+            }
+            if (rows.isEmpty()) break
+            after = rows.last().id
+        }
+        count.coerceAtMost(MAX_INBOX_UNREAD_BADGE + 1)
     }
 
     private suspend fun countIncoming(day: InboxDay): DailyInboxCounts = withContext(Dispatchers.IO) {

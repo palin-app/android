@@ -75,7 +75,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
     private var surface = SmsSurface.Other
     private var foreground = false
-    private val inboxVisible = MutableStateFlow(false)
+    private val foregroundSurface = MutableStateFlow(SmsSurface.Other)
     private var pendingRecovery: Job? = null
     private var contactLoad: Job? = null
     private var simLoad: Job? = null
@@ -209,6 +209,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         watchThreadReplies()
         watchDailyInbox()
+        watchInboxUnread()
         observeThreadPreferences()
         viewModelScope.launch {
             services.settings.inboxPreferences
@@ -249,7 +250,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     fun setForeground(active: Boolean) {
         foreground = active
-        inboxVisible.value = active && surface == SmsSurface.Inbox
+        foregroundSurface.value = if (active) surface else SmsSurface.Other
         if (active) {
             contacts.invalidate()
             refreshAccess()
@@ -272,6 +273,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 simsLoaded = !access.sims || old.sims && current.simsLoaded,
                 sims = current.sims.takeIf { access.sims }.orEmpty(),
                 dailyInbox = current.dailyInbox.takeIf { access.read },
+                inboxUnread = if (access.read) current.inboxUnread else 0,
                 folderPicker = current.folderPicker.takeIf { access.read },
                 inboxSelection = current.inboxSelection.takeIf { access.read }.orEmpty(),
                 inboxDelete = current.inboxDelete.takeIf { access.read && access.held }.orEmpty(),
@@ -373,7 +375,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.SurfaceShown -> {
                 if (surface != action.surface) {
                     surface = action.surface
-                    inboxVisible.value = foreground && surface == SmsSurface.Inbox
+                    foregroundSurface.value = if (foreground) surface else SmsSurface.Other
                     clearInboxSelection()
                     if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null) }
                     if (surface == SmsSurface.Contacts) refreshRecipients()
@@ -1141,7 +1143,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun watchDailyInbox() = viewModelScope.launch {
         state.map { it.access.read && it.route == SmsRoute.Inbox }
             .distinctUntilChanged()
-            .combine(inboxVisible) { canReadInbox, visible -> canReadInbox && visible }
+            .combine(foregroundSurface) { canReadInbox, visible -> canReadInbox && visible == SmsSurface.Inbox }
             .distinctUntilChanged()
             .collectLatest { visible ->
                 if (!visible) return@collectLatest
@@ -1153,6 +1155,21 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             current.copy(dailyInbox = summary)
                         }
                     }
+                }
+            }
+    }
+
+    private fun watchInboxUnread() = viewModelScope.launch {
+        state.map { it.access.read && it.route == SmsRoute.Inbox }
+            .distinctUntilChanged()
+            .combine(foregroundSurface) { canReadInbox, visible ->
+                canReadInbox && (visible == SmsSurface.Inbox || visible == SmsSurface.Contacts)
+            }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (!visible) return@collectLatest
+                services.inboxUnreadCounts().collect { unread ->
+                    mutableState.update { if (it.access.read) it.copy(inboxUnread = unread) else it }
                 }
             }
     }

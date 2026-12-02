@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,8 +29,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -51,10 +55,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.data.AppLanguage
@@ -65,6 +73,7 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.DarkUnreadBadge
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
@@ -82,6 +91,8 @@ import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsSettings
 import org.persiansms.app.feature.sms.SmsSurface
 import org.persiansms.app.feature.sms.SmsUiState
+import org.persiansms.app.feature.sms.localizedNumber
+import org.persiansms.app.sms.MAX_INBOX_UNREAD_BADGE
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
@@ -348,6 +359,7 @@ private fun AppShell(
                 )
                 BottomNavigation(
                     visibleDestination,
+                    smsState.inboxUnread,
                     Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).onSizeChanged {
                         navigationHeight = with(density) { it.height.toDp() }
                     },
@@ -358,34 +370,33 @@ private fun AppShell(
 }
 
 @Composable
-private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect: (Destination) -> Unit) {
+private fun BottomNavigation(selected: Destination, unread: Int, modifier: Modifier, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = LocalAppDarkTheme.current
-    val shape = RoundedCornerShape(16.dp)
-    val barShape = MaterialTheme.shapes.large
-    val glass = if (dark) Modifier.glassSurface(barShape, colors.surfaceContainer) else Modifier
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val glass = if (dark) Modifier.glassSurface(CircleShape, colors.surfaceContainer) else Modifier
     Surface(
-        modifier = modifier.widthIn(max = 420.dp).fillMaxWidth()
+        modifier = modifier.widthIn(max = 240.dp * fontScale).fillMaxWidth()
             .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
             .then(glass),
         color = if (dark) Color.Transparent else colors.surfaceContainer.copy(alpha = 0.90f),
-        shape = barShape,
+        shape = CircleShape,
     ) {
         Row(
-            Modifier.selectableGroup().padding(Space.tiny),
+            Modifier.selectableGroup().padding(Space.tiny).height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Space.tiny),
         ) {
             mainDestinations.forEach { destination ->
                 val active = selected == destination
                 val indicator by animateColorAsState(
-                    if (active) colors.primaryContainer.copy(alpha = 0.90f) else Color.Transparent,
+                    if (active) colors.primaryContainer.copy(alpha = if (dark) 0.68f else 0.90f) else Color.Transparent,
                     tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
                     label = "tab indicator",
                 )
                 Surface(
-                    modifier = Modifier.weight(1f).clip(shape)
+                    modifier = Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(destination) }),
-                    shape = shape,
+                    shape = CircleShape,
                     color = indicator,
                     contentColor = when {
                         active -> colors.onPrimaryContainer
@@ -393,17 +404,47 @@ private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect
                         else -> colors.onSurfaceVariant
                     },
                 ) {
-                    Row(
-                        Modifier.heightIn(min = Space.touch).padding(horizontal = Space.small, vertical = Space.tiny),
-                        horizontalArrangement = Arrangement.spacedBy(Space.small, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        Modifier.heightIn(min = Space.touch).padding(horizontal = Space.tiny, vertical = Space.tiny),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        AppIcon(destination.icon)
-                        DestinationLabel(destination)
+                        when (destination) {
+                            Destination.Inbox -> BadgedBox(badge = {
+                                if (unread > 0) InboxUnreadBadge(unread, dark)
+                            }) { AppIcon(R.drawable.ic_chat_tab) }
+                            else -> AppIcon(R.drawable.ic_person)
+                        }
+                        Text(
+                            stringResource(destination.title),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InboxUnreadBadge(count: Int, dark: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val limit = MAX_INBOX_UNREAD_BADGE
+    val number = localizedNumber(minOf(count, limit))
+    val overflow = count > limit
+    val label = if (overflow) stringResource(R.string.sms_unread_badge_more, number)
+    else pluralStringResource(R.plurals.sms_unread, count, number)
+    Badge(
+        containerColor = if (dark) DarkUnreadBadge else colors.tertiaryContainer,
+        contentColor = if (dark) Color.White else colors.onTertiaryContainer,
+    ) {
+        Text(
+            if (overflow) stringResource(R.string.sms_unread_badge_overflow, number) else number,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = label },
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 
