@@ -124,8 +124,8 @@ private enum class HomeItem(
     val destination: Destination? = null,
 ) {
     Inbox(R.string.tab_inbox, R.drawable.ic_inbox, R.drawable.ic_chat_tab, Destination.Inbox),
-    Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
     Spam(R.string.tab_spam, R.drawable.ic_spam, R.drawable.ic_spam, Destination.Spam),
+    Contacts(R.string.tab_contacts, R.drawable.ic_people, R.drawable.ic_person),
 }
 
 private val menuDestinations = listOf(Destination.Spam, Destination.Settings)
