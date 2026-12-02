@@ -95,9 +95,18 @@ class SmsRegressionInstrumentation : Instrumentation() {
             dao.saveCandidates(listOf(1 to "1000", 2 to "1000", 1 to "2000").map { (sim, key) ->
                 UnsubscribeCandidate(sim, key, key, 1, key, key, key, 1, 1, 0, 4, "bulk")
             })
-            dao.excludeNonPromotionalCandidates()
             dao.recommendPromotionalCandidates()
             check(dao.selectionCatalog().map { it.sourceSim to it.recommended } == listOf(1 to false, 2 to true))
+            dao.saveProviderSend(2, "1000", 40)
+            dao.saveProviderSend(2, "1000", 39)
+            check(dao.unsubscribeBoundary(2, "1000") == 40L)
+            check(dao.unsubscribeBoundary(1, "1000") == null)
+            for (date in listOf(39L, 40L)) {
+                dao.saveSenderEvidence(listOf(UnsubscribeSenderEvidence(2, "1000", true, false, date)))
+                check(dao.selectionCatalog().none { it.sourceSim == 2 })
+            }
+            dao.saveSenderEvidence(listOf(UnsubscribeSenderEvidence(2, "1000", true, false, 41)))
+            check(dao.selectionCatalog().any { it.sourceSim == 2 && it.recommended })
             dao.saveBatch(UnsubscribeBatch(token = "fixture", total = 2))
             dao.addAttempts((1..2).map { UnsubscribeAttempt("attempt-$it", "fixture", it, "1000", "1000", 1, it) })
             check(dao.begin("attempt-1", 10, 4) == 1)

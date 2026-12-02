@@ -80,9 +80,13 @@ internal class BulkUnsubscribeRepository(
     private val dao = database.bulkUnsubscribe()
     private val control = Mutex()
     private val scanLock = Mutex()
+    private val outgoingLock = Mutex()
     private val execution = Mutex()
     private var recovered = false
     private var scannedThrough: Long? = null
+    private var outgoingCheckedAt: Long? = null
+    private var scanSummary = UnsubscribeScanSummary(0, 0, 0)
+    private val rawSenders = hashSetOf<String>()
 
     val progress = dao.progress().distinctUntilChanged()
 
@@ -97,6 +101,9 @@ internal class BulkUnsubscribeRepository(
 
     suspend fun selectionCatalog() = dao.selectionCatalog()
 
+    val catalogChanges = dao.observeSelectionCatalog().distinctUntilChanged()
+    val historyChanges = provider.changes()
+
     suspend fun scan() = withContext(Dispatchers.IO) {
         control.withLock { recoverLocked() }
         scanLock.withLock { scanLocked() }
@@ -104,7 +111,7 @@ internal class BulkUnsubscribeRepository(
 
     suspend fun selectAll() = withContext(Dispatchers.IO) {
         scanLock.withLock {
-            val refreshed = if (scannedThrough != provider.latestIncomingId()) scanLocked() else null
+            val refreshed = refreshLocked()
             UnsubscribeSelectAll(dao.selectionCatalog(), refreshed)
         }
     }
@@ -112,16 +119,36 @@ internal class BulkUnsubscribeRepository(
     private suspend fun scanLocked(): UnsubscribeScanSummary {
         scannedThrough = null
         check(access.snapshot().read)
-        val through = provider.latestIncomingId()
+        refreshProviderSends(full = true)
+        rawSenders.clear()
+        scanSummary = UnsubscribeScanSummary(0, 0, 0)
         database.withTransaction {
             dao.clearCandidates()
             dao.clearMatches()
             dao.clearSenderEvidence()
         }
-        val rawSenders = hashSetOf<String>()
-        var scanned = 0
-        var matching = 0
-        var after = 0L
+        return extendScan(0, provider.latestIncomingId())
+    }
+
+    suspend fun refreshHistory(): UnsubscribeScanSummary? = withContext(Dispatchers.IO) {
+        scanLock.withLock { refreshLocked() }
+    }
+
+    private suspend fun refreshLocked(): UnsubscribeScanSummary? {
+        val after = scannedThrough ?: return null
+        refreshProviderSends()
+        val through = provider.latestIncomingId()
+        return when {
+            through > after -> extendScan(after, through)
+            through < after -> scanLocked()
+            else -> null
+        }
+    }
+
+    private suspend fun extendScan(from: Long, through: Long): UnsubscribeScanSummary {
+        var after = from
+        var scanned = scanSummary.scanned
+        var matching = scanSummary.matching
         while (after < through) {
             val page = provider.incomingScanPage(after, through, SCAN_PAGE, includeSim = true)
             if (page.isEmpty()) {
@@ -131,14 +158,34 @@ internal class BulkUnsubscribeRepository(
             matching += savePage(page, rawSenders)
             scanned += page.size
             after = page.last().id
+            scannedThrough = after
+            scanSummary = UnsubscribeScanSummary(scanned, matching, rawSenders.size)
         }
-        database.withTransaction {
-            dao.excludeNonPromotionalCandidates()
-            dao.removeExcludedMatches()
-            dao.recommendPromotionalCandidates()
-        }
+        dao.recommendPromotionalCandidates()
         scannedThrough = through
-        return UnsubscribeScanSummary(scanned, matching, rawSenders.size)
+        return scanSummary
+    }
+
+    private suspend fun refreshProviderSends(full: Boolean = false) = outgoingLock.withLock {
+        val now = System.currentTimeMillis()
+        val checked = outgoingCheckedAt
+        var cursor = SmsKey(if (full || checked == null) 0 else (checked - PROVIDER_OVERLAP).coerceAtLeast(0), 0)
+        if (full || checked == null) dao.clearProviderSends()
+        while (true) {
+            val page = provider.sentUnsubscribePage(cursor, SCAN_PAGE)
+            if (page.isEmpty()) break
+            database.withTransaction {
+                for (row in page) {
+                    val address = unsubscribeAddress(row.address) ?: continue
+                    dao.saveProviderSend(row.sim ?: -1, unsubscribeRecipient(address), row.date)
+                }
+            }
+            val last = page.last()
+            val next = SmsKey(last.date, last.id)
+            check(next.date > cursor.date || next.date == cursor.date && next.id > cursor.id)
+            cursor = next
+        }
+        outgoingCheckedAt = now
     }
 
     suspend fun previews(matches: List<UnsubscribeMatch>): Map<UnsubscribeMatch, UnsubscribeMessage> =
@@ -204,6 +251,13 @@ internal class BulkUnsubscribeRepository(
                     }
                 ) {
                     return@withContext false
+                }
+                refreshProviderSends()
+                for (candidate in approved) {
+                    val approval = bySource.getValue(UnsubscribeSource(candidate.sim, candidate.recipient))
+                    if (!hasNewPromotion(approval.sim.id, candidate.destinationKey ?: return@withContext false, candidate.sourceKey)) {
+                        return@withContext false
+                    }
                 }
                 val token = UUID.randomUUID().toString()
                 withContext(NonCancellable) {
@@ -289,7 +343,8 @@ internal class BulkUnsubscribeRepository(
         for (row in page) {
             val source = unsubscribeSenderKey(row.address).orEmpty()
             val sim = row.sim ?: -1
-            if (source.isNotEmpty()) {
+            val confirmation = confirmsUnsubscribe(row.body)
+            if (source.isNotEmpty() && !confirmation) {
                 val key = UnsubscribeSource(sim, source)
                 val prior = evidence[key]
                 val decision = OfflineMessageClassifier.classifyOrNull(row.body, row.address)
@@ -299,9 +354,10 @@ internal class BulkUnsubscribeRepository(
                     promotional = prior?.promotional == true || promotional ||
                         decision?.classification == Classification.MIXED_SERVICE_PROMOTION,
                     other = prior?.other == true || !promotional,
+                    latestPromotion = if (promotional) maxOf(row.date, prior?.latestPromotion ?: 0) else prior?.latestPromotion,
                 )
             }
-            if (row.sim != null && confirmsUnsubscribe(row.body)) {
+            if (row.sim != null && confirmation) {
                 unsubscribeAddress(row.address)?.let { confirmations += row to unsubscribeRecipient(it) }
             }
             val instructions = unsubscribeInstructions(row.body, row.address)
@@ -318,7 +374,11 @@ internal class BulkUnsubscribeRepository(
                 val previous = dao.senderEvidence(sim, keys).associateBy(UnsubscribeSenderEvidence::recipient)
                 dao.saveSenderEvidence(rows.map { row ->
                     val prior = previous[row.recipient]
-                    row.copy(promotional = row.promotional || prior?.promotional == true, other = row.other || prior?.other == true)
+                    row.copy(
+                        promotional = row.promotional || prior?.promotional == true,
+                        other = row.other || prior?.other == true,
+                        latestPromotion = listOfNotNull(row.latestPromotion, prior?.latestPromotion).maxOrNull(),
+                    )
                 })
             }
             if (matches.isNotEmpty()) {
@@ -431,7 +491,27 @@ internal class BulkUnsubscribeRepository(
             unsubscribeSenderKey(source.address).orEmpty() != attempt.sourceKey ||
             !matchesApproval(source, attempt.kind, dialAddress)
         ) return null
+        refreshProviderSends()
+        if (!hasNewPromotion(attempt.sim, attempt.recipient, attempt.sourceKey.orEmpty())) return null
         return provider.latestIncomingId()
+    }
+
+    private suspend fun hasNewPromotion(sim: Int, recipient: String, source: String): Boolean {
+        val boundary = dao.unsubscribeBoundary(sim, recipient) ?: return true
+        var cursor = SmsKey(boundary, Long.MAX_VALUE)
+        while (true) {
+            val page = provider.incomingUnsubscribePage(sim, cursor, SCAN_PAGE)
+            if (page.isEmpty()) return false
+            if (page.any { row ->
+                    unsubscribeSenderKey(row.address) == source && !confirmsUnsubscribe(row.body) &&
+                        OfflineMessageClassifier.classifyOrNull(row.body, row.address)?.archive == true
+                }
+            ) return true
+            val last = page.last()
+            val next = SmsKey(last.date, last.id)
+            check(next.date > cursor.date || next.date == cursor.date && next.id > cursor.id)
+            cursor = next
+        }
     }
 
     private suspend fun sourceMessage(id: Long): ScanSms? =
@@ -474,6 +554,7 @@ internal class BulkUnsubscribeRepository(
 
     private companion object {
         const val SCAN_PAGE = 128
+        const val PROVIDER_OVERLAP = 120_000L
         const val HISTORY_PAGE = 20
         const val APPROVAL_PAGE = 200
         const val SEND_INTERVAL = 1_000L

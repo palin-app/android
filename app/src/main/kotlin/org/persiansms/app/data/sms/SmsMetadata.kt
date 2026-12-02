@@ -326,9 +326,10 @@ internal abstract class SmsMetadataDao {
         UnsubscribeAttempt::class,
         UnsubscribeBatch::class,
         UnsubscribeSenderEvidence::class,
+        UnsubscribeProviderSend::class,
     ],
-    views = [SmsReview::class],
-    version = 12,
+    views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
+    version = 13,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -341,7 +342,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         fun open(context: Context): SmsMetadataDatabase =
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -553,6 +554,18 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                             SELECT 1 FROM unsubscribe_attempts WHERE batch = token AND state = 'sending'
                         )""",
                 )
+            }
+        }
+
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE unsubscribe_sender_evidence ADD COLUMN latestPromotion INTEGER")
+                db.execSQL("ALTER TABLE unsubscribe_attempts ADD COLUMN sentAt INTEGER")
+                db.execSQL(
+                    """CREATE TABLE unsubscribe_provider_sends (sim INTEGER NOT NULL, recipient TEXT NOT NULL,
+                        date INTEGER NOT NULL, PRIMARY KEY (sim, recipient))""",
+                )
+                db.execSQL("CREATE VIEW unsubscribe_eligible_candidates AS $UNSUBSCRIBE_ELIGIBLE_QUERY")
             }
         }
     }

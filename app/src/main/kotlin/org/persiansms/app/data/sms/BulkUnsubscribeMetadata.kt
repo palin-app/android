@@ -1,6 +1,7 @@
 package org.persiansms.app.data.sms
 
 import androidx.room.Dao
+import androidx.room.DatabaseView
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
@@ -46,7 +47,31 @@ internal data class UnsubscribeSenderEvidence(
     val recipient: String,
     val promotional: Boolean,
     val other: Boolean,
+    val latestPromotion: Long? = null,
 )
+
+@Entity(tableName = "unsubscribe_provider_sends", primaryKeys = ["sim", "recipient"])
+internal data class UnsubscribeProviderSend(val sim: Int, val recipient: String, val date: Long)
+
+private const val UNSUBSCRIBE_BOUNDARY = """SELECT MAX(date) FROM (
+    SELECT MAX(date) AS date FROM unsubscribe_provider_sends WHERE recipient = :recipient AND sim IN (:sim, -1)
+    UNION ALL SELECT MAX(COALESCE(sentAt, startedAt)) FROM unsubscribe_attempts
+      WHERE recipient = :recipient AND sim IN (:sim, -1) AND state IN ('sent', 'uncertain', 'sending')
+)"""
+
+internal const val UNSUBSCRIBE_ELIGIBLE_QUERY =
+    "SELECT c.* FROM unsubscribe_candidates c JOIN unsubscribe_sender_evidence e ON e.sim = c.sim AND e.recipient = c.sourceKey " +
+        "WHERE e.promotional = 1 AND (c.destinationKey IS NULL OR COALESCE(e.latestPromotion, -1) > COALESCE((" +
+        "SELECT MAX(p.date) FROM unsubscribe_provider_sends p WHERE p.recipient = c.destinationKey AND p.sim IN (c.sim, -1)), -2)) " +
+        "AND (c.destinationKey IS NULL OR COALESCE(e.latestPromotion, -1) > COALESCE((" +
+        "SELECT MAX(COALESCE(a.sentAt, a.startedAt)) FROM unsubscribe_attempts a WHERE a.recipient = c.destinationKey " +
+        "AND a.sim IN (c.sim, -1) AND a.state IN ('sent', 'uncertain', 'sending')), -2))"
+
+@DatabaseView(
+    UNSUBSCRIBE_ELIGIBLE_QUERY,
+    viewName = "unsubscribe_eligible_candidates",
+)
+internal data class UnsubscribeEligibleCandidate(@androidx.room.Embedded val candidate: UnsubscribeCandidate)
 
 @Entity(
     tableName = "unsubscribe_attempts",
@@ -67,6 +92,7 @@ internal data class UnsubscribeAttempt(
     val sourceSim: Int,
     val state: String = "pending",
     val startedAt: Long? = null,
+    val sentAt: Long? = null,
     val incomingThrough: Long? = null,
     val sentResult: Int? = null,
     val delivered: Boolean? = null,
@@ -148,6 +174,10 @@ internal data class UnsubscribeSelection(
 
 internal data class UnsubscribeRecipientCount(val sourceSim: Int, val kind: String, val total: Int)
 
+private const val SELECTION_CATALOG =
+    """SELECT sim AS sourceSim, recipient, destinationKey, address, recommended, kind FROM unsubscribe_eligible_candidates
+        WHERE kind IN ('bulk', 'individual') AND destinationKey IS NOT NULL ORDER BY sim, recipient"""
+
 @Dao
 internal abstract class BulkUnsubscribeDao {
     @Query("DELETE FROM unsubscribe_candidates")
@@ -175,38 +205,33 @@ internal abstract class BulkUnsubscribeDao {
     @Query("SELECT * FROM unsubscribe_sender_evidence WHERE sim = :sim AND recipient IN (:keys)")
     abstract suspend fun senderEvidence(sim: Int, keys: Set<String>): List<UnsubscribeSenderEvidence>
 
-    @Query(
-        """DELETE FROM unsubscribe_candidates WHERE NOT EXISTS (
-            SELECT 1 FROM unsubscribe_sender_evidence e
-            WHERE e.sim = unsubscribe_candidates.sim AND e.recipient = sourceKey AND e.promotional = 1
-        )""",
-    )
-    abstract suspend fun excludeNonPromotionalCandidates()
+    @Query("DELETE FROM unsubscribe_provider_sends")
+    abstract suspend fun clearProviderSends()
+
+    @Query("""INSERT OR REPLACE INTO unsubscribe_provider_sends (sim, recipient, date)
+        SELECT :sim, :recipient, :date WHERE NOT EXISTS (SELECT 1 FROM unsubscribe_provider_sends
+            WHERE sim = :sim AND recipient = :recipient AND date >= :date)""")
+    abstract suspend fun saveProviderSend(sim: Int, recipient: String, date: Long)
+
+    @Query(UNSUBSCRIBE_BOUNDARY)
+    abstract suspend fun unsubscribeBoundary(sim: Int, recipient: String): Long?
 
     @Query(
-        """DELETE FROM unsubscribe_matches WHERE NOT EXISTS (
-            SELECT 1 FROM unsubscribe_candidates c
-            WHERE c.sim = unsubscribe_matches.sim AND c.recipient = unsubscribe_matches.recipient
-        )""",
-    )
-    abstract suspend fun removeExcludedMatches()
-
-    @Query(
-        """UPDATE unsubscribe_candidates SET recommended = 1 WHERE kind = 'bulk' AND EXISTS (
+        """UPDATE unsubscribe_candidates SET recommended = CASE WHEN kind = 'bulk' AND EXISTS (
             SELECT 1 FROM unsubscribe_sender_evidence e WHERE e.sim = unsubscribe_candidates.sim
                 AND e.recipient = sourceKey AND e.promotional = 1 AND e.other = 0
-        )""",
+        ) THEN 1 ELSE 0 END""",
     )
     abstract suspend fun recommendPromotionalCandidates()
 
     @Query("SELECT * FROM unsubscribe_candidates WHERE sim = :sim AND recipient IN (:recipients) ORDER BY recipient")
     abstract suspend fun candidates(sim: Int, recipients: Set<String>): List<UnsubscribeCandidate>
 
-    @Query(
-        """SELECT sim AS sourceSim, recipient, destinationKey, address, recommended, kind FROM unsubscribe_candidates
-            WHERE kind IN ('bulk', 'individual') AND destinationKey IS NOT NULL ORDER BY sim, recipient""",
-    )
+    @Query(SELECTION_CATALOG)
     abstract suspend fun selectionCatalog(): List<UnsubscribeSelection>
+
+    @Query(SELECTION_CATALOG)
+    abstract fun observeSelectionCatalog(): Flow<List<UnsubscribeSelection>>
 
     @Query(
         """SELECT sourceSim, CASE priority WHEN 0 THEN 'bulk' WHEN 1 THEN 'individual' WHEN 2 THEN 'ambiguous'
@@ -214,7 +239,7 @@ internal abstract class BulkUnsubscribeDao {
             FROM (
                 SELECT c.sim AS sourceSim, MIN(CASE c.kind WHEN 'bulk' THEN 0 WHEN 'individual' THEN 1 WHEN 'ambiguous' THEN 2
                              WHEN 'no_reply' THEN 3 ELSE 4 END) AS priority
-                FROM unsubscribe_candidates c
+                FROM unsubscribe_eligible_candidates c
                 WHERE c.kind <> 'alternative'
                 GROUP BY c.sim, COALESCE(c.destinationKey, NULLIF(c.sourceKey, ''), NULLIF(c.sourceAddress, ''), c.recipient)
             ) GROUP BY sourceSim, priority ORDER BY sourceSim, priority""",
@@ -228,7 +253,7 @@ internal abstract class BulkUnsubscribeDao {
         """SELECT c.recipient, c.address, c.messageCount,
                    a.state, a.startedAt, a.delivered, a.confirmedAt, c.sourceAddress, c.sourceId, c.sourceDate,
                    c.spanStart, c.spanEnd, c.sim AS sourceSim, c.destinationKey, a.sim AS lastAttemptSim, c.kind
-            FROM unsubscribe_candidates c LEFT JOIN unsubscribe_attempts a ON a.rowid = (
+            FROM unsubscribe_eligible_candidates c LEFT JOIN unsubscribe_attempts a ON a.rowid = (
                 SELECT h.rowid FROM unsubscribe_attempts h WHERE h.sourceSim = c.sim AND h.recipient = c.destinationKey
                 ORDER BY h.rowid DESC LIMIT 1
             )
@@ -294,10 +319,11 @@ internal abstract class BulkUnsubscribeDao {
 
     @Query(
         """UPDATE unsubscribe_attempts SET state = :state, sentResult = :result,
+              sentAt = CASE WHEN :state = 'sent' THEN :now ELSE sentAt END,
               confirmedAt = CASE WHEN :state = 'failed' THEN NULL ELSE confirmedAt END
             WHERE `key` = :key AND state IN ('sending', 'uncertain') AND sentResult IS NULL""",
     )
-    protected abstract suspend fun storeSent(key: String, state: String, result: Int): Int
+    protected abstract suspend fun storeSent(key: String, state: String, result: Int, now: Long): Int
 
     @Query(
         """UPDATE unsubscribe_attempts SET delivered = :success
@@ -372,7 +398,7 @@ internal abstract class BulkUnsubscribeDao {
 
     @Transaction
     open suspend fun recordSent(key: String, state: String, result: Int, stop: String?) {
-        if (storeSent(key, state, result) == 1 && stop != null) stopForAttempt(key, stop)
+        if (storeSent(key, state, result, System.currentTimeMillis()) == 1 && stop != null) stopForAttempt(key, stop)
     }
 
     @Transaction

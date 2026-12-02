@@ -358,6 +358,24 @@ internal class SmsProvider(context: Context) {
     suspend fun incomingScanMessages(ids: List<Long>): Map<Long, ScanSms> =
         rowsByIds(ids, scanProjectionWithSim, Sms.Inbox.CONTENT_URI) { it.toScanSms(includeSim = true) }.associateBy(ScanSms::id)
 
+    suspend fun sentUnsubscribePage(after: SmsKey, limit: Int): List<ScanSms> {
+        val date = "MAX(${Columns.DATE}, COALESCE(${Columns.DATE_SENT}, 0))"
+        return queryWindow(
+            arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, "$date AS unsubscribe_date", Columns.SUBSCRIPTION_ID),
+            "${Columns.TYPE} = ${Columns.MESSAGE_TYPE_SENT} AND TRIM(${Columns.BODY}) = '11' " +
+                "AND ($date > CAST(? AS INTEGER) OR ($date = CAST(? AS INTEGER) AND ${BaseColumns._ID} > ?))",
+            listOf(after.date.toString(), after.date.toString(), after.id.toString()),
+            "unsubscribe_date ASC, ${BaseColumns._ID} ASC", limit,
+        ) { it.toScanSms(includeSim = true) }
+    }
+
+    suspend fun incomingUnsubscribePage(sim: Int, after: SmsKey, limit: Int): List<ScanSms> = queryWindow(
+        scanProjectionWithSim,
+        "${Columns.SUBSCRIPTION_ID} = ? AND (${Columns.DATE} > ? OR (${Columns.DATE} = ? AND ${BaseColumns._ID} > ?))",
+        listOf(sim.toString(), after.date.toString(), after.date.toString(), after.id.toString()),
+        "${Columns.DATE} ASC, ${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
+    ) { it.toScanSms(includeSim = true) }
+
     private fun Cursor.toScanSms(includeSim: Boolean) = ScanSms(
         getLong(0), getString(1).orEmpty(), getString(2).orEmpty(), getLong(3),
         if (includeSim) subscriptionId(4) else null,

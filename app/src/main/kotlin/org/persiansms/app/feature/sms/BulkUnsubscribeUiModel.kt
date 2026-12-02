@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.UnsubscribeProgress
@@ -92,6 +94,8 @@ internal class BulkUnsubscribeUiModel(
     private var reviewing: Job? = null
     private var counting: Job? = null
     private var inspecting: Job? = null
+    private var updatingCatalog: Job? = null
+    private var refreshingHistory: Job? = null
 
     fun onAction(action: SmsAction.Unsubscribe) {
         if (action != SmsAction.Unsubscribe.Open && !state.value.open) return
@@ -140,6 +144,7 @@ internal class BulkUnsubscribeUiModel(
         if (state.value.busy && state.value.scanned) {
             observeCounts()
             observePage()
+            observeHistory()
         } else {
             scan()
         }
@@ -149,6 +154,8 @@ internal class BulkUnsubscribeUiModel(
         observing?.cancel()
         reviewing?.cancel()
         counting?.cancel()
+        updatingCatalog?.cancel()
+        refreshingHistory?.cancel()
         closeInspection()
         mutableState.update { it.copy(open = false, previews = null) }
     }
@@ -157,6 +164,8 @@ internal class BulkUnsubscribeUiModel(
         if (state.value.scanning || state.value.busy) return
         reviewing?.cancel()
         counting?.cancel()
+        updatingCatalog?.cancel()
+        refreshingHistory?.cancel()
         resetPages()
         catalog = emptyList()
         mutableState.update {
@@ -175,6 +184,34 @@ internal class BulkUnsubscribeUiModel(
                 if (state.value.open && state.value.scanned) {
                     observeCounts()
                     observePage()
+                    observeHistory()
+                }
+            }
+        }
+    }
+
+    private fun observeHistory() {
+        updatingCatalog?.cancel()
+        refreshingHistory?.cancel()
+        updatingCatalog = scope.launch {
+            try {
+                repository.catalogChanges.collect { latest ->
+                    catalog = latest
+                    mutableState.update(::withRouting)
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.update { it.copy(error = true) }
+            }
+        }
+        refreshingHistory = scope.launch {
+            repository.historyChanges.onStart { emit(Unit) }.conflate().collect {
+                try {
+                    val summary = repository.refreshHistory() ?: return@collect
+                    mutableState.update { current -> current.copy(summary = summary) }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    mutableState.update { current -> current.copy(error = true) }
                 }
             }
         }
