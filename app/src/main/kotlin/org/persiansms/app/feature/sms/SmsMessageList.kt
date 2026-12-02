@@ -525,9 +525,8 @@ private fun ObserveVisibleMessages(
 }
 
 private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
-    SmsDelivery.Received, SmsDelivery.Draft, SmsDelivery.Sent, SmsDelivery.Delivered -> null
+    SmsDelivery.Received, SmsDelivery.Draft, SmsDelivery.Sent, SmsDelivery.DeliveryPending, SmsDelivery.Delivered -> null
     SmsDelivery.Sending -> R.string.sms_sending
-    SmsDelivery.DeliveryPending -> R.string.sms_delivery_pending
     SmsDelivery.Failed -> R.string.sms_failed
     SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
 }
