@@ -2,18 +2,34 @@ package org.persiansms.app.sms
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ContextWrapper
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.persiansms.app.data.InboxFilters
+import org.persiansms.app.data.InboxOrder
+import org.persiansms.app.data.InboxReadFilter
+import org.persiansms.app.data.SettingsRepository
+import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.sms.AdaptiveCandidate
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.IncomingReceipt
+import org.persiansms.app.data.sms.OutgoingRequest
 import org.persiansms.app.data.sms.SmsFeedback
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.UnsubscribeAttempt
@@ -22,68 +38,56 @@ import org.persiansms.app.data.sms.UnsubscribeCandidate
 import org.persiansms.app.data.sms.UnsubscribeSenderEvidence
 import org.persiansms.app.data.sms.UnsubscribeScanInstruction
 import org.persiansms.app.data.sms.UnsubscribeScanRow
-import kotlinx.coroutines.flow.first
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
-import org.persiansms.app.text.PersianSearch
+import java.io.File
 
 class SmsRegressionInstrumentation : Instrumentation() {
     private var selectedTest: String? = null
+    private var syntheticTelephony = false
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         selectedTest = arguments?.getString("case")
+        syntheticTelephony = arguments?.getString("syntheticTelephony") == "true"
         start()
     }
 
     override fun onStart() = runBlocking {
-        val tests = listOf(
-            "reusedIdClearsRouting" to suspend { reusedIdClearsRouting() },
-            "recoveryKeepsManualDecision" to suspend { recoveryKeepsManualDecision() },
-            "routingCleanupRollsBackOnFailure" to suspend { routingCleanupRollsBackOnFailure() },
-            "campaignRegressions" to suspend { campaignRegressions() },
-            "recoveredIdClearsRouting" to suspend { recoveredIdClearsRouting() },
-            "historyTailKeepsCheckpoint" to suspend { historyTailKeepsCheckpoint() },
-            "essentialMessagesAndSearch" to suspend { essentialMessagesAndSearch() },
-            "unsubscribeInstructions" to suspend { unsubscribeFixtures() },
-            "unsubscribeRoom" to suspend { unsubscribeRoom() },
-            "unsubscribeIncremental" to suspend { unsubscribeIncremental() },
-        ).filter { selectedTest == null || it.first == selectedTest }
+        val tests = buildList {
+            addAll(listOf(
+                "reusedIdClearsRouting" to suspend { reusedIdClearsRouting() },
+                "recoveryKeepsManualDecision" to suspend { recoveryKeepsManualDecision() },
+                "routingCleanupRollsBackOnFailure" to suspend { routingCleanupRollsBackOnFailure() },
+                "recoveredIdClearsRouting" to suspend { recoveredIdClearsRouting() },
+                "unsubscribeRoom" to suspend { unsubscribeRoom() },
+                "unsubscribeIncremental" to suspend { unsubscribeIncremental() },
+                "multipartStatus" to suspend { multipartStatus() },
+                "migrationPreservesArchive" to suspend { migrationPreservesArchive() },
+                "settingsAndDrafts" to suspend { settingsAndDrafts() },
+                "adaptiveFeedback" to suspend { adaptiveFeedback() },
+            ))
+            if (syntheticTelephony) {
+                add("syntheticTelephony" to suspend { SmsPlatformRegression(targetContext).run() })
+                add("largeHistory" to suspend { SmsPlatformRegression(targetContext).largeHistory() })
+            }
+        }.filter { selectedTest == null || it.first == selectedTest }
         val failures = tests.mapNotNull { (name, test) ->
             try {
-                test()
+                withTimeout(if (name == "largeHistory") 90_000 else 25_000) { test() }
                 null
             } catch (error: Exception) {
-                "$name (${error.message ?: error.javaClass.simpleName})"
+                val location = error.stackTrace.firstOrNull {
+                    it.fileName in setOf("SmsRegressionInstrumentation.kt", "SmsPlatformRegression.kt")
+                }
+                "$name (${error.message ?: error.javaClass.simpleName}) at ${location?.fileName}:${location?.lineNumber}"
             }
         }
-        finish(if (failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+        finish(if (tests.isNotEmpty() && failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
             putInt("tests", tests.size)
             putInt("passed", tests.size - failures.size)
-            putString("failures", failures.joinToString())
+            putString("failures", if (tests.isEmpty()) "No matching test" else failures.joinToString())
         })
-    }
-
-    private fun unsubscribeFixtures() {
-        val sender = "10001234"
-        val texts = listOf(
-            "لغو11", "لغو ۱۱", "لَغْو‌ ١١", "لغو: ۱ ۱", "لغو １１",
-            "برای لغو عدد ۱۱ را بفرستید", "عدد ۱۱ را برای لغو بفرستید",
-            "unsubscribe: reply 11", "reply 11 to unsubscribe", "لإلغاء الاشتراك أرسل ١١",
-        )
-        for ((i, body) in texts.withIndex()) {
-            check(unsubscribeInstructions(body, sender).any { it.command == "11" && it.eligibility == UnsubscribeEligibility.Bulk }) {
-                "Positive fixture ${i + 1}"
-            }
-        }
-        for ((i, body) in listOf("کد تایید ۱۱", "شماره لغو: ۱۱", "لغو ۱۱۰", "لغو ۱۱.۵", "لغو ۱۱ تومان", "لغو off", "لغو https://example.invalid", "به این پیامک پاسخ ندهید. لغو ۱۱").withIndex()) {
-            check(unsubscribeInstructions(body, sender).none { it.eligibility != UnsubscribeEligibility.Review }) { "Negative fixture ${i + 1}" }
-        }
-        check(unsubscribeInstructions("برای لغو ۱۱ را به شماره ۳۰۰۰۱۲۳۴ ارسال کنید", sender).any { it.eligibility == UnsubscribeEligibility.Individual }) { "Explicit destination" }
-        check(unsubscribeAddress("000000") == null)
-        check(unsubscribeRecipient("+989120000000") == unsubscribeRecipient("09120000000"))
-        check(confirmsUnsubscribe("اشتراک شما لغو شد"))
-        check(!confirmsUnsubscribe("برای لغو عضویت ۱۱ ارسال کنید"))
     }
 
     private suspend fun unsubscribeIncremental() {
@@ -216,39 +220,112 @@ class SmsRegressionInstrumentation : Instrumentation() {
         check(db.metadata().archivedIds(listOf(id)).isEmpty())
     }
 
-    private fun campaignRegressions() {
-        val affected = listOf(
-            "حراج ویژه کیف؛ فقط ۱۹۹ هزار تومان",
-            "ارز دیجیتال رایگان با اولین معامله! ثبت نام کنید و پاداش بگیرید: https://example.invalid",
-            "فروشویژهکفشباتخفیف۴۰درصد؛سفارشدردهید https://example.invalid",
-            "پیشنهاد ویژه بسته اینترنت ۱۰ گیگ فقط ۴۹ هزار تومان. همین حالا فعال کنید.",
-            "عرض خاص: خصم ٤٠٪ على طلبك الأول. اشتر الآن: https://example.invalid",
-            "بر اساس محصولاتی که قبلاً مشاهده کردید این گزینه را به شما پیشنهاد می‌کنیم. برای مشاهده و خرید کلیک کنید: https://example.invalid",
-        )
-        for ((index, message) in affected.withIndex()) {
-            require(OfflineMessageClassifier.classify(message, "").archive) { "Fixture ${index + 1}" }
+    private suspend fun multipartStatus() {
+        Room.inMemoryDatabaseBuilder(context, SmsMetadataDatabase::class.java).build().useDatabase { db ->
+            val dao = db.metadata()
+            val id = 29L
+            check(dao.reserveSend(OutgoingRequest("multipart-fixture")) != -1L)
+            check(dao.reserveSend(OutgoingRequest("multipart-fixture")) == -1L)
+            dao.startSend("multipart-fixture", id, 3)
+            check(dao.outgoingSmsId("multipart-fixture") == id)
+            check(dao.recordSent(id, 0, true) == 1)
+            check(dao.recordSent(id, 0, false) == 0)
+            check(dao.pendingOutgoingUpdates(0, id, 1).single().let { !it.failed && !it.submitted })
+            dao.recordSent(id, 1, true)
+            dao.recordDelivery(id, 2, true)
+            check(dao.pendingOutgoingUpdates(0, id, 1).single().let { it.submitted && !it.delivered })
+            dao.recordDelivery(id, 1, false)
+            check(dao.pendingOutgoingUpdates(0, id, 1).single().deliveryFailed)
+            dao.finishOutgoingUpdates(listOf(id))
+            check(dao.pendingOutgoingUpdates(0, id, 1).isEmpty())
+            dao.reserveSend(OutgoingRequest("interrupted-fixture"))
+            dao.startSend("interrupted-fixture", id + 1, 2)
+            dao.failUnsubmittedParts(id + 1)
+            check(dao.pendingOutgoingUpdates(id, id + 1, 1).single().failed)
         }
-        check(!OfflineMessageClassifier.classify("بسته اینترنت شما با موفقیت فعال شد و تا ۱۴۰۵/۰۹/۱۲ اعتبار دارد.", "").archive)
-        check(!OfflineMessageClassifier.classify("سفارش شما ثبت شد. مبلغ: ۱۹۹ هزار تومان.", "").archive)
-        check(!OfflineMessageClassifier.classify("خصم ٤٠٪", "").archive)
     }
 
-    private fun historyTailKeepsCheckpoint() {
-        check(historyPageEnd(128, 2519) == 128L)
-        check(historyPageEnd(null, 2519) == 2519L)
-        check(runCatching { verifyHistoryTail(hasMore = true) }.isFailure)
-        verifyHistoryTail(hasMore = false)
+    private suspend fun migrationPreservesArchive() {
+        val directory = File(targetContext.cacheDir, "regression-migration").apply { mkdirs() }
+        val isolated = object : ContextWrapper(targetContext) {
+            override fun getApplicationContext() = this
+            override fun getDatabasePath(name: String) = File(directory, File(name).name)
+            override fun openOrCreateDatabase(
+                name: String,
+                mode: Int,
+                factory: SQLiteDatabase.CursorFactory?,
+                errorHandler: DatabaseErrorHandler?,
+            ): SQLiteDatabase = super.openOrCreateDatabase(getDatabasePath(name).path, mode, factory, errorHandler)
+        }
+        val file = isolated.getDatabasePath("sms-metadata.db")
+        SQLiteDatabase.deleteDatabase(file)
+        try {
+            SmsMetadataDatabase.open(isolated).useDatabase { db -> db.metadata().archive(ArchivedMessage(41, 5)) }
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
+                old.execSQL("CREATE TABLE legacy_mms_fixture (id INTEGER PRIMARY KEY)")
+                old.execSQL("INSERT INTO legacy_mms_fixture (id) VALUES (9)")
+                old.version = 14
+            }
+            SmsMetadataDatabase.open(isolated).useDatabase { migrated ->
+                check(migrated.metadata().archivedIds(listOf(41)) == listOf(41L))
+            }
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { migrated ->
+                check(migrated.version == 15)
+                migrated.rawQuery("SELECT id FROM legacy_mms_fixture", null).use {
+                    check(it.moveToFirst() && it.getInt(0) == 9)
+                }
+            }
+        } finally {
+            SQLiteDatabase.deleteDatabase(file)
+        }
     }
 
-    private fun essentialMessagesAndSearch() {
-        val otp = otpAnalysis().decision
-        check(otp.classification == Classification.AUTHENTICATION && !otp.archive)
-        val receipt = OfflineMessageClassifier.classify(
-            "واریز: ۵۰۰٬۰۰۰ ریال\nمانده: ۸٬۰۰۰٬۰۰۰ ریال\nخرید ویژه با ۳۰ درصد تخفیف: https://example.invalid",
-            "",
-        )
-        check(receipt.classification == Classification.FINANCIAL && !receipt.archive)
-        check(PersianSearch("ميروم 42").matches("می‌روم ۴۲"))
+    private suspend fun settingsAndDrafts() {
+        val file = File(targetContext.cacheDir, "regression-settings.preferences_pb")
+        val writer = SupervisorJob()
+        val reader = SupervisorJob()
+        val settings = SettingsRepository(targetContext, PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(writer + Dispatchers.IO), produceFile = { file },
+        ))
+        val id = 987654L
+        val draft = ThreadDraft("متن آزمایشی ۴۲")
+        val filters = InboxFilters(order = InboxOrder.Oldest, read = InboxReadFilter.Unread, pinnedOnly = true)
+        try {
+            settings.saveThreadDraft(id, draft)
+            settings.setInboxFilters(filters)
+            settings.openInboxFolder("Regression folder", create = true)
+            check(settings.addThreadsToFolder("Regression folder", setOf(id)))
+            check(settings.renameInboxFolder("Regression folder", "Renamed regression folder"))
+            writer.cancelAndJoin()
+            val reopened = SettingsRepository(targetContext, PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(reader + Dispatchers.IO), produceFile = { file },
+            ))
+            check(reopened.loadThreadDraft(id) == draft)
+            check(reopened.inboxPreferences.first().filters == filters)
+            check(reopened.inboxPreferences.first().categories[id] == "Renamed regression folder")
+            reopened.deleteInboxFolder("Renamed regression folder")
+            check(id !in reopened.inboxPreferences.first().categories)
+            check(reopened.loadThreadDraft(id) == draft)
+        } finally {
+            withContext(NonCancellable) {
+                writer.cancelAndJoin()
+                reader.cancelAndJoin()
+                file.delete()
+            }
+        }
+    }
+
+    private suspend fun adaptiveFeedback() = withRepository { db, repository ->
+        repository.setHistory(false)
+        val body = "پیشنهاد ویژه خرید کفش ورزشی و پوشاک زمستانی با تخفیف ۴۰ درصد. همین حالا سفارش دهید https://example.invalid"
+        val row = SmsMessageRow(71, 1, "1000", body, 1, false, SmsDelivery.Received)
+        val analysis = OfflineMessageClassifier.analyze(body, row.address)
+        repository.learnFrom(listOf(row), spam = true)
+        check(repository.state.first().rules.single().filters)
+        repository.learnFrom(listOf(row), spam = false)
+        check(repository.state.first().rules.single().protects)
+        check(!repository.completeIncoming(IncomingReceipt("promo-veto", 73), analysis, row.address, 3))
+        check(db.metadata().archivedIds(listOf(73)).isEmpty())
     }
 
     private fun otpAnalysis() = OfflineMessageClassifier.analyze(
@@ -272,4 +349,10 @@ class SmsRegressionInstrumentation : Instrumentation() {
             database.close()
         }
     }
+}
+
+internal inline fun <D : RoomDatabase, R> D.useDatabase(block: (D) -> R): R = try {
+    block(this)
+} finally {
+    close()
 }

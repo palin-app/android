@@ -16,6 +16,12 @@
 
 On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name and version come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `org.persiansms.app` is the stable application ID.
 
+## SMS regression tests
+
+Run `./gradlew --parallel :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`. Install the debug and test APKs once on the selected emulator. Run `adb -s SERIAL shell am instrument -w org.persiansms.app.test/org.persiansms.app.sms.SmsRegressionInstrumentation` and check for `INSTRUMENTATION_CODE: -1`. Select a single case with `-e case CASE_NAME`.
+
+Add `-e syntheticTelephony true` on a dedicated emulator with an empty SMS provider after granting the debug app the default SMS role and its permissions. These cases insert synthetic messages and remove them after testing. Outgoing submissions use a fake transport callback. Both the instrumented cases and the host invocation should have time limits.
+
 ## Release and signing
 
 Run release verification under a separate, explicit authorization. Validate the merged manifest and variant restrictions, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Keep the default SMS role disabled in release until transport and durable storage have been verified and the developer authorizes the policy change.

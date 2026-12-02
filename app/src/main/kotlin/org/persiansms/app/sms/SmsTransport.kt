@@ -13,6 +13,7 @@ import android.provider.Telephony.Sms.Intents
 import android.provider.Telephony.TextBasedSmsColumns as Columns
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsMessage
+import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.util.AtomicFile
 import androidx.core.content.IntentCompat
@@ -50,6 +51,7 @@ internal class SmsTransport(
     private val classificationLock: Mutex,
     private val adaptiveSpam: AdaptiveSpamRepository,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
+    private val submit: (SmsManager, String, ArrayList<String>, ArrayList<PendingIntent>, ArrayList<PendingIntent>) -> Unit = ::submitSms,
 ) {
     private val metadata = database.metadata()
     private val bulkUnsubscribe = database.bulkUnsubscribe()
@@ -233,11 +235,7 @@ internal class SmsTransport(
                     val sent = ArrayList(parts.indices.map { callback(id, it, false, requestKey) })
                     val delivered = ArrayList(parts.indices.map { callback(id, it, true, requestKey) })
                     if (validateSim?.invoke() == false) throw SmsSimUnavailable()
-                    if (parts.size == 1) {
-                        manager.sendTextMessage(normalized, null, parts.single(), sent.single(), delivered.single())
-                    } else {
-                        manager.sendMultipartTextMessage(normalized, null, parts, sent, delivered)
-                    }
+                    submit(manager, normalized, parts, sent, delivered)
                     message
                 } catch (error: Exception) {
                     // Finish the local failure state before propagating cancellation to the caller.
@@ -446,6 +444,20 @@ internal suspend inline fun <T> traceSmsWork(name: String, block: () -> T): T {
 
 internal class SmsSimUnavailable : IllegalStateException()
 internal class SmsSendDeclined : IllegalStateException()
+
+private fun submitSms(
+    manager: SmsManager,
+    address: String,
+    parts: ArrayList<String>,
+    sent: ArrayList<PendingIntent>,
+    delivered: ArrayList<PendingIntent>,
+) {
+    if (parts.size == 1) {
+        manager.sendTextMessage(address, null, parts.single(), sent.single(), delivered.single())
+    } else {
+        manager.sendMultipartTextMessage(address, null, parts, sent, delivered)
+    }
+}
 
 internal fun smsDestination(address: String): String? {
     val destination = address.trim()

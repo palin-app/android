@@ -2,6 +2,7 @@ package org.persiansms.app.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -110,8 +111,10 @@ private val pinnedThreadsKey = stringSetPreferencesKey("inbox_pinned_threads")
 private val mutedThreadsKey = stringSetPreferencesKey("notification_muted_threads")
 private val notificationPermissionRequestedKey = booleanPreferencesKey("notification_permission_requested")
 
-internal class SettingsRepository(context: Context) {
-    private val store = context.applicationContext.settingsStore
+internal class SettingsRepository(
+    context: Context,
+    private val store: DataStore<Preferences> = context.applicationContext.settingsStore,
+) {
 
     val inboxPreferences = store.data.map {
         InboxPreferences(

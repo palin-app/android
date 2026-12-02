@@ -11,7 +11,7 @@ class AppEntryActivity : Activity() {
         if (savedInstanceState == null) {
             // Rebuild public intents so URI grants and private navigation arguments cannot cross this boundary.
             val target = Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             when (intent.action) {
                 Intent.ACTION_MAIN -> startActivity(target)
                 Intent.ACTION_SENDTO -> if (BuildConfig.DEBUG && resources.getBoolean(R.bool.sms_role_ready)) {

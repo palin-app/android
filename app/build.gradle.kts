@@ -173,6 +173,7 @@ tasks.register<JavaExec>("ktlintFormat") {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.appcompat)

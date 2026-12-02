@@ -32,6 +32,7 @@
         <activity
             android:name=".AppEntryActivity"
             android:exported="false"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <activity-alias
             android:name=".PersianLauncher"
