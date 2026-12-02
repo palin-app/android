@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
+import android.widget.RemoteViews
 import androidx.core.app.LocaleManagerCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -249,6 +250,12 @@ internal class SmsNotifications(
         val style = NotificationCompat.MessagingStyle(self).setGroupConversation(false)
         val generic = localized.getString(R.string.sms_notification_body)
         messages.forEach { style.addMessage(if (options.previews) it.body.take(MAX_PREVIEW) else generic, it.date, sender) }
+        val preview = if (options.previews) latest.body.take(MAX_PREVIEW) else generic
+        val compact = RemoteViews(localized.packageName, R.layout.notification_sms_compact).apply {
+            setImageViewBitmap(R.id.sms_notification_avatar, avatar)
+            setTextViewText(R.id.sms_notification_sender, name)
+            setTextViewText(R.id.sms_notification_preview, preview)
+        }
 
         val open = contentIntent("thread", threadId.toString())
         val publicVersion = base(localized, channel).setContentTitle(localized.getString(R.string.app_name))
@@ -256,9 +263,9 @@ internal class SmsNotifications(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
         val builder = base(localized, channel)
             .setContentTitle(name)
-            .setContentText(if (options.previews) latest.body.take(MAX_PREVIEW) else generic)
+            .setContentText(preview)
             .setStyle(style)
-            .setLargeIcon(avatar)
+            .setCustomContentView(compact)
             .addPerson(sender)
             .setWhen(latest.date)
             .setShowWhen(true)
@@ -270,6 +277,7 @@ internal class SmsNotifications(
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(!alert)
             .setSilent(!alert)
+        if (Build.VERSION.SDK_INT < 28) builder.setLargeIcon(avatar)
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
             if (alert && options.sound) builder.setSound(sound ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))

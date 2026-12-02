@@ -85,7 +85,7 @@ internal fun ComposeControls(
                 label = stringResource(R.string.sms_recipient),
                 kind = InputKind.Phone,
                 enabled = !state.sending,
-                filled = true,
+                inComposer = true,
                 trailingIcon = {
                     SmsIconButton(R.drawable.ic_person, R.string.sms_pick_contact, {
                         onAction(SmsAction.OpenContactPicker(forNewMessage = false))
@@ -105,7 +105,7 @@ internal fun ComposeControls(
                 label = stringResource(R.string.sms_body_label),
                 maxLines = 4,
                 enabled = editingMessage,
-                compactMessage = true,
+                inComposer = true,
                 trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
             )
             val interactions = remember { MutableInteractionSource() }

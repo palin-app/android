@@ -1,20 +1,19 @@
 package org.persiansms.app.design
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
@@ -56,8 +56,7 @@ internal fun UnicodeTextField(
     minLines: Int = 1,
     maxLines: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
-    filled: Boolean = false,
-    compactMessage: Boolean = false,
+    inComposer: Boolean = false,
     autoFocus: Boolean = false,
     trailingIcon: (@Composable (insertText: (String) -> Unit) -> Unit)? = null,
 ) {
@@ -147,60 +146,49 @@ internal fun UnicodeTextField(
         )
         return
     }
-    if (filled || compactMessage) {
+    if (inComposer) {
         val colors = MaterialTheme.colorScheme
-        if (compactMessage) {
-            val containerColor = if (enabled) chatPalette().composer else colors.surfaceContainerLow
-            BasicTextField(
-                value = current,
-                onValueChange = edit,
-                modifier = fieldModifier.semantics { contentDescription = label },
-                enabled = enabled,
-                textStyle = style.copy(color = colors.onSurface),
-                keyboardOptions = options,
-                minLines = minLines,
-                maxLines = maxLines,
-                cursorBrush = SolidColor(colors.primary),
-                decorationBox = { input ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                            .background(containerColor, MaterialTheme.shapes.medium)
-                            .padding(start = Space.compact, end = if (icon == null) Space.compact else 0.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(1f).padding(vertical = Space.small), propagateMinConstraints = true) {
-                            if (current.text.isEmpty()) {
-                                Text(label, style = style, color = colors.onSurfaceVariant, maxLines = 1)
-                            }
-                            input()
-                        }
-                        icon?.invoke()
-                    }
-                },
-            )
-            return
+        val phone = kind == InputKind.Phone
+        val interactions = remember { MutableInteractionSource() }
+        val focused by interactions.collectIsFocusedAsState()
+        val containerColor = when {
+            !enabled -> colors.surfaceContainerLow
+            phone && focused -> colors.surfaceVariant
+            phone -> colors.surfaceContainer
+            else -> chatPalette().composer
         }
-        TextField(
+        val contentAlpha = if (enabled) 1f else 0.38f
+        BasicTextField(
             value = current,
             onValueChange = edit,
             modifier = fieldModifier.semantics { contentDescription = label },
-            placeholder = { Text(label, maxLines = 1) },
-            trailingIcon = icon,
             enabled = enabled,
-            textStyle = style,
+            textStyle = style.copy(color = colors.onSurface.copy(alpha = contentAlpha)),
             keyboardOptions = options,
-            singleLine = kind != InputKind.Message,
+            singleLine = phone,
             minLines = minLines,
             maxLines = maxLines,
-            shape = RoundedCornerShape(20.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceVariant,
-                unfocusedContainerColor = colors.surfaceContainer,
-                disabledContainerColor = colors.surfaceContainerLow,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-            ),
+            interactionSource = interactions,
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { input ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = Space.touch)
+                        .background(containerColor, MaterialTheme.shapes.medium)
+                        .padding(start = Space.compact, end = if (icon == null) Space.compact else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).padding(vertical = Space.small), propagateMinConstraints = true) {
+                        if (current.text.isEmpty()) {
+                            Text(
+                                label, style = baseStyle, color = colors.onSurfaceVariant.copy(alpha = contentAlpha),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        input()
+                    }
+                    icon?.invoke()
+                }
+            },
         )
         return
     }

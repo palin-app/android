@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +56,9 @@ internal fun ThreadHeader(
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    val titleStyle = MaterialTheme.typography.titleLarge.copy(
+        fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
+    )
     if (thread.spam) {
         Row(
             Modifier.fillMaxWidth(),
@@ -63,7 +67,7 @@ internal fun ThreadHeader(
         ) {
             SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
             SmsAvatar(contact)
-            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, large = true)
+            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, style = titleStyle)
             if (state.access.read) {
                 SmsMenu(
                     listOf(
@@ -114,7 +118,7 @@ internal fun ThreadHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SmsIdentity(
-                        contact, thread.address, Modifier.weight(1f, fill = false).semantics { heading() }, large = true,
+                        contact, thread.address, Modifier.weight(1f, fill = false).semantics { heading() }, style = titleStyle,
                     )
                     if (incomingSim != null) ThreadSimIcon(incomingSim.slot + 1)
                 }

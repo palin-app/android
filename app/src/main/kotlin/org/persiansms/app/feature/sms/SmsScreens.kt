@@ -49,6 +49,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -87,12 +89,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
@@ -254,7 +260,7 @@ internal fun SmsInboxScreen(
                     } else {
                         Modifier.lightFloatingShadow()
                     }
-                    FloatingActionButton(
+                    IconButton(
                         onClick = {
                             if (showJump) {
                                 returnPosition = null
@@ -266,20 +272,25 @@ internal fun SmsInboxScreen(
                                 }
                             }
                         },
-                        modifier = Modifier.size(composeSize).padding(Space.small).then(
+                        modifier = Modifier.size(composeSize).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
-                        ).then(surface),
-                        shape = CircleShape,
-                        containerColor = if (dark) Color.Transparent else colors.surfaceContainerLowest,
-                        contentColor = colors.onSurface,
-                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                        ),
+                        enabled = showJump,
                         interactionSource = interactions,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_scroll_top),
-                            contentDescription = stringResource(R.string.sms_scroll_to_top),
-                            modifier = Modifier.pressFeedback(interactions, showJump),
-                        )
+                        Box(
+                            Modifier.size(Space.large).then(surface).background(
+                                if (dark) Color.Transparent else colors.surfaceContainerLowest, CircleShape,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_scroll_top),
+                                contentDescription = stringResource(R.string.sms_scroll_to_top),
+                                modifier = Modifier.size(20.dp).pressFeedback(interactions, showJump),
+                                tint = colors.onSurface,
+                            )
+                        }
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
@@ -549,20 +560,23 @@ private fun ConversationList(
 
 @Composable
 private fun DailyInboxCards(counts: DailyInboxCounts?) {
-    val colors = MaterialTheme.colorScheme
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val inboxLabel = stringResource(R.string.sms_today_inbox)
+    val spamLabel = stringResource(R.string.sms_today_spam)
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 18.sp)
+    val textMeasurer = rememberTextMeasurer(cacheSize = 2)
+    val labelWidth = with(LocalDensity.current) {
+        maxOf(
+            textMeasurer.measure(inboxLabel, labelStyle, maxLines = 1).size.width,
+            textMeasurer.measure(spamLabel, labelStyle, maxLines = 1).size.width,
+        ).toDp()
+    }
+    val cardWidth = labelWidth + Space.large + Space.small * 3
     val cards: @Composable (Modifier) -> Unit = { modifier ->
-        DailyInboxCard(
-            R.string.sms_today_inbox, R.drawable.ic_inbox, counts?.messages,
-            colors.primaryContainer, colors.onPrimaryContainer, modifier,
-        )
-        DailyInboxCard(
-            R.string.sms_today_spam, R.drawable.ic_spam, counts?.spam,
-            colors.tertiaryContainer, colors.onTertiaryContainer, modifier,
-        )
+        DailyInboxCard(inboxLabel, labelStyle, R.drawable.ic_inbox, counts?.messages, modifier)
+        DailyInboxCard(spamLabel, labelStyle, R.drawable.ic_spam, counts?.spam, modifier)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 280.dp * fontScale) {
+        if (maxWidth >= cardWidth * 2 + Space.small) {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(Space.small),
@@ -579,27 +593,28 @@ private fun DailyInboxCards(counts: DailyInboxCounts?) {
 
 @Composable
 private fun DailyInboxCard(
-    @StringRes label: Int,
+    label: String,
+    labelStyle: TextStyle,
     @DrawableRes icon: Int,
     count: Int?,
-    color: Color,
-    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val contentColor = colors.onTertiaryContainer
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = color,
+        color = colors.tertiaryContainer,
         contentColor = contentColor,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.compact, vertical = Space.small)
+            Modifier.fillMaxWidth().padding(Space.small)
                 .semantics(mergeDescendants = true) {},
             horizontalArrangement = Arrangement.spacedBy(Space.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+                Text(label, style = labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val countModifier = if (count == null) {
                     val unavailable = stringResource(R.string.sms_today_count_unavailable)
                     Modifier.clearAndSetSemantics { contentDescription = unavailable }
@@ -824,44 +839,38 @@ private fun InboxTabs(
     }
     Surface(modifier = modifier, shape = CircleShape, color = Color.Transparent) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val tabWidth = (maxWidth / (sims.size + folders.size + 1)).coerceAtLeast(Space.touch)
-                val tab = Modifier.widthIn(min = tabWidth)
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    state = tabs,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item("all") {
-                        InboxTab(
-                            stringResource(R.string.sms_sim_tab_all),
-                            stringResource(R.string.sms_filter_all_sims),
-                            selected = selectedSim == null && selectedFolder == null,
-                            enabled = enabled,
-                            modifier = tab,
-                        ) { onAction(SmsAction.SelectInboxSim(null)) }
-                    }
-                    items(sims, key = { "sim-${it.id}" }) { sim ->
-                        InboxTab(
-                            stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                            simLabel(sim),
-                            selected = selectedFolder == null && selectedSim == sim.id,
-                            enabled = enabled,
-                            modifier = tab,
-                        ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
-                    }
-                    items(folders, key = { "folder-$it" }) { folder ->
-                        InboxFolderTab(
-                            folder,
-                            selected = selectedFolder == folder,
-                            enabled = enabled,
-                            modifier = Modifier.widthIn(min = tabWidth, max = maxOf(tabWidth, 144.dp)),
-                            onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
-                            onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
-                            onRename = { onRenameFolder(folder) },
-                            onDelete = { onDeleteFolder(folder) },
-                        )
-                    }
+            LazyRow(
+                modifier = Modifier.weight(1f).selectableGroup(),
+                state = tabs,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item("all") {
+                    InboxTab(
+                        stringResource(R.string.sms_sim_tab_all),
+                        stringResource(R.string.sms_filter_all_sims),
+                        selected = selectedSim == null && selectedFolder == null,
+                        enabled = enabled,
+                    ) { onAction(SmsAction.SelectInboxSim(null)) }
+                }
+                items(sims, key = { "sim-${it.id}" }) { sim ->
+                    InboxTab(
+                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
+                        simLabel(sim),
+                        selected = selectedFolder == null && selectedSim == sim.id,
+                        enabled = enabled,
+                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                }
+                items(folders, key = { "folder-$it" }) { folder ->
+                    InboxFolderTab(
+                        folder,
+                        selected = selectedFolder == folder,
+                        enabled = enabled,
+                        onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
+                        onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
+                        onRename = { onRenameFolder(folder) },
+                        onDelete = { onDeleteFolder(folder) },
+                    )
                 }
             }
             SmsIconButton(R.drawable.ic_add, R.string.sms_inbox_new_folder, onAddFolder, enabled = enabled)
@@ -874,7 +883,6 @@ private fun InboxFolderTab(
     folder: String,
     selected: Boolean,
     enabled: Boolean,
-    modifier: Modifier,
     onSelect: () -> Unit,
     onAdd: () -> Unit,
     onRename: () -> Unit,
@@ -883,7 +891,10 @@ private fun InboxFolderTab(
     var menuOpen by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Box {
-        InboxTab(folder, folder, selected, enabled, modifier, onLongClick = { menuOpen = true }, onClick = onSelect)
+        InboxTab(
+            folder, folder, selected, enabled, Modifier.widthIn(max = 144.dp),
+            onLongClick = { menuOpen = true }, onClick = onSelect,
+        )
         AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             Text(
                 folder,
@@ -928,12 +939,13 @@ private fun InboxTab(
     description: String,
     selected: Boolean,
     enabled: Boolean,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val background = if (selected) colors.tertiaryContainer else Color.Transparent
+    val shape = RoundedCornerShape(16.dp)
     val interactions = remember { MutableInteractionSource() }
     val interaction = if (onLongClick == null) {
         Modifier.selectable(
@@ -952,19 +964,21 @@ private fun InboxTab(
         ).semantics { this.selected = selected }
     }
     Box(
-        modifier = modifier.heightIn(min = Space.touch).clip(CircleShape)
+        modifier = modifier.widthIn(min = 54.dp).heightIn(min = Space.touch)
             .then(interaction)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.matchParentSize().padding(horizontal = 2.dp, vertical = Space.tiny)
-                .clip(CircleShape).background(background).indication(interactions, ripple()),
+            Modifier.matchParentSize().padding(horizontal = 1.dp, vertical = Space.small)
+                .clip(shape).background(background).indication(interactions, ripple()),
         )
         Text(
             label,
-            modifier = Modifier.padding(horizontal = Space.tiny).clearAndSetSemantics {},
-            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = Space.small, vertical = Space.compact).clearAndSetSemantics {},
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
             color = if (selected) colors.onTertiaryContainer else colors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1105,6 +1119,7 @@ private fun ConversationRow(
     var menuOpen by remember { mutableStateOf(false) }
     val toggle = { onAction(SmsAction.SelectInboxThread(target)) }
     val colors = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val preview = smsText(row.body, textCache, preview = true)
     val top = if (startsSection) Space.gutter else 0.dp
@@ -1138,7 +1153,7 @@ private fun ConversationRow(
     ) {
         Column {
             Row(
-                Modifier.padding(horizontal = Space.compact, vertical = Space.medium),
+                Modifier.padding(Space.compact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
             ) {
@@ -1150,7 +1165,7 @@ private fun ConversationRow(
                         Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
                     }
                 } else SmsAvatar(contact)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
                         if (muted) {
                             Icon(
@@ -1158,13 +1173,20 @@ private fun ConversationRow(
                                 Modifier.align(Alignment.CenterVertically).size(16.dp), tint = colors.onSurfaceVariant,
                             )
                         }
-                        SmsIdentity(contact, row.address, Modifier.weight(1f).alignByBaseline())
+                        SmsIdentity(
+                            contact, row.address, Modifier.weight(1f).alignByBaseline(),
+                            style = typography.titleMedium.copy(
+                                fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
                         Text(
                             date,
-                            modifier = Modifier.weight(0.55f).alignByBaseline(),
-                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.widthIn(max = 104.dp).alignByBaseline(),
+                            style = typography.bodyMedium.copy(lineHeight = 20.sp),
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Left else TextAlign.Right,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Row(
@@ -1174,7 +1196,7 @@ private fun ConversationRow(
                         Text(
                             preview,
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 24.sp),
                             color = colors.onSurfaceVariant,
                             textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
                             maxLines = 2,
@@ -1182,6 +1204,9 @@ private fun ConversationRow(
                         )
                         if (conversation.unread > 0 || conversation.pinned) {
                             Column(
+                                modifier = Modifier.align(
+                                    if (conversation.unread > 0) Alignment.CenterVertically else Alignment.Bottom,
+                                ),
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.spacedBy(Space.tiny),
                             ) {
@@ -1194,21 +1219,7 @@ private fun ConversationRow(
                                     )
                                 }
                                 if (conversation.unread > 0) {
-                                    val number = localizedNumber(conversation.unread)
-                                    val label = pluralStringResource(R.plurals.sms_unread, conversation.unread, number)
-                                    Surface(
-                                        color = unreadBadgeColor(),
-                                        contentColor = Color.White,
-                                        shape = CircleShape,
-                                    ) {
-                                        Text(
-                                            number,
-                                            modifier = Modifier.clearAndSetSemantics { contentDescription = label }
-                                                .padding(horizontal = Space.small, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
+                                    ConversationUnreadBadge(conversation.unread)
                                 }
                             }
                         }
@@ -1218,6 +1229,35 @@ private fun ConversationRow(
             if (!endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
         InboxConversationMenu(conversation, state, spam, menuOpen && !selecting, { menuOpen = false }, onAction)
+    }
+}
+
+@Composable
+private fun ConversationUnreadBadge(count: Int) {
+    val number = localizedNumber(count)
+    val label = pluralStringResource(R.plurals.sms_unread, count, number)
+    Box(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = label }
+            .background(unreadBadgeColor(), CircleShape)
+            .layout { measurable, constraints ->
+                val limit = minOf(constraints.maxWidth, constraints.maxHeight)
+                val content = measurable.measure(Constraints(maxWidth = limit, maxHeight = limit))
+                val diameter = maxOf(24.dp.roundToPx(), content.width, content.height).coerceAtMost(limit)
+                layout(diameter, diameter) {
+                    content.placeRelative((diameter - content.width) / 2, (diameter - content.height) / 2)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            number,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

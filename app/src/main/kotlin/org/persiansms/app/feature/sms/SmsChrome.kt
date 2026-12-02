@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,9 +128,13 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
 }
 
 @Composable
-internal fun SmsIdentity(contact: SmsContact?, address: String, modifier: Modifier = Modifier, large: Boolean = false) {
+internal fun SmsIdentity(
+    contact: SmsContact?,
+    address: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+) {
     val name = contact?.name.orEmpty()
-    val style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium
     val phone = name.isBlank() && address.isNotBlank()
     Text(
         name.ifBlank { address.ifBlank { stringResource(R.string.sms_unknown_sender) } },

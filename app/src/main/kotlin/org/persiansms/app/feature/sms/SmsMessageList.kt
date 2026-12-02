@@ -54,6 +54,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -224,6 +225,7 @@ internal fun MessageList(
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
                     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
+                    val sidePadding = if (appearance == ThreadAppearance.Default) 0.dp else Space.small
                     if (preview == null && (target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
@@ -231,10 +233,10 @@ internal fun MessageList(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
                         reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(Space.compact, Alignment.Bottom),
+                        verticalArrangement = Arrangement.spacedBy(Space.medium, Alignment.Bottom),
                         contentPadding = PaddingValues(
-                            horizontal = if (appearance == ThreadAppearance.Default) 0.dp else Space.small,
-                            vertical = Space.small,
+                            start = sidePadding, end = sidePadding,
+                            top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
                         ),
                     ) {
                         if (preview == null) pagingBoundary(messages, newer = true)
@@ -405,7 +407,7 @@ private fun MessageBubble(
                         onLongClickLabel = actions,
                         onLongClick = { menu = true },
                         onClick = { menu = true },
-                    ) else Modifier).padding(horizontal = Space.medium, vertical = Space.compact),
+                    ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
                     verticalArrangement = Arrangement.spacedBy(Space.tiny),
                 ) {
                     SmsBubbleText(body, textScale)
@@ -484,7 +486,7 @@ internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Mo
     Text(
         body,
         modifier = modifier,
-        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = style.lineHeight * textScale),
+        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = 26.sp * textScale),
         textAlign = TextAlign.Start,
     )
 }
@@ -494,7 +496,7 @@ internal fun MessageStamp(message: SmsMessageRow, formatter: LocalizedDateFormat
     val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
     Column(modifier.padding(horizontal = 2.dp, vertical = Space.tiny)) {
         val color = chatPalette().metadata
-        val style = MaterialTheme.typography.labelSmall
+        val style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
         Text(time, style = style, color = color)
         deliveryLabel(message.delivery)?.let { label ->
             Text(stringResource(label), style = style, color = color)
