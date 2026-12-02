@@ -138,7 +138,6 @@ import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.text.PersianSearch
 import java.text.NumberFormat
 import java.util.Date
 
@@ -805,16 +804,14 @@ private fun InboxToolbar(
     }
     val folderToRename = renamingFolder
     if (!spam && (creatingFolder || folderToRename != null)) {
-        InboxFolderNameDialog(
+        InboxFolderNameSheet(
             original = folderToRename,
             folders = state.inboxPreferences?.folderNames.orEmpty(),
-            onDismiss = {
+            close = {
                 creatingFolder = false
                 renamingFolder = null
             },
-            onSave = {
-                creatingFolder = false
-                renamingFolder = null
+            save = {
                 onAction(
                     if (folderToRename == null) SmsAction.CreateInboxFolder(it)
                     else SmsAction.RenameInboxFolder(folderToRename, it),
@@ -1022,42 +1019,6 @@ private fun InboxTab(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@Composable
-private fun InboxFolderNameDialog(original: String?, folders: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by rememberSaveable(original) { mutableStateOf(original.orEmpty()) }
-    val normalized = PersianSearch.normalize(name)
-    val duplicate = original != null && folders.any { it != original && PersianSearch.normalize(it) == normalized }
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (original == null) R.string.sms_inbox_new_folder else R.string.sms_inbox_rename_folder))
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                UnicodeTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 40) name = it },
-                    label = stringResource(R.string.sms_thread_category_new),
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 1,
-                )
-                if (duplicate) {
-                    Text(stringResource(R.string.sms_inbox_folder_duplicate), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(name) },
-                enabled = normalized.isNotBlank() && !duplicate && name.trim() != original,
-            ) {
-                Text(stringResource(if (original == null) R.string.sms_inbox_create_folder else R.string.sms_thread_apply))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
-    )
 }
 
 @Composable

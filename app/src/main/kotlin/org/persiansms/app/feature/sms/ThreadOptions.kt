@@ -58,11 +58,9 @@ import org.persiansms.app.design.ActionSheet
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.ExplicitDismissDialogProperties
-import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.SelectionToolbarSurface
-import org.persiansms.app.design.UnicodeTextField
 
 private enum class ThreadPanel { Menu, Category, Appearance, Sim }
 
@@ -176,9 +174,8 @@ internal fun ThreadOptionsButton(
                 }
             }
         }
-        ThreadPanel.Category -> CategoryDialog(category, inbox?.folderNames.orEmpty(), close) {
+        ThreadPanel.Category -> ConversationFolderSheet(category, inbox?.folderNames.orEmpty(), close) {
             onAction(SmsAction.SetThreadCategory(it))
-            close()
         }
         ThreadPanel.Appearance -> AppearanceDialog(profile, defaultScale, close) { appearance, scale ->
             onAction(SmsAction.SetThreadAppearance(appearance, scale))
@@ -258,34 +255,6 @@ private fun ThreadChoice(label: String, checked: Boolean, onClick: () -> Unit) {
         RadioButton(checked, onClick = null)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
-}
-
-@Composable
-private fun CategoryDialog(selected: String?, categories: List<String>, close: () -> Unit, save: (String?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    val locale = LocalAppLocale.current
-    val ordered = remember(categories, locale) { categories.sortedWith(java.text.Collator.getInstance(locale)) }
-    AppAlertDialog(
-        onDismissRequest = close,
-        properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(R.string.sms_thread_category)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                Column(Modifier.selectableGroup()) {
-                    ThreadChoice(stringResource(R.string.sms_thread_category_none), selected == null) { save(null) }
-                    ordered.forEach { ThreadChoice(it, it == selected) { save(it) } }
-                }
-                UnicodeTextField(
-                    value = name, onValueChange = { if (it.length <= 40) name = it },
-                    label = stringResource(R.string.sms_thread_category_new), modifier = Modifier.fillMaxWidth(), kind = InputKind.Name,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { save(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.sms_thread_apply)) }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.sms_cancel_send)) } },
-    )
 }
 
 @Composable

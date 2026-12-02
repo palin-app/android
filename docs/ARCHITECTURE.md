@@ -27,6 +27,8 @@ The Conversations header counts incoming SMS in the device's current local day a
 
 Empty lists and search results use a shared illustrated state centered in the available content area. Empty folders include the add-conversations action. The same action is available from the folder tab menu. Its searchable picker pages conversations outside the target folder and saves the selected memberships in one DataStore edit. A conversation belongs to one folder. The picker marks existing memberships before moving them, and the conversation menu can remove a membership directly. Folder rename updates memberships and active selection together. Deleting a folder requires confirmation and only removes folder metadata.
 
+Conversation folder selection opens a bottom sheet with the current folder marked. Creating a folder from that sheet uses the same validated name form as creating or renaming a folder from the Conversations toolbar.
+
 Shared Compose motion in `design/AppMotion.kt` animates navigation, icon feedback, and control visibility with the system animator duration scale. Peer destinations fade in, while deeper pages and multistep sheets move along the reading direction and reverse on return. Screen changes keep a single active destination so input, paging, and back handlers follow the current route. Stable inbox row keys support placement and removal animations. Modal sheets defer programmatic navigation until the hide animation completes, and centered dialogs use platform window animations.
 
 The home navigation shows Conversations, Spam, and Contacts in that order. It stays available on the Conversations and Spam lists. Contacts opens Android's contact picker.
