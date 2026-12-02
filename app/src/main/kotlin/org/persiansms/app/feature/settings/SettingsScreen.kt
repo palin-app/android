@@ -1,8 +1,6 @@
 package org.persiansms.app.feature.settings
 
 import android.os.Build
-import android.text.BidiFormatter
-import android.text.TextDirectionHeuristics
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,23 +18,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import java.text.DecimalFormatSymbols
 import org.persiansms.app.AppAction
-import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
 import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.design.DestinationRow
-import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 
 @Composable
@@ -48,12 +43,7 @@ internal fun SettingsScreen(
     smsSettings: @Composable () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val locale = LocalAppLocale.current
-    val version = remember(locale) {
-        val zeroDigit = DecimalFormatSymbols.getInstance(locale).zeroDigit
-        val digits = BuildConfig.VERSION_NAME.map { if (it in '0'..'9') zeroDigit + (it - '0') else it }
-        BidiFormatter.getInstance(locale).unicodeWrap(digits.joinToString(""), TextDirectionHeuristics.LTR)
-    }
+    val version = localizedAppVersion()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.gutter),

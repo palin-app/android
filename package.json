@@ -1,6 +1,5 @@
 {
   "name": "persiansms",
-  "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.6.0",

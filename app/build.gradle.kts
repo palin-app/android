@@ -8,6 +8,15 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val brandingFile = rootProject.layout.projectDirectory.file("config/branding.properties")
+val branding = Properties().apply { load(providers.fileContents(brandingFile).asText.get().reader()) }
+val appVersion = requireNotNull(branding.getProperty("APP_VERSION")?.trim()?.toIntOrNull()) {
+    "config/branding.properties must contain an integer APP_VERSION"
+}
+require(appVersion in 1..2_100_000_000) {
+    "APP_VERSION must be between 1 and 2100000000"
+}
+
 android {
     namespace = "org.persiansms.app"
     compileSdk {
@@ -20,8 +29,8 @@ android {
         applicationId = "org.persiansms.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersion
+        versionName = appVersion.toString()
         testInstrumentationRunner = "org.persiansms.app.sms.SmsRegressionInstrumentation"
     }
 
@@ -51,7 +60,7 @@ kotlin {
 androidComponents {
     onVariants { variant ->
         val branding = tasks.register<GenerateBranding>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}Branding") {
-            config.set(rootProject.layout.projectDirectory.file("config/branding.properties"))
+            config.set(brandingFile)
             outputDirectory.set(layout.buildDirectory.dir("generated/branding/${variant.name}"))
         }
         variant.sources.res?.addGeneratedSourceDirectory(branding, GenerateBranding::outputDirectory)

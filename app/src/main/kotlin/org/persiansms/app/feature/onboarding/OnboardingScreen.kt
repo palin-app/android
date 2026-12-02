@@ -90,7 +90,7 @@ internal fun OnboardingScreen(
                 horizontalArrangement = Arrangement.spacedBy(Space.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrandLockup(Modifier.weight(1f))
+                BrandLockup(Modifier.weight(1f), showVersion = true)
                 OnboardingProgress(pager.currentPage, steps.size)
             }
             HorizontalPager(

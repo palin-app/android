@@ -1,5 +1,7 @@
 package org.persiansms.app.design
 
+import android.text.BidiFormatter
+import android.text.TextDirectionHeuristics
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -23,6 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import java.text.DecimalFormatSymbols
+import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
 
 internal val ExplicitDismissDialogProperties = DialogProperties(
@@ -31,7 +36,7 @@ internal val ExplicitDismissDialogProperties = DialogProperties(
 )
 
 @Composable
-internal fun BrandLockup(modifier: Modifier = Modifier) {
+internal fun BrandLockup(modifier: Modifier = Modifier, showVersion: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier,
@@ -47,7 +52,26 @@ internal fun BrandLockup(modifier: Modifier = Modifier) {
                 AppIcon(R.drawable.ic_mark)
             }
         }
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+        Column {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+            if (showVersion) {
+                Text(
+                    localizedAppVersion(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun localizedAppVersion(): String {
+    val locale = LocalAppLocale.current
+    return remember(locale) {
+        val zeroDigit = DecimalFormatSymbols.getInstance(locale).zeroDigit
+        val digits = BuildConfig.VERSION_NAME.map { if (it in '0'..'9') zeroDigit + (it - '0') else it }
+        BidiFormatter.getInstance(locale).unicodeWrap(digits.joinToString(""), TextDirectionHeuristics.LTR)
     }
 }
 
