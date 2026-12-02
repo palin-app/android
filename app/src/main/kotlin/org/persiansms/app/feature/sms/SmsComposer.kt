@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
 internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, editRecipient: Boolean) {
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
+    val editingMessage = !state.sending || state.canEditWhileSending
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.small)) {
         if (editRecipient) {
             val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -134,9 +136,9 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.sms_body_label),
                 maxLines = 4,
-                enabled = !state.sending,
+                enabled = editingMessage,
                 filled = true,
-                trailingIcon = { insertText -> MessageEmojiPicker(!state.sending, insertText) },
+                trailingIcon = { insertText -> MessageEmojiPicker(editingMessage, insertText) },
             )
             FilledIconButton(
                 onClick = {
@@ -148,7 +150,15 @@ internal fun ComposeControls(state: SmsUiState, onAction: (SmsAction) -> Unit, e
                 shape = MaterialTheme.shapes.medium,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary),
             ) {
-                Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
+                if (state.sending && draft.image == null) {
+                    val sending = stringResource(R.string.sms_sending)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = sending },
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(painterResource(R.drawable.ic_send), stringResource(R.string.sms_send))
+                }
             }
         }
         if (!state.access.sims) {

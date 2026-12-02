@@ -163,7 +163,8 @@
     <string name="sms_send">Send</string>
     <string name="sms_draft">Draft</string>
     <string name="sms_sending">Sending</string>
-    <string name="sms_delivery_pending">Awaiting delivery</string>
+    <string name="sms_sent">Sent</string>
+    <string name="sms_delivered">Delivered</string>
     <string name="sms_failed">Could not send</string>
     <string name="sms_delivery_failed">Could not deliver</string>
     <string name="sms_choose_send_sim">Send with which SIM?</string>

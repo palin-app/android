@@ -132,9 +132,9 @@ internal fun SmsInboxScreen(
     }
     val threadScroll = key(threadId) { rememberLazyListState() }
     ResetListOnChange(inboxScroll, "${state.inboxFilters}:$query:$startRequest:$individual")
-    ResetListOnChange(threadScroll, "${state.sentMessageId}:${state.threadQuery}")
+    ResetListOnChange(threadScroll, state.threadQuery, reposition = state.sentMessageScroll == null)
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
-    ScreenLoading(!spam && state.sending, label = R.string.sms_sending)
+    ScreenLoading(!spam && state.sending && state.draft.image != null, label = R.string.sms_sending)
     ScreenLoading(!spam && state.preparingMms, label = R.string.mms_preparing_image)
     when (route) {
         SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {
@@ -826,12 +826,12 @@ internal fun LazyListScope.pagingBoundary(items: LazyPagingItems<*>, newer: Bool
 }
 
 @Composable
-internal fun ResetListOnChange(list: LazyListState, value: String) {
+internal fun ResetListOnChange(list: LazyListState, value: String, reposition: Boolean = true) {
     var previous by rememberSaveable { mutableStateOf(value) }
     LaunchedEffect(list, value) {
         if (previous != value) {
             previous = value
-            list.scrollToItem(0)
+            if (reposition) list.scrollToItem(0)
         }
     }
 }

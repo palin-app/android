@@ -10,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,17 +30,25 @@ internal class SmsPagingRepository(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
     private val contacts: SmsContacts,
-    changes: Flow<Unit>,
+    private val changes: Flow<Unit>,
     private val background: CoroutineScope,
     private val classificationLock: Mutex,
 ) {
-    private val changes = changes.debounce(220)
+    private val historyChanges = changes.debounce(220)
     private var archiveIndex: Job? = null
 
-    fun thread(id: Long, query: String, showContacts: Boolean, initialKey: SmsKey?, spam: Boolean) =
-        seekPages(changes, initialKey) {
+    fun thread(
+        id: Long,
+        query: String,
+        showContacts: Boolean,
+        initialKey: SmsKey?,
+        spam: Boolean,
+        sendRefreshes: Flow<Unit>,
+        sentMessageKey: () -> SmsKey?,
+    ) =
+        seekPages(merge(changes, sendRefreshes).debounce(220), initialKey) {
             val search = MessageSearch(query, showContacts)
-            SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
+            SeekPagingSource(keyOf = SmsMessageRow::key, preferredRefreshKey = sentMessageKey) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     threadWindow(search, boundary, newer, inclusive, limit, id, spam)
                 }
@@ -53,7 +62,7 @@ internal class SmsPagingRepository(
         pinned: Set<Long>,
         spam: Boolean,
     ) =
-        seekPages(changes) {
+        seekPages(historyChanges) {
             val search = MessageSearch(query, showContacts, checkContactNames = true)
             val heads = LruCache<Long, SmsKey>(256)
             val unread = LruCache<Long, Int>(256)
@@ -100,7 +109,7 @@ internal class SmsPagingRepository(
         }
 
     fun spamMessages(query: String, showContacts: Boolean, filters: InboxFilters, pinned: Set<Long>) =
-        seekPages(changes) {
+        seekPages(historyChanges) {
             val search = MessageSearch(query, showContacts, checkContactNames = true)
             SeekPagingSource(keyOf = { entry: SmsConversation -> entry.latest.key }) { boundary, towardStart, inclusive, limit ->
                 withContext(Dispatchers.IO) {

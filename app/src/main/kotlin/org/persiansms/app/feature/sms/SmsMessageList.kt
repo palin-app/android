@@ -68,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.persiansms.app.R
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.ThreadAppearance
@@ -85,6 +86,8 @@ import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.key as smsKey
 import java.util.Date
 
+private const val SENT_MESSAGE_SCROLL_TIMEOUT_MILLIS = 10_000L
+
 @Composable
 internal fun MessageList(
     state: SmsUiState,
@@ -98,7 +101,22 @@ internal fun MessageList(
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.threadContactRevision)
     val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
+    val sent = state.sentMessageScroll?.takeIf { it.threadId == thread.id && !thread.spam }
     var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
+    if (sent != null) {
+        val dispatch by rememberUpdatedState(onAction)
+        LaunchedEffect(sent, messages, listState) {
+            val index = withTimeoutOrNull(SENT_MESSAGE_SCROLL_TIMEOUT_MILLIS) {
+                snapshotFlow {
+                    if (messages.loadState.refresh !is LoadState.NotLoading) return@snapshotFlow null
+                    val match = messages.itemSnapshotList.items.indexOfFirst { it.threadId == sent.threadId && it.smsKey == sent.key }
+                    if (match < 0) null else match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
+                }.filterNotNull().first()
+            }
+            if (index != null) listState.requestScrollToItem(index)
+            dispatch(SmsAction.FinishThreadSendScroll(sent.key))
+        }
+    }
     LaunchedEffect(target, messages, listState) {
         if (target != null && !positioned) {
             val index = snapshotFlow {
@@ -187,6 +205,9 @@ internal fun MessageList(
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
+                    val textScale = state.threadPreferences.textScale ?: defaultTextScale
+                    val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
+                    val spamActionEnabled = !state.threadActionRunning
                     if ((target == null || positioned) && !state.threadSelectionMode) {
                         ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
                     }
@@ -235,10 +256,10 @@ internal fun MessageList(
                                 MessageBubble(
                                     message, thread.spam, onAction, clipboard, clockFormatter, textCache,
                                     incomingOnStart = incomingOnStart,
-                                    textScale = state.threadPreferences.textScale ?: defaultTextScale,
+                                    textScale = textScale,
                                     appearance = appearance,
-                                    selectedForAction = if (state.threadSelectionMode) message.id in state.selectedMessageIds else null,
-                                    spamActionEnabled = !state.threadActionRunning,
+                                    selectedForAction = selectedIds?.contains(message.id),
+                                    spamActionEnabled = spamActionEnabled,
                                 )
                             }
                         }
@@ -510,10 +531,11 @@ private fun ObserveVisibleMessages(
 }
 
 private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
-    SmsDelivery.Received, SmsDelivery.Sent, SmsDelivery.Delivered -> null
+    SmsDelivery.Received -> null
     SmsDelivery.Draft -> R.string.sms_draft
     SmsDelivery.Sending -> R.string.sms_sending
-    SmsDelivery.DeliveryPending -> R.string.sms_delivery_pending
+    SmsDelivery.Sent, SmsDelivery.DeliveryPending -> R.string.sms_sent
+    SmsDelivery.Delivered -> R.string.sms_delivered
     SmsDelivery.Failed -> R.string.sms_failed
     SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
 }
