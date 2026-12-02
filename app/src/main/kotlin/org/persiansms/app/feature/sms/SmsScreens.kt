@@ -49,6 +49,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -123,6 +124,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.DarkUnreadBadge
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
+import org.persiansms.app.design.glassSurface
 import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.sms.DailyInboxCounts
 import org.persiansms.app.sms.SmsContact
@@ -244,6 +246,9 @@ internal fun SmsInboxScreen(
                     exit = AppMotion.controlExit,
                 ) {
                     val interactions = remember { MutableInteractionSource() }
+                    val dark = LocalAppDarkTheme.current
+                    val tint = MaterialTheme.colorScheme.secondaryContainer
+                    val glass = if (dark) Modifier.glassSurface(CircleShape, tint) else Modifier
                     FilledTonalIconButton(
                         onClick = {
                             if (showJump) {
@@ -258,6 +263,9 @@ internal fun SmsInboxScreen(
                         },
                         modifier = Modifier.size(Space.touch).padding(Space.tiny).then(
                             if (showJump) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+                        ).then(glass),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (dark) Color.Transparent else tint,
                         ),
                         shape = CircleShape,
                         interactionSource = interactions,
@@ -689,15 +697,10 @@ private fun InboxToolbar(
                     }
                 }
             } else {
-                val container = colors.surfaceContainerHigh.copy(alpha = 0.86f * pinnedProgress.value)
-                val actionGroup: @Composable (Modifier) -> Unit = { modifier ->
-                    Surface(modifier = modifier, shape = CircleShape, color = container) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { actions() }
-                    }
-                }
+                val dark = LocalAppDarkTheme.current
+                val tint = colors.surfaceContainerHigh
+                val glass = if (dark) Modifier.glassSurface(CircleShape, tint) { pinnedProgress.value } else Modifier
+                val container = if (dark) Color.Transparent else tint.copy(alpha = 0.86f * pinnedProgress.value)
                 val openFolderDialog = {
                     focusManager.clearFocus()
                     creatingFolder = true
@@ -708,7 +711,7 @@ private fun InboxToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     InboxTabs(
-                        state, container, openFolderDialog, onAction, Modifier.weight(1f),
+                        state, container, openFolderDialog, onAction, Modifier.weight(1f).then(glass),
                         onRenameFolder = {
                             focusManager.clearFocus()
                             renamingFolder = it
@@ -718,7 +721,12 @@ private fun InboxToolbar(
                             deletingFolder = it
                         },
                     )
-                    actionGroup(Modifier)
+                    Surface(modifier = glass, shape = CircleShape, color = container) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) { actions() }
+                    }
                 }
             }
             if (searching) {
@@ -956,6 +964,7 @@ private fun InboxTab(
             modifier = Modifier.padding(horizontal = Space.tiny).clearAndSetSemantics {},
             style = MaterialTheme.typography.labelMedium,
             color = when {
+                !selected && dark -> colors.secondary
                 !selected -> colors.onSurfaceVariant
                 dark -> colors.onTertiaryContainer
                 else -> colors.onPrimaryContainer

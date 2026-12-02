@@ -65,9 +65,11 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.BrandLockup
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
+import org.persiansms.app.design.glassSurface
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
@@ -358,12 +360,16 @@ private fun AppShell(
 @Composable
 private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect: (Destination) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
     val shape = RoundedCornerShape(16.dp)
+    val barShape = MaterialTheme.shapes.large
+    val glass = if (dark) Modifier.glassSurface(barShape, colors.surfaceContainer) else Modifier
     Surface(
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth()
-            .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp),
-        color = colors.surfaceContainer.copy(alpha = 0.90f),
-        shape = MaterialTheme.shapes.large,
+            .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
+            .then(glass),
+        color = if (dark) Color.Transparent else colors.surfaceContainer.copy(alpha = 0.90f),
+        shape = barShape,
     ) {
         Row(
             Modifier.selectableGroup().padding(Space.tiny),
@@ -381,7 +387,11 @@ private fun BottomNavigation(selected: Destination, modifier: Modifier, onSelect
                         .selectable(selected = active, role = Role.Tab, onClick = { onSelect(destination) }),
                     shape = shape,
                     color = indicator,
-                    contentColor = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    contentColor = when {
+                        active -> colors.onPrimaryContainer
+                        dark -> colors.secondary
+                        else -> colors.onSurfaceVariant
+                    },
                 ) {
                     Row(
                         Modifier.heightIn(min = Space.touch).padding(horizontal = Space.small, vertical = Space.tiny),
