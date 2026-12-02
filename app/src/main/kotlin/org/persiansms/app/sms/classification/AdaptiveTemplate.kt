@@ -77,8 +77,8 @@ internal data class AdaptiveTemplate(
                 builtIn.classification !in setOf(Classification.PROMOTION, Classification.UNKNOWN)
             ) return null
             val message = normalized ?: ClassificationText(body)
-            val text = message.marketingText
-            val amounts = percent.replace(price.replace(text.replaceFirst(greeting, ""), " zzpricezz "), " zzpercentzz ")
+            val text = message.marketingText.replaceFirst(greeting, "")
+            val amounts = percent.replace(price.replace(text, " zzpricezz "), " zzpercentzz ")
             val dates = date.replace(calendarDay.replace(amounts, " zzdatezz "), " zzdatezz ")
             val masked = code.replace(dates) { "${it.groupValues[1]} zzcodezz" }
             val words = token.findAll(masked).take(129).map { if (it.value[0].isDigit()) "#" else it.value }.toList()
@@ -94,7 +94,8 @@ internal data class AdaptiveTemplate(
                 null -> null
                 ClassificationReason.PERSONALIZED_RECOMMENDATION -> {
                     val content = recommendationFields.replace(message.campaignText, "")
-                    intentKey(contextLabels(MarketLifecycleCampaigns.recommendationContext(content)), contextualReason, salt)
+                    val recommendation = MarketLifecycleCampaigns.recommendationContext(content).replaceFirst(greeting, "")
+                    intentKey(contextLabels(recommendation), contextualReason, salt)
                 }
                 else -> intentKey(context, contextualReason, salt)
             }
@@ -107,7 +108,7 @@ internal data class AdaptiveTemplate(
         }
 
         private fun contextLabels(text: String): String {
-            val relative = relativeDeadline.replace(text.replaceFirst(greeting, "")) {
+            val relative = relativeDeadline.replace(text) {
                 "${it.value.substringBefore(' ')} zzdatezz"
             }
             val amounts = compactPrice.replace(percent.replace(relative, " zzpercentzz "), " zzpricezz ")

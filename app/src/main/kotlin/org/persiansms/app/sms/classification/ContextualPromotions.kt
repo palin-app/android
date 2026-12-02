@@ -103,7 +103,7 @@ internal object ContextualPromotions {
             """دیدگاه خود را (?:ثبت|ارسال) کنید|(?:take|complete) (?:the|our)""",
     )
     private val response = Regex("""${ClassificationText.LINK}|${ClassificationRules.USSD}""")
-    private val dial = Regex(ClassificationRules.USSD)
+    private val dial = ClassificationRules.ussd
     private val prospect = phrase("""همکاران|داوطلب|کارجویان|کارجو|فرصت شغلی|فراخوان عمومی""")
     private val retracted = phrase(
         """(?:جشنواره|حراج|فروش ویژه|پیشنهاد|قرعهکشی) (?:لغو شد|پایان یافت|به اتمام رسید|متوقف شد)|""" +

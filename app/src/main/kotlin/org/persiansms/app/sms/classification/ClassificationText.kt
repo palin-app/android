@@ -89,9 +89,7 @@ internal class ClassificationText(body: String) {
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
-        val hash = body.lineSequence().map { it.trim() }.lastOrNull {
-            it.isNotEmpty() && !UnsubscribeRules.isFooter(replaceLinks(normalizeLine(it)))
-        }
+        val hash = lastNonFooterLine(body)
         hash != null && ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
             (hasRetrieverPrefix || hash.any { it.isDigit() || it == '+' || it == '/' } ||
                 (hash.count(Char::isUpperCase) >= 2 && hash.any(Char::isLowerCase)))
@@ -117,6 +115,7 @@ internal class ClassificationText(body: String) {
         )
         private val separators = Regex("""[\n!?؟؛;…]+|(?<![0-9])\.+|\.+(?![0-9])""")
         private val repeatedPunctuation = Regex("""([.!?؟،؛*_•])\1+""")
+        private val lineBreaks = charArrayOf('\r', '\n')
         private val commercialTokenBoundaries = Regex(
             """(?<=[a-z0-9])(?=\p{sc=Arabic})|(?<=\p{sc=Arabic})(?=[a-z0-9])""",
         )
@@ -134,6 +133,18 @@ internal class ClassificationText(body: String) {
 
         private fun replaceLinks(text: String): String =
             url.replace(optOutLinkFooter.replace(text, "لغو"), " $LINK ")
+
+        private fun lastNonFooterLine(body: String): String? {
+            var end = body.length
+            while (end > 0) {
+                val separator = body.lastIndexOfAny(lineBreaks, startIndex = end - 1)
+                val line = body.substring(separator + 1, end).trim()
+                if (line.isNotEmpty() && !UnsubscribeRules.isFooter(replaceLinks(normalizeLine(line)))) return line
+                end = separator
+                if (end > 0 && body[end] == '\n' && body[end - 1] == '\r') end--
+            }
+            return null
+        }
     }
 }
 

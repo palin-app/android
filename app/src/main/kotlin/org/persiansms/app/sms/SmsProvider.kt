@@ -543,7 +543,13 @@ internal class SmsProvider(context: Context) {
             },
         ) { ArchivedPosition(it.getLong(0), it.getLong(1)) }
 
-    suspend fun incomingScanPage(after: Long, through: Long, limit: Int, includeSim: Boolean = false): List<ScanSms> =
+    suspend fun incomingScanPage(
+        after: Long,
+        through: Long,
+        limit: Int,
+        includeSim: Boolean = false,
+        previous: List<ScanSms> = emptyList(),
+    ): List<ScanSms> =
         queryWindow(
             if (includeSim) scanProjectionWithSim else scanProjection,
             "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
@@ -556,7 +562,7 @@ internal class SmsProvider(context: Context) {
                     ordered
                 }
             },
-        ) { it.toScanSms(includeSim) }
+        ) { it.toScanSms(includeSim, previous.getOrNull(it.position)) }
 
     suspend fun incomingScanMessages(ids: List<Long>): Map<Long, ScanSms> =
         rowsByIds(ids, scanProjectionWithSim, Sms.Inbox.CONTENT_URI) { it.toScanSms(includeSim = true) }.associateBy(ScanSms::id)
@@ -606,10 +612,17 @@ internal class SmsProvider(context: Context) {
         "${Columns.DATE} ASC, ${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
     ) { it.toScanSms(includeSim = true) }
 
-    private fun Cursor.toScanSms(includeSim: Boolean) = ScanSms(
-        getLong(0), getString(1).orEmpty(), getString(2).orEmpty(), getLong(3),
-        if (includeSim) subscriptionId(4) else null,
-    )
+    private fun Cursor.toScanSms(includeSim: Boolean, previous: ScanSms? = null): ScanSms {
+        val id = getLong(0)
+        val address = getString(1).orEmpty()
+        val body = getString(2).orEmpty()
+        val date = getLong(3)
+        val sim = if (includeSim) subscriptionId(4) else null
+        if (previous != null && id == previous.id && date == previous.date &&
+            sim == previous.sim && address == previous.address && body == previous.body
+        ) return previous
+        return ScanSms(id, address, body, date, sim)
+    }
 
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 

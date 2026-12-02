@@ -37,7 +37,7 @@ internal object BroadcastCampaigns {
     )
     private val packageHeading = phrase("""بسته(?: ?های?| ی)?""")
     private val dataAllowance = phrase("""[0-9]{1,5} *(?:گیگ(?:ابایت)?|مگابایت)(?:ی)?""")
-    private val dialCode = Regex(ClassificationRules.USSD)
+    private val dialCode = ClassificationRules.ussd
     private val planSelection = phrase(
         """(?:فعال ?سازی|خرید) (?:بسته|با شماره ?گیری)|بهترین بسته(?: ?ها(?:ی)?)?|""" +
             """بسته(?: ?های)? (?:پیشنهادی|حجیم|شبانه|ساعتی|ویژه)|ویژه (?:ساعت|دانلود)|(?:قیمت|تعرفه)(?: بسته)?|""" +

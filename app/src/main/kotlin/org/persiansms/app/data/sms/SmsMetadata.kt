@@ -159,26 +159,33 @@ internal abstract class SmsMetadataDao {
     )
     protected abstract suspend fun hasRouting(id: Long): Boolean
 
-    @Query("DELETE FROM sms_classification WHERE smsId = :id")
-    protected abstract suspend fun clearClassification(id: Long)
+    @Query("DELETE FROM sms_classification WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearClassification(ids: List<Long>)
 
-    @Query("DELETE FROM sms_feedback WHERE smsId = :id")
-    protected abstract suspend fun clearCorrection(id: Long)
+    @Query("DELETE FROM sms_feedback WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearCorrection(ids: List<Long>)
 
-    @Query("DELETE FROM sms_archive_override WHERE smsId = :id")
-    protected abstract suspend fun clearRestoreOverride(id: Long)
+    @Query("DELETE FROM sms_archive_override WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearRestoreOverride(ids: List<Long>)
 
-    @Query("DELETE FROM adaptive_candidates WHERE smsId = :id")
-    protected abstract suspend fun clearAdaptiveCandidate(id: Long)
+    @Query("DELETE FROM adaptive_candidates WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearAdaptiveCandidate(ids: List<Long>)
 
     @Transaction
     open suspend fun clearReusedMessageRouting(id: Long) {
         if (!hasRouting(id)) return
-        unarchive(listOf(id))
-        clearClassification(id)
-        clearCorrection(id)
-        clearRestoreOverride(id)
-        clearAdaptiveCandidate(id)
+        clearRouting(listOf(id))
+    }
+
+    @Transaction
+    open suspend fun clearReusedMessageRouting(ids: List<Long>) = clearRouting(ids)
+
+    private suspend fun clearRouting(ids: List<Long>) {
+        unarchive(ids)
+        clearClassification(ids)
+        clearCorrection(ids)
+        clearRestoreOverride(ids)
+        clearAdaptiveCandidate(ids)
     }
 
     @Query(

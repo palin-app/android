@@ -3,6 +3,7 @@ package org.persiansms.app.sms.classification
 internal object ClassificationRules {
     private const val DIAL_SEGMENTS = """[0-9]{1,8}(?:\s*[*＊]\s*[0-9]{1,8}){0,7}\s*"""
     const val USSD = """(?:[*＊]$DIAL_SEGMENTS[#＃]|[#＃]$DIAL_SEGMENTS[*＊#＃])"""
+    val ussd = Regex(USSD)
 
     val code = phrase("""[0-9]{4,8}""")
     val originalDigits = Regex("""(?<!\p{Nd})\p{Nd}{4,8}(?!\p{Nd})""")
@@ -47,7 +48,7 @@ internal object ClassificationRules {
     val amountPrefix = Regex("""[\p{Sc}%٪+]\s*$""")
     val amountSuffix = Regex("""[\p{Sc}%٪]""")
     val unrelatedNumberFormats = listOf(
-        Regex(USSD),
+        ussd,
         Regex("""(?<![0-9])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?(?![0-9])"""),
         Regex("""(?<![0-9])(?:[0-9]{1,4}\s*[/.\-]\s*){2}[0-9]{1,4}(?![0-9])"""),
         Regex("""(?<![0-9])(?:[0-9]{4}[-/.][0-9]{1,2}|[0-9]{1,2}[-/.][0-9]{4})(?![0-9])"""),

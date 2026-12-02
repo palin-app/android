@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.ScanStatus
@@ -104,7 +107,8 @@ internal fun SpamToolsSheet(
                     }
                     when (visiblePage) {
                         SpamToolsPage.Menu -> SpamToolsMenu(
-                            scanUpdates.collectAsStateWithLifecycle(initialValue = null).value,
+                            remember(scanUpdates) { scanUpdates.map { it?.status }.distinctUntilChanged() }
+                                .collectAsStateWithLifecycle(initialValue = null).value,
                             adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
                             enabled,
                             showHistory = { onNavigate(SpamToolsPage.History) },
@@ -112,7 +116,7 @@ internal fun SpamToolsSheet(
                             showUnsubscribe = { onNavigate(SpamToolsPage.Unsubscribe) },
                         )
                         SpamToolsPage.History -> SpamHistoryPanel(
-                            scanUpdates.collectAsStateWithLifecycle(initialValue = null).value, state, onAction,
+                            scanUpdates, state, onAction,
                         )
                         SpamToolsPage.Adaptive, SpamToolsPage.Patterns -> AdaptiveSpamPanel(
                             adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
@@ -133,7 +137,7 @@ internal fun SpamToolsSheet(
 
 @Composable
 private fun SpamToolsMenu(
-    scan: SmsScan?,
+    scanStatus: ScanStatus?,
     adaptive: AdaptiveSpamState?,
     enabled: Boolean,
     showHistory: () -> Unit,
@@ -148,7 +152,7 @@ private fun SpamToolsMenu(
     ) {
         SpamToolDestination(
             R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search,
-            scan?.status?.label(), enabled, showHistory,
+            scanStatus?.label(), enabled, showHistory,
         )
         SpamToolDestination(
             R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter,

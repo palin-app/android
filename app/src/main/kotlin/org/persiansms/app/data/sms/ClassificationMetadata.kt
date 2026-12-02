@@ -114,11 +114,12 @@ internal abstract class ClassificationDao {
     abstract suspend fun predictions(ids: List<Long>): List<SmsClassification>
 
     @Query(
-        """SELECT r.smsId FROM sms_review r WHERE r.smsId IN (:ids) AND r.version = :version
-            AND r.prediction = 'PROMOTION' AND r.category = 'PROMOTION'
-            AND r.confidence = 'HIGH' AND r.protection = 0 AND r.archived = 0
-            AND r.spam IS NULL
-            AND NOT EXISTS(SELECT 1 FROM sms_archive_override o WHERE o.smsId = r.smsId)""",
+        """SELECT p.smsId FROM sms_classification p WHERE p.smsId IN (:ids) AND p.version = :version
+            AND p.classification = 'PROMOTION' AND p.confidence = 'HIGH' AND p.protection = 0
+            AND NOT EXISTS(SELECT 1 FROM archive a WHERE a.smsId = p.smsId)
+            AND NOT EXISTS(SELECT 1 FROM sms_archive_override o WHERE o.smsId = p.smsId)
+            AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = p.smsId
+                AND (f.spam IS NOT NULL OR f.category <> 'PROMOTION'))""",
     )
     abstract suspend fun automaticArchiveCandidates(ids: List<Long>, version: Int): List<Long>
 
@@ -139,7 +140,9 @@ internal abstract class ClassificationDao {
     @Transaction
     open suspend fun saveBatch(scan: SmsScan, previousId: Long, present: List<Long>, batch: List<SmsClassification>) {
         val ids = batch.map(SmsClassification::smsId)
-        prunePredictions(previousId, scan.lastId, present.ifEmpty { listOf(0L) })
+        if (present.size.toLong() != scan.lastId - previousId) {
+            prunePredictions(previousId, scan.lastId, present.ifEmpty { listOf(0L) })
+        }
         if (batch.isNotEmpty()) {
             val stored = predictions(ids).associateBy(SmsClassification::smsId)
             val changed = batch.filter { stored[it.smsId] != it }

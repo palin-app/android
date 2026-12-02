@@ -56,6 +56,7 @@ internal class SmsTransport(
     private val adaptiveSpam: AdaptiveSpamRepository,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
     private val submit: (SmsManager, String, ArrayList<String>, ArrayList<PendingIntent>, ArrayList<PendingIntent>) -> Unit = ::submitSms,
+    private val historyScanScheduler: HistoryScanScheduler = HistoryScanScheduler(),
 ) {
     private val metadata = database.metadata()
     private val bulkUnsubscribe = database.bulkUnsubscribe()
@@ -85,23 +86,25 @@ internal class SmsTransport(
             key, sender, parts.joinToString("") { it.messageBody }, first.timestampMillis,
             System.currentTimeMillis(), subscriptionId,
         )
-        mutex.withLock {
-            val pending = File(pendingDirectory, "$key.json")
-            val journal = AtomicFile(pending)
-            val exists = pending.hasJournal()
-            val receiptChecked = if (exists) false else try {
-                if (metadata.receivedSmsId(key) != null) return@withLock
-                true
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                false
-            }
-            recoverOnInterrupt {
-                val saved = if (exists) readPending(journal) else {
-                    writeAtomically(pending, encode(message))
-                    message
+        historyScanScheduler.prioritizeIncoming {
+            mutex.withLock {
+                val pending = File(pendingDirectory, "$key.json")
+                val journal = AtomicFile(pending)
+                val exists = pending.hasJournal()
+                val receiptChecked = if (exists) false else try {
+                    if (metadata.receivedSmsId(key) != null) return@withLock
+                    true
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    false
                 }
-                persist(saved, journal, recover = !receiptChecked)
+                recoverOnInterrupt {
+                    val saved = if (exists) readPending(journal) else {
+                        writeAtomically(pending, encode(message))
+                        message
+                    }
+                    persist(saved, journal, recover = !receiptChecked)
+                }
             }
         }
         true

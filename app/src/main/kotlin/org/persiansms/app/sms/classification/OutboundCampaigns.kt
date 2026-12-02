@@ -147,7 +147,7 @@ internal object OutboundCampaigns {
     private val serviceMenuChannel = phrase("""شماره ?گیری|کد دستوری|(?:سوپر ?)?اپلیکیشن""")
     private val seasonal = phrase("""نوروز|(?:تعطیلات|مناسبت) عید|عید نوروز|سالگرد""")
     private val networkSelection = phrase("""انتخاب (?:بهترین )?شبکه|شبکه(?: دلخواه)?(?:ت|تان)? (?:را|رو) انتخاب""")
-    private val dialCode = Regex(ClassificationRules.USSD)
+    private val dialCode = ClassificationRules.ussd
     private val club = phrase("""باشگاه ?مشتریان|جشنواره|سالگرد (?:فعالیت|تاسیس)""")
     private val audienceOutreach = phrase(
         """خوشحالیم که$NEAR همراه(?:مون| ما) هستید|به ?زودی (?:اغاز|شروع) می ?شود|منتظر (?:اغاز|شروع)""",

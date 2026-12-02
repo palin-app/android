@@ -11,6 +11,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -18,6 +20,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SmsScan
@@ -80,15 +84,16 @@ internal fun SpamHistoryScanCard(
 }
 
 @Composable
-internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    val running = scan?.status == ScanStatus.RUNNING
+internal fun SpamHistoryPanel(scanUpdates: Flow<SmsScan?>, state: SmsUiState, onAction: (SmsAction) -> Unit) {
+    val scan = scanUpdates.collectAsStateWithLifecycle(initialValue = null)
+    val running = remember(scan) { derivedStateOf { scan.value?.status == ScanStatus.RUNNING } }
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
-        item("scan") { SpamHistoryScanCard(scan, state, onAction) }
+        item("scan") { SpamHistoryScanCard(scan.value, state, onAction) }
         item("restore") {
             SpamToolCard {
                 Text(
@@ -120,7 +125,7 @@ internal fun SpamHistoryPanel(scan: SmsScan?, state: SmsUiState, onAction: (SmsA
                 InlineLoadingProgress(state.restoringSpamNotices)
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !running && !state.spamScanUpdating && !state.restoringSpamNotices,
+                    enabled = !running.value && !state.spamScanUpdating && !state.restoringSpamNotices,
                     onClick = { onAction(SmsAction.RestoreSpamNotices) },
                 ) { Text(stringResource(R.string.sms_restore_notices_action)) }
             }

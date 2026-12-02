@@ -92,7 +92,7 @@ internal class CampaignEvidence(private val message: ClassificationText) {
     }
 
     companion object {
-        private val dial = Regex(ClassificationRules.USSD)
+        private val dial = ClassificationRules.ussd
     }
 }
 

@@ -54,6 +54,7 @@ internal class SmsServices private constructor(context: Context) {
     val access = SmsAccessManager(context)
     private val database = SmsMetadataDatabase.open(context)
     private val classificationLock = Mutex()
+    private val historyScanScheduler = HistoryScanScheduler(context)
     val metadata = database.metadata()
     val provider = SmsProvider(context)
     val backup = SmsBackup(context.contentResolver, provider, metadata, access, classificationLock)
@@ -63,7 +64,10 @@ internal class SmsServices private constructor(context: Context) {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
-    val transport = SmsTransport(context, access, provider, database, notifications, classificationLock, adaptiveSpam)
+    val transport = SmsTransport(
+        context, access, provider, database, notifications, classificationLock, adaptiveSpam,
+        historyScanScheduler = historyScanScheduler,
+    )
     val bulkUnsubscribe = BulkUnsubscribeRepository(context, database, access, provider, transport)
     val blockedNumbers = SmsBlockedNumbers(context)
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
@@ -78,7 +82,9 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(
         provider, metadata, contacts, merge(providerChanges.drop(1), archivePagingChanges), background, classificationLock,
     )
-    val classification = ClassificationRepository(database, access, provider, contacts, classificationLock, background, adaptiveSpam)
+    val classification = ClassificationRepository(
+        database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
+    )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
