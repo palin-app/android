@@ -1,5 +1,8 @@
 package org.persiansms.app.sms
 
+import android.text.SpannableString
+import android.text.style.URLSpan
+import android.text.util.Linkify
 import org.persiansms.app.data.InboxFilters
 
 private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
@@ -16,7 +19,18 @@ internal data class SmsMessageRow(
     val date: Long,
     val read: Boolean,
     val delivery: SmsDelivery,
+    val webLinks: List<SmsWebLink>? = null,
 )
+
+internal data class SmsWebLink(val url: String, val start: Int, val end: Int)
+
+internal fun smsWebLinks(body: String): List<SmsWebLink> {
+    val linked = SpannableString(body)
+    if (!Linkify.addLinks(linked, Linkify.WEB_URLS)) return emptyList()
+    return linked.getSpans(0, linked.length, URLSpan::class.java).map {
+        SmsWebLink(it.url, linked.getSpanStart(it), linked.getSpanEnd(it))
+    }
+}
 
 internal data class SmsConversation(
     val latest: SmsMessageRow,

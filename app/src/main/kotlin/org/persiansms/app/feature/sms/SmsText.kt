@@ -1,13 +1,10 @@
 package org.persiansms.app.feature.sms
 
-import android.text.SpannableString
-import android.text.style.URLSpan
-import android.text.util.Linkify
 import android.util.LruCache
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.LocalBackgroundTextMeasurementExecutor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -18,32 +15,72 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.persiansms.app.design.vazirmatn
+import org.persiansms.app.sms.SmsWebLink
 import org.persiansms.app.sms.normalizeSmsPreview
+import org.persiansms.app.sms.smsWebLinks
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 private val persianMessageRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
 private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn)
+private val numericLineStyle = ParagraphStyle(textDirection = TextDirection.Ltr)
+private val textMeasurementExecutor by lazy {
+    ThreadPoolExecutor(
+        1, 1, 15, TimeUnit.SECONDS, ArrayBlockingQueue(16),
+        { task -> Thread(task, "sms-text-measurement").apply { priority = Thread.MIN_PRIORITY } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
+}
+
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+internal fun SmsListTextMeasurement(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBackgroundTextMeasurementExecutor provides textMeasurementExecutor, content = content)
+}
 
 private fun AnnotatedString.Builder.appendMessageText(text: String) {
-    val start = length
     append(text)
     persianMessageRun.findAll(text).forEach { match ->
-        addStyle(persianMessageStyle, start + match.range.first, start + match.range.last + 1)
+        addStyle(persianMessageStyle, match.range.first, match.range.last + 1)
     }
+}
+
+private fun AnnotatedString.Builder.styleNumericLines(body: String) {
+    var start = 0
+    var hasDigit = false
+    var hasLetter = false
+    for (index in body.indices) {
+        val character = body[index]
+        if (character == '\n') {
+            if (hasDigit && !hasLetter) addStyle(numericLineStyle, start, index + 1)
+            start = index + 1
+            hasDigit = false
+            hasLetter = false
+        } else if (!hasLetter) {
+            hasLetter = character.isLetter()
+            if (!hasDigit && !hasLetter) hasDigit = character.isDigit()
+        }
+    }
+    if (hasDigit && !hasLetter) addStyle(numericLineStyle, start, body.length)
 }
 
 internal data class SmsTextKey(
     val body: String,
     val preview: Boolean,
     val linkColor: Color,
-    val activeLinks: Boolean,
-    val previewNeedsArabicFont: Boolean,
 )
 
 internal class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
+    private val previews = LruCache<String, String>(96)
+
     override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
+
+    fun preview(body: String): String {
+        val source = body.take(1024)
+        return previews[source] ?: normalizeSmsPreview(source).also { previews.put(source, it) }
+    }
 }
 
 @Composable
@@ -52,50 +89,18 @@ internal fun smsText(
     cache: SmsTextCache,
     preview: Boolean = false,
     linkColor: Color = Color.Unspecified,
-    activeLinks: Boolean = true,
-    previewNeedsArabicFont: Boolean = true,
-): AnnotatedString {
-    val displayBody = remember(body, preview) { if (preview) body.take(1024) else body }
-    val textKey = remember(displayBody, preview, linkColor, activeLinks, previewNeedsArabicFont) {
-        SmsTextKey(displayBody, preview, linkColor, activeLinks, previewNeedsArabicFont)
-    }
-    val cached = remember(cache, textKey) { cache[textKey] }
-    if (cached != null) return cached
-    return key(textKey, cache) {
-        val initial = remember { AnnotatedString(displayBody) }
-        val text by produceState(initial) {
-            value = cache[textKey] ?: withContext(Dispatchers.Default) {
-                buildAnnotatedString {
-                    if (preview) {
-                        val text = normalizeSmsPreview(displayBody)
-                        if (previewNeedsArabicFont) appendMessageText(text) else append(text)
-                    } else {
-                        appendMessageText(body)
-                        var start = 0
-                        body.splitToSequence('\n').forEach { line ->
-                            val end = (start + line.length + 1).coerceAtMost(body.length)
-                            if (line.any(Char::isDigit) && line.none(Char::isLetter)) {
-                                addStyle(ParagraphStyle(textDirection = TextDirection.Ltr), start, end)
-                            }
-                            start = end
-                        }
-                        if (linkColor != Color.Unspecified) {
-                            val linked = SpannableString(body)
-                            if (Linkify.addLinks(linked, Linkify.WEB_URLS)) {
-                                val style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-                                val styles = TextLinkStyles(style = style)
-                                linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
-                                    val first = linked.getSpanStart(span)
-                                    val last = linked.getSpanEnd(span)
-                                    if (activeLinks) addLink(LinkAnnotation.Url(span.url, styles), first, last)
-                                    else addStyle(style, first, last)
-                                }
-                            }
-                        }
-                    }
-                }
-            }.also { cache.put(textKey, it) }
+    webLinks: List<SmsWebLink>? = null,
+): AnnotatedString = remember(cache, body, preview, linkColor) {
+    val key = SmsTextKey(body, preview, linkColor)
+    cache[key] ?: buildAnnotatedString {
+        appendMessageText(body)
+        if (!preview) styleNumericLines(body)
+        if (linkColor != Color.Unspecified) {
+            val links = webLinks ?: smsWebLinks(body)
+            if (links.isNotEmpty()) {
+                val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                for (link in links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+            }
         }
-        text
-    }
+    }.also { cache.put(key, it) }
 }

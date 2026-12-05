@@ -34,14 +34,18 @@ import java.io.IOException
 import java.io.InputStream
 
 internal data class SmsContact(val name: String, val photo: Bitmap?, val lookupUri: Uri?)
+internal data class SmsContactResult(val contact: SmsContact?, val complete: Boolean = true)
 
 internal class SmsContacts(private val context: Context) {
     private val avatarReads = Dispatchers.IO.limitedParallelism(2)
+    private val lookupLocks = Array(32) { Any() }
+    private val avatarLocks = Array(16) { Any() }
     private val details = LruCache<String, ContactDetails>(192)
     private val missingContact = ContactDetails()
-    private val avatars = object : LruCache<String, SmsContact>(4096) {
-        override fun sizeOf(key: String, value: SmsContact): Int =
-            maxOf(16, (value.photo?.allocationByteCount ?: 0) / 1024)
+    private val absent = SmsContactResult(null)
+    private val avatars = object : LruCache<String, SmsContactResult>(4096) {
+        override fun sizeOf(key: String, value: SmsContactResult): Int =
+            maxOf(16, (value.contact?.photo?.allocationByteCount ?: 0) / 1024)
     }
     private val mutableRevision = MutableStateFlow(0L)
     val revision = mutableRevision.asStateFlow()
@@ -143,30 +147,49 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    suspend fun find(address: String): SmsContact? = withContext(avatarReads) {
-        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return@withContext null
-        }
+    fun cached(address: String): SmsContactResult? {
+        val version = revision.value
+        val entry = details[address] ?: return null
+        val result = if (entry === missingContact) absent else avatars[entry.avatarKey ?: address] ?: entry.identity
+        return result.takeIf { canReadContacts() && version == revision.value }
+    }
+
+    suspend fun find(address: String): SmsContact? {
+        cached(address)?.takeIf(SmsContactResult::complete)?.let { return it.contact }
+        return withContext(avatarReads) { loadContact(address) }
+    }
+
+    private fun canReadContacts(): Boolean =
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private fun loadContact(address: String): SmsContact? {
+        if (!canReadContacts()) return null
         try {
             val version = revision.value
             val entry = lookup(address)
-            if (entry === missingContact) return@withContext null
+            if (entry === missingContact) return null
             val key = entry.avatarKey ?: address
-            avatars[key]?.let { return@withContext it.takeIf { version == revision.value } }
-            val resolver = context.contentResolver
-            val photo = loadPhoto(entry.thumbnailUri) ?: loadPhoto(entry.photoUri?.takeIf { it != entry.thumbnailUri })
-                ?: entry.lookupUri?.let { uri ->
-                    decodeAvatar { Contacts.openContactPhotoInputStream(resolver, uri, true) }
+            return synchronized(avatarLocks[key.hashCode() and (avatarLocks.size - 1)]) {
+                if (version != revision.value) return null
+                avatars[key]?.let { return it.contact.takeIf { version == revision.value } }
+                val resolver = context.contentResolver
+                val photo = loadPhoto(entry.thumbnailUri) ?: loadPhoto(entry.photoUri?.takeIf { it != entry.thumbnailUri })
+                    ?: entry.lookupUri?.let { uri ->
+                        decodeAvatar { Contacts.openContactPhotoInputStream(resolver, uri, true) }
+                    }
+                val result = if (photo == null) entry.identity.copy(complete = true) else
+                    SmsContactResult(SmsContact(entry.name.orEmpty(), photo, entry.lookupUri))
+                if (!canReadContacts()) return null
+                synchronized(this) {
+                    if (version != revision.value) return null
+                    avatars.put(key, result)
                 }
-            val contact = SmsContact(entry.name.orEmpty(), photo, entry.lookupUri)
-            synchronized(this@SmsContacts) {
-                if (version == revision.value) avatars.put(key, contact)
+                result.contact.takeIf { version == revision.value }
             }
-            contact.takeIf { version == revision.value }
         } catch (_: SecurityException) {
-            null
+            return null
         } catch (_: IllegalArgumentException) {
-            null
+            return null
         }
     }
 
@@ -227,14 +250,19 @@ internal class SmsContacts(private val context: Context) {
         if (address.isBlank()) return missingContact
         val version = revision.value
         details[address]?.let { return it }
-        val normalized = smsSearchNumber(address)
-        val contact = queryContact(address)
-            ?: normalized?.takeIf { it != address }?.let(::queryContact)
-            ?: missingContact
-        synchronized(this) {
-            if (version == revision.value) details.put(address, contact)
+        return synchronized(lookupLocks[address.hashCode() and (lookupLocks.size - 1)]) {
+            if (version != revision.value) return missingContact
+            details[address]?.let { return it }
+            val normalized = smsSearchNumber(address)
+            val contact = queryContact(address)
+                ?: normalized?.takeIf { it != address }?.let(::queryContact)
+                ?: missingContact
+            synchronized(this) {
+                if (version != revision.value) return missingContact
+                details.put(address, contact)
+            }
+            contact
         }
-        return if (version == revision.value) contact else missingContact
     }
 
     private fun queryContact(number: String): ContactDetails? {
@@ -276,6 +304,7 @@ internal class SmsContacts(private val context: Context) {
         val photoUri: String? = null,
     ) {
         val avatarKey = lookupUri?.toString()
+        val identity = SmsContactResult(SmsContact(name.orEmpty(), null, lookupUri), complete = false)
     }
 
     private companion object {

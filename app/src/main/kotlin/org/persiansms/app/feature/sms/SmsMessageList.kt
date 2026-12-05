@@ -3,6 +3,7 @@ package org.persiansms.app.feature.sms
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.util.Calendar
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -218,16 +219,20 @@ internal fun MessageList(
                     val dateLocale = LocalAppDateLocale.current
                     val rtlDate = dateLocale.language == AppLanguage.Persian.tag
                     val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
+                    val days = remember(calendar) { LruCache<Long, Int>(96) }
                     calendar.timeInMillis = System.currentTimeMillis()
                     val currentYear = calendar.get(Calendar.YEAR)
                     val dayWithoutYear = rememberSmsDateFormatter("MMMMEEEEd", "EEEE، d MMMM")
                     val dayWithYear = rememberSmsDateFormatter("yMMMMEEEEd", "EEEE، d MMMM y")
                     val clipboard = rememberMessageClipboard()
                     val clockFormatter = rememberMessageClock()
+                    val timeLabels = remember(clockFormatter) { LruCache<Long, String>(96) }
                     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
                     val textScale = visual.textScale ?: defaultTextScale
                     val incomingColors = conversationBubbleColors(visual, incoming = true)
                     val outgoingColors = conversationBubbleColors(visual, incoming = false)
+                    val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
+                    val endShape = remember(visual.radius) { messageBubbleShape(false, visual.radius) }
                     val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
                     val spamActionEnabled = !state.threadActionRunning
                     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
@@ -257,12 +262,15 @@ internal fun MessageList(
                             if (message == null || preview == null && index in duplicates) return@items
                             val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
                             val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
-                                remember(calendar, message.date, older) {
-                                    calendar.timeInMillis = message.date
-                                    val day = calendar.get(Calendar.JULIAN_DAY)
-                                    calendar.timeInMillis = older
-                                    day != calendar.get(Calendar.JULIAN_DAY)
+                                remember(days, message.date, older) {
+                                    smsJulianDay(calendar, days, message.date) != smsJulianDay(calendar, days, older)
                                 }
+                            val received = message.delivery == SmsDelivery.Received
+                            val time = remember(message.date, timeLabels) {
+                                timeLabels[message.date] ?: clockFormatter.format(Date(message.date)).also {
+                                    timeLabels.put(message.date, it)
+                                }
+                            }
                             Column(
                                 Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
                             ) {
@@ -285,11 +293,11 @@ internal fun MessageList(
                                     }
                                 }
                                 MessageBubble(
-                                    message, thread.spam, onAction, clipboard, clockFormatter, textCache,
-                                    incomingOnStart = incomingOnStart,
+                                    message, thread.spam, onAction, clipboard, time, textCache,
+                                    alignToStart = received == incomingOnStart,
                                     textScale = textScale,
-                                    bubble = if (message.delivery == SmsDelivery.Received) incomingColors else outgoingColors,
-                                    radius = visual.radius,
+                                    bubble = if (received) incomingColors else outgoingColors,
+                                    shape = if (received == incomingOnStart) startShape else endShape,
                                     stampColor = footerColor,
                                     stampBackground = backplate,
                                     selectedForAction = selectedIds?.contains(message.id),
@@ -328,7 +336,7 @@ private fun ConversationScrollDate(
     val calendar = remember(locale) { Calendar.getInstance(locale) }
     val shortDate = rememberSmsDateFormatter("MMMd")
     val fullDate = rememberSmsDateFormatter("yMMMd")
-    val topMessageId by remember(listState) {
+    val topTimestamp by remember(listState, messages) {
         derivedStateOf {
             if (!listState.isScrollInProgress) null else {
                 var highestIndex = -1
@@ -340,12 +348,18 @@ private fun ConversationScrollDate(
                         messageId = id
                     }
                 }
-                messageId
+                val page = messages.itemSnapshotList.items
+                val loadState = messages.loadState
+                val prependRow = if (loadState.prepend is LoadState.Error) 1 else 0
+                val retryRow = if (loadState.refresh is LoadState.Error && page.isNotEmpty()) 1 else 0
+                messageId?.let { id ->
+                    val row = page.getOrNull(highestIndex - prependRow - retryRow)
+                    (row?.takeIf { it.id == id } ?: page.firstOrNull { it.id == id })?.date
+                }
             }
         }
     }
-    val id = topMessageId ?: return
-    val timestamp = messages.itemSnapshotList.items.firstOrNull { it.id == id }?.date ?: return
+    val timestamp = topTimestamp ?: return
     val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
     val label = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
         calendar.timeInMillis = timestamp
@@ -368,12 +382,12 @@ private fun MessageBubble(
     spam: Boolean,
     onAction: (SmsAction) -> Unit,
     clipboard: ClipboardManager?,
-    clockFormatter: LocalizedDateFormat,
+    time: String,
     textCache: SmsTextCache,
-    incomingOnStart: Boolean,
+    alignToStart: Boolean,
     textScale: Float = 1f,
     bubble: BubbleColors,
-    radius: Int,
+    shape: RoundedCornerShape,
     stampColor: Color,
     stampBackground: Color?,
     selectedForAction: Boolean? = null,
@@ -384,8 +398,11 @@ private fun MessageBubble(
     var menu by remember(message.id) { mutableStateOf(false) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val alignToStart = incoming == incomingOnStart
-    val body = smsText(message.body, textCache, linkColor = if (selectedForAction == null) bubble.link else Color.Unspecified)
+    val body = smsText(
+        message.body, textCache,
+        linkColor = if (selectedForAction == null) bubble.link else Color.Unspecified,
+        webLinks = message.webLinks,
+    )
     val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
@@ -399,24 +416,22 @@ private fun MessageBubble(
             enabled = true,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
-        if (!alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
+        if (!alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
         Surface(
             modifier = Modifier.weight(0.74f, fill = false),
             color = bubble.background,
             contentColor = bubble.content,
-            shape = messageBubbleShape(alignToStart, radius),
+            shape = shape,
         ) {
             Box {
-                Column(
+                SmsBubbleText(
+                    body, textScale,
                     (if (selectedForAction == null) Modifier.combinedClickable(
                         onLongClickLabel = actions,
                         onLongClick = { menu = true },
                         onClick = { menu = true },
                     ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
-                    verticalArrangement = Arrangement.spacedBy(Space.tiny),
-                ) {
-                    SmsBubbleText(body, textScale)
-                }
+                )
                 AppDropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
                     if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
@@ -465,7 +480,7 @@ private fun MessageBubble(
                 }
             }
         }
-        if (alignToStart) MessageStamp(message, clockFormatter, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
+        if (alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
     }
     if (confirmRetry && selectedForAction == null) {
         AppAlertDialog(
@@ -510,11 +525,16 @@ internal fun MessageStamp(
     color: Color = Color.Unspecified, background: Color? = null,
 ) {
     val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
+    MessageStampLabel(time, message.delivery, modifier, color, background)
+}
+
+@Composable
+private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Modifier, color: Color, background: Color?) {
     Column(modifier.then(metadataBackplate(background)).padding(horizontal = 2.dp, vertical = Space.tiny)) {
         val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
         val style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
         Text(time, style = style, color = textColor)
-        deliveryLabel(message.delivery)?.let { label ->
+        deliveryLabel(delivery)?.let { label ->
             Text(stringResource(label), style = style, color = textColor)
         }
     }

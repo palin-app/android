@@ -56,7 +56,11 @@ internal class SmsPagingRepository(
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
-                    SeekWindow(threadWindow(search, boundary, newer, inclusive, limit, id, spam))
+                    val rows = threadWindow(search, boundary, newer, inclusive, limit, id, spam)
+                    SeekWindow(rows.map { row ->
+                        ensureActive()
+                        row.copy(webLinks = smsWebLinks(row.body))
+                    })
                 }
             }
         }

@@ -97,7 +97,7 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
     val photo = contact?.photo
     if (photo != null) {
         Image(
-            photo.asImageBitmap(),
+            remember(photo) { photo.asImageBitmap() },
             contentDescription = null,
             modifier = Modifier.size(size).clip(CircleShape),
             contentScale = ContentScale.Crop,
