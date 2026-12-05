@@ -33,6 +33,11 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -81,15 +86,34 @@ internal class SmsServices private constructor(context: Context) {
     val blockedNumbers by lazy { SmsBlockedNumbers(context) }
     private val initialChange = SmsChange(SmsChangeOrigin.Provider, SmsChangeType.Initial)
     private val appReadChanges = MutableSharedFlow<SmsChange>(extraBufferCapacity = 8)
-    private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
-        .catch { if (it is CancellationException) throw it }
-        .map { SmsChange(SmsChangeOrigin.Archive, SmsChangeType.Routing) }
+    private val countRevision = MutableStateFlow(CountRevision())
+    private val dailyCountLock = Mutex()
+    private val unreadCountLock = Mutex()
+    private var lastDailyCount: Pair<DailyCountKey, DailyInboxCounts>? = null
+    private var lastUnreadCount: Pair<UnreadCountKey, Int>? = null
+    private val providerChanges = provider.changes(onPending = { invalidateCounts() })
+        .onEach { if (it.isInitial) setCountObserver(provider = true, active = true) else invalidateCounts() }
+        .onCompletion { setCountObserver(provider = true, active = false) }
+        .filter { !it.isInitial }
+    private val archiveChanges = kotlinx.coroutines.flow.flow {
+        var initial = true
+        database.invalidationTracker.createFlow("archive").collect {
+            if (initial) {
+                initial = false
+                setCountObserver(provider = false, active = true)
+            } else {
+                invalidateCounts()
+                emit(SmsChange(SmsChangeOrigin.Archive, SmsChangeType.Routing))
+            }
+        }
+    }.catch { if (it is CancellationException) throw it }
+        .onCompletion { setCountObserver(provider = false, active = false) }
         .conflate()
         .transform { change ->
             emit(change)
             delay(ARCHIVE_REFRESH_INTERVAL_MILLIS)
         }
-    private val messageChanges = merge(provider.changes().filter { !it.isInitial }, archiveChanges, appReadChanges)
+    private val messageChanges = merge(providerChanges, archiveChanges, appReadChanges)
         .shareIn(background, SharingStarted.WhileSubscribed())
     private val historyChanges = messageChanges.coalesceSmsChanges(120)
         .shareIn(background, SharingStarted.WhileSubscribed())
@@ -98,7 +122,7 @@ internal class SmsServices private constructor(context: Context) {
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val notificationRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
     private val observedAccess = MutableStateFlow<SmsAccess?>(null)
     private val inboxDays = callbackFlow {
         val receiver = object : BroadcastReceiver() {
@@ -150,20 +174,28 @@ internal class SmsServices private constructor(context: Context) {
                 }
         }
         background.launch {
+            observedAccess.filterNotNull().map { it.read }.distinctUntilChanged().collectLatest { read ->
+                if (read) messageChanges.collect {}
+            }
+        }
+        background.launch {
             var contactRevision = contacts.revision.value
             observedAccess.filterNotNull().map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
                 if (readable) {
                     merge(
-                        historyChanges.onSubscription { emit(initialChange) }.map { Unit },
+                        messageChanges,
                         notificationRefresh,
-                        contacts.revision.drop(1).map { Unit },
-                    )
-                } else flowOf(Unit)
-            }
-                .conflate().collect {
+                        contacts.revision.drop(1).map { GLOBAL_NOTIFICATION_CHANGE },
+                    ).onStart { emit(GLOBAL_NOTIFICATION_CHANGE) }
+                } else flowOf(GLOBAL_NOTIFICATION_CHANGE)
+            }.drainSmsChanges(120) { change ->
                 try {
+                    if (change.origin == SmsChangeOrigin.Archive || change.origin == SmsChangeOrigin.Mixed) {
+                        classificationLock.withLock {}
+                    }
                     val revision = contacts.revision.value
-                    notifications.reconcile(refresh = revision != contactRevision)
+                    val refresh = revision != contactRevision
+                    notifications.reconcile(refresh = refresh, threads = change.threadIds.takeUnless { refresh })
                     contactRevision = revision
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
@@ -174,28 +206,68 @@ internal class SmsServices private constructor(context: Context) {
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         contacts.updatePermission()
-        observedAccess.value = state
-        notificationRefresh.tryEmit(Unit)
+        val previous = observedAccess.getAndUpdate { state }
+        if (previous?.read != state.read || previous?.held != state.held) {
+            countRevision.update { it.copy(access = it.access + 1) }
+        }
+        if (previous?.held != state.held || previous?.read != state.read) {
+            notificationRefresh.tryEmit(GLOBAL_NOTIFICATION_CHANGE)
+        }
         if (state.read) adaptiveSpam.schedule()
     }
 
+    private fun invalidateCounts(readOnly: Boolean = false) {
+        countRevision.update { it.copy(daily = it.daily + if (readOnly) 0 else 1, unread = it.unread + 1) }
+    }
+
+    private fun setCountObserver(provider: Boolean, active: Boolean) {
+        countRevision.update {
+            if (provider && it.provider == active || !provider && it.archive == active) it else
+                it.copy(provider = if (provider) active else it.provider, archive = if (provider) it.archive else active,
+                    daily = it.daily + 1, unread = it.unread + 1)
+        }
+    }
+
     fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
-        messageChanges.onSubscription { emit(initialChange) }
-            .filter { !it.isAppReadStatus }
-            .coalesceSmsChanges(120)
-            .conflate()
-            .map {
-                val counts = try {
-                    countIncoming(day)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    null
+        countRevision.map { it.dailyKey(day) }.distinctUntilChanged()
+            .mapLatest { key ->
+                val counts = dailyCountLock.withLock {
+                    if (key.cacheable && lastDailyCount?.first == key) lastDailyCount?.second
+                    else {
+                        val count = try {
+                            countIncoming(day)
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            null
+                        }
+                        if (count != null && countRevision.value.dailyKey(InboxDay.today()) == key &&
+                            observedAccess.value?.read == true
+                        ) {
+                            if (key.cacheable) lastDailyCount = key to count
+                            count
+                        } else null
+                    }
                 }
                 DailyInboxSummary(day.start, counts)
-            }
-            .onStart { emit(DailyInboxSummary(day.start)) }
-            .distinctUntilChanged()
+            }.onStart { emit(DailyInboxSummary(day.start)) }
+    }.distinctUntilChanged()
+
+    private data class CountRevision(
+        val daily: Long = 0,
+        val unread: Long = 0,
+        val access: Long = 0,
+        val provider: Boolean = false,
+        val archive: Boolean = false,
+    ) {
+        fun dailyKey(day: InboxDay) = DailyCountKey(day, daily, access, provider && archive)
+        fun unreadKey() = UnreadCountKey(unread, access, provider && archive)
     }
+
+    private data class DailyCountKey(val day: InboxDay, val revision: Long, val access: Long, val cacheable: Boolean)
+    private data class UnreadCountKey(val revision: Long, val access: Long, val cacheable: Boolean)
+
+    fun readMetadataChanges(threadId: Long) = messageChanges
+        .filter { it.affectsThread(threadId) && (!it.isAppReadStatus || it.readValue != true) }
 
     fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
         seekPages(historyChanges.filter { !it.isAppReadStatus }) {
@@ -229,8 +301,19 @@ internal class SmsServices private constructor(context: Context) {
         .filter { !it.isAppReadStatus && it.affectsThread(threadId) }
         .coalesceSmsChanges(120)
 
-    fun inboxUnreadCounts() = historyChanges.onSubscription { emit(initialChange) }
-        .conflate().map { readInboxUnread() }.filterNotNull().distinctUntilChanged()
+    fun inboxUnreadCounts() = countRevision.map(CountRevision::unreadKey).distinctUntilChanged()
+        .mapLatest { key ->
+            unreadCountLock.withLock {
+                if (key.cacheable && lastUnreadCount?.first == key) lastUnreadCount?.second
+                else {
+                    val count = readInboxUnread()
+                    if (count != null && countRevision.value.unreadKey() == key && observedAccess.value?.read == true) {
+                        if (key.cacheable) lastUnreadCount = key to count
+                        count
+                    } else null
+                }
+            }
+        }.filterNotNull().distinctUntilChanged()
 
     private suspend fun readInboxUnread(): Int? = try {
         countInboxUnread()
@@ -320,7 +403,6 @@ internal class SmsServices private constructor(context: Context) {
                 }
             }
         }
-        notifications.reconcile()
     }
 
     suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
@@ -354,7 +436,6 @@ internal class SmsServices private constructor(context: Context) {
             }
         }
         if (movedCount == 1L) adaptiveSpam.schedule()
-        if (spam) notifications.reconcile()
         allMoved
     }
 
@@ -382,44 +463,97 @@ internal class SmsServices private constructor(context: Context) {
             }
         }
         adaptiveSpam.schedule()
-        if (spam) notifications.reconcile()
     }
 
-    suspend fun markRead(threadId: Long, ids: List<Long>, spam: Boolean) = collectReadMutations { mutations ->
-        access.requireSmsWrite()
-        for (batch in ids.chunked(100)) {
-            classificationLock.withTimedRoutingLock {
-                val unread = provider.unreadIds(threadId, batch)
-                if (unread.isEmpty()) return@withTimedRoutingLock
-                val archived = metadata.archivedIds(unread).toHashSet()
-                val scoped = unread.filter { (it in archived) == spam }
-                if (scoped.isNotEmpty()) {
-                    mutations.add(provider.markRead(threadId, scoped), scoped, listOf(threadId))
+    suspend fun markRead(threadId: Long, keys: List<SmsKey>, spam: Boolean): SmsReadResult =
+        collectReadMutations { mutations ->
+            access.requireSmsWrite()
+            val changed = LinkedHashSet<SmsKey>()
+            val read = LinkedHashSet<SmsKey>()
+            val unavailable = LinkedHashSet<SmsKey>()
+            for (batch in keys.chunked(100)) {
+                classificationLock.withTimedRoutingLock {
+                    access.requireSmsWrite()
+                    val states = provider.readStates(threadId, batch)
+                    val archived = metadata.archivedIds(batch.map(SmsKey::id)).toHashSet()
+                    val unread = batch.filter { key ->
+                        when {
+                            key !in states || (key.id in archived) != spam -> {
+                                unavailable.add(key)
+                                false
+                            }
+                            states[key] == true -> {
+                                read.add(key)
+                                false
+                            }
+                            else -> true
+                        }
+                    }
+                    if (unread.isEmpty()) return@withTimedRoutingLock
+                    val writes = provider.markReadIdentities(unread.map { UnreadSms(it.id, threadId, it.date) })
+                    mutations.add(writes, unread.map(SmsKey::id), listOf(threadId))
+                    if (writes == unread.size) {
+                        changed.addAll(unread)
+                        read.addAll(unread)
+                    } else {
+                        val verified = provider.readStates(threadId, unread)
+                        for (key in unread) {
+                            if (verified[key] == true) read.add(key)
+                            else if (key !in verified) unavailable.add(key)
+                        }
+                    }
                 }
             }
+            SmsReadResult(changed, read, unavailable)
         }
+
+    suspend fun markThreadRead(threadId: Long, spam: Boolean, tracked: Set<SmsKey>): SmsReadResult =
+        collectReadMutations { mutations ->
+            val changed = markThreadsRead(setOf(threadId), spam, mutations, tracked)
+            val read = LinkedHashSet<SmsKey>()
+            val unavailable = LinkedHashSet<SmsKey>()
+            for (batch in tracked.chunked(100)) {
+                classificationLock.withTimedRoutingLock {
+                    access.requireSmsWrite()
+                    val states = provider.readStates(threadId, batch)
+                    val archived = metadata.archivedIds(batch.map(SmsKey::id)).toHashSet()
+                    for (key in batch) {
+                        if (key !in states || (key.id in archived) != spam) unavailable.add(key)
+                        else if (states[key] == true) read.add(key)
+                    }
+                }
+            }
+            SmsReadResult(changed, read, unavailable)
+        }
+
+    suspend fun markInboxThreadsRead(threads: Set<Long>) = collectReadMutations { mutations ->
+        markThreadsRead(threads, spam = false, mutations)
     }
 
-    suspend fun markThreadRead(threadId: Long, spam: Boolean) = markThreadsRead(setOf(threadId), spam)
-
-    suspend fun markInboxThreadsRead(threads: Set<Long>) = markThreadsRead(threads, spam = false)
-
-    private suspend fun markThreadsRead(threads: Set<Long>, spam: Boolean) = collectReadMutations { mutations ->
+    private suspend fun markThreadsRead(
+        threads: Set<Long>, spam: Boolean, mutations: ReadMutations, tracked: Set<SmsKey> = emptySet(),
+    ): Set<SmsKey> {
         access.requireSmsWrite()
+        val changed = LinkedHashSet<SmsKey>()
         val through = provider.latestSmsId()
         for (threadsBatch in threads.chunked(100)) {
             var after = 0L
             while (after < through) {
                 val batch = classificationLock.withTimedRoutingLock {
                     access.requireSmsWrite()
-                    val rows = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true)
+                    val rows = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true, includeDate = true)
                     if (rows.isNotEmpty()) {
                         val archived = metadata.archivedIds(rows.map(UnreadSms::id)).toHashSet()
                         val scoped = rows.filter { (it.id in archived) == spam }
                         if (scoped.isNotEmpty()) {
-                            val ids = scoped.map(UnreadSms::id)
-                            val changed = if (threadsBatch.size == 1) provider.markRead(threadsBatch[0], ids) else provider.markRead(ids)
-                            mutations.add(changed, ids, scoped.map(UnreadSms::threadId))
+                            val count = provider.markReadIdentities(scoped)
+                            mutations.add(count, scoped.map(UnreadSms::id), scoped.map(UnreadSms::threadId))
+                            if (tracked.isNotEmpty() && count == scoped.size) {
+                                for (row in scoped) {
+                                    val key = SmsKey(checkNotNull(row.date), row.id)
+                                    if (key in tracked) changed.add(key)
+                                }
+                            }
                         }
                     }
                     rows
@@ -428,30 +562,32 @@ internal class SmsServices private constructor(context: Context) {
                 after = batch.last().id
             }
         }
+        return changed
     }
 
-    suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = collectReadMutations { mutations ->
+    suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = collectReadMutations(readValue = false) { mutations ->
         access.requireSmsWrite()
         for (batch in targets.chunked(100)) {
             classificationLock.withTimedRoutingLock {
                 val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
                 for (target in batch) {
                     if (target.id !in archived) {
-                        mutations.add(provider.markUnread(target.threadId, target.id), listOf(target.id), listOf(target.threadId))
+                        mutations.add(provider.markUnread(target.threadId, target.id, target.date), listOf(target.id), listOf(target.threadId))
                     }
                 }
             }
         }
     }
 
-    private suspend inline fun collectReadMutations(write: (ReadMutations) -> Unit) {
+    private suspend inline fun <T> collectReadMutations(readValue: Boolean = true, write: (ReadMutations) -> T): T {
         val mutations = ReadMutations()
         try {
-            write(mutations)
+            return write(mutations)
         } finally {
             if (mutations.count > 0) {
                 Perf.counter("sms.read_mutations", mutations.count)
-                val change = mutations.change()
+                invalidateCounts(readOnly = true)
+                val change = mutations.change(readValue)
                 if (!appReadChanges.tryEmit(change)) withContext(NonCancellable) { appReadChanges.emit(change) }
             }
         }
@@ -471,7 +607,8 @@ internal class SmsServices private constructor(context: Context) {
             threads = threads?.apply { addAll(threadIds) }?.takeIf { it.size <= MAX_SMS_CHANGE_IDS }
         }
 
-        fun change(): SmsChange = SmsChange(SmsChangeOrigin.App, SmsChangeType.ReadStatus, messages.orEmpty(), threads)
+        fun change(readValue: Boolean): SmsChange =
+            SmsChange(SmsChangeOrigin.App, SmsChangeType.ReadStatus, messages.orEmpty(), threads, readValue)
     }
 
     suspend fun forgetRemovedThreads(threads: Set<Long>) {
@@ -522,11 +659,12 @@ internal class SmsServices private constructor(context: Context) {
         }
     }
 
-    private data class InboxDay(val start: Long, val end: Long) {
+    private data class InboxDay(val start: Long, val end: Long, val zone: String) {
         companion object {
             fun today(): InboxDay {
                 val now = System.currentTimeMillis()
-                fun midnight(offset: Int) = GregorianCalendar().apply {
+                val zone = android.icu.util.TimeZone.getDefault()
+                fun midnight(offset: Int) = GregorianCalendar(zone).apply {
                     timeInMillis = now
                     setRepeatedWallTimeOption(Calendar.WALLTIME_FIRST)
                     setSkippedWallTimeOption(Calendar.WALLTIME_NEXT_VALID)
@@ -536,12 +674,13 @@ internal class SmsServices private constructor(context: Context) {
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }.timeInMillis
-                return InboxDay(midnight(0), midnight(1))
+                return InboxDay(midnight(0), midnight(1), zone.id)
             }
         }
     }
 
     companion object {
+        private val GLOBAL_NOTIFICATION_CHANGE = SmsChange(SmsChangeOrigin.App, SmsChangeType.Unknown)
         private const val ARCHIVE_REFRESH_INTERVAL_MILLIS = 750L
         private const val CONTACT_REVIEW_DELAY_MILLIS = 750L
         @Volatile private var instance: SmsServices? = null

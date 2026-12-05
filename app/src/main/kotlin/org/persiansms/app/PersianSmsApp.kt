@@ -107,6 +107,11 @@ import org.persiansms.app.feature.sms.SmsPermissionSettings
 import org.persiansms.app.feature.sms.SmsBackupSettings
 import org.persiansms.app.feature.sms.SpamSenderSettings
 import org.persiansms.app.feature.sms.SmsSurface
+import org.persiansms.app.feature.sms.SmsPagingPresentation
+import org.persiansms.app.feature.sms.inboxPagingRequest
+import org.persiansms.app.feature.sms.threadPagingRequest
+import org.persiansms.app.feature.sms.folderPagingRequest
+import org.persiansms.app.feature.sms.collectSmsPages
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.feature.sms.conversationBackground
@@ -116,9 +121,9 @@ import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
 import androidx.paging.PagingData
-import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
@@ -162,12 +167,12 @@ internal fun PersianSmsApp(
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),
-    inboxPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
+    inboxPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
     dailyInboxMessages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
-    folderPickerPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
-    threadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
-    spamPages: Flow<PagingData<SmsConversation>> = flowOf(PagingData.empty()),
-    spamThreadPages: Flow<PagingData<SmsMessageRow>> = flowOf(PagingData.empty()),
+    folderPickerPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
+    threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
+    spamPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
+    spamThreadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
     spamScan: Flow<SmsScan?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     onSmsAction: (SmsAction) -> Unit = {},
@@ -261,12 +266,12 @@ private fun AppShell(
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState,
-    inboxPages: Flow<PagingData<SmsConversation>>,
+    inboxPages: StateFlow<SmsPagingPresentation<SmsConversation>?>?,
     dailyInboxMessages: Flow<PagingData<SmsMessageRow>>,
-    folderPickerPages: Flow<PagingData<SmsConversation>>,
-    threadPages: Flow<PagingData<SmsMessageRow>>,
-    spamPages: Flow<PagingData<SmsConversation>>,
-    spamThreadPages: Flow<PagingData<SmsMessageRow>>,
+    folderPickerPages: StateFlow<SmsPagingPresentation<SmsConversation>?>?,
+    threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
+    spamPages: StateFlow<SmsPagingPresentation<SmsConversation>?>?,
+    spamThreadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
     spamScan: Flow<SmsScan?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     onSmsAction: (SmsAction) -> Unit,
@@ -286,8 +291,11 @@ private fun AppShell(
     }
     SideEffect { if (lastSmsDestination != smsDestination) lastSmsDestination = smsDestination }
     val archive = smsDestination == Destination.Spam
-    val inboxItems = (if (archive) spamPages else inboxPages).collectAsLazyPagingItems()
-    val threadItems = (if (archive) spamThreadPages else threadPages).collectAsLazyPagingItems()
+    val inboxItems = (if (archive) spamPages else inboxPages).collectSmsPages(smsState.inboxPagingRequest(archive), smsState.readAccessGeneration)
+    val threadItems = (if (archive) spamThreadPages else threadPages).collectSmsPages(
+        smsState.threadPagingRequest(archive), smsState.readAccessGeneration, retainInactive = true,
+    )
+    val folderItems = folderPickerPages.collectSmsPages(smsState.folderPagingRequest(), smsState.readAccessGeneration)
     fun goBack() {
         selected = when {
             selected == Destination.Performance -> Destination.Diagnostics
@@ -422,7 +430,7 @@ private fun AppShell(
                                         contacts = contacts,
                                         textCache = smsTextCache,
                                         conversations = inboxItems,
-                                        folderPickerPages = folderPickerPages,
+                                        folderPickerItems = folderItems,
                                         messages = threadItems,
                                         spamScan = spamScan,
                                         adaptiveSpam = adaptiveSpam,

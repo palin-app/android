@@ -112,6 +112,7 @@ internal class SmsNotifications(
     suspend fun reconcile(
         refresh: Boolean = false,
         repliedThread: Long? = null,
+        threads: Set<Long>? = null,
     ): Unit = mutex.withLock {
         val snapshot = manager.activeNotifications
         if (snapshot.any { it.tag == LEGACY_LAUNCHER_BADGE }) manager.cancel(LEGACY_LAUNCHER_BADGE, ID)
@@ -126,8 +127,9 @@ internal class SmsNotifications(
             manager.cancel(LEGACY_GROUP_SUMMARY, ID)
             return@withLock
         }
-        val options = if (active.isEmpty()) null else loadOptions()
-        active.forEach { current ->
+        val affected = if (threads == null) active else active.filter { it.threadId in threads }
+        val options = if (affected.isEmpty()) null else loadOptions()
+        affected.forEach { current ->
             val unread = unread(current.threadId, current.firstId, current.lastId)
             when {
                 unread == null && repliedThread == current.threadId -> acknowledgeReply(current)
@@ -155,7 +157,7 @@ internal class SmsNotifications(
 
     suspend fun markRead(threadId: Long, firstId: Long, lastId: Long, replied: Boolean) {
         visitUnread(threadId, firstId, lastId) { provider.markRead(threadId, it.toSet()) }
-        reconcile(repliedThread = threadId.takeIf { replied })
+        reconcile(repliedThread = threadId.takeIf { replied }, threads = setOf(threadId))
     }
 
     fun problem() {

@@ -2,6 +2,7 @@ package org.persiansms.app.sms
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -16,6 +17,7 @@ internal data class SmsChange(
     val type: SmsChangeType,
     val messageIds: Set<Long> = emptySet(),
     val threadIds: Set<Long>? = null,
+    val readValue: Boolean? = null,
 ) {
     val isInitial: Boolean get() = type == SmsChangeType.Initial
     val isAppReadStatus: Boolean get() = origin == SmsChangeOrigin.App && type == SmsChangeType.ReadStatus
@@ -30,6 +32,7 @@ internal data class SmsChange(
             if (type == other.type) type else SmsChangeType.Unknown,
             messages.orEmpty(),
             if (messages != null && threadIds != null && otherThreads != null) union(threadIds, otherThreads) else null,
+            readValue.takeIf { it == other.readValue },
         )
     }
 
@@ -64,5 +67,31 @@ internal fun Flow<SmsChange>.coalesceSmsChanges(intervalMillis: Long): Flow<SmsC
         delay(intervalMillis)
         val change = synchronized(lock) { pending.also { pending = null } }
         if (change != null) send(change)
+    }
+}
+
+internal suspend fun Flow<SmsChange>.drainSmsChanges(
+    intervalMillis: Long,
+    consume: suspend (SmsChange) -> Unit,
+) = coroutineScope {
+    val lock = Any()
+    val ready = Channel<Unit>(Channel.CONFLATED)
+    var pending: SmsChange? = null
+    launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            collect { change ->
+                synchronized(lock) {
+                    if (pending == null) ready.trySend(Unit)
+                    pending = pending?.merge(change) ?: change
+                }
+            }
+        } finally {
+            ready.close()
+        }
+    }
+    for (signal in ready) {
+        delay(intervalMillis)
+        val change = synchronized(lock) { pending.also { pending = null } }
+        if (change != null) consume(change)
     }
 }

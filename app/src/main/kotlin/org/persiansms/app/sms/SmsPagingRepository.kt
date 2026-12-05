@@ -56,7 +56,7 @@ internal class SmsPagingRepository(
         active: Flow<Boolean>,
     ) =
         seekPages(
-            merge(changes.filter { !it.isAppReadStatus && it.affectsThread(id) }, sendRefreshes)
+            merge(changes.filter { it.affectsThread(id) && !(it.isAppReadStatus && it.readValue == true) }, sendRefreshes)
                 .coalesceSmsChanges(120).deferInactiveChanges(active),
             initialKey,
             config = THREAD_PAGING,

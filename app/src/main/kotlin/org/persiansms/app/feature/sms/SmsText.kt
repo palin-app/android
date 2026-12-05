@@ -55,7 +55,7 @@ private data class SmsTextKey(
 internal class SmsTextCache {
     private val annotated = object : LruCache<SmsTextKey, AnnotatedString>(256 * 1024) {
         override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int =
-            240 + 2 * key.body.length + 96 * ((key.arabicRuns?.size ?: key.body.length / 2) +
+            240 + 2 * key.body.length + 96 * ((key.arabicRuns?.size ?: value.spanStyles.size) +
                 key.numericLines.size + key.links.size) + key.links.sumOf { 2 * it.url.length }
     }
     private val previews = object : LruCache<String, String>(192 * 1024) {
@@ -71,9 +71,8 @@ internal class SmsTextCache {
         }
     }
 
-    fun annotatedPreview(body: String): AnnotatedString = annotated(
-        SmsTextKey(body, arabicRuns = null),
-    )
+    fun annotatedPreview(body: String): AnnotatedString? =
+        annotated(SmsTextKey(body, arabicRuns = null)).takeIf { it.spanStyles.isNotEmpty() }
 
     fun messageText(row: SmsMessageRow, baseUsesVazirmatn: Boolean, linkColor: Color): AnnotatedString? {
         val format = row.bodyFormat ?: prepareSmsBody(row.body, withLinks = linkColor != Color.Unspecified)
@@ -109,7 +108,7 @@ internal class SmsTextCache {
 }
 
 @Composable
-internal fun smsPreviewText(body: String, cache: SmsTextCache): AnnotatedString =
+internal fun smsPreviewText(body: String, cache: SmsTextCache): AnnotatedString? =
     remember(cache, body) { cache.annotatedPreview(body) }
 
 @Composable

@@ -26,7 +26,14 @@ internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
     data object Inbox : SmsRoute
-    data class Thread(val id: Long, val address: String, val searchMatch: SmsKey? = null, val spam: Boolean = false) : SmsRoute
+    data class Thread(
+        val id: Long,
+        val address: String,
+        val searchMatch: SmsKey? = null,
+        val spam: Boolean = false,
+        val positionRequest: String? = null,
+        val openingSeek: SmsKey? = null,
+    ) : SmsRoute
     data class Composer(val parent: Thread? = null) : SmsRoute
 }
 
@@ -47,6 +54,8 @@ internal data class FolderPicker(
 
 internal data class SmsUiState(
     val access: SmsAccess = SmsAccess(),
+    val readAccessGeneration: Long = 0,
+    val threadReadMetadata: ThreadReadMetadata? = null,
     val sims: List<SmsSim> = emptyList(),
     val route: SmsRoute = SmsRoute.Inbox,
     val openingMessage: SmsMessageRow? = null,
@@ -129,9 +138,9 @@ internal data class SmsBackupRequest(val uri: Uri, val spamOnly: Boolean? = null
     val importing: Boolean get() = spamOnly == null
 }
 
-internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long)
+internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long, val messageDate: Long? = null)
 
-internal fun SmsConversation.inboxTarget() = InboxTarget(latest.threadId, latest.address, latest.id)
+internal fun SmsConversation.inboxTarget() = InboxTarget(latest.threadId, latest.address, latest.id, latest.date)
 
 internal enum class InboxOperation(val requiresRole: Boolean) {
     Read(true), Unread(true), Pin(false), Unpin(false), Mute(false), Unmute(false),
@@ -210,7 +219,7 @@ internal sealed interface SmsAction {
     data class ApplyInboxOperation(val operation: InboxOperation, val target: InboxTarget? = null) : SmsAction
     data object ConfirmInboxDelete : SmsAction
     data object DismissInboxDelete : SmsAction
-    data class MessagesVisible(val threadId: Long, val unreadIds: List<Long>) : SmsAction
+    data class MessagesVisible(val scope: ThreadOptions, val unread: List<SmsKey>) : SmsAction
     data class ThreadHistoryLoaded(val openingMessageId: Long) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction

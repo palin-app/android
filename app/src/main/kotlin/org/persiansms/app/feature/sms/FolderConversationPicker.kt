@@ -30,9 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
-import androidx.paging.PagingData
-import androidx.paging.compose.collectAsLazyPagingItems
-import kotlinx.coroutines.flow.Flow
+import androidx.paging.compose.LazyPagingItems
 import org.persiansms.app.R
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.EmptyState
@@ -50,22 +48,20 @@ import org.persiansms.app.sms.SmsConversation
 @Composable
 internal fun FolderConversationPicker(
     picker: FolderPicker,
-    pages: Flow<PagingData<SmsConversation>>,
+    conversations: LazyPagingItems<SmsConversation>,
     contacts: SmsContacts?,
     contactsAllowed: Boolean,
     contactRevision: Long,
     categories: Map<Long, String>,
     onAction: (SmsAction) -> Unit,
 ) {
-    val conversations = pages.collectAsLazyPagingItems()
     val page = conversations.itemSnapshotList
     val scroll = rememberLazyListState()
     val query = remember(picker.query) { pagingSearchQuery(picker.query) }
     ResetListOnChange(scroll, query)
-    val updating = page.items.firstOrNull()?.let { it.searchQuery != query } == true
     val refresh = conversations.loadState.refresh
     val waiting = page.items.isEmpty() && refresh !is LoadState.Error && !conversations.loadState.append.endOfPaginationReached
-    val showEmpty = page.items.isEmpty() && !updating && !waiting && refresh !is LoadState.Error
+    val showEmpty = page.items.isEmpty() && !waiting && refresh !is LoadState.Error
     val locked = picker.saving || picker.saved
     val dismiss = { onAction(SmsAction.CloseFolderPicker) }
     val moveOtherFolders = picker.selected.any { id -> categories[id]?.let { it != picker.folder } == true }
@@ -105,10 +101,9 @@ internal fun FolderConversationPicker(
                 verticalArrangement = if (showEmpty) Arrangement.Center else Arrangement.Top,
             ) {
                 when {
-                    updating || waiting ->
-                        item("loading") { LoadingListPlaceholder(inSelectionPanel = true) }
                     page.items.isEmpty() && refresh is LoadState.Error ->
                         item("retry") { ErrorRow(conversations::retry) }
+                    waiting -> item("loading") { LoadingListPlaceholder(inSelectionPanel = true) }
                     showEmpty -> item("empty", "empty") {
                         val hasQuery = picker.query.isNotBlank()
                         EmptyState(

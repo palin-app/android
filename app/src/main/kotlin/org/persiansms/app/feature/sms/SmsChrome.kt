@@ -106,23 +106,20 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
     } else {
         val colors = MaterialTheme.colorScheme
         val dark = LocalAppDarkTheme.current
-        Surface(
-            modifier = Modifier.perfUi("avatar_placeholder").size(size),
-            shape = CircleShape,
-            color = if (dark) colors.secondaryContainer else colors.surfaceContainerHigh,
-            contentColor = colors.onSecondaryContainer,
+        val fill = if (dark) colors.secondaryContainer else colors.surfaceContainerHigh
+        Box(
+            Modifier.perfUi("avatar_placeholder").size(size).background(fill, CircleShape).clip(CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                val initial = name.firstOrNull(Char::isLetter)
-                if (initial == null) {
-                    Icon(
-                        painterResource(R.drawable.ic_person),
-                        contentDescription = null,
-                        tint = if (dark) colors.onSecondaryContainer else Color(0xFFAFAFB0),
-                    )
-                } else {
-                    Text(initial.uppercase(), style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                }
+            val initial = remember(name) { name.firstOrNull(Char::isLetter)?.uppercase() }
+            if (initial == null) {
+                Icon(
+                    painterResource(R.drawable.ic_person),
+                    contentDescription = null,
+                    tint = if (dark) colors.onSecondaryContainer else Color(0xFFAFAFB0),
+                )
+            } else {
+                Text(initial, style = MaterialTheme.typography.titleMedium, color = colors.onSecondaryContainer, maxLines = 1)
             }
         }
     }
@@ -135,6 +132,7 @@ internal fun SmsIdentity(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
     color: Color = Color.Unspecified,
+    phoneStyle: TextStyle? = null,
 ) {
     val name = contact?.name.orEmpty()
     val phone = name.isBlank() && address.isNotBlank()
@@ -142,7 +140,7 @@ internal fun SmsIdentity(
         name.ifBlank { address.ifBlank { stringResource(R.string.sms_unknown_sender) } },
         modifier = modifier,
         color = color,
-        style = if (phone) style.copy(textDirection = TextDirection.Ltr) else style,
+        style = if (phone) phoneStyle ?: remember(style) { style.copy(textDirection = TextDirection.Ltr) } else style,
         textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

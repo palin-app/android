@@ -85,7 +85,7 @@ internal fun InboxFilterMenu(filters: InboxFilters, filtersEnabled: Boolean, onA
             Icon(painterResource(R.drawable.ic_filter), contentDescription = stringResource(R.string.sms_inbox_filters))
         }
     }
-    if (expanded) {
+    if (expanded && inboxOverlayActive { expanded = false }) {
         InboxFilterSheet(filters, filtersEnabled, { expanded = false }, onAction)
     }
 }

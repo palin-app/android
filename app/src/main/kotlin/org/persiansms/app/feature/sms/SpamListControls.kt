@@ -82,7 +82,9 @@ internal fun SpamListControls(
 
 @Composable
 private fun ScrollAwareSpamListMode(byMessage: Boolean, listState: LazyListState, onChange: () -> Unit) {
-    val visible = produceState(true, listState) {
+    val active = LocalInboxPresentationActive.current?.value != false
+    val visible = produceState(true, listState, active) {
+        if (!active) return@produceState
         snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
             if (!scrolling) delay(100)
             value = !scrolling

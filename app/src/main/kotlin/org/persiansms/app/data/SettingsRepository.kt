@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -129,25 +131,43 @@ internal class SettingsRepository(
     private val store: DataStore<Preferences> = context.applicationContext.settingsStore,
 ) {
 
+    private data class InboxFields(
+        val sim: Int?,
+        val order: String?,
+        val read: String?,
+        val pinnedOnly: Boolean?,
+        val pinned: Set<String>,
+        val muted: Set<String>,
+        val categories: String?,
+        val folders: String?,
+        val folder: String?,
+    )
+
     val inboxPreferences = store.data.map {
+        InboxFields(
+            it[inboxSimKey], it[inboxOrderKey], it[inboxReadKey], it[inboxPinnedOnlyKey],
+            it[pinnedThreadsKey].orEmpty(), it[mutedThreadsKey].orEmpty(),
+            it[threadCategoriesKey], it[inboxFoldersKey], it[inboxFolderKey],
+        )
+    }.distinctUntilChanged().map { fields ->
         InboxPreferences(
             filters = InboxFilters(
-                sim = it[inboxSimKey],
-                order = InboxOrder.entries.firstOrNull { order -> order.name == it[inboxOrderKey] } ?: InboxOrder.Newest,
-                read = InboxReadFilter.entries.firstOrNull { read -> read.name == it[inboxReadKey] } ?: InboxReadFilter.All,
-                pinnedOnly = it[inboxPinnedOnlyKey] ?: false,
+                sim = fields.sim,
+                order = InboxOrder.entries.firstOrNull { it.name == fields.order } ?: InboxOrder.Newest,
+                read = InboxReadFilter.entries.firstOrNull { it.name == fields.read } ?: InboxReadFilter.All,
+                pinnedOnly = fields.pinnedOnly ?: false,
             ),
-            pinned = it[pinnedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
-            muted = it[mutedThreadsKey].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
-            categories = it[threadCategoriesKey].asJson().let { categories ->
+            pinned = fields.pinned.mapNotNull(String::toLongOrNull).toSet(),
+            muted = fields.muted.mapNotNull(String::toLongOrNull).toSet(),
+            categories = fields.categories.asJson().let { categories ->
                 categories.keys().asSequence().mapNotNull { key ->
                     key.toLongOrNull()?.let { id -> id to categories.optString(key) }
                 }.toMap()
             },
-            folders = it.savedInboxFolders(),
-            selectedFolder = it[inboxFolderKey],
+            folders = fields.folders.toInboxFolders(),
+            selectedFolder = fields.folder,
         )
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun setInboxFilters(filters: InboxFilters) {
         store.edit {
@@ -242,7 +262,8 @@ internal class SettingsRepository(
         store.edit { it.updateThreads(pinnedThreadsKey, ids, pinned) }
     }
 
-    fun threadPreferences(id: Long) = store.data.map { it[profileKey(id)].toThreadPreferences() }.distinctUntilChanged()
+    fun threadPreferences(id: Long) = store.data.map { it[profileKey(id)] }.distinctUntilChanged()
+        .map { it.toThreadPreferences() }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     suspend fun loadThreadPreferences(id: Long): ThreadPreferences = threadPreferences(id).first()
 
@@ -283,8 +304,10 @@ internal class SettingsRepository(
         }
     }
 
-    private fun Preferences.savedInboxFolders(): List<String> {
-        val saved = this[inboxFoldersKey] ?: return emptyList()
+    private fun Preferences.savedInboxFolders(): List<String> = this[inboxFoldersKey].toInboxFolders()
+
+    private fun String?.toInboxFolders(): List<String> {
+        val saved = this ?: return emptyList()
         val array = runCatching { JSONArray(saved) }.getOrNull() ?: return emptyList()
         return List(array.length()) { index -> array.optString(index) }.filter(String::isNotBlank)
     }

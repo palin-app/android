@@ -3,7 +3,7 @@ package org.persiansms.app.feature.sms
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.text.SimpleDateFormat
-import android.icu.util.Calendar
+import android.icu.util.TimeZone
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -68,7 +68,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -118,10 +120,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
-import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.LazyPagingItems
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -182,7 +186,7 @@ internal fun SmsInboxScreen(
     spamScan: Flow<SmsScan?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     bottomOverlay: (() -> Dp)? = null,
-    folderPickerPages: Flow<PagingData<SmsConversation>> = emptyFlow(),
+    folderPickerItems: LazyPagingItems<SmsConversation>? = null,
     globalStyle: ConversationStyle = ConversationStyle(),
 ) {
     val route = state.route.takeIf {
@@ -198,7 +202,7 @@ internal fun SmsInboxScreen(
     val inboxScroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
-    var returnPosition by remember(pagingQuery, state.inboxFilters, startRequest, individual, folder) {
+    var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, state.inboxFilters, startRequest, individual, folder) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
     val threadId = when (route) {
@@ -228,6 +232,46 @@ internal fun SmsInboxScreen(
     }
     ResetListOnChange(inboxScroll, inboxScope)
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
+    val dateContext = rememberSmsDateContext()
+    val inboxActive = rememberUpdatedState(route == SmsRoute.Inbox)
+    val waitingForSearch = state.access.read && (
+        !state.inboxPagingReady ||
+            query.isNotBlank() && conversations.isLoadingFirstPage()
+        )
+    val showEmpty = state.access.read && !waitingForSearch && conversations.itemCount == 0 &&
+        conversations.loadState.refresh is LoadState.NotLoading &&
+        (folder == null || query.isNotBlank() || state.inboxFilters.hasRestrictions ||
+            conversations.loadState.append.endOfPaginationReached)
+    val hasInlineAction = showEmpty && query.isBlank() && !state.inboxFilters.hasRestrictions
+    val showCompose = !spam && !hasInlineAction && state.access.canSend && state.inboxSelection.isEmpty()
+    val stateHolder = rememberUpdatedState(state)
+    val listContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalInboxPresentationActive provides inboxActive) {
+            SmsListTextMeasurement {
+                ConversationList(
+                    stateHolder, conversations, contacts, onOpenSettings, inboxScroll, textCache, dateContext, waitingForSearch, spam, individual, query, defaultTextScale,
+                    spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
+                ) { action ->
+                    if (inboxActive.value) {
+                        if (action is SmsAction.OpenThread) {
+                            val index = inboxScroll.firstVisibleItemIndex
+                            val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
+                            returnPosition = anchor?.let {
+                                ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset, java.lang.ref.WeakReference(conversations.itemSnapshotList))
+                            }
+                        }
+                        onAction(action)
+                    }
+                }
+            }
+        }
+    }
+    val currentList = rememberUpdatedState(listContent)
+    val retainedList = remember(spam, state.readAccessGeneration) {
+        movableContentOf { destinationState.SaveableStateProvider("inbox-list") { currentList.value() } }
+    }
+    var hasShownList by remember(spam, state.readAccessGeneration) { mutableStateOf(false) }
+    if (route == SmsRoute.Inbox && !hasShownList) SideEffect { hasShownList = true }
     AnimatedPage(
         page = route,
         modifier = Modifier.fillMaxSize(),
@@ -236,53 +280,39 @@ internal fun SmsInboxScreen(
     ) { visibleRoute ->
         when (visibleRoute) {
             SmsRoute.Inbox -> InboxDestination(destinationState) {
-                val outdated = conversations.itemSnapshotList.items.firstOrNull()?.let {
-                    it.searchQuery != pagingQuery || it.filters != state.inboxFilters || it.individual != individual || it.folder != folder
-                } == true
-                val waitingForSearch = state.access.read && (
-                    !state.inboxPagingReady ||
-                        outdated || conversations.itemCount == 0 &&
-                        query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
-                )
-                val showEmpty = state.access.read && !waitingForSearch && conversations.itemCount == 0 &&
-                    conversations.loadState.refresh is LoadState.NotLoading &&
-                    (folder == null || query.isNotBlank() || state.inboxFilters.hasRestrictions ||
-                        conversations.loadState.append.endOfPaginationReached)
-                val hasInlineAction = showEmpty && query.isBlank() && !state.inboxFilters.hasRestrictions
-                val showCompose = !spam && !hasInlineAction && state.access.canSend && state.inboxSelection.isEmpty()
-                LaunchedEffect(returnPosition, waitingForSearch) {
+                LaunchedEffect(returnPosition, waitingForSearch, conversations) {
                     val position = returnPosition ?: return@LaunchedEffect
                     if (waitingForSearch) return@LaunchedEffect
-                    val index = snapshotFlow {
-                        if (conversations.loadState.refresh is LoadState.Loading) null
-                        else conversations.itemSnapshotList.items.distinctBy(SmsConversation::listId)
-                            .indexOfFirst { it.listId == position.id }
-                    }.filterNotNull().first()
-                    if (index >= 0) {
-                        val retryRows = listOf(conversations.loadState.refresh, conversations.loadState.prepend)
-                            .count { it is LoadState.Error }
-                        inboxScroll.requestScrollToItem(index + 2 + retryRows, position.offset)
+                    if (conversations.itemSnapshotList !== position.page.get()) {
+                        val index = snapshotFlow {
+                            if (conversations.loadState.refresh is LoadState.Loading) null
+                            else {
+                                val seen = androidx.collection.MutableLongSet()
+                                val rows = conversations.itemSnapshotList.items
+                                var index = -1
+                                for (row in rows) {
+                                    if (row.listId == position.id) {
+                                        index = seen.size
+                                        break
+                                    }
+                                    seen.add(row.listId)
+                                }
+                                index
+                            }
+                        }.filterNotNull().first()
+                        if (index >= 0) {
+                            val retryRows = (if (conversations.loadState.refresh is LoadState.Error) 1 else 0) +
+                                (if (conversations.loadState.prepend is LoadState.Error) 1 else 0)
+                            inboxScroll.requestScrollToItem(index + 2 + retryRows, position.offset)
+                        }
                     }
                     returnPosition = null
                 }
-                val stateHolder = rememberUpdatedState(state)
-                SmsListTextMeasurement {
-                    ConversationList(
-                        stateHolder, conversations, contacts, onOpenSettings, inboxScroll, textCache, waitingForSearch, outdated, spam, query, defaultTextScale,
-                        spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
-                    ) { action ->
-                        if (action is SmsAction.OpenThread) {
-                            val index = inboxScroll.firstVisibleItemIndex
-                            val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
-                            returnPosition = anchor?.let { ConversationScrollPosition(it, inboxScroll.firstVisibleItemScrollOffset) }
-                        }
-                        onAction(action)
-                    }
-                }
-                if (!spam) {
+                retainedList()
+                if (!spam && folderPickerItems != null) {
                     state.folderPicker?.let { picker ->
                         FolderConversationPicker(
-                            picker, folderPickerPages, contacts, state.access.contacts,
+                            picker, folderPickerItems, contacts, state.access.contacts,
                             state.contactRevision, state.inboxPreferences?.categories.orEmpty(), onAction,
                         )
                     }
@@ -403,7 +433,7 @@ internal fun SmsInboxScreen(
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                             Box(Modifier.fillMaxSize().background(background), propagateMinConstraints = true) {
                                 SmsListTextMeasurement {
-                                    MessageList(state, visibleRoute, messages, threadScroll, contacts, textCache, visual, defaultTextScale, onAction)
+                                    MessageList(state, visibleRoute, messages, threadScroll, contacts, textCache, dateContext, visual, defaultTextScale, onAction)
                                 }
                             }
                         }
@@ -413,6 +443,38 @@ internal fun SmsInboxScreen(
             is SmsRoute.Composer -> Composer(state, onAction)
         }
     }
+    if (route != SmsRoute.Inbox && state.access.read && hasShownList) {
+        Layout(
+            content = retainedList,
+            modifier = Modifier.clearAndSetSemantics { hideFromAccessibility() },
+        ) { _, _ -> layout(0, 0) {} }
+    }
+}
+
+internal val LocalInboxPresentationActive = staticCompositionLocalOf<State<Boolean>?> { null }
+
+@Composable
+internal fun inboxOverlayActive(onHide: () -> Unit): Boolean {
+    val active = LocalInboxPresentationActive.current?.value != false
+    if (!active) LaunchedEffect(Unit) { onHide() }
+    return active
+}
+
+@Composable
+internal fun <T : Any> StateFlow<SmsPagingPresentation<T>?>?.collectSmsPages(
+    request: Any?,
+    accessGeneration: Long,
+    retainInactive: Boolean = false,
+): LazyPagingItems<T> {
+    val presentation = this?.collectAsStateWithLifecycle()?.value
+    val pending = remember {
+        val idle = LoadState.NotLoading(endOfPaginationReached = false)
+        kotlinx.coroutines.flow.flowOf(androidx.paging.PagingData.empty<T>(androidx.paging.LoadStates(LoadState.Loading, idle, idle)))
+    }
+    val pages = presentation?.takeIf {
+        it.accessGeneration == accessGeneration && (it.request == request || request == null && retainInactive)
+    }?.pages
+    return (pages ?: pending).collectAsLazyPagingItems()
 }
 
 @Composable
@@ -427,7 +489,11 @@ private val SmsRoute.motionDepth: Int
         is SmsRoute.Composer -> if (parent == null) 1 else 2
     }
 
-private data class ConversationScrollPosition(val id: Long, val offset: Int)
+private data class ConversationScrollPosition(
+    val id: Long,
+    val offset: Int,
+    val page: java.lang.ref.WeakReference<androidx.paging.ItemSnapshotList<SmsConversation>>,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -438,9 +504,10 @@ private fun ConversationList(
     onOpenSettings: () -> Unit,
     listState: LazyListState,
     textCache: SmsTextCache,
+    dateContext: SmsDateContext,
     waitingForSearch: Boolean,
-    outdated: Boolean,
     spam: Boolean,
+    individual: Boolean,
     query: String,
     textScale: Float,
     spamScan: Flow<SmsScan?>,
@@ -460,10 +527,11 @@ private fun ConversationList(
             )
         }
     }
+    val active = LocalInboxPresentationActive.current?.value != false
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
-    if (BuildConfig.DEBUG && perfRecordingEnabled()) {
+    if (active && BuildConfig.DEBUG && perfRecordingEnabled()) {
         val name = if (spam) "archive" else "inbox"
         PerfList(
             if (query.isBlank()) name else name + "_search", listState, conversations,
@@ -499,28 +567,19 @@ private fun ConversationList(
             layout.visibleItemsInfo.any { it.key == "inbox-controls" && it.offset <= layout.viewportStartOffset }
         }
     }
-    BackHandler(searching && !selecting, onBack = closeSearch)
-    BackHandler(selecting) { onAction(SmsAction.ClearInboxSelection) }
+    BackHandler(active && searching && !selecting, onBack = closeSearch)
+    BackHandler(active && selecting) { onAction(SmsAction.ClearInboxSelection) }
 
-    val locale = LocalAppDateLocale.current
-    val calendar = remember(locale) { Calendar.getInstance(locale) }
-    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
-    val shortDate = rememberSmsDateFormatter("MMMd")
-    val fullDate = rememberSmsDateFormatter("yMMMd")
-    val dateLabels = remember(currentYear, shortDate, fullDate) { LruCache<Long, String>(96) }
-    val dateLabel = remember(dateLabels, calendar, currentYear, shortDate, fullDate) {
-        { timestamp: Long ->
-            dateLabels[timestamp] ?: run {
-                calendar.timeInMillis = timestamp
-                val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
-                formatter.format(Date(timestamp)).also { dateLabels.put(timestamp, it) }
-            }
-        }
-    }
+    val dayLabels = rememberSmsDayLabels(dateContext)
     val numberLocale = LocalAppLocale.current
-    val badgeNumbers = remember(numberLocale) { NumberFormat.getIntegerInstance(numberLocale) }
-    val timeLabel = rememberMessageTimeLabel()
-    val days = remember(calendar) { LruCache<Long, Int>(96) }
+    val badgeLabel = remember(numberLocale) {
+        val numbers = NumberFormat.getIntegerInstance(numberLocale)
+        val labels = LruCache<Int, String>(32)
+        val format: (Int) -> String = { count -> labels[count] ?: numbers.format(count).also { labels.put(count, it) } }
+        format
+    }
+    val timeLabel = if (individual) rememberMessageTimeLabel(dateContext.zone) else null
+    val archiveBubble = if (individual) conversationBubbleColors(defaultArchiveMessageStyle, incoming = true) else null
     val page = conversations.itemSnapshotList
     val visibleIndices = remember(page.items) {
         val duplicates = duplicateRowIndices(page.items, SmsConversation::listId)
@@ -593,12 +652,11 @@ private fun ConversationList(
             }
         }
         when {
-            query.isNotBlank() && (outdated || conversations.itemCount == 0 &&
-                (waitingForSearch || conversations.isLoadingFirstPage())) -> Unit
-            rows.read && (outdated || conversations.itemCount == 0 &&
-                (waitingForSearch || conversations.isLoadingFirstPage())) ->
+            rows.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error ->
+                item("inbox-error", "error") { ErrorRow(conversations::retry) }
+            query.isNotBlank() && conversations.isLoadingFirstPage() -> Unit
+            rows.read && conversations.itemCount == 0 && (waitingForSearch || conversations.isLoadingFirstPage()) ->
                 item("inbox-placeholder", "placeholder") { LoadingListPlaceholder() }
-            rows.read && conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.Error -> item("inbox-error", "error") { ErrorRow(conversations::retry) }
             showEmpty -> item(key = "inbox-empty", contentType = "empty") {
                 when {
                     query.isNotBlank() -> EmptyState(
@@ -667,14 +725,14 @@ private fun ConversationList(
                     val previous = if (index == 0) null else page[visibleIndices?.get(index - 1) ?: (index - 1)]
                     if (conversation.individual) {
                         val previousDate = previous?.takeIf { it.individual }?.latest?.date
-                        val startsDay = remember(days, timestamp, previousDate) {
-                            previousDate == null ||
-                                smsJulianDay(calendar, days, timestamp) != smsJulianDay(calendar, days, previousDate)
+                        val day = remember(dayLabels, timestamp) { dayLabels.day(timestamp) }
+                        val startsDay = previousDate == null || day != remember(dayLabels, previousDate) {
+                            dayLabels.day(previousDate)
                         }
                         Column(itemMotion) {
                             if (startsDay) {
                                 Text(
-                                    remember(timestamp, dateLabel) { dateLabel(timestamp) },
+                                    remember(day, dayLabels) { dayLabels.label(day) },
                                     modifier = Modifier.fillMaxWidth().padding(vertical = Space.compact).semantics { heading() },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -682,7 +740,7 @@ private fun ConversationList(
                                 )
                             }
                             SpamMessageListRow(
-                                message, contact, timeLabel, textScale, textCache, restoreEnabled, onAction,
+                                message, contact, checkNotNull(timeLabel), checkNotNull(archiveBubble), textScale, textCache, restoreEnabled, onAction,
                             )
                         }
                         return@items
@@ -699,7 +757,7 @@ private fun ConversationList(
                         conversation = conversation,
                         contact = contact,
                         textCache = textCache,
-                        date = remember(timestamp, dateLabel) { dateLabel(timestamp) },
+                        date = remember(timestamp, dayLabels) { dayLabels.label(dayLabels.day(timestamp)) },
                         startsSection = startsSection,
                         endsSection = endsSection,
                         sectionGap = sectionGap,
@@ -710,7 +768,7 @@ private fun ConversationList(
                         folder = conversation.folder.takeIf { it == folder },
                         actionsEnabled = actionsEnabled,
                         hasRole = hasRole,
-                        badgeNumbers = badgeNumbers,
+                        badgeLabel = badgeLabel,
                         styles = styles,
                         spam = spam,
                         onAction = onAction,
@@ -724,7 +782,7 @@ private fun ConversationList(
             }
         }
     }
-    if (spam) {
+    if (spam && active) {
         InboxSpamTools(current, spamToolsPage, { spamToolsPage = it }, spamScan, adaptiveSpam, onAction)
     }
 }
@@ -1003,7 +1061,10 @@ private fun InboxToolbar(
         }
     }
     val folderToRename = renamingFolder
-    if (!spam && (creatingFolder || folderToRename != null)) {
+    if (!spam && (creatingFolder || folderToRename != null) && inboxOverlayActive {
+        creatingFolder = false
+        renamingFolder = null
+    }) {
         InboxFolderNameSheet(
             original = folderToRename,
             folders = state.folderNames,
@@ -1020,7 +1081,7 @@ private fun InboxToolbar(
         )
     }
     val folderToDelete = deletingFolder
-    if (!spam && folderToDelete != null) {
+    if (!spam && folderToDelete != null && inboxOverlayActive { deletingFolder = null }) {
         AppAlertDialog(
             onDismissRequest = { deletingFolder = null },
             properties = ExplicitDismissDialogProperties,
@@ -1130,7 +1191,8 @@ private fun InboxFolderTab(
             folder, folder, selected, enabled, Modifier.widthIn(max = 144.dp),
             onLongClick = { menuOpen = true }, onClick = onSelect,
         )
-        AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        val folderMenuActive = !menuOpen || inboxOverlayActive { menuOpen = false }
+        if (folderMenuActive) AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             Text(
                 folder,
                 modifier = Modifier.padding(horizontal = Space.medium, vertical = Space.small).semantics { heading() },
@@ -1221,18 +1283,21 @@ private fun InboxTab(
     }
 }
 
+private val defaultArchiveMessageStyle = ConversationStyle()
+private val archiveMessageBubbleShape = messageBubbleShape(leading = true)
+
 @Composable
 private fun SpamMessageListRow(
     message: SmsMessageRow,
     contact: SmsContact?,
     timeLabel: (Long) -> String,
+    bubble: BubbleColors,
     textScale: Float,
     textCache: SmsTextCache,
     restoreEnabled: Boolean,
     onAction: (SmsAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val bubble = conversationBubbleColors(ConversationStyle(), incoming = true)
     var menuOpen by remember(message.id) { mutableStateOf<Boolean?>(null) }
     Row(
         Modifier.perfUi("archive_message").fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
@@ -1265,7 +1330,7 @@ private fun SpamMessageListRow(
             }
             Surface(
                 modifier = Modifier.widthIn(max = 440.dp),
-                shape = messageBubbleShape(leading = true),
+                shape = archiveMessageBubbleShape,
                 color = bubble.background,
                 contentColor = bubble.content,
             ) {
@@ -1285,7 +1350,7 @@ private fun SpamMessageListRow(
             AppIconButton(
                 R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true }, animateIconChanges = false,
             )
-            if (menuOpen != null) AppDropdownMenu(expanded = menuOpen == true, onDismissRequest = { menuOpen = false }) {
+            if (menuOpen != null && inboxOverlayActive { menuOpen = null }) AppDropdownMenu(expanded = menuOpen == true, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.diagnostics_report_classification)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
@@ -1308,17 +1373,18 @@ private fun SpamMessageListRow(
     }
 }
 
-private data class ConversationRowStyles(val title: TextStyle, val date: TextStyle, val preview: TextStyle)
+private data class ConversationRowStyles(val title: TextStyle, val phone: TextStyle, val date: TextStyle, val preview: TextStyle)
 
 @Composable
 private fun conversationRowStyles(spam: Boolean): ConversationRowStyles {
     val type = MaterialTheme.typography
     return remember(type, spam) {
+        val title = type.titleMedium.copy(
+            fontSize = if (spam) 16.sp else 18.sp,
+            lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+        )
         ConversationRowStyles(
-            type.titleMedium.copy(
-                fontSize = if (spam) 16.sp else 18.sp,
-                lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
-            ),
+            title, title.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
             if (spam) type.labelMedium else type.bodyMedium.copy(lineHeight = 20.sp),
             type.bodyMedium.copy(
                 fontSize = 14.sp, lineHeight = 22.sp,
@@ -1349,7 +1415,7 @@ private fun ConversationRow(
     folder: String?,
     actionsEnabled: Boolean,
     hasRole: Boolean,
-    badgeNumbers: NumberFormat,
+    badgeLabel: (Int) -> String,
     styles: ConversationRowStyles,
     spam: Boolean,
     onAction: (SmsAction) -> Unit,
@@ -1379,11 +1445,15 @@ private fun ConversationRow(
         }
     }
     val inheritedContentColor = LocalContentColor.current
-    val contentColor by remember(animation, colors, inheritedContentColor) {
-        derivedStateOf {
-            colors.contentColorFor(animation.value?.value ?: baseColor)
-                .takeUnless { it == Color.Unspecified } ?: inheritedContentColor
+    val activeAnimation = animation.value
+    val contentColor = if (activeAnimation == null) colors.contentColorFor(baseColor).takeUnless { it == Color.Unspecified } ?: inheritedContentColor else {
+        val animatedContentColor by remember(activeAnimation, colors, inheritedContentColor) {
+            derivedStateOf {
+                colors.contentColorFor(activeAnimation.value)
+                    .takeUnless { it == Color.Unspecified } ?: inheritedContentColor
+            }
         }
+        animatedContentColor
     }
     val divider = !spam && !endsSection
     val dividerColor = colors.outlineVariant
@@ -1447,7 +1517,7 @@ private fun ConversationRow(
                         }
                         SmsIdentity(
                             contact, row.address, Modifier.weight(1f).alignByBaseline(),
-                            style = styles.title, color = contentColor,
+                            style = styles.title, color = contentColor, phoneStyle = styles.phone,
                         )
                         Text(
                             date,
@@ -1466,7 +1536,8 @@ private fun ConversationRow(
                         val previewModifier = Modifier.weight(1f).perfUi("conversation_preview", row.body.length)
                         val previewAlignment = if (rtl) TextAlign.Right else TextAlign.Left
                         val preview = conversation.previewText ?: remember(textCache, row.body) { textCache.preview(row.body) }
-                        if (previewUsesVazirmatn) {
+                        val annotated = if (previewUsesVazirmatn) null else smsPreviewText(preview, textCache)
+                        if (annotated == null) {
                             Text(
                                 preview,
                                 previewModifier, color = colors.onSurfaceVariant, style = styles.preview,
@@ -1474,7 +1545,7 @@ private fun ConversationRow(
                             )
                         } else {
                             Text(
-                                smsPreviewText(preview, textCache), previewModifier,
+                                annotated, previewModifier,
                                 color = colors.onSurfaceVariant, style = styles.preview,
                                 textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
@@ -1485,10 +1556,10 @@ private fun ConversationRow(
                                 verticalArrangement = Arrangement.spacedBy(Space.tiny),
                             ) {
                                 ConversationPin()
-                                ConversationUnreadBadge(conversation.unread, badgeNumbers)
+                                ConversationUnreadBadge(conversation.unread, badgeLabel)
                             }
                             conversation.pinned -> ConversationPin(Modifier.align(Alignment.Bottom))
-                            conversation.unread > 0 -> ConversationUnreadBadge(conversation.unread, badgeNumbers)
+                            conversation.unread > 0 -> ConversationUnreadBadge(conversation.unread, badgeLabel)
                         }
                     }
                 }
@@ -1502,7 +1573,7 @@ private fun ConversationRow(
                                 animateIconChanges = false,
                             )
                         }
-                        if (menuOpen != null) {
+                        if (menuOpen != null && inboxOverlayActive { menuOpen = null }) {
                             InboxConversationMenu(
                                 conversation, true, menuOpen == true, { menuOpen = false }, onAction,
                                 actionsEnabled = actionsEnabled, hasRole = hasRole,
@@ -1511,7 +1582,7 @@ private fun ConversationRow(
                     }
                 }
             }
-            if (!spam && menuOpen != null) {
+            if (!spam && menuOpen != null && inboxOverlayActive { menuOpen = null }) {
                 InboxConversationMenu(
                     conversation, false, menuOpen == true && !selecting, { menuOpen = false }, onAction,
                     actionsEnabled = actionsEnabled, hasRole = hasRole, muted = muted, blocked = blocked, folder = folder,
@@ -1540,8 +1611,8 @@ private fun ConversationPin(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ConversationUnreadBadge(count: Int, formatter: NumberFormat) {
-    val number = remember(count, formatter) { formatter.format(count) }
+private fun ConversationUnreadBadge(count: Int, format: (Int) -> String) {
+    val number = remember(count, format) { format(count) }
     val label = pluralStringResource(R.plurals.sms_unread, count, number)
     Text(
         number,
@@ -1700,9 +1771,13 @@ internal fun localizedNumber(number: Int): String {
 }
 
 @Composable
-internal fun rememberSmsDateFormatter(skeleton: String, persianPattern: String? = null): LocalizedDateFormat {
+internal fun rememberSmsDateFormatter(
+    skeleton: String,
+    persianPattern: String? = null,
+    zone: TimeZone? = null,
+): LocalizedDateFormat {
     val locale = LocalAppDateLocale.current
-    return remember(skeleton, locale, persianPattern) {
+    return remember(skeleton, locale, persianPattern, zone) {
         val pattern = when {
             locale.hasEnglishPersianDates() -> when (skeleton) {
                 "MMMd" -> "d MMM"
@@ -1717,8 +1792,10 @@ internal fun rememberSmsDateFormatter(skeleton: String, persianPattern: String? 
             locale.language == "fa" -> persianPattern
             else -> null
         }
-        if (pattern == null) LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale)
+        val formatter = if (pattern == null) LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale)
         else SimpleDateFormat(pattern, locale)
+        if (zone != null) formatter.timeZone = zone
+        formatter
     }
 }
 
@@ -1726,15 +1803,15 @@ private fun java.util.Locale.hasEnglishPersianDates(): Boolean =
     language == "en" && getUnicodeLocaleType("ca") == "persian"
 
 @Composable
-internal fun rememberMessageClock(): LocalizedDateFormat {
+internal fun rememberMessageClock(zone: TimeZone? = null): LocalizedDateFormat {
     val context = LocalContext.current
     val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
-    return rememberSmsDateFormatter(clock)
+    return rememberSmsDateFormatter(clock, zone = zone)
 }
 
 @Composable
-internal fun rememberMessageTimeLabel(): (Long) -> String {
-    val clock = rememberMessageClock()
+internal fun rememberMessageTimeLabel(zone: TimeZone? = null): (Long) -> String {
+    val clock = rememberMessageClock(zone)
     return remember(clock) {
         val labels = LruCache<Long, String>(96)
         val format: (Long) -> String = { timestamp: Long ->
@@ -1768,12 +1845,6 @@ internal fun <T> duplicateRowIndices(rows: List<T>, id: (T) -> Long): Set<Int> =
     val seen = androidx.collection.MutableLongSet(rows.size)
     rows.forEachIndexed { index, row -> if (!seen.add(id(row))) add(index) }
 }
-
-internal fun smsJulianDay(calendar: Calendar, days: LruCache<Long, Int>, timestamp: Long): Int =
-    days[timestamp] ?: run {
-        calendar.timeInMillis = timestamp
-        calendar.get(Calendar.JULIAN_DAY).also { days.put(timestamp, it) }
-    }
 
 internal fun LazyPagingItems<*>.isLoadingFirstPage(): Boolean =
     itemCount == 0 && loadState.refresh is LoadState.Loading

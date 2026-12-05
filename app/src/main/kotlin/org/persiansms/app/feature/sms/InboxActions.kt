@@ -139,7 +139,7 @@ internal fun InboxSelectionToolbar(state: InboxControlsState, spam: Boolean, flo
                     )
                     Box {
                         SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
-                        AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        if (!expanded || inboxOverlayActive { expanded = false }) AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                             val actionsEnabled = !state.inboxActionRunning
                             val hasRole = state.hasRole
                             InboxOperationItem(InboxOperation.Read, actionsEnabled, hasRole, apply)

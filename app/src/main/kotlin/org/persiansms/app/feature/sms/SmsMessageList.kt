@@ -2,8 +2,6 @@ package org.persiansms.app.feature.sms
 
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
-import android.icu.util.Calendar
-import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -101,32 +99,32 @@ internal fun MessageList(
     listState: LazyListState,
     contacts: SmsContacts?,
     textCache: SmsTextCache,
+    dateContext: SmsDateContext,
     visual: ConversationStyle,
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.contactRevision)
-    val pagingQuery = remember(state.threadQuery) { pagingSearchQuery(state.threadQuery) }
-    val target = thread.searchMatch?.takeIf { pagingQuery.isBlank() }
-    var positioned by remember(thread.id, target?.id) { mutableStateOf(false) }
-    LaunchedEffect(thread.id, target, pagingQuery, messages, listState) {
+    val request = state.threadPagingRequest(thread.spam)
+    val target = thread.searchMatch?.takeIf { request?.query?.isBlank() == true }
+    val positionRequest = thread.positionRequest.takeIf { target != null }
+    var completedPosition by rememberSaveable { mutableStateOf<String?>(null) }
+    val positioned = positionRequest == null || completedPosition == positionRequest
+    LaunchedEffect(positionRequest, target, messages, listState) {
         if (target != null && !positioned) {
             val index = snapshotFlow {
-                val page = messages.itemSnapshotList.items
-                val first = page.firstOrNull()
-                if (messages.loadState.refresh !is LoadState.NotLoading || first?.threadId != thread.id ||
-                    first.threadQuery != pagingQuery
-                ) {
-                    null
-                } else {
-                    val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
-                    match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
+                if (messages.loadState.refresh !is LoadState.NotLoading) null else {
+                    val page = messages.itemSnapshotList.items
+                    if (page.isEmpty()) -1 else {
+                        val match = page.indexOfFirst { it.smsKey == target }.coerceAtLeast(0)
+                        match + if (messages.loadState.prepend is LoadState.Error) 1 else 0
+                    }
                 }
             }.filterNotNull().first()
-            if (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != 0) {
+            if (index >= 0 && (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != 0)) {
                 listState.requestScrollToItem(index)
             }
-            positioned = true
+            completedPosition = positionRequest
         }
     }
     var showSearch by rememberSaveable(thread.id) { mutableStateOf(false) }
@@ -141,21 +139,21 @@ internal fun MessageList(
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val page = messages.itemSnapshotList
     val messageCount = page.size
-    val staleMessages = page.items.firstOrNull()?.let { it.threadId != thread.id || it.threadQuery != pagingQuery } == true
+    val refresh = messages.loadState.refresh
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
-    val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
+    val preview = openingMessage?.takeIf { messageCount == 0 && refresh !is LoadState.NotLoading }
     if (BuildConfig.DEBUG && perfRecordingEnabled()) {
         val name = if (thread.spam) "archive_thread" else "thread"
         PerfList(
             if (state.threadQuery.isBlank()) name else name + "_search", listState, messages,
-            !staleMessages && messages.loadState.refresh is LoadState.NotLoading, SmsMessageRow::id,
+            refresh is LoadState.NotLoading, SmsMessageRow::id,
         )
     }
     val canReplyToAddress = remember(thread.address) { thread.address.isBlank() || smsDestination(thread.address) != null }
     val showComposer = !thread.spam && state.access.canSend && !state.threadSelectionMode &&
         state.threadReplyAllowed != false && canReplyToAddress
     val waitingForReply = showComposer && state.threadReplyAllowed == null && openingMessage == null
-    if (openingMessage != null && !staleMessages && messageCount > 0) {
+    if (openingMessage != null && refresh is LoadState.NotLoading) {
         LaunchedEffect(openingMessage.id) { onAction(SmsAction.ThreadHistoryLoaded(openingMessage.id)) }
     }
     val appearance = visual.appearance
@@ -201,9 +199,9 @@ internal fun MessageList(
             ConversationWallpaper(visual, Modifier.matchParentSize())
             when {
                 !state.access.read -> SmsAccessPanel(state.access, onAction)
+                messageCount == 0 && refresh is LoadState.Error && preview == null -> ErrorRow(messages::retry)
                 waitingForReply -> Unit
-                preview == null && (staleMessages || messageCount == 0 && messages.loadState.refresh is LoadState.Loading) -> Unit
-                preview == null && messageCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
+                preview == null && messageCount == 0 && refresh is LoadState.Loading -> Unit
                 preview == null && messageCount == 0 -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.Center,
@@ -231,13 +229,13 @@ internal fun MessageList(
                 }
                 else -> {
                     ConversationHistory(
-                        messages, listState, thread, pagingQuery, preview, !staleMessages,
-                        target == null || positioned, showComposer, visual, defaultTextScale,
+                        messages, listState, thread, request, preview, dateContext,
+                        positioned, showComposer, visual, defaultTextScale,
                         state.selectedMessageIds.takeIf { state.threadSelectionMode }, !state.threadActionRunning,
-                        footerColor, backplate, textCache, onAction,
+                        footerColor, backplate, textCache, state.threadReadMetadata?.takeIf { it.request == request }?.settled.orEmpty(), onAction,
                     )
                     if (preview == null && (target == null || positioned)) {
-                        ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
+                        ConversationScrollDate(listState, messages, dateContext, Modifier.align(Alignment.TopCenter))
                     }
                 }
             }
@@ -256,9 +254,9 @@ private fun ConversationHistory(
     messages: LazyPagingItems<SmsMessageRow>,
     listState: LazyListState,
     thread: SmsRoute.Thread,
-    query: String,
+    request: ThreadOptions?,
     preview: SmsMessageRow?,
-    currentThread: Boolean,
+    dateContext: SmsDateContext,
     historyPositioned: Boolean,
     showComposer: Boolean,
     visual: ConversationStyle,
@@ -268,6 +266,7 @@ private fun ConversationHistory(
     footerColor: Color,
     backplate: Color?,
     textCache: SmsTextCache,
+    confirmedReads: Set<SmsKey>,
     onAction: (SmsAction) -> Unit,
 ) {
     val page = messages.itemSnapshotList
@@ -275,17 +274,12 @@ private fun ConversationHistory(
     val messageCount = page.size
     val dateLocale = LocalAppDateLocale.current
     val rtlDate = dateLocale.language == AppLanguage.Persian.tag
-    val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
-    val days = remember(calendar) { LruCache<Long, Int>(96) }
-    calendar.timeInMillis = System.currentTimeMillis()
-    val currentYear = calendar.get(Calendar.YEAR)
-    val dayWithoutYear = rememberSmsDateFormatter("MMMMEEEEd", "EEEE، d MMMM")
-    val dayWithYear = rememberSmsDateFormatter("yMMMMEEEEd", "EEEE، d MMMM y")
+    val dayLabels = rememberSmsDayLabels(dateContext, detailed = true)
     val dateTextStyle = MaterialTheme.typography.labelMedium
     val dateDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr
     val headerStyle = remember(dateTextStyle, dateDirection) { dateTextStyle.copy(textDirection = dateDirection) }
     val clipboard = rememberMessageClipboard()
-    val timeLabel = rememberMessageTimeLabel()
+    val timeLabel = rememberMessageTimeLabel(dateContext.zone)
     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
     val textScale = visual.textScale ?: defaultTextScale
     val incomingColors = conversationBubbleColors(visual, incoming = true)
@@ -293,8 +287,8 @@ private fun ConversationHistory(
     val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
     val endShape = remember(visual.radius) { messageBubbleShape(false, visual.radius) }
     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
-    if (historyPositioned && preview == null && selectedIds == null) {
-        ObserveVisibleMessages(thread.id, query, messages, listState, onAction)
+    if (historyPositioned && preview == null && selectedIds == null && request != null) {
+        ObserveVisibleMessages(request, messages, listState, confirmedReads, onAction)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -318,21 +312,16 @@ private fun ConversationHistory(
             val message = preview ?: if (messages.itemSnapshotList === page) messages[index] else page[index]
             if (message == null || preview == null && index in duplicates) return@items
             val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
-            val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
-                remember(days, message.date, older) {
-                    smsJulianDay(calendar, days, message.date) != smsJulianDay(calendar, days, older)
-                }
+            val day = remember(dayLabels, message.date) { dayLabels.day(message.date) }
+            val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached
+            else day != remember(dayLabels, older) { dayLabels.day(older) }
             val received = message.delivery == SmsDelivery.Received
             val time = remember(message.date, timeLabel) { timeLabel(message.date) }
             Column(
                 Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
             ) {
                 if (startsDay) {
-                    val date = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
-                        calendar.timeInMillis = message.date
-                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
-                        formatter.format(Date(message.date))
-                    }
+                    val date = remember(dayLabels, day) { dayLabels.label(day) }
                     Box(Modifier.fillMaxWidth().padding(vertical = Space.medium), contentAlignment = Alignment.Center) {
                         Text(
                             date,
@@ -358,7 +347,7 @@ private fun ConversationHistory(
         }
         if (preview == null) {
             pagingBoundary(messages, newer = false)
-        } else if (currentThread && messages.loadState.refresh is LoadState.Error) {
+        } else if (messages.loadState.refresh is LoadState.Error) {
             item("opening-retry", "retry") { ErrorRow(messages::retry) }
         }
     }
@@ -368,13 +357,11 @@ private fun ConversationHistory(
 private fun ConversationScrollDate(
     listState: LazyListState,
     messages: LazyPagingItems<SmsMessageRow>,
+    dateContext: SmsDateContext,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalAppDateLocale.current
-    val calendar = remember(locale) { Calendar.getInstance(locale) }
-    val shortDate = rememberSmsDateFormatter("MMMd")
-    val fullDate = rememberSmsDateFormatter("yMMMd")
-    val topTimestamp by remember(listState, messages) {
+    val labels = rememberSmsDayLabels(dateContext)
+    val topTimestamp = remember(listState, messages) {
         derivedStateOf {
             if (!listState.isScrollInProgress) null else {
                 var highestIndex = -1
@@ -397,13 +384,11 @@ private fun ConversationScrollDate(
             }
         }
     }
-    val timestamp = topTimestamp ?: return
-    val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
-    val label = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
-        calendar.timeInMillis = timestamp
-        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
-        formatter.format(Date(timestamp))
+    val topDay by remember(topTimestamp, labels) {
+        derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) { topTimestamp.value?.let(labels::day) }
     }
+    val day = topDay ?: return
+    val label = remember(labels, day) { labels.label(day) }
     Text(
         label,
         modifier = modifier.padding(top = Space.small)
@@ -613,22 +598,23 @@ private data class VisibleMessages(
     val viewportReady: Boolean,
     val atStart: Boolean,
     val scrolling: Boolean,
-    val unread: List<Long>,
+    val unread: List<SmsKey>,
 )
 
 @Composable
 private fun ObserveVisibleMessages(
-    threadId: Long,
-    query: String,
+    request: ThreadOptions,
     messages: LazyPagingItems<SmsMessageRow>,
     list: LazyListState,
+    confirmedReads: Set<SmsKey>,
     onAction: (SmsAction) -> Unit,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val dispatch by rememberUpdatedState(onAction)
-    LaunchedEffect(lifecycle, threadId, query, messages, list) {
+    val acknowledged by rememberUpdatedState(confirmedReads)
+    LaunchedEffect(lifecycle, request, messages, list) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var lastUnread = emptyList<Long>()
+            var lastUnread = emptyList<SmsKey>()
             var previousNewest: SmsKey? = null
             var followedNewest = false
             var followScroll: Job? = null
@@ -640,17 +626,20 @@ private fun ObserveVisibleMessages(
                 val firstPlaced = layout.visibleItemsInfo.firstOrNull { it.key is Long }
                 val viewportReady = messages.loadState.refresh is LoadState.NotLoading &&
                     firstPlaced != null && page.getOrNull(firstPlaced.index - prependRow - retryRow)?.id == firstPlaced.key
-                var unread: MutableList<Long>? = null
+                var unread: MutableList<SmsKey>? = null
+                val read = acknowledged
                 for (item in layout.visibleItemsInfo) {
                     val index = item.index - prependRow - retryRow
                     val row = page.getOrNull(index) ?: continue
                     if (row.id != item.key || row.read || row.delivery != SmsDelivery.Received) continue
-                    val pending = unread ?: ArrayList<Long>().also { unread = it }
-                    pending.add(row.id)
+                    val key = row.smsKey
+                    if (key in read) continue
+                    val pending = unread ?: ArrayList<SmsKey>().also { unread = it }
+                    pending.add(key)
                 }
                 VisibleMessages(
                     newest = page.firstOrNull()?.smsKey?.takeIf {
-                        query.isBlank() && messages.loadState.prepend.endOfPaginationReached
+                        request.query.isBlank() && messages.loadState.prepend.endOfPaginationReached
                     },
                     viewportReady = viewportReady,
                     atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
@@ -661,7 +650,7 @@ private fun ObserveVisibleMessages(
                 if (unread != lastUnread) {
                     val fresh = unread.filterNot(lastUnread::contains)
                     lastUnread = unread
-                    if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
+                    if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(request, fresh))
                 }
                 if (viewportReady) {
                     val before = previousNewest
