@@ -244,18 +244,21 @@ internal class ClassificationRepository(
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
                     traceSmsWork("PersianSMS.historyPersist") {
-                        perfAsync("room.scan_transaction") { database.withTransaction {
-                            if (ids.isNotEmpty()) {
-                                val dates = current.associate { it.id to it.date }
-                                val metadata = database.metadata()
-                                val stale = metadata.datedRouting(ids).mapNotNull { (id, date) ->
-                                    id.takeIf { dates[id] != date }
+                        perfAsync("room.scan_transaction") {
+                            database.withTransaction {
+                                if (ids.isNotEmpty()) {
+                                    val dates = current.associate { it.id to it.date }
+                                    val metadata = database.metadata()
+                                    val routing = perfAsync("room.dated_routing", { it.size }) { metadata.datedRouting(ids) }
+                                    val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }
+                                    if (stale.isNotEmpty()) perfAsync("room.clear_reused_routing") {
+                                        metadata.clearReusedMessageRouting(stale)
+                                    }
                                 }
-                                if (stale.isNotEmpty()) metadata.clearReusedMessageRouting(stale)
+                                perfAsync("room.save_scan_batch") { dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions) }
+                                archivePromotions(ids, batch.results, routingContacts)
                             }
-                            dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions)
-                            archivePromotions(ids, batch.results, routingContacts)
-                        } }
+                        }
                     }
                     telemetry?.checkpoint(
                         ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,

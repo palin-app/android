@@ -110,38 +110,40 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(state.settings.notifications, state.language, state.loading) {
                 if (!state.loading) refreshNotifications()
             }
-            PerfContent { PersianTheme(state.settings) { dark ->
-                val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
-                    smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
-                } else dark
-                LaunchedEffect(chromeDark) {
-                    val bars = if (chromeDark) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(
-                            android.graphics.Color.TRANSPARENT,
-                            android.graphics.Color.BLACK,
-                        )
+            PerfContent {
+                PersianTheme(state.settings) { dark ->
+                    val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
+                        smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
+                    } else dark
+                    LaunchedEffect(chromeDark) {
+                        val bars = if (chromeDark) {
+                            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(
+                                android.graphics.Color.TRANSPARENT,
+                                android.graphics.Color.BLACK,
+                            )
+                        }
+                        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                     }
-                    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-                }
 
-                PersianSmsApp(
-                    state = state,
-                    onAction = model::onAction,
-                    smsState = smsState,
-                    inboxPages = sms.conversations,
-                    dailyInboxMessages = sms.dailyInboxMessages,
-                    folderPickerPages = sms.folderPickerPages,
-                    threadPages = sms.messages,
-                    spamPages = sms.spamConversations,
-                    spamThreadPages = sms.spamMessages,
-                    spamScan = sms.spamScan,
-                    adaptiveSpam = sms.adaptiveSpam,
-                    onSmsAction = ::onSmsAction,
-                    contacts = sms.contacts,
-                )
-            } }
+                    PersianSmsApp(
+                        state = state,
+                        onAction = model::onAction,
+                        smsState = smsState,
+                        inboxPages = sms.conversations,
+                        dailyInboxMessages = sms.dailyInboxMessages,
+                        folderPickerPages = sms.folderPickerPages,
+                        threadPages = sms.messages,
+                        spamPages = sms.spamConversations,
+                        spamThreadPages = sms.spamMessages,
+                        spamScan = sms.spamScan,
+                        adaptiveSpam = sms.adaptiveSpam,
+                        onSmsAction = ::onSmsAction,
+                        contacts = sms.contacts,
+                    )
+                }
+            }
         }
     }
 

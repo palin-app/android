@@ -23,7 +23,7 @@ private val frameColumns = listOf(
 private val resourceColumns = listOf(
     "at_ns", "process_cpu_percent_one_core", "java_heap_bytes", "native_heap_bytes", "available_bytes",
     "pss_kib", "graphics_kib", "art_gc_count", "art_gc_cumulative_ms", "thermal_status", "battery_tenths_c",
-    "power_saver", "refresh_hz", "process_threads",
+    "power_saver", "refresh_hz", "java_thread_group_threads_estimate",
 )
 
 internal class PerfFiles(folder: File) : Closeable {
@@ -217,9 +217,11 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
             }
         }
     }
+    val frameSummary = total.json(frames = true)
+    val screenSummaries = screens.mapValues { it.value.json(frames = true) }
     val summary = JSONObject()
-        .put("frames", total.json(frames = true))
-        .put("screens", JSONObject(screens.mapValues { it.value.json(frames = true) }))
+        .put("frames", frameSummary)
+        .put("screens", JSONObject(screenSummaries))
         .put("interactions", JSONObject(interactions.mapValues { it.value.json(frames = true) }))
         .put("operations_inclusive", JSONObject(operations.mapValues { it.value.json() }))
         .put("event_counts", JSONObject(counters))
@@ -254,6 +256,7 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
                 appendLine()
                 appendLine("- Status: ${session.optString("status")}")
                 appendLine("- Frames: ${total.count}, over budget: ${total.missed} of ${total.budgeted} (${total.estimated} estimated budgets)")
+                frameSummary.optLong("p95_ns", -1).takeIf { it >= 0 }?.let { appendLine("- Frame P95: ${ms(it)} ms") }
                 appendLine("- Callback reports lost: ${session.optLong("lost_frame_reports")}")
                 appendLine("- Queue events dropped at last checkpoint: ${session.optLong("dropped_queue_events")}")
                 appendLine("- Writer CPU: ${ms(session.optLong("writer_cpu_ns"))} ms. Probes and sampling add Debug overhead.")
@@ -262,6 +265,12 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
                 appendLine("- Next-draw latency and main-thread stacks are samples. They do not measure display presentation or establish root cause.")
                 appendLine("- Span durations are inclusive and are not summed across nested operations. Empty values are unavailable.")
                 appendLine("- Startup recording attaches when the one-shot setting is read. Initial frame callbacks may precede attachment.")
+                appendLine()
+                appendLine("## Screens")
+                for ((name, stats) in screenSummaries) {
+                    appendLine("- $name: ${stats.getInt("count")} frames, P95 ${ms(stats.getLong("p95_ns"))} ms, " +
+                        "${stats.getInt("over_budget")} of ${stats.getInt("budgeted_frames")} over budget")
+                }
                 appendLine()
                 appendLine("## Slowest operations")
                 appendLine(worstOperations.markdown())

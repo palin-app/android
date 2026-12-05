@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
@@ -88,18 +89,29 @@ internal object PerformanceRecorder {
     private var window: Window? = null
     private var listener: Window.OnFrameMetricsAvailableListener? = null
     private var frameThread: HandlerThread? = null
+    private var displayManager: DisplayManager? = null
     private var firstDrawPending = false
     private var inputAt = 0L
     private var lastIme: Boolean? = null
     private var startupAt = 0L
+    private val displayObserver = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) = refreshDisplayRate()
+    }
+    private val layoutObserver = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        val view = window?.decorView
+        val ime = view?.let(ViewCompat::getRootWindowInsets)?.isVisible(WindowInsetsCompat.Type.ime())
+        if (ime != lastIme && ime != null) {
+            lastIme = ime
+            event("ime.visibility", status = if (ime) "visible" else "hidden")
+        }
+    }
     private val drawObserver = android.view.ViewTreeObserver.OnDrawListener {
         val session = active
         val currentWindow = window
         if (session != null && currentWindow != null && session.accepting.get()) {
             val now = perfNow()
-            @Suppress("DEPRECATION")
-            val refresh = currentWindow.windowManager.defaultDisplay.refreshRate
-            if (refresh != attribution.refreshHz) attribution = attribution.copy(refreshHz = refresh)
             if (firstDrawPending) {
                 firstDrawPending = false
                 event("screen.first_draw")
@@ -107,11 +119,6 @@ internal object PerformanceRecorder {
             if (inputAt != 0L) {
                 event("input.to_next_draw", duration = now - inputAt)
                 inputAt = 0L
-            }
-            val ime = ViewCompat.getRootWindowInsets(currentWindow.decorView)?.isVisible(WindowInsetsCompat.Type.ime())
-            if (ime != lastIme && ime != null) {
-                lastIme = ime
-                event("ime.visibility", status = if (ime) "visible" else "hidden")
             }
         }
     }
@@ -163,6 +170,11 @@ internal object PerformanceRecorder {
         frameThread = thread
         firstDrawPending = true
         lastIme = null
+        refreshDisplayRate()
+        displayManager = target.context.getSystemService(DisplayManager::class.java)?.also {
+            it.registerDisplayListener(displayObserver, main)
+        }
+        target.decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutObserver)
         target.decorView.viewTreeObserver.addOnDrawListener(drawObserver)
         target.addOnFrameMetricsAvailableListener(callback, Handler(thread.looper))
     }
@@ -170,11 +182,22 @@ internal object PerformanceRecorder {
     private fun removeFrameListener() {
         val callback = listener ?: return
         window?.removeOnFrameMetricsAvailableListener(callback)
-        window?.decorView?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnDrawListener(drawObserver)
+        window?.decorView?.viewTreeObserver?.takeIf { it.isAlive }?.let {
+            it.removeOnDrawListener(drawObserver)
+            it.removeOnGlobalLayoutListener(layoutObserver)
+        }
+        displayManager?.unregisterDisplayListener(displayObserver)
+        displayManager = null
         listener = null
         frameThread?.quitSafely()
         frameThread = null
         inputAt = 0L
+    }
+
+    @Suppress("DEPRECATION")
+    private fun refreshDisplayRate() {
+        val hz = window?.windowManager?.defaultDisplay?.refreshRate ?: return
+        if (hz != attribution.refreshHz) attribution = attribution.copy(refreshHz = hz)
     }
 
     fun screen(name: String) {
@@ -207,14 +230,14 @@ internal object PerformanceRecorder {
         val session = active ?: return
         if (!session.accepting.get()) return
         session.offer(Event(perfNow(), name, attribution, id ?: session.ids.incrementAndGet(), Perf.parents.get(),
-            Thread.currentThread().id, count, status, duration, extra))
+            Process.myTid().toLong(), count, status, duration, extra))
     }
 
     fun begin(name: String, parent: Long?): Span? {
         val session = active ?: return null
         if (!session.accepting.get()) return null
         val span = Span(session, name, attribution, session.ids.incrementAndGet(), parent, perfNow())
-        session.offer(Event(span.started, name, span.subject, span.id, parent, Thread.currentThread().id, status = "start"))
+        session.offer(Event(span.started, name, span.subject, span.id, parent, Process.myTid().toLong(), status = "start"))
         return span
     }
 
@@ -226,13 +249,14 @@ internal object PerformanceRecorder {
         private val parent: Long?,
         val started: Long,
     ) {
-        private val threadId = Thread.currentThread().id
+        private val threadId = Process.myTid().toLong()
         internal val subject get() = context
 
         fun finish(status: String, count: Int? = null) {
             val now = perfNow()
-            session.offer(Event(now, name, context, id, parent, Thread.currentThread().id, count, status, now - started,
-                if (threadId == Thread.currentThread().id) null else "start_thread_id=$threadId"))
+            val finishingThread = Process.myTid().toLong()
+            session.offer(Event(now, name, context, id, parent, finishingThread, count, status, now - started,
+                if (threadId == finishingThread) null else "start_thread_id=$threadId"))
         }
     }
 
@@ -343,11 +367,15 @@ internal object PerformanceRecorder {
         private var written = 0L
 
         fun offer(record: Record) {
-            if (!accepting.get()) return
-            if (queueSize.incrementAndGet() <= QUEUE_SIZE) queue.offer(record) else {
-                queueSize.decrementAndGet()
+            val size = queueSize.incrementAndGet()
+            if (accepting.get()) {
+                if (size <= QUEUE_SIZE) {
+                    queue.offer(record)
+                    return
+                }
                 dropped.incrementAndGet()
             }
+            queueSize.decrementAndGet()
         }
 
         private fun poll(): Record? = queue.poll()?.also { queueSize.decrementAndGet() }
@@ -557,7 +585,7 @@ private class ResourceSampler(private val context: Context) {
             Debug.getRuntimeStat("art.gc.gc-count"), Debug.getRuntimeStat("art.gc.gc-time"),
             if (Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
             battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeUnless { it == Int.MIN_VALUE },
-            power.isPowerSaveMode, hz.takeIf { it > 0 }, if (expensive) File("/proc/self/task").list()?.size else null,
+            power.isPowerSaveMode, hz.takeIf { it > 0 }, if (expensive) Thread.activeCount() else null,
         )
     }
 }

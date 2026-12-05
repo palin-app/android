@@ -33,7 +33,6 @@ import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.diagnostics.performance.perfAsync
 import org.persiansms.app.diagnostics.performance.perfDispatch
-import org.persiansms.app.diagnostics.performance.perfOperation
 
 @OptIn(FlowPreview::class)
 internal class SmsPagingRepository(
@@ -199,7 +198,9 @@ internal class SmsPagingRepository(
         excludedThreads: Collection<Long>,
         sim: Int?,
     ): Pair<List<SmsKey>, List<SmsMessageRow>> {
-        val hasUndated = readArchive { metadata.undatedArchive(1).isNotEmpty() } ?: return emptyList<SmsKey>() to emptyList()
+        val hasUndated = readArchive {
+            perfAsync("room.undated_archive", { it.size }) { metadata.undatedArchive(1) }.isNotEmpty()
+        } ?: return emptyList<SmsKey>() to emptyList()
         if (hasUndated) {
             indexLegacyArchive()
             return messageBatch(boundary, newer, inclusive, limit, true, excludedThreads = excludedThreads, sim = sim)
@@ -208,10 +209,14 @@ internal class SmsPagingRepository(
             val positions = readArchive {
                 if (newer) {
                     val cursor = boundary ?: SmsKey(Long.MIN_VALUE, Long.MIN_VALUE)
-                    metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
+                    perfAsync("room.newer_archive", { it.size }) {
+                        metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
+                    }
                 } else {
                     val cursor = boundary ?: SmsKey(Long.MAX_VALUE, Long.MAX_VALUE)
-                    metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
+                    perfAsync("room.older_archive", { it.size }) {
+                        metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
+                    }
                 }
             }
             if (positions.isNullOrEmpty()) return@withLock emptyList<SmsKey>() to emptyList()
@@ -239,7 +244,8 @@ internal class SmsPagingRepository(
     private suspend fun scopedMessages(rows: Collection<SmsMessageRow>, spam: Boolean): List<SmsMessageRow> {
         if (rows.isEmpty()) return emptyList()
         val archived = readArchive {
-            perfOperation("room.archived_ids", { it.size }) { metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet() }
+            val ids = rows.map(SmsMessageRow::id)
+            perfAsync("room.archived_ids", { it.size }) { metadata.archivedIds(ids) }.toHashSet()
         }.orEmpty()
         return rows.filter { (it.id in archived) == spam }
     }
@@ -435,7 +441,8 @@ internal class SmsPagingRepository(
             val rows = classificationLock.withLock {
                 val batch = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH, includeOutgoing = true)
                 val archived = if (batch.isEmpty()) emptySet() else readArchive {
-                    metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+                    val ids = batch.map(UnreadSms::id)
+                    perfAsync("room.archived_ids", { it.size }) { metadata.archivedIds(ids) }.toHashSet()
                 }.orEmpty()
                 for (row in batch) {
                     if ((row.id in archived) == spam) counts[row.threadId] = counts.getOrDefault(row.threadId, 0) + 1

@@ -100,15 +100,17 @@ internal fun smsText(
     val key = SmsTextKey(body, preview, linkColor)
     val cached = cache[key]
     Perf.event("text.cache", body.length, if (cached == null) "miss" else "hit")
-    cached ?: perfOperation("text.prepare") { buildAnnotatedString {
-        appendMessageText(body)
-        if (!preview) styleNumericLines(body)
-        if (linkColor != Color.Unspecified) {
-            val links = webLinks ?: smsWebLinks(body)
-            if (links.isNotEmpty()) {
-                val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-                for (link in links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+    cached ?: perfOperation("text.prepare") {
+        buildAnnotatedString {
+            appendMessageText(body)
+            if (!preview) styleNumericLines(body)
+            if (linkColor != Color.Unspecified) {
+                val links = webLinks ?: smsWebLinks(body)
+                if (links.isNotEmpty()) {
+                    val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                    for (link in links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+                }
             }
-        }
-    }.also { cache.put(key, it) } }
+        }.also { cache.put(key, it) }
+    }
 }
