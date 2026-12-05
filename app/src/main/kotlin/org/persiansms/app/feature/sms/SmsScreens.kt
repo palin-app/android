@@ -121,6 +121,7 @@ import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppMotion
+import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.CenterLastItem
@@ -1315,7 +1316,12 @@ private fun ConversationRow(
                 }
                 if (spam && !selecting) {
                     Box {
-                        SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
+                        AppIconButton(
+                            R.drawable.ic_more,
+                            R.string.sms_message_actions,
+                            onClick = { menuOpen = true },
+                            animateIconChanges = false,
+                        )
                         InboxConversationMenu(
                             conversation, true, menuOpen, { menuOpen = false }, onAction,
                             actionsEnabled = actionsEnabled, hasRole = hasRole,

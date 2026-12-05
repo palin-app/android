@@ -126,6 +126,7 @@ internal fun AppIconButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     tonalContainerColor: Color = Color.Unspecified,
+    animateIconChanges: Boolean = true,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val description = stringResource(label)
@@ -143,13 +144,18 @@ internal fun AppIconButton(
         modifier = touchTarget.semantics { contentDescription = description },
     ) {
         Box(modifier = container, contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = icon,
-                modifier = Modifier.pressFeedback(interactions, enabled),
-                transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
-                label = "action icon",
-            ) { currentIcon ->
-                Icon(painterResource(currentIcon), contentDescription = null, modifier = iconSize)
+            val press = Modifier.pressFeedback(interactions, enabled)
+            if (animateIconChanges) {
+                AnimatedContent(
+                    targetState = icon,
+                    modifier = press,
+                    transitionSpec = { (AppMotion.controlEnter togetherWith AppMotion.controlExit).using(null) },
+                    label = "action icon",
+                ) { currentIcon ->
+                    Icon(painterResource(currentIcon), contentDescription = null, modifier = iconSize)
+                }
+            } else {
+                Icon(painterResource(icon), contentDescription = null, modifier = press.then(iconSize))
             }
         }
     }
