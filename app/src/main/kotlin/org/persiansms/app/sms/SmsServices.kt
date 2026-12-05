@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
@@ -22,9 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -51,15 +54,15 @@ internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
 internal const val MAX_INBOX_UNREAD_BADGE = 999
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 internal class SmsServices private constructor(context: Context) {
     val access = SmsAccessManager(context)
     private val database = SmsMetadataDatabase.open(context)
     private val classificationLock = Mutex()
-    private val historyScanScheduler = HistoryScanScheduler(context)
+    val historyScanScheduler = HistoryScanScheduler(context)
     val metadata = database.metadata()
     val provider = SmsProvider(context)
-    val backup = SmsBackup(context.contentResolver, provider, metadata, access, classificationLock)
+    val backup by lazy { SmsBackup(context.contentResolver, provider, metadata, access, classificationLock) }
     val contacts = SmsContacts(context)
     val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
@@ -71,27 +74,28 @@ internal class SmsServices private constructor(context: Context) {
         context, access, provider, database, notifications, classificationLock, adaptiveSpam,
         historyScanScheduler = historyScanScheduler,
     )
-    val bulkUnsubscribe = BulkUnsubscribeRepository(context, database, access, provider, transport)
-    val blockedNumbers = SmsBlockedNumbers(context)
+    val bulkUnsubscribe by lazy { BulkUnsubscribeRepository(context, database, access, provider, transport) }
+    val blockedNumbers by lazy { SmsBlockedNumbers(context) }
     val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
         .catch { if (it is CancellationException) throw it }
         .map { Unit }
+        .conflate()
+        .transform { change ->
+            emit(change)
+            delay(ARCHIVE_REFRESH_INTERVAL_MILLIS)
+        }
+        .shareIn(background, SharingStarted.WhileSubscribed())
     val messageChanges = merge(providerChanges, archiveChanges)
-    private val archivePagingChanges = archiveChanges.conflate().transform { change ->
-        emit(change)
-        delay(ARCHIVE_REFRESH_INTERVAL_MILLIS)
-    }
     val paging = SmsPagingRepository(
-        provider, metadata, contacts, merge(providerChanges.drop(1), archivePagingChanges), background, classificationLock,
+        provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
     )
     val classification = ClassificationRepository(
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val observeSms = MutableStateFlow(access.snapshot().let { it.held && it.read })
-    private val observeContacts = MutableStateFlow(access.snapshot().let { it.read && it.contacts })
+    private val observedAccess = MutableStateFlow(access.snapshot())
     private val inboxDays = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -117,24 +121,25 @@ internal class SmsServices private constructor(context: Context) {
         }
         adaptiveSpam.schedule()
         background.launch {
-            observeContacts.flatMapLatest { enabled ->
-                if (enabled) contacts.changes().conflate().map {
-                    contacts.invalidate()
-                    contacts.savedNumbers()
-                }
-                else flowOf(null)
-            }.distinctUntilChanged().collect { saved ->
-                if (saved.isNullOrEmpty()) return@collect
-                    try {
+            observedAccess.map { it.read && it.contacts }.distinctUntilChanged().flatMapLatest { enabled ->
+                if (enabled) {
+                    contacts.changes()
+                        .onEach { contacts.invalidate() }
+                        .debounce(CONTACT_REVIEW_DELAY_MILLIS)
+                        .map { contacts.savedNumbers() }
+                } else flowOf(null)
+            }.distinctUntilChanged().collectLatest { saved ->
+                if (saved.isNullOrEmpty()) return@collectLatest
+                try {
                     classification.restoreSavedContacts(saved)
-                    } catch (error: Exception) {
-                        if (error is CancellationException) throw error
-                    }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                }
                 }
         }
         background.launch {
             var contactRevision = contacts.revision.value
-            observeSms.flatMapLatest { readable ->
+            observedAccess.map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
                 if (readable) {
                     merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit })
                 } else flowOf(Unit)
@@ -152,15 +157,13 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
-        observeSms.value = state.held && state.read
-        observeContacts.value = state.read && state.contacts
+        observedAccess.value = state
         notificationRefresh.tryEmit(Unit)
         if (state.read) adaptiveSpam.schedule()
     }
 
     fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
-        database.invalidationTracker.createFlow("archive")
-            .combine(providerChanges) { _, _ -> Unit }
+        messageChanges
             .conflate()
             .map {
                 val counts = try {
@@ -176,7 +179,7 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
-        seekPages(merge(providerChanges.drop(1), archivePagingChanges)) {
+        seekPages(merge(providerChanges.drop(1), archiveChanges)) {
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     var cursor = boundary
@@ -460,6 +463,7 @@ internal class SmsServices private constructor(context: Context) {
 
     companion object {
         private const val ARCHIVE_REFRESH_INTERVAL_MILLIS = 750L
+        private const val CONTACT_REVIEW_DELAY_MILLIS = 750L
         @Volatile private var instance: SmsServices? = null
 
         fun get(context: Context): SmsServices = instance ?: synchronized(this) {

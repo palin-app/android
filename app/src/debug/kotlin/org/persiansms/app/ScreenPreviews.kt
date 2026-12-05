@@ -22,6 +22,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.settings.SettingsScreen
+import org.persiansms.app.sms.SmsAccess
 
 @Preview(widthDp = 393, heightDp = 800)
 @Preview(widthDp = 320, heightDp = 620, fontScale = 1.5f)
@@ -66,10 +67,10 @@ private fun SpamDarkPreview() {
 @Preview(widthDp = 393, heightDp = 800)
 @Composable
 private fun SettingsAmoledPreview() {
-    PreviewPage(ThemeMode.Amoled) { settings ->
+    PreviewPage(ThemeMode.Amoled, scroll = false) { settings ->
         Column {
             PageToolbar(R.string.settings_title, onBack = {})
-            SettingsScreen(settings, AppLanguage.Persian, SmsUiState(), onOpen = {})
+            SettingsScreen(settings, AppLanguage.Persian, SmsAccess(), notificationsEnabled = false, spamCount = 0, onOpen = {})
         }
     }
 }

@@ -52,9 +52,11 @@ internal fun smsText(
     val textKey = remember(displayBody, preview, linkColor, activeLinks) {
         SmsTextKey(displayBody, preview, linkColor, activeLinks)
     }
-    return key(textKey) {
-        val initial = remember(cache, textKey) { cache[textKey] ?: AnnotatedString(displayBody) }
-        val text by produceState(initial, cache) {
+    return key(textKey, cache) {
+        val cached = remember { cache[textKey] }
+        if (cached != null) return@key cached
+        val initial = remember { AnnotatedString(displayBody) }
+        val text by produceState(initial) {
             value = cache[textKey] ?: withContext(Dispatchers.Default) {
                 buildAnnotatedString {
                     if (preview) {
@@ -69,15 +71,17 @@ internal fun smsText(
                             }
                             start = end
                         }
-                        val linked = SpannableString(body)
-                        if (linkColor != Color.Unspecified && Linkify.addLinks(linked, Linkify.WEB_URLS)) {
-                            val style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
-                            val styles = TextLinkStyles(style = style)
-                            linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
-                                val first = linked.getSpanStart(span)
-                                val last = linked.getSpanEnd(span)
-                                if (activeLinks) addLink(LinkAnnotation.Url(span.url, styles), first, last)
-                                else addStyle(style, first, last)
+                        if (linkColor != Color.Unspecified) {
+                            val linked = SpannableString(body)
+                            if (Linkify.addLinks(linked, Linkify.WEB_URLS)) {
+                                val style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
+                                val styles = TextLinkStyles(style = style)
+                                linked.getSpans(0, linked.length, URLSpan::class.java).forEach { span ->
+                                    val first = linked.getSpanStart(span)
+                                    val last = linked.getSpanEnd(span)
+                                    if (activeLinks) addLink(LinkAnnotation.Url(span.url, styles), first, last)
+                                    else addStyle(style, first, last)
+                                }
                             }
                         }
                     }

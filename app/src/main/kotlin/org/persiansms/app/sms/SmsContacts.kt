@@ -21,11 +21,13 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.PhoneLookup
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -65,7 +67,7 @@ internal class SmsContacts(private val context: Context) {
         }
         trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
-    }
+    }.buffer(Channel.CONFLATED)
 
     suspend fun savedNumbers(): Set<String>? = withContext(Dispatchers.IO) {
         try {
@@ -148,7 +150,7 @@ internal class SmsContacts(private val context: Context) {
             val version = revision.value
             val entry = lookup(address)
             if (entry === missingContact) return@withContext null
-            val key = entry.lookupUri?.toString() ?: address
+            val key = entry.avatarKey ?: address
             avatars[key]?.let { return@withContext it.takeIf { version == revision.value } }
             val resolver = context.contentResolver
             val photo = loadPhoto(entry.thumbnailUri) ?: loadPhoto(entry.photoUri?.takeIf { it != entry.thumbnailUri })
@@ -263,7 +265,9 @@ internal class SmsContacts(private val context: Context) {
         val lookupUri: Uri? = null,
         val thumbnailUri: String? = null,
         val photoUri: String? = null,
-    )
+    ) {
+        val avatarKey = lookupUri?.toString()
+    }
 
     private companion object {
         const val AVATAR_SIZE = 160

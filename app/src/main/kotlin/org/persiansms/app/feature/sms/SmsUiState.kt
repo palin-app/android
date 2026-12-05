@@ -106,13 +106,15 @@ internal data class SmsUiState(
     val notice: Int? = null,
     val openInbox: Long = 0,
 ) {
+    val inboxPagingReady: Boolean
+        get() = inboxPreferences?.let { it.filters.sim == null || simsLoaded } == true
+
     val inboxFilters: InboxFilters
         get() {
             val preferences = inboxPreferences ?: return InboxFilters()
             val saved = preferences.filters
-            return saved.copy(
-                sim = saved.sim?.takeIf { id -> sims.any { it.id == id } },
-            )
+            val sim = saved.sim ?: return saved
+            return if (sims.any { it.id == sim }) saved else saved.copy(sim = null)
         }
 
     val canEditWhileSending: Boolean get() = route is SmsRoute.Thread

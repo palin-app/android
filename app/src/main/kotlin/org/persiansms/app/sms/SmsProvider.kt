@@ -44,7 +44,7 @@ internal class SmsProvider(context: Context) {
         resolver.registerContentObserver(Sms.CONTENT_URI, true, observer)
         trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
-    }
+    }.buffer(Channel.CONFLATED)
 
     fun unsubscribeChanges(): Flow<Set<Long>?> = callbackFlow {
         val signal = Channel<Unit>(Channel.CONFLATED)
@@ -109,7 +109,7 @@ internal class SmsProvider(context: Context) {
                 rows.withIndex().all { (index, row) ->
                     val before = previous
                     previous = row.key
-                    before == null || follows(row, before, newer, inclusive && index == 0)
+                    before == null || follows(row.date, row.id, before.date, before.id, newer, inclusive && index == 0)
                 }
             },
         ) { it.toMessage() }
@@ -123,7 +123,9 @@ internal class SmsProvider(context: Context) {
         threadIds: Collection<Long>,
         excludedThreads: Collection<Long>,
         subscriptionId: Int?,
-        visit: suspend (List<SmsMessageRow>) -> Boolean,
+        acceptsThread: (Long) -> Boolean,
+        matches: suspend (address: String, body: String) -> Boolean,
+        visit: suspend (matches: List<SmsMessageRow>, windowFull: Boolean) -> Boolean,
     ) {
         val caller = currentCoroutineContext()
         val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
@@ -140,22 +142,31 @@ internal class SmsProvider(context: Context) {
             continuation.resume(opened) { _, unused, _ -> unused.close() }
         }
         cursor.use {
-            var previous = boundary
+            var previousDate = boundary?.date ?: 0L
+            var previousId = boundary?.id ?: 0L
+            var hasPrevious = boundary != null
             var allowEqual = inclusive
             while (true) {
                 caller.ensureActive()
-                val batch = buildList(size) {
-                    while (this.size < size && cursor.moveToNext()) {
-                        caller.ensureActive()
-                        val row = cursor.toMessage()
-                        val before = previous
-                        check(before == null || follows(row, before, newer, allowEqual))
-                        previous = row.key
-                        allowEqual = false
-                        add(row)
-                    }
+                var scanned = 0
+                val batch = ArrayList<SmsMessageRow>()
+                while (scanned < size && cursor.moveToNext()) {
+                    caller.ensureActive()
+                    val id = cursor.getLong(0)
+                    val date = cursor.getLong(4)
+                    check(!hasPrevious || follows(date, id, previousDate, previousId, newer, allowEqual))
+                    previousDate = date
+                    previousId = id
+                    hasPrevious = true
+                    allowEqual = false
+                    scanned++
+                    val threadId = cursor.getLong(1)
+                    if (!acceptsThread(threadId)) continue
+                    val address = cursor.getString(2).orEmpty()
+                    val body = cursor.getString(3).orEmpty()
+                    if (matches(address, body)) batch += cursor.toMessage(address, body)
                 }
-                if (batch.isEmpty() || !visit(batch) || batch.size < size) break
+                if ((batch.isNotEmpty() && !visit(batch, scanned == size)) || scanned < size) break
             }
         }
     }
@@ -196,8 +207,8 @@ internal class SmsProvider(context: Context) {
         return "${Columns.DATE} $order, ${BaseColumns._ID} $order"
     }
 
-    private fun follows(row: SmsMessageRow, previous: SmsKey, newer: Boolean, inclusive: Boolean): Boolean {
-        val comparison = if (row.date == previous.date) row.id.compareTo(previous.id) else row.date.compareTo(previous.date)
+    private fun follows(date: Long, id: Long, previousDate: Long, previousId: Long, newer: Boolean, inclusive: Boolean): Boolean {
+        val comparison = if (date == previousDate) id.compareTo(previousId) else date.compareTo(previousDate)
         return when {
             comparison == 0 -> inclusive
             newer -> comparison > 0
@@ -337,8 +348,8 @@ internal class SmsProvider(context: Context) {
     ) { it.getString(0) }.firstOrNull()
 
     suspend fun threadReplyContext(threadId: Long, spamIds: suspend (List<Long>) -> List<Long>): SmsReplyContext? {
-        suspend fun latest(types: String): SmsReplyContext? {
-            val batchSize = 96
+        suspend fun latest(types: String, withBody: Boolean): SmsReplyContext? {
+            var batchSize = 12
             var before: SmsKey? = null
             while (true) {
                 val boundary = before
@@ -347,15 +358,15 @@ internal class SmsProvider(context: Context) {
                 val args = listOf(threadId.toString()) + if (boundary == null) emptyList() else
                     listOf(boundary.date.toString(), boundary.date.toString(), boundary.id.toString())
                 val rows = queryWindow(
-                    arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS, Columns.TYPE, Columns.BODY, Columns.SUBSCRIPTION_ID),
+                    if (withBody) replyProjectionWithBody else replyProjection,
                     "${Columns.THREAD_ID}=? AND $types$seek", args,
                     "${Columns.DATE} DESC, ${BaseColumns._ID} DESC", batchSize,
                 ) { cursor ->
                     val incoming = cursor.getInt(3) == Columns.MESSAGE_TYPE_INBOX
                     SmsKey(cursor.getLong(1), cursor.getLong(0)) to SmsReplyContext(
                         address = cursor.getString(2).orEmpty(),
-                        incomingBody = if (incoming) cursor.getString(4).orEmpty() else null,
-                        incomingSubscriptionId = if (incoming) cursor.subscriptionId(5) else null,
+                        incomingBody = if (incoming && withBody) cursor.getString(5).orEmpty() else null,
+                        incomingSubscriptionId = if (incoming) cursor.subscriptionId(4) else null,
                     )
                 }
                 if (rows.isEmpty()) return null
@@ -363,14 +374,15 @@ internal class SmsProvider(context: Context) {
                 rows.firstOrNull { it.first.id !in spam }?.let { return it.second }
                 if (rows.size < batchSize) return null
                 before = rows.last().first
+                batchSize = 96
             }
         }
         val inbox = "${Columns.TYPE}=${Columns.MESSAGE_TYPE_INBOX}"
         val delivered = "${Columns.TYPE}=${Columns.MESSAGE_TYPE_SENT} AND ${Columns.STATUS}=${Columns.STATUS_COMPLETE}"
-        val context = latest("($inbox OR ($delivered))")
-            ?: return latest("1=1")?.let { SmsReplyContext(it.address, null, null) }
+        val context = latest("($inbox OR ($delivered))", withBody = true)
+            ?: return latest("1=1", withBody = false)?.let { SmsReplyContext(it.address, null, null) }
         return if (context.incomingBody != null) context else
-            context.copy(incomingSubscriptionId = latest(inbox)?.incomingSubscriptionId)
+            context.copy(incomingSubscriptionId = latest(inbox, withBody = false)?.incomingSubscriptionId)
     }
 
     private fun Cursor.subscriptionId(index: Int): Int? = if (isNull(index)) null else getInt(index).takeIf { it >= 0 }
@@ -725,7 +737,7 @@ internal class SmsProvider(context: Context) {
         }
 
 
-    private fun Cursor.toMessage(): SmsMessageRow {
+    private fun Cursor.toMessage(address: String = getString(2).orEmpty(), body: String = getString(3).orEmpty()): SmsMessageRow {
         val status = if (isNull(7)) Columns.STATUS_NONE else getInt(7)
         val delivery = when (getInt(6)) {
             Columns.MESSAGE_TYPE_INBOX -> SmsDelivery.Received
@@ -742,8 +754,8 @@ internal class SmsProvider(context: Context) {
         return SmsMessageRow(
             id = getLong(0),
             threadId = getLong(1),
-            address = getString(2).orEmpty(),
-            body = getString(3).orEmpty(),
+            address = address,
+            body = body,
             date = getLong(4),
             read = getInt(5) != 0,
             delivery = delivery,
@@ -758,6 +770,8 @@ internal class SmsProvider(context: Context) {
             Columns.TYPE, Columns.READ, Columns.STATUS,
         )
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
+        val replyProjection = arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS, Columns.TYPE, Columns.SUBSCRIPTION_ID)
+        val replyProjectionWithBody = replyProjection + Columns.BODY
         val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
         val unsubscribeProjection = scanProjectionWithSim + arrayOf(Columns.TYPE, Columns.DATE_SENT)
         val unsubscribeFolders = setOf("inbox", "sent", "draft", "outbox", "failed", "queued")

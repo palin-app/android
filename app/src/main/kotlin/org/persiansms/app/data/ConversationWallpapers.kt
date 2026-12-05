@@ -129,6 +129,7 @@ internal class ConversationWallpapers private constructor(private val context: C
 
     suspend fun prune(settings: SettingsRepository) = withContext(worker) {
         edits.withLock {
+            if (!saved.isDirectory && !drafts.isDirectory) return@withLock
             val referenced = settings.savedWallpapers()
             saved.listFiles().orEmpty().forEach { file ->
                 val key = file.nameWithoutExtension

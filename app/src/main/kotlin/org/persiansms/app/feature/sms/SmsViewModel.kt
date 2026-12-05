@@ -13,6 +13,7 @@ import androidx.paging.cachedIn
 import androidx.paging.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -78,14 +80,27 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         .catch { if (it is CancellationException) throw it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val adaptiveSpam = services.adaptiveSpam.state
+        .onEach {
+            mutableState.update { if (it.adaptiveSpamLoadFailed) it.copy(adaptiveSpamLoadFailed = false) else it }
+        }
         .catch {
             if (it is CancellationException) throw it
             mutableState.update { state -> state.copy(adaptiveSpamLoadFailed = true) }
             alert(R.string.sms_storage_error)
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000), null)
     val contacts = services.contacts
-    private val unsubscribe = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
+    private val unsubscribe by lazy {
+        val model = BulkUnsubscribeUiModel(services.bulkUnsubscribe, viewModelScope)
+        model.updateSims(state.value.sims)
+        viewModelScope.launch {
+            model.state.collect { bulk -> mutableState.update { it.copy(unsubscribe = bulk) } }
+        }
+        viewModelScope.launch {
+            state.map { it.sims }.distinctUntilChanged().collect(model::updateSims)
+        }
+        model
+    }
     private var surface = SmsSurface.Other
     private val foreground = MutableStateFlow(false)
     private val foregroundSurface = MutableStateFlow(SmsSurface.Other)
@@ -128,7 +143,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun conversationPages(spam: Boolean): Flow<PagingData<SmsConversation>> = pages(
         options = { state ->
-            state.inboxPreferences?.takeIf { state.simsLoaded }?.let {
+            state.inboxPreferences?.takeIf { state.inboxPagingReady }?.let {
                 val folder = state.inboxFolder.takeUnless { spam }
                 InboxOptions(
                     if (spam) state.spamQuery else state.query, state.access.contacts, state.inboxFilters, it.pinned,
@@ -213,12 +228,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     mutableState.update { it.copy(contactRevision = revision) }
                 }
             }
-        }
-        viewModelScope.launch {
-            unsubscribe.state.collect { bulk -> mutableState.update { it.copy(unsubscribe = bulk) } }
-        }
-        viewModelScope.launch {
-            state.map { it.sims }.distinctUntilChanged().collect(unsubscribe::updateSims)
         }
         viewModelScope.launch { services.roleChanges.collectLatest { refreshAccess() } }
         viewModelScope.launch {
@@ -1365,15 +1374,18 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             val thread = snapshot.route as? SmsRoute.Thread
             thread?.takeIf { !it.spam && snapshot.access.read }
         }.distinctUntilChanged().collectLatest { thread ->
-            if (thread != null) {
-                try {
-                    val muted = services.settings.isThreadMuted(thread.id)
-                    mutableState.update {
-                        if (it.route == thread) it.copy(threadMuted = muted) else it
+            if (thread == null) return@collectLatest
+            coroutineScope {
+                launch {
+                    try {
+                        val muted = services.settings.isThreadMuted(thread.id)
+                        mutableState.update {
+                            if (it.route == thread) it.copy(threadMuted = muted) else it
+                        }
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        alert(R.string.settings_read_error)
                     }
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    alert(R.string.settings_read_error)
                 }
                 services.messageChanges.conflate().collect {
                     updateThreadReply(thread)

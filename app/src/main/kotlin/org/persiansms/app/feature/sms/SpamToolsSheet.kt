@@ -109,7 +109,8 @@ internal fun SpamToolsSheet(
                         SpamToolsPage.Menu -> SpamToolsMenu(
                             remember(scanUpdates) { scanUpdates.map { it?.status }.distinctUntilChanged() }
                                 .collectAsStateWithLifecycle(initialValue = null).value,
-                            adaptiveUpdates.collectAsStateWithLifecycle(initialValue = null).value,
+                            remember(adaptiveUpdates) { adaptiveUpdates.map { it?.learning }.distinctUntilChanged() }
+                                .collectAsStateWithLifecycle(initialValue = null).value,
                             enabled,
                             showHistory = { onNavigate(SpamToolsPage.History) },
                             showAdaptive = { onNavigate(SpamToolsPage.Adaptive) },
@@ -138,7 +139,7 @@ internal fun SpamToolsSheet(
 @Composable
 private fun SpamToolsMenu(
     scanStatus: ScanStatus?,
-    adaptive: AdaptiveSpamState?,
+    learning: Boolean?,
     enabled: Boolean,
     showHistory: () -> Unit,
     showAdaptive: () -> Unit,
@@ -156,7 +157,7 @@ private fun SpamToolsMenu(
         )
         SpamToolDestination(
             R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter,
-            adaptive?.let { if (it.learning) R.string.sms_spam_tools_learning_on else R.string.sms_spam_tools_learning_off },
+            learning?.let { if (it) R.string.sms_spam_tools_learning_on else R.string.sms_spam_tools_learning_off },
             enabled, showAdaptive,
         )
         SpamToolDestination(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -46,8 +48,8 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.design.localizedAppVersion
-import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.localizedNumber
+import org.persiansms.app.sms.SmsAccess
 
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
@@ -66,95 +68,111 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
 internal fun SettingsScreen(
     settings: AppSettings,
     language: AppLanguage,
-    sms: SmsUiState,
+    access: SmsAccess,
+    notificationsEnabled: Boolean,
+    spamCount: Int,
+    modifier: Modifier = Modifier,
     onOpen: (SettingsPage) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val accessStatus = when {
-        !sms.access.available || !sms.access.roleReady -> R.string.settings_sms_status_unavailable
-        !sms.access.held -> R.string.settings_sms_status_inactive
-        !sms.access.canSend -> R.string.settings_sms_status_incomplete
+        !access.available || !access.roleReady -> R.string.settings_sms_status_unavailable
+        !access.held -> R.string.settings_sms_status_inactive
+        !access.canSend -> R.string.settings_sms_status_incomplete
         else -> R.string.settings_sms_status_ready
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.gutter)) {
-        DeviceInformationCard()
-        Surface(
-            onClick = { onOpen(SettingsPage.Access) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = colors.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colors.outlineVariant),
-        ) {
-            Row(
-                Modifier.heightIn(min = Space.touch).padding(Space.medium),
-                horizontalArrangement = Arrangement.spacedBy(Space.compact),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TonalIcon(R.drawable.ic_lock)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                    Text(stringResource(R.string.settings_sms_status_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(accessStatus),
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                    )
-                }
-                SettingsArrow()
-            }
-        }
-        SettingsSection(R.string.settings_personalization) {
-            SettingsRow(SettingsPage.Appearance.title, SettingsPage.Appearance.icon, stringResource(settings.theme.label())) {
-                onOpen(SettingsPage.Appearance)
-            }
-            AppPanelDivider()
-            SettingsRow(
-                SettingsPage.ConversationAppearance.title, SettingsPage.ConversationAppearance.icon,
-                stringResource(R.string.settings_conversation_appearance_summary),
-            ) { onOpen(SettingsPage.ConversationAppearance) }
-            AppPanelDivider()
-            SettingsRow(SettingsPage.Language.title, SettingsPage.Language.icon, stringResource(language.label())) {
-                onOpen(SettingsPage.Language)
-            }
-            AppPanelDivider()
-            SettingsRow(SettingsPage.Calendar.title, SettingsPage.Calendar.icon, stringResource(settings.calendar.label())) {
-                onOpen(SettingsPage.Calendar)
-            }
-            AppPanelDivider()
-            SettingsRow(
-                SettingsPage.Notifications.title, SettingsPage.Notifications.icon,
-                stringResource(if (sms.notificationsEnabled) R.string.notification_enabled else R.string.notification_disabled),
-            ) { onOpen(SettingsPage.Notifications) }
-        }
-        SettingsSection(R.string.settings_data_and_messages) {
-            SettingsRow(SettingsPage.Backup.title, SettingsPage.Backup.icon, stringResource(R.string.settings_backup_summary)) {
-                onOpen(SettingsPage.Backup)
-            }
-            AppPanelDivider()
-            val spamCount = sms.spamSenders.size
-            SettingsRow(
-                SettingsPage.SpamSenders.title, SettingsPage.SpamSenders.icon,
-                stringResource(R.string.settings_spam_senders_count, localizedNumber(spamCount)),
-            ) { onOpen(SettingsPage.SpamSenders) }
-        }
-        SettingsSection(R.string.diagnostics_support) {
-            SettingsRow(SettingsPage.Diagnostics.title, SettingsPage.Diagnostics.icon) { onOpen(SettingsPage.Diagnostics) }
-        }
-        SettingsSection(R.string.about_title) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = Space.small, vertical = Space.medium),
+        verticalArrangement = Arrangement.spacedBy(Space.gutter),
+    ) {
+        item("device", "device") { DeviceInformationCard() }
+        item("access", "access") {
             Surface(
-                onClick = { onOpen(SettingsPage.About) },
+                onClick = { onOpen(SettingsPage.Access) },
                 modifier = Modifier.fillMaxWidth(),
-                color = colors.surfaceContainerLow,
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Row(
-                    Modifier.padding(Space.medium),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.heightIn(min = Space.touch).padding(Space.medium),
                     horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BrandLockup(Modifier.weight(1f))
-                    Text(
-                        stringResource(R.string.about_version, localizedAppVersion()),
-                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                    )
+                    TonalIcon(R.drawable.ic_lock)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
+                        Text(stringResource(R.string.settings_sms_status_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(accessStatus),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        )
+                    }
                     SettingsArrow()
+                }
+            }
+        }
+        item("personalization", "settings-section") {
+            SettingsSection(R.string.settings_personalization) {
+                SettingsRow(SettingsPage.Appearance.title, SettingsPage.Appearance.icon, stringResource(settings.theme.label())) {
+                    onOpen(SettingsPage.Appearance)
+                }
+                AppPanelDivider()
+                SettingsRow(
+                    SettingsPage.ConversationAppearance.title, SettingsPage.ConversationAppearance.icon,
+                    stringResource(R.string.settings_conversation_appearance_summary),
+                ) { onOpen(SettingsPage.ConversationAppearance) }
+                AppPanelDivider()
+                SettingsRow(SettingsPage.Language.title, SettingsPage.Language.icon, stringResource(language.label())) {
+                    onOpen(SettingsPage.Language)
+                }
+                AppPanelDivider()
+                SettingsRow(SettingsPage.Calendar.title, SettingsPage.Calendar.icon, stringResource(settings.calendar.label())) {
+                    onOpen(SettingsPage.Calendar)
+                }
+                AppPanelDivider()
+                SettingsRow(
+                    SettingsPage.Notifications.title, SettingsPage.Notifications.icon,
+                    stringResource(if (notificationsEnabled) R.string.notification_enabled else R.string.notification_disabled),
+                ) { onOpen(SettingsPage.Notifications) }
+            }
+        }
+        item("data", "settings-section") {
+            SettingsSection(R.string.settings_data_and_messages) {
+                SettingsRow(SettingsPage.Backup.title, SettingsPage.Backup.icon, stringResource(R.string.settings_backup_summary)) {
+                    onOpen(SettingsPage.Backup)
+                }
+                AppPanelDivider()
+                SettingsRow(
+                    SettingsPage.SpamSenders.title, SettingsPage.SpamSenders.icon,
+                    stringResource(R.string.settings_spam_senders_count, localizedNumber(spamCount)),
+                ) { onOpen(SettingsPage.SpamSenders) }
+            }
+        }
+        item("diagnostics", "settings-section") {
+            SettingsSection(R.string.diagnostics_support) {
+                SettingsRow(SettingsPage.Diagnostics.title, SettingsPage.Diagnostics.icon) { onOpen(SettingsPage.Diagnostics) }
+            }
+        }
+        item("about", "settings-section") {
+            SettingsSection(R.string.about_title) {
+                Surface(
+                    onClick = { onOpen(SettingsPage.About) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.surfaceContainerLow,
+                ) {
+                    Row(
+                        Modifier.padding(Space.medium),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                    ) {
+                        BrandLockup(Modifier.weight(1f))
+                        Text(
+                            stringResource(R.string.about_version, localizedAppVersion()),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                        )
+                        SettingsArrow()
+                    }
                 }
             }
         }

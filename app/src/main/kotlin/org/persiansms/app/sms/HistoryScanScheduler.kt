@@ -15,25 +15,51 @@ internal class HistoryScanScheduler(context: Context? = null) {
     private val incoming = MutableStateFlow(0)
     private val power = context?.getSystemService(PowerManager::class.java)
     private val lowRam = context?.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
-    private val maxWorkers = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, if (lowRam) 2 else 4)
-    private var workers = maxWorkers
+    private val processors = Runtime.getRuntime().availableProcessors()
+    private val limitedDevice = lowRam || processors <= 4
+    private val maxWorkers = (processors - 1).coerceIn(1, if (limitedDevice) 2 else 4)
+    @Volatile private var visibleWindows = 0
+    @Volatile private var interactiveUntil = 0L
+    @Volatile private var powerThrottled = false
     private var nextPowerCheck = 0L
-    var powerThrottled = false
-        private set
 
-    val pageSize = if (lowRam) 64 else 128
     val hasIncoming: Boolean get() = incoming.value > 0
 
-    fun workerCount(): Int {
+    val pageSize: Int get() = when {
+        limitedDevice && visibleWindows > 0 -> 32
+        limitedDevice || visibleWindows > 0 || powerThrottled -> 64
+        else -> 128
+    }
+
+    val throttled: Boolean get() = powerThrottled || workerCount() < maxWorkers
+
+    fun windowStarted() {
+        visibleWindows++
+        onUserInteraction()
+    }
+
+    fun windowStopped() {
+        visibleWindows--
+    }
+
+    fun onUserInteraction() {
+        interactiveUntil = SystemClock.elapsedRealtime() + 750
+    }
+
+    fun refreshPowerPolicy() {
         val now = SystemClock.elapsedRealtime()
         if (now >= nextPowerCheck) {
             nextPowerCheck = now + 2_000
             powerThrottled = power?.isPowerSaveMode == true ||
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 (power?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >= PowerManager.THERMAL_STATUS_MODERATE
-            workers = if (powerThrottled) 1 else maxWorkers
         }
-        return workers
+    }
+
+    fun workerCount(): Int {
+        if (powerThrottled) return 1
+        if (visibleWindows == 0) return maxWorkers
+        return if (limitedDevice || SystemClock.elapsedRealtime() < interactiveUntil) 1 else minOf(2, maxWorkers)
     }
 
     suspend fun yieldToIncoming() {

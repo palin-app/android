@@ -68,13 +68,17 @@ internal class SmsAccessManager(private val context: Context) {
         },
         roleReady = roleReady,
         held = isDefault(),
-        read = has(Manifest.permission.READ_SMS),
+        read = canReadSms(),
         send = has(Manifest.permission.SEND_SMS),
         receive = has(Manifest.permission.RECEIVE_SMS),
-        contacts = has(Manifest.permission.READ_CONTACTS),
+        contacts = canReadContacts(),
         sims = has(Manifest.permission.READ_PHONE_STATE),
         notifications = Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS),
     )
+
+    fun canReadSms(): Boolean = has(Manifest.permission.READ_SMS)
+
+    fun canReadContacts(): Boolean = has(Manifest.permission.READ_CONTACTS)
 
     fun roleRequest(): Intent? {
         val access = snapshot()

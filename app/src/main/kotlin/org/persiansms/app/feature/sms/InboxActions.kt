@@ -47,26 +47,27 @@ internal fun simLabel(sim: SmsSim): String {
 @Composable
 internal fun InboxConversationMenu(
     conversation: SmsConversation,
-    state: SmsUiState,
     spam: Boolean,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onAction: (SmsAction) -> Unit,
+    actionsEnabled: Boolean,
+    hasRole: Boolean,
+    muted: Boolean = false,
+    blocked: Boolean? = null,
+    folder: String? = null,
 ) {
-    val target = conversation.inboxTarget()
-    val muted = target.threadId in state.inboxPreferences?.muted.orEmpty()
-    val blocked = state.inboxBlocked?.takeIf { it.first == target.threadId }?.second
     AppDropdownMenu(expanded, onDismissRequest = onDismiss) {
+        val target = conversation.inboxTarget()
         val apply: (InboxOperation) -> Unit = {
             onDismiss()
             onAction(SmsAction.ApplyInboxOperation(it, target))
         }
-        val folder = conversation.folder.takeIf { !spam && it == state.inboxFolder }
         if (folder != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sms_folder_remove_conversation)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
-                enabled = !state.inboxActionRunning,
+                enabled = actionsEnabled,
                 onClick = {
                     onDismiss()
                     onAction(SmsAction.RemoveThreadFromFolder(folder, target.threadId))
@@ -74,21 +75,21 @@ internal fun InboxConversationMenu(
             )
         }
         if (!spam) {
-            InboxOperationItem(if (conversation.unread > 0) InboxOperation.Read else InboxOperation.Unread, state, apply)
-            InboxOperationItem(if (conversation.pinned) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
-            InboxOperationItem(if (muted) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
+            InboxOperationItem(if (conversation.unread > 0) InboxOperation.Read else InboxOperation.Unread, actionsEnabled, hasRole, apply)
+            InboxOperationItem(if (conversation.pinned) InboxOperation.Unpin else InboxOperation.Pin, actionsEnabled, hasRole, apply)
+            InboxOperationItem(if (muted) InboxOperation.Unmute else InboxOperation.Mute, actionsEnabled, hasRole, apply)
         }
-        InboxOperationItem(if (spam) InboxOperation.NotSpam else InboxOperation.MoveToSpam, state, apply)
+        InboxOperationItem(if (spam) InboxOperation.NotSpam else InboxOperation.MoveToSpam, actionsEnabled, hasRole, apply)
         if (!spam) {
             InboxOperationItem(
                 if (blocked == true) InboxOperation.Unblock else InboxOperation.Block,
-                state, apply, enabled = blocked != null,
+                actionsEnabled && blocked != null, hasRole, apply,
             )
         }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.sms_inbox_select)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_select), contentDescription = null) },
-            enabled = !state.inboxActionRunning,
+            enabled = actionsEnabled,
             onClick = {
                 onDismiss()
                 onAction(SmsAction.SelectInboxThread(target))
@@ -96,7 +97,7 @@ internal fun InboxConversationMenu(
         )
         if (!spam) {
             HorizontalDivider()
-            InboxOperationItem(InboxOperation.Delete, state, apply)
+            InboxOperationItem(InboxOperation.Delete, actionsEnabled, hasRole, apply)
         }
     }
 }
@@ -139,15 +140,17 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, floating: B
                     Box {
                         SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
                         AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                            InboxOperationItem(InboxOperation.Read, state, apply)
-                            InboxOperationItem(InboxOperation.Unread, state, apply)
+                            val actionsEnabled = !state.inboxActionRunning
+                            val hasRole = state.access.held
+                            InboxOperationItem(InboxOperation.Read, actionsEnabled, hasRole, apply)
+                            InboxOperationItem(InboxOperation.Unread, actionsEnabled, hasRole, apply)
                             val pinned = state.inboxPreferences?.pinned.orEmpty()
                             val muted = state.inboxPreferences?.muted.orEmpty()
-                            InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, state, apply)
-                            InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, state, apply)
+                            InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, actionsEnabled, hasRole, apply)
+                            InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, actionsEnabled, hasRole, apply)
                             val canBlock = state.inboxSelection.values.all { smsDestination(it.address) != null }
-                            InboxOperationItem(InboxOperation.Block, state, apply, canBlock)
-                            InboxOperationItem(InboxOperation.Unblock, state, apply, canBlock)
+                            InboxOperationItem(InboxOperation.Block, actionsEnabled && canBlock, hasRole, apply)
+                            InboxOperationItem(InboxOperation.Unblock, actionsEnabled && canBlock, hasRole, apply)
                         }
                     }
                 }
@@ -160,9 +163,9 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, floating: B
 @Composable
 private fun InboxOperationItem(
     operation: InboxOperation,
-    state: SmsUiState,
+    enabled: Boolean,
+    hasRole: Boolean,
     apply: (InboxOperation) -> Unit,
-    enabled: Boolean = true,
 ) {
     val (label, icon) = when (operation) {
         InboxOperation.Read -> R.string.sms_notification_mark_read to R.drawable.ic_read
@@ -180,7 +183,7 @@ private fun InboxOperationItem(
     DropdownMenuItem(
         text = { Text(stringResource(label)) },
         leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
-        enabled = enabled && !state.inboxActionRunning && (!operation.requiresRole || state.access.held),
+        enabled = enabled && (!operation.requiresRole || hasRole),
         onClick = { apply(operation) },
     )
 }

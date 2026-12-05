@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -311,21 +314,28 @@ private fun AppShell(
     }
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .imePadding(),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         val density = LocalDensity.current
-        val bottomInset = with(density) {
-            (WindowInsets.safeDrawing.getBottom(this) - WindowInsets.ime.getBottom(this)).coerceAtLeast(0).toDp()
-        }
-        val wide = maxWidth >= 600.dp && maxHeight - bottomInset >= 320.dp
+        val safeDrawing = WindowInsets.safeDrawing
+        val ime = WindowInsets.ime
+        val bottomInsets = remember(safeDrawing, ime) { safeDrawing.only(WindowInsetsSides.Bottom).exclude(ime) }
+        val bottomPadding = bottomInsets.asPaddingValues()
+        val height = maxHeight
+        val wide = maxWidth >= 600.dp && remember(height, density, safeDrawing, ime) {
+            derivedStateOf {
+                with(density) { height - maxOf(safeDrawing.getBottom(this), ime.getBottom(this)).toDp() >= 320.dp }
+            }
+        }.value
         val primary = visibleDestination == Destination.Inbox && smsState.route == SmsRoute.Inbox
         val showHomeNavigation = primary || visibleDestination == Destination.Spam && smsState.route == SmsRoute.Inbox
         val showBottomNavigation = !wide && showHomeNavigation
-        var navigationHeight by remember(density) { mutableStateOf(84.dp) }
-        val bottomOverlay = if (showBottomNavigation) navigationHeight + bottomInset + Space.small else 0.dp
-        Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize().padding(bottom = if (showBottomNavigation) 0.dp else bottomInset)) {
+        val navigationHeight = remember(density) { mutableStateOf(84.dp) }
+        val bottomOverlay = if (showBottomNavigation) remember(navigationHeight, bottomPadding) {
+            { navigationHeight.value + bottomPadding.calculateBottomPadding() + Space.small }
+        } else null
+        Box(Modifier.fillMaxSize().imePadding()) {
+            Row(Modifier.fillMaxSize().then(if (showBottomNavigation) Modifier else Modifier.padding(bottomPadding))) {
                 if (wide && showHomeNavigation) {
                     SideNavigation(visibleDestination, selectHomeItem)
                 }
@@ -382,14 +392,18 @@ private fun AppShell(
                                         spam = destination == Destination.Spam,
                                         bottomOverlay = bottomOverlay,
                                     )
+                                    Destination.Settings -> SettingsScreen(
+                                        settings, state.language, smsState.access, smsState.notificationsEnabled, smsState.spamSenders.size,
+                                        Modifier.weight(1f),
+                                    ) { page ->
+                                        selected = Destination.entries.first { it.settingsPage == page }
+                                    }
                                     else -> Column(
                                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                             .padding(horizontal = Space.small, vertical = Space.medium),
                                     ) {
                                         when (destination.settingsPage) {
-                                            null -> SettingsScreen(settings, state.language, smsState) { page ->
-                                                selected = Destination.entries.first { it.settingsPage == page }
-                                            }
+                                            null -> Unit
                                             SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
                                             SettingsPage.ConversationAppearance -> Unit
                                             SettingsPage.Language -> LanguageSettings(state.language, onAction)
@@ -412,23 +426,24 @@ private fun AppShell(
             }
             if (showBottomNavigation) {
                 val background = MaterialTheme.colorScheme.background
+                val gradient = remember(background) {
+                    Brush.verticalGradient(
+                        0f to background.copy(alpha = 0f),
+                        0.24f to background.copy(alpha = 0.10f),
+                        0.52f to background.copy(alpha = 0.45f),
+                        0.8f to background.copy(alpha = 0.86f),
+                        1f to background,
+                    )
+                }
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp + bottomInset)
-                        .background(
-                            Brush.verticalGradient(
-                                0f to background.copy(alpha = 0f),
-                                0.24f to background.copy(alpha = 0.10f),
-                                0.52f to background.copy(alpha = 0.45f),
-                                0.8f to background.copy(alpha = 0.86f),
-                                1f to background,
-                            ),
-                        ),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(gradient).padding(bottomPadding).height(56.dp),
                 )
                 BottomNavigation(
                     smsState.inboxUnread,
                     visibleDestination,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset).onSizeChanged {
-                        navigationHeight = with(density) { it.height.toDp() }
+                    Modifier.align(Alignment.BottomCenter).padding(bottomPadding).onSizeChanged {
+                        navigationHeight.value = with(density) { it.height.toDp() }
                     },
                     onSelect = selectHomeItem,
                 )

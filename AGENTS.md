@@ -33,6 +33,7 @@
 ## Localization and performance
 
 - Read [the UI/UX guide](docs/UI_UX.md) before changing any UI or UX. Reuse existing components and design tokens, and update the guide in the same change whenever the design system changes.
+- Follow [the performance rules](docs/PERFORMANCE.md) when changing startup, rendering, paging, search, or history work.
 
 - Write Persian UI copy in plain, modern Persian. Omit optional Arabic vowel marks, tanwin, sukun, shadda, combining hamza, and written ezafe after final heh. Preserve legitimate Persian letters, spelling, half-spaces, and RTL behavior. Apply this convention to app-authored text and format strings only. Keep SMS content, contact names, user input, and stored data intact.
 

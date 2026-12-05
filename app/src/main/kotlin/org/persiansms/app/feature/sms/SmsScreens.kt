@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -99,6 +100,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
@@ -156,7 +158,7 @@ internal fun SmsInboxScreen(
     spam: Boolean = false,
     spamScan: Flow<SmsScan?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
-    bottomOverlay: Dp = 0.dp,
+    bottomOverlay: (() -> Dp)? = null,
     folderPickerPages: Flow<PagingData<SmsConversation>> = emptyFlow(),
     globalStyle: ConversationStyle = ConversationStyle(),
 ) {
@@ -198,7 +200,7 @@ internal fun SmsInboxScreen(
                     it.searchQuery != query || it.filters != state.inboxFilters || it.individual != individual || it.folder != folder
                 } == true
                 val waitingForSearch = state.access.read && (
-                    state.inboxPreferences == null || !state.simsLoaded ||
+                    !state.inboxPagingReady ||
                         outdated || conversations.itemCount == 0 &&
                         query.isNotBlank() && conversations.loadState.refresh is LoadState.Loading
                 )
@@ -249,10 +251,11 @@ internal fun SmsInboxScreen(
                 val showJump = state.access.read && conversations.itemCount > 0 && !waitingForSearch &&
                     state.inboxSelection.isEmpty() && (scrolled || hasEarlierPages)
                 val composeSize = 56.dp
-                val actionsBottom = if (bottomOverlay > 0.dp) bottomOverlay - 14.dp else Space.tiny
+                val actionsBottom = remember(bottomOverlay) { { bottomOverlay?.let { it() - 14.dp } ?: Space.tiny } }
+                val jumpPadding = remember(actionsBottom) { BottomPadding(bottom = actionsBottom) }
                 AnimatedVisibility(
                     visible = showJump,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = actionsBottom),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(jumpPadding),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -298,11 +301,18 @@ internal fun SmsInboxScreen(
                     }
                 }
                 if (!spam && state.inboxDelete.isNotEmpty()) InboxDeleteDialog(state.inboxDelete.size, onAction)
-                val composeShadowBottom = actionsBottom.coerceAtMost(Space.small)
+                val composePadding = remember(actionsBottom) {
+                    BottomPadding(PaddingValues(end = 14.dp - Space.small)) { (actionsBottom() - Space.small).coerceAtLeast(0.dp) }
+                }
+                val composeShadowPadding = remember(actionsBottom) {
+                    BottomPadding(PaddingValues(start = Space.small, top = Space.small, end = Space.small)) {
+                        actionsBottom().coerceAtMost(Space.small)
+                    }
+                }
                 AnimatedVisibility(
                     visible = showCompose,
                     modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 14.dp - Space.small, bottom = actionsBottom - composeShadowBottom),
+                        .padding(composePadding),
                     enter = AppMotion.controlEnter,
                     exit = AppMotion.controlExit,
                 ) {
@@ -311,9 +321,7 @@ internal fun SmsInboxScreen(
                     val colors = MaterialTheme.colorScheme
                     FloatingActionButton(
                         onClick = { if (showCompose) onAction(SmsAction.Write) },
-                        modifier = Modifier.padding(
-                            start = Space.small, top = Space.small, end = Space.small, bottom = composeShadowBottom,
-                        ).size(composeSize).then(
+                        modifier = Modifier.padding(composeShadowPadding).size(composeSize).then(
                             if (showCompose) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() },
                         ).lightFloatingShadow(),
                         shape = CircleShape,
@@ -387,7 +395,7 @@ private fun ConversationList(
     textScale: Float,
     spamScan: Flow<SmsScan?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
-    bottomOverlay: Dp,
+    bottomOverlay: (() -> Dp)?,
     showEmpty: Boolean,
     showCompose: Boolean,
     onAction: (SmsAction) -> Unit,
@@ -416,6 +424,9 @@ private fun ConversationList(
     val currentYear = calendar.apply { timeInMillis = System.currentTimeMillis() }.get(Calendar.YEAR)
     val shortDate = rememberSmsDateFormatter("MMMd")
     val fullDate = rememberSmsDateFormatter("yMMMd")
+    val dateLabels = remember(currentYear, shortDate, fullDate) { LruCache<Long, String>(96) }
+    val numberLocale = LocalAppLocale.current
+    val badgeNumbers = remember(numberLocale) { NumberFormat.getIntegerInstance(numberLocale) }
     val clock = rememberMessageClock()
     val page = conversations.itemSnapshotList
     val visibleIndices = remember(page) {
@@ -424,10 +435,13 @@ private fun ConversationList(
     }
     val folder = state.inboxFolder.takeUnless { spam }
     val bottomPadding = if (state.access.read && !selecting && (!showEmpty || showCompose)) 88.dp else Space.medium
+    val listPadding = remember(bottomOverlay, bottomPadding) { BottomPadding { (bottomOverlay?.invoke() ?: 0.dp) + bottomPadding } }
+    val placement = remember { spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
+    val fadeOut = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = PaddingValues(bottom = bottomOverlay + bottomPadding),
+        contentPadding = listPadding,
         verticalArrangement = if (showEmpty) CenterLastItem() else Arrangement.Top,
     ) {
         item(key = "inbox-heading", contentType = "heading") {
@@ -537,19 +551,18 @@ private fun ConversationList(
                     if (conversation == null) return@items
                     val itemMotion = Modifier.animateItem(
                         fadeInSpec = null,
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        fadeOutSpec = tween(AppMotion.feedbackMillis, easing = AppMotion.standard),
+                        placementSpec = placement,
+                        fadeOutSpec = fadeOut,
                     )
                     val message = conversation.latest
                     val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision)
                     val timestamp = message.date
-                    val date = remember(timestamp, currentYear, calendar, shortDate, fullDate) {
-                        calendar.timeInMillis = timestamp
-                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
-                        formatter.format(Date(timestamp))
+                    val date = remember(timestamp, dateLabels) {
+                        dateLabels[timestamp] ?: run {
+                            calendar.timeInMillis = timestamp
+                            val formatter = if (calendar.get(Calendar.YEAR) == currentYear) shortDate else fullDate
+                            formatter.format(Date(timestamp)).also { dateLabels.put(timestamp, it) }
+                        }
                     }
                     val previous = visibleIndices.getOrNull(index - 1)?.let(page::get)
                     if (conversation.individual) {
@@ -594,7 +607,14 @@ private fun ConversationList(
                         startsSection = startsSection,
                         endsSection = endsSection,
                         sectionGap = sectionGap,
-                        state = state,
+                        selecting = selecting,
+                        checked = message.threadId in state.inboxSelection,
+                        muted = message.threadId in state.inboxPreferences?.muted.orEmpty(),
+                        blocked = state.inboxBlocked?.takeIf { it.first == message.threadId }?.second,
+                        folder = conversation.folder.takeIf { it == folder },
+                        actionsEnabled = !state.inboxActionRunning,
+                        hasRole = state.access.held,
+                        badgeNumbers = badgeNumbers,
                         spam = spam,
                         onAction = onAction,
                         modifier = itemMotion,
@@ -623,6 +643,13 @@ private fun ConversationList(
     }
 }
 
+private class BottomPadding(
+    other: PaddingValues = PaddingValues(),
+    private val bottom: () -> Dp,
+) : PaddingValues by other {
+    override fun calculateBottomPadding(): Dp = bottom()
+}
+
 private val dailyInboxArrowSize = 14.dp
 
 @Composable
@@ -631,11 +658,13 @@ private fun DailyInboxCards(counts: DailyInboxCounts?, enabled: Boolean, onSelec
     val textMeasurer = rememberTextMeasurer(cacheSize = 2)
     val inboxLabel = stringResource(DailyInboxSection.Inbox.title)
     val spamLabel = stringResource(DailyInboxSection.Spam.title)
-    val labelWidth = with(LocalDensity.current) {
-        maxOf(
+    val density = LocalDensity.current
+    val labelWidth = remember(textMeasurer, inboxLabel, spamLabel, labelStyle, density) {
+        val width = maxOf(
             textMeasurer.measure(inboxLabel, labelStyle, maxLines = 1).size.width,
             textMeasurer.measure(spamLabel, labelStyle, maxLines = 1).size.width,
-        ).toDp()
+        )
+        with(density) { width.toDp() }
     }
     val arrowWidth = if (enabled) dailyInboxArrowSize + Space.tiny else 0.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1147,18 +1176,21 @@ private fun ConversationRow(
     startsSection: Boolean,
     endsSection: Boolean,
     sectionGap: Boolean,
-    state: SmsUiState,
+    selecting: Boolean,
+    checked: Boolean,
+    muted: Boolean,
+    blocked: Boolean?,
+    folder: String?,
+    actionsEnabled: Boolean,
+    hasRole: Boolean,
+    badgeNumbers: NumberFormat,
     spam: Boolean,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val row = conversation.latest
-    val target = conversation.inboxTarget()
-    val selecting = state.inboxSelection.isNotEmpty()
-    val checked = row.threadId in state.inboxSelection
-    val muted = row.threadId in state.inboxPreferences?.muted.orEmpty()
     var menuOpen by remember { mutableStateOf(false) }
-    val toggle = { onAction(SmsAction.SelectInboxThread(target)) }
+    val toggle = { onAction(SmsAction.SelectInboxThread(conversation.inboxTarget())) }
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -1181,7 +1213,7 @@ private fun ConversationRow(
                 onLongClickLabel = stringResource(if (selecting) R.string.sms_inbox_select else R.string.sms_inbox_row_actions),
                 onLongClick = {
                     if (selecting) toggle() else {
-                        if (!spam) onAction(SmsAction.LoadInboxBlockStatus(target))
+                        if (!spam) onAction(SmsAction.LoadInboxBlockStatus(conversation.inboxTarget()))
                         menuOpen = true
                     }
                 },
@@ -1268,7 +1300,7 @@ private fun ConversationRow(
                                     )
                                 }
                                 if (conversation.unread > 0) {
-                                    ConversationUnreadBadge(conversation.unread)
+                                    ConversationUnreadBadge(conversation.unread, badgeNumbers)
                                 }
                             }
                         }
@@ -1277,19 +1309,27 @@ private fun ConversationRow(
                 if (spam && !selecting) {
                     Box {
                         SmsIconButton(R.drawable.ic_more, R.string.sms_message_actions, { menuOpen = true })
-                        InboxConversationMenu(conversation, state, true, menuOpen, { menuOpen = false }, onAction)
+                        InboxConversationMenu(
+                            conversation, true, menuOpen, { menuOpen = false }, onAction,
+                            actionsEnabled = actionsEnabled, hasRole = hasRole,
+                        )
                     }
                 }
             }
             if (!spam && !endsSection) HorizontalDivider(Modifier.padding(start = 68.dp, end = Space.compact))
         }
-        if (!spam) InboxConversationMenu(conversation, state, false, menuOpen && !selecting, { menuOpen = false }, onAction)
+        if (!spam) {
+            InboxConversationMenu(
+                conversation, false, menuOpen && !selecting, { menuOpen = false }, onAction,
+                actionsEnabled = actionsEnabled, hasRole = hasRole, muted = muted, blocked = blocked, folder = folder,
+            )
+        }
     }
 }
 
 @Composable
-private fun ConversationUnreadBadge(count: Int) {
-    val number = localizedNumber(count)
+private fun ConversationUnreadBadge(count: Int, formatter: NumberFormat) {
+    val number = remember(count, formatter) { formatter.format(count) }
     val label = pluralStringResource(R.plurals.sms_unread, count, number)
     Box(
         modifier = Modifier.clearAndSetSemantics { contentDescription = label }

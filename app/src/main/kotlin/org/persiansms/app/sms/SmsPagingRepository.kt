@@ -293,6 +293,7 @@ internal class SmsPagingRepository(
         val excludedPins = pinned.takeIf { it.size <= 200 }.orEmpty()
         val providerThreads = folderThreads?.takeIf { it.size <= 200 }.orEmpty()
         val providerExclusions = excludedFolderThreads.takeIf { it.size <= 200 }.orEmpty()
+        var resolveFromStart = !spam && !newer && boundary == null
         if (boundary != null) {
             heads.snapshot().forEach { (thread, head) ->
                 val position = compareValuesBy(head, boundary, SmsKey::date, SmsKey::id)
@@ -301,13 +302,21 @@ internal class SmsPagingRepository(
                 }
             }
         }
-        fun eligible(row: SmsMessageRow): Boolean =
-            row.threadId > 0 && row.threadId !in pinned && row.threadId !in excludedFolderThreads &&
-                row.threadId !in excluded && folderThreads?.contains(row.threadId) != false
+        fun eligible(thread: Long): Boolean =
+            thread > 0 && thread !in pinned && thread !in excludedFolderThreads &&
+                thread !in excluded && folderThreads?.contains(thread) != false
 
         suspend fun collectMatches(candidates: List<SmsMessageRow>) {
+            if (candidates.isEmpty()) return
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
-            resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam)
+            if (resolveFromStart) {
+                for (row in candidates) {
+                    if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
+                }
+                resolveFromStart = false
+            } else {
+                resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam)
+            }
             val representatives = candidates.filter { heads[it.threadId] == it.key }
             if (newer) representatives.mapTo(excluded, SmsMessageRow::threadId) else excluded += threads
             while (excluded.size > 256) excluded.remove(excluded.first())
@@ -326,11 +335,11 @@ internal class SmsPagingRepository(
         if (!search.isEmpty && !spam) {
             provider.visitMessageWindows(
                 boundary, newer, inclusive, scanSize, providerThreads, excluded + excludedPins + providerExclusions, filters.sim,
-            ) { rows ->
-                val matches = search.filter(rows.filter(::eligible))
+                acceptsThread = ::eligible, matches = search::matches,
+            ) { matches, windowFull ->
                 val scoped = classificationLock.withLock { scopedMessages(matches, spam = false) }
                 collectMatches(scoped)
-                partial = result.isNotEmpty() && rows.size == scanSize
+                partial = result.isNotEmpty() && windowFull
                 result.isEmpty()
             }
         } else {
@@ -345,7 +354,7 @@ internal class SmsPagingRepository(
                         cursor, newer, include, scanSize, false, threadIds = providerThreads, excludedThreads = skip, sim = filters.sim,
                     )
                 }
-                collectMatches(search.filter(scoped.filter(::eligible)))
+                collectMatches(search.filter(scoped.filter { eligible(it.threadId) }))
                 if (rows.size < scanSize) break
                 if (!search.isEmpty && result.isNotEmpty()) {
                     partial = true
@@ -368,8 +377,10 @@ internal class SmsPagingRepository(
         if (threads.isEmpty()) return
         val pending = threads.toMutableSet()
         if (!search.isEmpty) {
-            provider.visitMessageWindows(null, false, false, INBOX_SEARCH_BATCH, threads, emptyList(), sim) { rows ->
-                val matches = search.filter(rows.filter { it.threadId in pending })
+            provider.visitMessageWindows(
+                null, false, false, INBOX_SEARCH_BATCH, threads, emptyList(), sim,
+                acceptsThread = pending::contains, matches = search::matches,
+            ) { matches, _ ->
                 val scoped = classificationLock.withLock { scopedMessages(matches, spam) }
                 for (row in scoped) {
                     if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
@@ -417,9 +428,9 @@ internal class SmsPagingRepository(
         private val checkContactNames: Boolean = false,
     ) {
         private val search = PersianSearch(query)
-        private val phoneQuery = smsSearchNumber(query)
-        private val nameParts = PersianSearch.normalize(query).split(' ').filter(String::isNotEmpty)
-        private val joinedNameQuery = nameParts.joinToString("")
+        private val phoneQuery by lazy { smsSearchNumber(query) }
+        private val nameParts by lazy { search.normalizedQuery.split(' ').filter(String::isNotEmpty) }
+        private val joinedNameQuery by lazy { nameParts.joinToString("") }
         private val contactMatches = LruCache<String, Boolean>(192)
         private val senderMatches = LruCache<String, Boolean>(256)
         private var contactNumbers: Set<String>? = null
@@ -431,9 +442,12 @@ internal class SmsPagingRepository(
             val caller = currentCoroutineContext()
             return rows.filter { row ->
                 caller.ensureActive()
-                matchesSender(row.address) || search.matches(row.body) || showContacts && matchesSavedName(row.address)
+                matches(row.address, row.body)
             }
         }
+
+        suspend fun matches(address: String, body: String): Boolean =
+            matchesSender(address) || search.matches(body) || showContacts && matchesSavedName(address)
 
         private suspend fun matchesSavedName(address: String): Boolean {
             contactMatches[address]?.let { return it }

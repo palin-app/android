@@ -9,6 +9,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Intents.Insert
 import android.provider.Settings
+import android.view.MotionEvent
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -141,6 +142,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        services.historyScanScheduler.windowStarted()
+    }
+
+    override fun onStop() {
+        services.historyScanScheduler.windowStopped()
+        super.onStop()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        services.historyScanScheduler.onUserInteraction()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP) {
+            services.historyScanScheduler.onUserInteraction()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.FOREGROUND)
@@ -173,6 +196,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onSmsAction(action: SmsAction) {
+        if (action is SmsAction.Search) services.historyScanScheduler.onUserInteraction()
         when (action) {
             is SmsAction.PickBackupDestination -> {
                 openBackupPicker {
