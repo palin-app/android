@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.diagnostics.performance.PerfAnimation
+import org.persiansms.app.diagnostics.performance.PerfSurface
 
 @Composable
 internal fun PageToolbar(@StringRes title: Int, modifier: Modifier = Modifier, onBack: () -> Unit) {
@@ -105,6 +107,7 @@ internal fun AppDropdownMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    PerfSurface("dropdown.visible", expanded)
     val colors = MaterialTheme.colorScheme
     DropdownMenu(
         expanded = expanded,
@@ -154,6 +157,8 @@ internal fun SlidingSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+    PerfSurface("sheet.visible")
+    PerfAnimation("sheet.animation") { sheet.currentValue == sheet.targetValue }
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
     var closing by remember { mutableStateOf(false) }

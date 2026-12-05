@@ -31,6 +31,9 @@ import org.persiansms.app.data.sms.smsPagingConfig
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.Diagnostics
+import org.persiansms.app.diagnostics.performance.perfAsync
+import org.persiansms.app.diagnostics.performance.perfDispatch
+import org.persiansms.app.diagnostics.performance.perfOperation
 
 @OptIn(FlowPreview::class)
 internal class SmsPagingRepository(
@@ -55,10 +58,12 @@ internal class SmsPagingRepository(
         seekPages(merge(changes, sendRefreshes).debounce(220), initialKey, config = THREAD_PAGING) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
-                withContext(Dispatchers.IO) {
-                    val rows = threadWindow(search, boundary, newer, inclusive, limit, id, spam)
+                perfDispatch("repository.thread_dispatch_wait", Dispatchers.IO) {
+                    val rows = perfAsync("repository.thread_window", { it.size }) {
+                        threadWindow(search, boundary, newer, inclusive, limit, id, spam)
+                    }
                     SeekWindow(rows.map { row ->
-                        ensureActive()
+                        currentCoroutineContext().ensureActive()
                         row.copy(webLinks = smsWebLinks(row.body))
                     })
                 }
@@ -233,7 +238,9 @@ internal class SmsPagingRepository(
 
     private suspend fun scopedMessages(rows: Collection<SmsMessageRow>, spam: Boolean): List<SmsMessageRow> {
         if (rows.isEmpty()) return emptyList()
-        val archived = readArchive { metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet() }.orEmpty()
+        val archived = readArchive {
+            perfOperation("room.archived_ids", { it.size }) { metadata.archivedIds(rows.map(SmsMessageRow::id)).toHashSet() }
+        }.orEmpty()
         return rows.filter { (it.id in archived) == spam }
     }
 
@@ -459,9 +466,11 @@ internal class SmsPagingRepository(
         suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
             if (search.isEmpty || rows.isEmpty()) return rows
             val caller = currentCoroutineContext()
-            return rows.filter { row ->
-                caller.ensureActive()
-                matches(row.address, row.body)
+            return perfAsync("search.filter_rows", { it.size }) {
+                rows.filter { row ->
+                    caller.ensureActive()
+                    matches(row.address, row.body)
+                }
             }
         }
 

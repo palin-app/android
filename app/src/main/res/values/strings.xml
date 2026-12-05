@@ -583,4 +583,21 @@
     <string name="sms_unsubscribe_excluded_no_reply">No reply allowed</string>
     <string name="sms_unsubscribe_excluded_invalid">Invalid destination</string>
     <string name="sms_unsubscribe_selected">Selected</string>
+    <string name="perf_title">Performance Recorder</string>
+    <string name="perf_idle">Recording is off</string>
+    <string name="perf_start">Start recording</string>
+    <string name="perf_stop_export">Stop and export</string>
+    <string name="perf_marker">Mark lag</string>
+    <string name="perf_startup">Record from next app startup</string>
+    <string name="perf_previous">Previous recordings</string>
+    <string name="perf_no_recordings">No recordings yet</string>
+    <string name="perf_partial">Partial recording</string>
+    <string name="perf_export">Export ZIP</string>
+    <string name="perf_delete">Delete</string>
+    <string name="perf_delete_prompt">Delete this recording?</string>
+    <string name="perf_saved">Performance recording saved.</string>
+    <string name="perf_unavailable">—</string>
+    <string name="perf_elapsed_frames">%1$s s · %2$s frames</string>
+    <string name="perf_render_stats">%1$s FPS · %2$s%% over budget · CPU %3$s%%</string>
+    <string name="perf_memory_stats">Java heap %1$s MiB · Native heap %2$s MiB</string>
 </resources>

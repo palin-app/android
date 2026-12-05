@@ -66,6 +66,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
+import org.persiansms.app.BuildConfig
+import org.persiansms.app.diagnostics.performance.PerfList
+import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
@@ -137,6 +140,13 @@ internal fun MessageList(
     val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
+    if (BuildConfig.DEBUG) {
+        val name = if (thread.spam) "archive_thread" else "thread"
+        PerfList(
+            if (state.threadQuery.isBlank()) name else name + "_search", listState, messages,
+            !staleMessages && messages.loadState.refresh is LoadState.NotLoading, SmsMessageRow::id,
+        )
+    }
     val canReplyToAddress = remember(thread.address) { thread.address.isBlank() || smsDestination(thread.address) != null }
     val showComposer = !thread.spam && state.access.canSend && !state.threadSelectionMode &&
         state.threadReplyAllowed != false && canReplyToAddress
@@ -407,7 +417,7 @@ private fun MessageBubble(
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
     Row(
-        Modifier.fillMaxWidth().then(selection),
+        Modifier.perfUi("message_bubble", message.body.length).fillMaxWidth().then(selection),
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (alignToStart) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -513,7 +523,7 @@ internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Mo
     val style = MaterialTheme.typography.bodyLarge
     Text(
         body,
-        modifier = modifier,
+        modifier = modifier.perfUi("message_text", body.length),
         style = style.copy(fontSize = style.fontSize * textScale, lineHeight = 26.sp * textScale),
         textAlign = TextAlign.Start,
     )

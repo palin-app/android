@@ -73,6 +73,8 @@ import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
+import org.persiansms.app.diagnostics.performance.PerfScreen
+import org.persiansms.app.diagnostics.performance.PerformanceSettings
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.BrandLockup
@@ -138,6 +140,7 @@ private enum class Destination(
     Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
     About(SettingsPage.About.title, depth = 2, settingsPage = SettingsPage.About),
     Diagnostics(SettingsPage.Diagnostics.title, depth = 2, settingsPage = SettingsPage.Diagnostics),
+    Performance(SettingsPage.Performance.title, depth = 3, settingsPage = SettingsPage.Performance),
 }
 
 private enum class HomeItem(
@@ -273,7 +276,11 @@ private fun AppShell(
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
     val visibleDestination = if (openingInbox) Destination.Inbox else selected
     fun goBack() {
-        selected = if (selected.settingsPage != null) Destination.Settings else Destination.Inbox
+        selected = when {
+            selected == Destination.Performance -> Destination.Diagnostics
+            selected.settingsPage != null -> Destination.Settings
+            else -> Destination.Inbox
+        }
     }
     val openSettings = { selected = Destination.Settings }
     val openContacts = { onSmsAction(SmsAction.OpenContactPicker(forNewMessage = true)) }
@@ -282,6 +289,26 @@ private fun AppShell(
         if (destination == null) openContacts() else selected = destination
     }
     BackHandler(enabled = visibleDestination != Destination.Inbox, onBack = ::goBack)
+    if (BuildConfig.DEBUG) {
+        val screen = when (visibleDestination) {
+            Destination.Inbox, Destination.Spam -> {
+                val spam = visibleDestination == Destination.Spam
+                val prefix = when (smsState.route) {
+                    is SmsRoute.Thread -> if (spam) "archive_thread" else "thread"
+                    SmsRoute.Inbox -> if (spam) "archive" else "inbox"
+                    else -> "composer"
+                }
+                val query = when (smsState.route) {
+                    is SmsRoute.Thread -> smsState.threadQuery
+                    SmsRoute.Inbox -> if (spam) smsState.spamQuery else smsState.query
+                    else -> ""
+                }
+                if (query.isBlank()) prefix else prefix + "_search"
+            }
+            else -> visibleDestination.name
+        }
+        PerfScreen(screen)
+    }
     LaunchedEffect(smsState.openInbox) {
         if (openingInbox) {
             opened = smsState.openInbox
@@ -415,7 +442,8 @@ private fun AppShell(
                                             SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
                                             SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
                                             SettingsPage.About -> AboutSettings()
-                                            SettingsPage.Diagnostics -> DiagnosticsSettings()
+                                            SettingsPage.Diagnostics -> DiagnosticsSettings { selected = Destination.Performance }
+                                            SettingsPage.Performance -> PerformanceSettings()
                                         }
                                     }
                                 }

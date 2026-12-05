@@ -1,5 +1,7 @@
 package org.persiansms.app.diagnostics
 
+import org.persiansms.app.diagnostics.performance.perfOperation
+
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
@@ -418,7 +420,11 @@ internal class Diagnostics private constructor(private val context: Context) {
             result: DiagnosticResult? = null,
             metrics: Map<DiagnosticMetric, Long> = emptyMap(),
         ) {
-            instance?.log(kind, component, error, decision, archived, durationMs, count, operationId, stage, result, metrics)
+            instance?.let { store ->
+                perfOperation("diagnostics.log_enqueue") {
+                    store.log(kind, component, error, decision, archived, durationMs, count, operationId, stage, result, metrics)
+                }
+            }
         }
 
         fun isEnabled(): Boolean = instance?._enabled?.value == true

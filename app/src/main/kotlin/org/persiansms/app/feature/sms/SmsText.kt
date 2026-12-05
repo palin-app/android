@@ -16,6 +16,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import org.persiansms.app.design.vazirmatn
+import org.persiansms.app.diagnostics.performance.Perf
+import org.persiansms.app.diagnostics.performance.perfOperation
 import org.persiansms.app.sms.SmsWebLink
 import org.persiansms.app.sms.normalizeSmsPreview
 import org.persiansms.app.sms.smsWebLinks
@@ -79,7 +81,11 @@ internal class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
 
     fun preview(body: String): String {
         val source = body.take(1024)
-        return previews[source] ?: normalizeSmsPreview(source).also { previews.put(source, it) }
+        val cached = previews[source]
+        Perf.event("preview.cache", source.length, if (cached == null) "miss" else "hit")
+        return cached ?: perfOperation("preview.normalize") {
+            normalizeSmsPreview(source).also { previews.put(source, it) }
+        }
     }
 }
 
@@ -92,7 +98,9 @@ internal fun smsText(
     webLinks: List<SmsWebLink>? = null,
 ): AnnotatedString = remember(cache, body, preview, linkColor) {
     val key = SmsTextKey(body, preview, linkColor)
-    cache[key] ?: buildAnnotatedString {
+    val cached = cache[key]
+    Perf.event("text.cache", body.length, if (cached == null) "miss" else "hit")
+    cached ?: perfOperation("text.prepare") { buildAnnotatedString {
         appendMessageText(body)
         if (!preview) styleNumericLines(body)
         if (linkColor != Color.Unspecified) {
@@ -102,5 +110,5 @@ internal fun smsText(
                 for (link in links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
             }
         }
-    }.also { cache.put(key, it) }
+    }.also { cache.put(key, it) } }
 }

@@ -50,6 +50,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            val revision = providers.exec {
+                workingDir(rootDir)
+                commandLine("git", "rev-parse", "--short=12", "HEAD")
+                isIgnoreExitValue = true
+            }.standardOutput.asText.get().trim().takeIf { it.matches(Regex("[0-9a-f]{7,12}")) } ?: "unavailable"
+            buildConfigField("String", "PERF_REVISION", "\"$revision\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

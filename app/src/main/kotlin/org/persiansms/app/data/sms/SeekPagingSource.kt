@@ -10,6 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import org.persiansms.app.BuildConfig
+import org.persiansms.app.diagnostics.performance.Perf
+import org.persiansms.app.diagnostics.performance.perfAsync
 
 internal val smsPagingConfig = PagingConfig(
     pageSize = 30,
@@ -42,6 +45,18 @@ internal class SeekPagingSource<K : Any, T : Any>(
         state.anchorPosition?.let(state::closestItemToPosition)?.let(keyOf)
 
     override suspend fun load(params: LoadParams<K>): LoadResult<K, T> = try {
+        val operation = if (BuildConfig.DEBUG) when (params) {
+            is LoadParams.Refresh -> "paging.refresh"
+            is LoadParams.Append -> "paging.append"
+            is LoadParams.Prepend -> "paging.prepend"
+        } else ""
+        perfAsync(operation, { (it as? LoadResult.Page<K, T>)?.data?.size }) { readPage(params) }
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        if (invalid) LoadResult.Invalid() else LoadResult.Error(error)
+    }
+
+    private suspend fun readPage(params: LoadParams<K>): LoadResult<K, T> {
         val size = params.loadSize.coerceAtMost(smsPagingConfig.initialLoadSize)
         val boundary = params.key
         val page: LoadResult.Page<K, T> = when (params) {
@@ -77,9 +92,10 @@ internal class SeekPagingSource<K : Any, T : Any>(
                 )
             }
         }
-        if (invalid) LoadResult.Invalid() else page
-    } catch (error: Exception) {
-        if (error is CancellationException) throw error
-        if (invalid) LoadResult.Invalid() else LoadResult.Error(error)
+        if (invalid) {
+            Perf.event("paging.invalidated")
+            return LoadResult.Invalid()
+        }
+        return page
     }
 }

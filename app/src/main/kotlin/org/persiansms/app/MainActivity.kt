@@ -33,6 +33,8 @@ import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
+import org.persiansms.app.diagnostics.performance.Perf
+import org.persiansms.app.diagnostics.performance.PerfContent
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsRoute
@@ -91,6 +93,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Perf.attach(this)
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
         initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
         enableEdgeToEdge()
@@ -107,7 +110,7 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(state.settings.notifications, state.language, state.loading) {
                 if (!state.loading) refreshNotifications()
             }
-            PersianTheme(state.settings) { dark ->
+            PerfContent { PersianTheme(state.settings) { dark ->
                 val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
                     smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
                 } else dark
@@ -138,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                     onSmsAction = ::onSmsAction,
                     contacts = sms.contacts,
                 )
-            }
+            } }
         }
     }
 
@@ -154,14 +157,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        Perf.input()
         services.historyScanScheduler.onUserInteraction()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP) {
+            Perf.input()
             services.historyScanScheduler.onUserInteraction()
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun onDestroy() {
+        Perf.detach(this)
+        super.onDestroy()
     }
 
     override fun onResume() {

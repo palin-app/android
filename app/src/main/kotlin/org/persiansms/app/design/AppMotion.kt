@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import org.persiansms.app.R
+import org.persiansms.app.diagnostics.performance.PerfAnimation
+import org.persiansms.app.diagnostics.performance.PerfSurface
+import androidx.compose.animation.core.updateTransition
 
 internal object AppMotion {
     val standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -71,8 +74,9 @@ internal fun <T> AnimatedPage(
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val maxOffset = with(LocalDensity.current) { 28.dp.roundToPx() }
     val activeKey = contentKey(page)
-    AnimatedContent(
-        targetState = page,
+    val transition = updateTransition(page, label = "page transition")
+    PerfAnimation("navigation.animation") { !transition.isRunning && transition.currentState == transition.targetState }
+    transition.AnimatedContent(
         modifier = modifier.clipToBounds(),
         contentKey = contentKey,
         transitionSpec = {
@@ -88,7 +92,6 @@ internal fun <T> AnimatedPage(
                 else null,
             )
         },
-        label = "page transition",
     ) { visiblePage ->
         if (contentKey(visiblePage) == activeKey) content(page)
     }
@@ -170,6 +173,7 @@ internal fun AppAlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    PerfSurface("dialog.visible")
     val colors = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismissRequest,

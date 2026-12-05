@@ -1,5 +1,8 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.diagnostics.performance.Perf
+import org.persiansms.app.diagnostics.performance.perfAsync
+
 import android.os.SystemClock
 import android.os.Trace
 import androidx.room.withTransaction
@@ -115,9 +118,10 @@ internal class ClassificationRepository(
                     provider.incomingScanPage(scan.lastId, scan.upperId, limit)
                 }
                 val page = ScanPage(scan.lastId, historyPageEnd(rows.lastOrNull()?.id, scan.upperId), limit, rows)
-                val batch = prepare(page, adaptiveSpam.scanSalt())
+                val batch = perfAsync("scanner.prepare", { it.results.size }) { prepare(page, adaptiveSpam.scanSalt()) }
                 telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
-                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry)
+                scan = perfAsync("scanner.persist_batch") { persistBatch(scan, batch, started, initial.elapsedMillis, telemetry) }
+                Perf.event("scanner.progress", scan.processed, scan.status.name)
                 telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
                 if (scan.status == ScanStatus.RUNNING) yield()
             } while (scan.status == ScanStatus.RUNNING)
@@ -240,7 +244,7 @@ internal class ClassificationRepository(
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
                     traceSmsWork("PersianSMS.historyPersist") {
-                        database.withTransaction {
+                        perfAsync("room.scan_transaction") { database.withTransaction {
                             if (ids.isNotEmpty()) {
                                 val dates = current.associate { it.id to it.date }
                                 val metadata = database.metadata()
@@ -251,7 +255,7 @@ internal class ClassificationRepository(
                             }
                             dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions)
                             archivePromotions(ids, batch.results, routingContacts)
-                        }
+                        } }
                     }
                     telemetry?.checkpoint(
                         ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,

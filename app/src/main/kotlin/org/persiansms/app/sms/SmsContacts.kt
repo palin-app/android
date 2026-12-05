@@ -1,5 +1,10 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.diagnostics.performance.Perf
+import org.persiansms.app.diagnostics.performance.perfAsync
+import org.persiansms.app.diagnostics.performance.perfDispatch
+import org.persiansms.app.diagnostics.performance.perfOperation
+
 import android.Manifest
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -155,8 +160,14 @@ internal class SmsContacts(private val context: Context) {
     }
 
     suspend fun find(address: String): SmsContact? {
-        cached(address)?.takeIf(SmsContactResult::complete)?.let { return it.contact }
-        return withContext(avatarReads) { loadContact(address) }
+        cached(address)?.takeIf(SmsContactResult::complete)?.let {
+            Perf.event("contacts.cache", status = "hit")
+            return it.contact
+        }
+        Perf.event("contacts.cache", status = "miss")
+        return perfAsync("contacts.load", { if (it == null) 0 else 1 }) {
+            perfDispatch("contacts.dispatch_wait", avatarReads) { loadContact(address) }
+        }
     }
 
     private fun canReadContacts(): Boolean =
@@ -175,7 +186,7 @@ internal class SmsContacts(private val context: Context) {
                 val resolver = context.contentResolver
                 val photo = loadPhoto(entry.thumbnailUri) ?: loadPhoto(entry.photoUri?.takeIf { it != entry.thumbnailUri })
                     ?: entry.lookupUri?.let { uri ->
-                        decodeAvatar { Contacts.openContactPhotoInputStream(resolver, uri, true) }
+                        perfOperation("avatar.decode") { decodeAvatar { Contacts.openContactPhotoInputStream(resolver, uri, true) } }
                     }
                 val result = if (photo == null) entry.identity.copy(complete = true) else
                     SmsContactResult(SmsContact(entry.name.orEmpty(), photo, entry.lookupUri))
@@ -196,7 +207,9 @@ internal class SmsContacts(private val context: Context) {
     private fun loadPhoto(value: String?): Bitmap? {
         val uri = value?.let(Uri::parse)?.takeIf { it.scheme == "content" && it.authority == ContactsContract.AUTHORITY }
             ?: return null
-        return decodeAvatar { context.contentResolver.openInputStream(uri) }
+        return perfOperation("avatar.decode", { if (it == null) 0 else 1 }) {
+            decodeAvatar { context.contentResolver.openInputStream(uri) }
+        }
     }
 
     private fun decodeAvatar(open: () -> InputStream?): Bitmap? = try {
@@ -265,7 +278,10 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    private fun queryContact(number: String): ContactDetails? {
+    private fun queryContact(number: String): ContactDetails? =
+        perfOperation("contacts.query", { if (it == null) 0 else 1 }) { readContact(number) }
+
+    private fun readContact(number: String): ContactDetails? {
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         val resolver = context.contentResolver
         val results = try {

@@ -120,6 +120,9 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
+import org.persiansms.app.BuildConfig
+import org.persiansms.app.diagnostics.performance.PerfList
+import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.AdaptiveSpamState
@@ -416,6 +419,13 @@ private fun ConversationList(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
+    if (BuildConfig.DEBUG) {
+        val name = if (spam) "archive" else "inbox"
+        PerfList(
+            if (query.isBlank()) name else name + "_search", listState, conversations,
+            state.access.read && !waitingForSearch && !conversations.isLoadingFirstPage(), SmsConversation::listId,
+        )
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
         keyboard?.hide()
@@ -825,7 +835,7 @@ private fun InboxToolbar(
         }
     }
     val sizeMotion = Modifier.animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard))
-    Column(Modifier.fillMaxWidth().then(toolbarBackground).then(if (spam) Modifier else sizeMotion)) {
+    Column(Modifier.perfUi("sticky_controls").fillMaxWidth().then(toolbarBackground).then(if (spam) Modifier else sizeMotion)) {
         if (!spam) {
             Spacer(Modifier.height(Space.medium))
         }
@@ -1117,7 +1127,7 @@ private fun SpamMessageListRow(
     val bubble = conversationBubbleColors(ConversationStyle(), incoming = true)
     var menuOpen by remember(message.id) { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
+        Modifier.perfUi("archive_message").fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
             .combinedClickable(
                 onClickLabel = stringResource(R.string.sms_spam_open_conversation),
                 onLongClickLabel = stringResource(R.string.sms_message_actions),
@@ -1244,7 +1254,7 @@ private fun ConversationRow(
     }
     val divider = !spam && !endsSection
     Layout(
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.perfUi("conversation_row").fillMaxWidth()
             .padding(top = if (sectionGap && !spam) Space.medium else 0.dp, bottom = if (spam) Space.small else 0.dp)
             .clip(shape)
             .drawBehind { drawRect(container.value) }
@@ -1310,7 +1320,7 @@ private fun ConversationRow(
                         horizontalArrangement = Arrangement.spacedBy(Space.small),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val previewModifier = Modifier.weight(1f)
+                        val previewModifier = Modifier.weight(1f).perfUi("conversation_preview", row.body.length)
                         val previewStyle = typography.bodyMedium.copy(
                             fontSize = 14.sp, lineHeight = 22.sp,
                             fontWeight = if (spam) FontWeight.Normal else FontWeight.Light,
