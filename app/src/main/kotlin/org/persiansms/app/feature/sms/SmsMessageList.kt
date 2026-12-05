@@ -285,8 +285,7 @@ private fun ConversationHistory(
     val dateDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr
     val headerStyle = remember(dateTextStyle, dateDirection) { dateTextStyle.copy(textDirection = dateDirection) }
     val clipboard = rememberMessageClipboard()
-    val clockFormatter = rememberMessageClock()
-    val timeLabels = remember(clockFormatter) { LruCache<Long, String>(96) }
+    val timeLabel = rememberMessageTimeLabel()
     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
     val textScale = visual.textScale ?: defaultTextScale
     val incomingColors = conversationBubbleColors(visual, incoming = true)
@@ -324,11 +323,7 @@ private fun ConversationHistory(
                     smsJulianDay(calendar, days, message.date) != smsJulianDay(calendar, days, older)
                 }
             val received = message.delivery == SmsDelivery.Received
-            val time = remember(message.date, timeLabels) {
-                timeLabels[message.date] ?: clockFormatter.format(Date(message.date)).also {
-                    timeLabels.put(message.date, it)
-                }
-            }
+            val time = remember(message.date, timeLabel) { timeLabel(message.date) }
             Column(
                 Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
             ) {

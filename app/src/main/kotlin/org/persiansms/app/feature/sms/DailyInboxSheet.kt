@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
-import java.util.Date
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.design.EmptyState
@@ -65,7 +64,7 @@ internal fun DailyInboxSheet(
     val messages = pages.collectAsLazyPagingItems()
     val page = messages.itemSnapshotList
     val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::id) }
-    val clock = rememberMessageClock()
+    val timeLabel = rememberMessageTimeLabel()
     val summary = state.dailyInbox
     val colors = MaterialTheme.colorScheme
     val spam = section == DailyInboxSection.Spam
@@ -121,7 +120,7 @@ internal fun DailyInboxSheet(
                                 SmsAvatar(contact, size = 36.dp)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                                     SmsIdentity(contact, message.address)
-                                    Text(clock.format(Date(message.date)), color = colors.onSurfaceVariant,
+                                    Text(remember(message.date, timeLabel) { timeLabel(message.date) }, color = colors.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelMedium)
                                 }
                                 Icon(

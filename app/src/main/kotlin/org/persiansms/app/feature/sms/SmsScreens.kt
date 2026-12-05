@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -456,7 +455,7 @@ private fun ConversationList(
             val state = current.value
             InboxListState(
                 state.access.read, state.access.contacts, state.access.canSend, state.access.held, state.contactRevision,
-                state.inboxSelection, state.inboxPreferences?.muted.orEmpty(), state.inboxBlocked,
+                state.inboxSelection.isNotEmpty(), state.inboxPreferences?.muted.orEmpty(), state.inboxBlocked,
                 !state.threadActionRunning, !state.inboxActionRunning, state.inboxFolder.takeUnless { spam }, state.inboxFilters,
             )
         }
@@ -477,7 +476,10 @@ private fun ConversationList(
         searchOpen = false
         onAction(SmsAction.Search(""))
     }
-    val selecting = rows.selection.isNotEmpty()
+    val selecting = rows.selecting
+    val inboxSelection by remember(current) {
+        derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) { current.value.inboxSelection }
+    }
     val access by remember(current) { derivedStateOf { current.value.access } }
     val dailyCounts by remember(current) { derivedStateOf { current.value.dailyInbox?.counts } }
     val controls by remember(current) {
@@ -517,7 +519,7 @@ private fun ConversationList(
     }
     val numberLocale = LocalAppLocale.current
     val badgeNumbers = remember(numberLocale) { NumberFormat.getIntegerInstance(numberLocale) }
-    val clock = rememberMessageClock()
+    val timeLabel = rememberMessageTimeLabel()
     val days = remember(calendar) { LruCache<Long, Int>(96) }
     val page = conversations.itemSnapshotList
     val visibleIndices = remember(page.items) {
@@ -525,7 +527,6 @@ private fun ConversationList(
         if (duplicates.isEmpty()) null else page.indices.filterNot(duplicates::contains)
     }
     val lastVisibleIndex = (visibleIndices?.size ?: page.size) - 1
-    val inboxSelection = rows.selection
     val mutedThreads = rows.muted
     val blockedThread = rows.blocked
     val contactsAllowed = rows.contacts
@@ -658,7 +659,6 @@ private fun ConversationList(
                         fadeOutSpec = fadeOut,
                     )
                     val message = conversation.latest
-                    val checked = message.threadId in inboxSelection
                     val contact = contactFor(
                         message.address, contacts, contactsAllowed, contactsRevision,
                         if (conversation.individual) 32.dp else if (spam) Space.extraLarge else 44.dp,
@@ -682,7 +682,7 @@ private fun ConversationList(
                                 )
                             }
                             SpamMessageListRow(
-                                message, contact, clock, textScale, textCache, restoreEnabled, onAction,
+                                message, contact, timeLabel, textScale, textCache, restoreEnabled, onAction,
                             )
                         }
                         return@items
@@ -704,7 +704,7 @@ private fun ConversationList(
                         endsSection = endsSection,
                         sectionGap = sectionGap,
                         selecting = selecting,
-                        checked = checked,
+                        checked = selecting && message.threadId in inboxSelection,
                         muted = message.threadId in mutedThreads,
                         blocked = blockedThread?.takeIf { it.first == message.threadId }?.second,
                         folder = conversation.folder.takeIf { it == folder },
@@ -761,7 +761,7 @@ private data class InboxListState(
     val canSend: Boolean,
     val role: Boolean,
     val contactRevision: Long,
-    val selection: Map<Long, InboxTarget>,
+    val selecting: Boolean,
     val muted: Set<Long>,
     val blocked: Pair<Long, Boolean>?,
     val restoreEnabled: Boolean,
@@ -947,60 +947,56 @@ private fun InboxToolbar(
         }
     }
     val sizeMotion = remember { Modifier.animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)) }
-    Column(Modifier.perfUi("sticky_controls").fillMaxWidth().then(toolbarBackground).then(if (spam) Modifier else sizeMotion)) {
-        if (!spam) {
-            Spacer(Modifier.height(Space.medium))
-        }
-        Column(
-            Modifier.fillMaxWidth().background(if (spam) colors.background else Color.Transparent)
-                .padding(bottom = Space.small),
-            verticalArrangement = Arrangement.spacedBy(if (spam) 0.dp else Space.small),
-        ) {
-            if (spam) {
-                SpamListControls(state, listState, searching, onSearch, {
-                    focusManager.clearFocus()
-                    onMenu()
-                }, onAction)
-            } else {
-                val dark = LocalAppDarkTheme.current
-                val tint = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow
-                val floatingSurface = Modifier.lightFloatingShadow { pinnedProgress?.value ?: 0f }
-                    .glassSurface(CircleShape, tint) { pinnedProgress?.value ?: 0f }
-                val openFolderDialog = {
-                    focusManager.clearFocus()
-                    creatingFolder = true
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = if (dark) 0.dp else Space.tiny),
-                    horizontalArrangement = Arrangement.spacedBy(Space.tiny),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InboxTabs(
-                        state, openFolderDialog, onAction, Modifier.weight(1f).then(floatingSurface),
-                        onRenameFolder = {
-                            focusManager.clearFocus()
-                            renamingFolder = it
-                        },
-                        onDeleteFolder = {
-                            focusManager.clearFocus()
-                            deletingFolder = it
-                        },
-                    )
-                    Surface(modifier = floatingSurface, shape = CircleShape, color = Color.Transparent) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { actions() }
-                    }
+    Column(
+        Modifier.perfUi("sticky_controls").fillMaxWidth().then(toolbarBackground)
+            .then(if (spam) Modifier.background(colors.background) else sizeMotion)
+            .padding(top = if (spam) 0.dp else Space.medium, bottom = Space.small),
+        verticalArrangement = Arrangement.spacedBy(if (spam) 0.dp else Space.small),
+    ) {
+        if (spam) {
+            SpamListControls(state, listState, searching, onSearch, {
+                focusManager.clearFocus()
+                onMenu()
+            }, onAction)
+        } else {
+            val dark = LocalAppDarkTheme.current
+            val tint = if (dark) colors.surfaceContainerHigh else colors.surfaceContainerLow
+            val floatingSurface = Modifier.lightFloatingShadow { pinnedProgress?.value ?: 0f }
+                .glassSurface(CircleShape, tint) { pinnedProgress?.value ?: 0f }
+            val openFolderDialog = {
+                focusManager.clearFocus()
+                creatingFolder = true
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = if (dark) 0.dp else Space.tiny),
+                horizontalArrangement = Arrangement.spacedBy(Space.tiny),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InboxTabs(
+                    state, openFolderDialog, onAction, Modifier.weight(1f).then(floatingSurface),
+                    onRenameFolder = {
+                        focusManager.clearFocus()
+                        renamingFolder = it
+                    },
+                    onDeleteFolder = {
+                        focusManager.clearFocus()
+                        deletingFolder = it
+                    },
+                )
+                Surface(modifier = floatingSurface, shape = CircleShape, color = Color.Transparent) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { actions() }
                 }
             }
-            if (spam || searching) {
-                Box(if (spam) sizeMotion else Modifier) {
-                    if (searching) {
-                        Box(Modifier.fillMaxWidth().padding(top = if (spam) Space.small else 0.dp).clip(CircleShape)) {
-                            MessageSearchField(query, onAction, autoFocus = focusSearch)
-                            InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
-                        }
+        }
+        if (spam || searching) {
+            Box(if (spam) sizeMotion else Modifier) {
+                if (searching) {
+                    Box(Modifier.fillMaxWidth().padding(top = if (spam) Space.small else 0.dp).clip(CircleShape)) {
+                        MessageSearchField(query, onAction, autoFocus = focusSearch)
+                        InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
@@ -1229,7 +1225,7 @@ private fun InboxTab(
 private fun SpamMessageListRow(
     message: SmsMessageRow,
     contact: SmsContact?,
-    clock: LocalizedDateFormat,
+    timeLabel: (Long) -> String,
     textScale: Float,
     textCache: SmsTextCache,
     restoreEnabled: Boolean,
@@ -1279,7 +1275,7 @@ private fun SpamMessageListRow(
                 )
             }
             Text(
-                remember(message.date, clock) { clock.format(Date(message.date)) },
+                remember(message.date, timeLabel) { timeLabel(message.date) },
                 modifier = Modifier.padding(horizontal = Space.tiny),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
@@ -1734,6 +1730,18 @@ internal fun rememberMessageClock(): LocalizedDateFormat {
     val context = LocalContext.current
     val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
     return rememberSmsDateFormatter(clock)
+}
+
+@Composable
+internal fun rememberMessageTimeLabel(): (Long) -> String {
+    val clock = rememberMessageClock()
+    return remember(clock) {
+        val labels = LruCache<Long, String>(96)
+        val format: (Long) -> String = { timestamp: Long ->
+            labels[timestamp] ?: clock.format(Date(timestamp)).also { labels.put(timestamp, it) }
+        }
+        format
+    }
 }
 
 @Composable
