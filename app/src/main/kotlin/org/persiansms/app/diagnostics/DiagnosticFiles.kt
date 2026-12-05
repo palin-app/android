@@ -22,8 +22,9 @@ internal class DiagnosticFiles(private val directory: File) {
                 val hour = event.timestamp.coerceAtMost(now) / segmentPeriod
                 hour to "\n${event.json()}".toByteArray(Charsets.UTF_8)
             }.toList()
-        prune(now, reserve = records.sumOf { it.second.size.toLong() })
-        val activeSegments = segments().distinctBy(Segment::hour).associateByTo(HashMap(), Segment::hour)
+        val retained = retainedSegments(now, reserve = records.sumOf { it.second.size.toLong() })
+        val activeSegments = HashMap<Long, Segment>()
+        for (segment in retained) activeSegments.putIfAbsent(segment.hour, segment)
         var stream: BufferedOutputStream? = null
         var current: Segment? = null
         var length = 0L
@@ -55,9 +56,8 @@ internal class DiagnosticFiles(private val directory: File) {
 
     fun <T> read(consume: (Sequence<DiagnosticEvent>) -> T): T {
         val now = System.currentTimeMillis()
-        prune(now)
         val cutoff = now - DIAGNOSTIC_RETENTION
-        val events = segments().asSequence().flatMap { segment ->
+        val events = retainedSegments(now).asSequence().flatMap { segment ->
             segment.file.readLines().asReversed().asSequence().mapNotNull(DiagnosticEvent::decode)
         }.filter { it.timestamp >= cutoff }
         return consume(events)
@@ -65,14 +65,22 @@ internal class DiagnosticFiles(private val directory: File) {
 
     fun clear() = segments().forEach { check(it.file.delete() || !it.file.exists()) }
 
-    fun prune(now: Long, reserve: Long = 0L) {
+    fun prune(now: Long) {
+        retainedSegments(now)
+    }
+
+    private fun retainedSegments(now: Long, reserve: Long = 0L): List<Segment> {
         val cutoff = now - DIAGNOSTIC_RETENTION
         var total = 0L
-        for (segment in segments()) {
-            total += segment.file.length()
-            if (segment.hour * segmentPeriod < cutoff || total + reserve > logBytes) {
-                total -= segment.file.length()
-                check(segment.file.delete() || !segment.file.exists())
+        return buildList {
+            for (segment in segments()) {
+                val length = segment.file.length()
+                if (segment.hour * segmentPeriod < cutoff || total + length + reserve > logBytes) {
+                    check(segment.file.delete() || !segment.file.exists())
+                } else {
+                    total += length
+                    add(segment)
+                }
             }
         }
     }

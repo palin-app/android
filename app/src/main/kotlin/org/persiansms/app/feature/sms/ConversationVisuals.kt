@@ -140,29 +140,43 @@ internal fun ConversationWallpaper(
             }
         }
         val image = bitmap
-        if (image != null) Box(modifier.wallpaperDraw(image, visual))
+        if (image != null) {
+            val brightness = remember(visual.brightness) {
+                ColorFilter.colorMatrix(ColorMatrix().apply {
+                    setToScale(visual.brightness, visual.brightness, visual.brightness, 1f)
+                })
+            }
+            val drawing = remember(image, visual.zoom, visual.cropX, visual.cropY, visual.dim, brightness) {
+                Modifier.wallpaperDraw(image, visual.zoom, visual.cropX, visual.cropY, visual.dim, brightness)
+            }
+            Box(modifier.then(drawing))
+        }
     }
 }
 
-private fun Modifier.wallpaperDraw(image: ImageBitmap, visual: ConversationStyle): Modifier = drawWithCache {
+private fun Modifier.wallpaperDraw(
+    image: ImageBitmap,
+    zoom: Float,
+    cropX: Float,
+    cropY: Float,
+    dim: Float,
+    brightness: ColorFilter,
+): Modifier = drawWithCache {
     val canvasWidth = size.width.roundToInt()
     val canvasHeight = size.height.roundToInt()
     val dst = IntSize(canvasWidth, canvasHeight)
-    val scale = maxOf(size.width / image.width, size.height / image.height).coerceAtLeast(0.001f) * visual.zoom
+    val scale = maxOf(size.width / image.width, size.height / image.height).coerceAtLeast(0.001f) * zoom
     val width = (size.width / scale).roundToInt().coerceIn(1, image.width)
     val height = (size.height / scale).roundToInt().coerceIn(1, image.height)
     val crop = IntOffset(
-        ((image.width - width) * (visual.cropX + 1f) / 2f).roundToInt(),
-        ((image.height - height) * (visual.cropY + 1f) / 2f).roundToInt(),
+        ((image.width - width) * (cropX + 1f) / 2f).roundToInt(),
+        ((image.height - height) * (cropY + 1f) / 2f).roundToInt(),
     )
     val source = IntSize(width, height)
-    val brightness = ColorFilter.colorMatrix(ColorMatrix().apply {
-        setToScale(visual.brightness, visual.brightness, visual.brightness, 1f)
-    })
     onDrawBehind {
         if (canvasWidth > 0 && canvasHeight > 0) {
             drawImage(image, crop, source, dstSize = dst, colorFilter = brightness, filterQuality = FilterQuality.Medium)
-            if (visual.dim > 0f) drawRect(Color.Black.copy(alpha = visual.dim))
+            if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
         }
     }
 }

@@ -268,8 +268,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshNotifications() {
-        lifecycleScope.launch(Dispatchers.IO) {
+    private suspend fun refreshNotifications() {
+        withContext(Dispatchers.IO) {
             try {
                 services.notifications.reconcile(refresh = true)
             } catch (error: Exception) {

@@ -36,6 +36,7 @@ import java.io.InputStream
 internal data class SmsContact(val name: String, val photo: Bitmap?, val lookupUri: Uri?)
 
 internal class SmsContacts(private val context: Context) {
+    private val avatarReads = Dispatchers.IO.limitedParallelism(2)
     private val details = LruCache<String, ContactDetails>(192)
     private val missingContact = ContactDetails()
     private val avatars = object : LruCache<String, SmsContact>(4096) {
@@ -142,7 +143,7 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    suspend fun find(address: String): SmsContact? = withContext(Dispatchers.IO) {
+    suspend fun find(address: String): SmsContact? = withContext(avatarReads) {
         if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return@withContext null
         }
@@ -185,7 +186,15 @@ internal class SmsContacts(private val context: Context) {
             var sample = 1
             while (largest / sample / 2 >= AVATAR_SIZE) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            open()?.use { BitmapFactory.decodeStream(it, null, options)?.toCircularAvatar() }
+            open()?.use {
+                BitmapFactory.decodeStream(it, null, options)?.let { source ->
+                    try {
+                        source.toCircularAvatar()
+                    } finally {
+                        source.recycle()
+                    }
+                }
+            }
         }
     } catch (_: IOException) {
         null

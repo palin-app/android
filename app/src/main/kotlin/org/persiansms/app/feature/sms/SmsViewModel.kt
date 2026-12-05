@@ -105,6 +105,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val foreground = MutableStateFlow(false)
     private val foregroundSurface = MutableStateFlow(SmsSurface.Other)
     private var pendingRecovery: Job? = null
+    private var notificationStatusLoad: Job? = null
     private var simLoad: Job? = null
     private var blockStatusLoad: Job? = null
     private var inboxBlockLoad: Job? = null
@@ -287,6 +288,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             (state.value.route as? SmsRoute.Thread)?.takeUnless { it.spam }?.let { saveDraft(it.id, immediate = true) }
             simLoad?.cancel()
             simLoad = null
+            notificationStatusLoad?.cancel()
         }
     }
 
@@ -319,12 +321,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 threadSelectionMode = current.threadSelectionMode && access.read,
                 selectedMessageIds = current.selectedMessageIds.takeIf { access.read }.orEmpty(),
                 threadDeleteConfirm = current.threadDeleteConfirm && access.read && access.held,
-                notificationsEnabled = services.notifications.enabled(),
                 threadReplyAllowed = current.threadReplyAllowed.takeIf { access.read },
                 threadIncomingSubscriptionId = current.threadIncomingSubscriptionId.takeIf { access.read },
                 threadBlocked = current.threadBlocked.takeIf { access.held },
                 sendSimOptions = if (access.canSend && access.sims) current.sendSimOptions else emptyList(),
             )
+        }
+        notificationStatusLoad?.cancel()
+        notificationStatusLoad = viewModelScope.launch {
+            val enabled = withContext(Dispatchers.IO) { services.notifications.enabled() }
+            mutableState.update { it.copy(notificationsEnabled = enabled) }
         }
         if (old.held && !access.held) alert(R.string.sms_role_lost)
         observeSims(access.sims)

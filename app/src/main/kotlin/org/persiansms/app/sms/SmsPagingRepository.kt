@@ -52,7 +52,7 @@ internal class SmsPagingRepository(
         spam: Boolean,
         sendRefreshes: Flow<Unit>,
     ) =
-        seekPages(merge(changes, sendRefreshes).debounce(220), initialKey) {
+        seekPages(merge(changes, sendRefreshes).debounce(220), initialKey, config = THREAD_PAGING) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
@@ -163,13 +163,20 @@ internal class SmsPagingRepository(
         var cursor = boundary
         var include = inclusive
         val result = ArrayList<SmsMessageRow>(limit)
+        val threadIds = listOf(threadId)
         val windowSize = if (search.isEmpty) limit else PROVIDER_BATCH
         while (result.size < limit) {
-            val (rows, scoped) = messageBatch(cursor, newer, include, windowSize, spam, threadIds = listOf(threadId))
-            val visible = search.filter(scoped)
-            result += visible.take(limit - result.size)
+            val rows = provider.messageWindow(cursor, newer, include, windowSize, threadIds = threadIds)
+            val matches = search.filter(rows)
+            if (matches.isNotEmpty()) {
+                val scoped = classificationLock.withLock { scopedMessages(matches, spam) }
+                for (row in scoped) {
+                    if (result.size == limit) break
+                    result.add(row)
+                }
+            }
             if (rows.size < windowSize) break
-            cursor = rows.last()
+            cursor = rows.last().key
             include = false
         }
         return result
@@ -481,6 +488,13 @@ internal class SmsPagingRepository(
     private companion object {
         const val PROVIDER_BATCH = 96
         const val INBOX_SEARCH_BATCH = 192
+        val THREAD_PAGING = PagingConfig(
+            pageSize = smsPagingConfig.pageSize,
+            prefetchDistance = smsPagingConfig.prefetchDistance,
+            initialLoadSize = smsPagingConfig.pageSize,
+            maxSize = smsPagingConfig.maxSize,
+            enablePlaceholders = false,
+        )
         val SEARCH_PAGING = PagingConfig(pageSize = 24, prefetchDistance = 4, initialLoadSize = 24, maxSize = 180, enablePlaceholders = false)
     }
 }

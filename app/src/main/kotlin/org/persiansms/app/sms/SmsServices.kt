@@ -95,7 +95,7 @@ internal class SmsServices private constructor(context: Context) {
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val observedAccess = MutableStateFlow(access.snapshot())
+    private val observedAccess = MutableStateFlow<SmsAccess?>(null)
     private val inboxDays = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -113,6 +113,9 @@ internal class SmsServices private constructor(context: Context) {
 
     init {
         background.launch {
+            if (observedAccess.value == null) observedAccess.compareAndSet(null, access.snapshot())
+        }
+        background.launch {
             try {
                 wallpapers.prune(settings)
             } catch (error: Exception) {
@@ -121,7 +124,7 @@ internal class SmsServices private constructor(context: Context) {
         }
         adaptiveSpam.schedule()
         background.launch {
-            observedAccess.map { it.read && it.contacts }.distinctUntilChanged().flatMapLatest { enabled ->
+            observedAccess.filterNotNull().map { it.read && it.contacts }.distinctUntilChanged().flatMapLatest { enabled ->
                 if (enabled) {
                     contacts.changes()
                         .onEach { contacts.invalidate() }
@@ -139,7 +142,7 @@ internal class SmsServices private constructor(context: Context) {
         }
         background.launch {
             var contactRevision = contacts.revision.value
-            observedAccess.map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
+            observedAccess.filterNotNull().map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
                 if (readable) {
                     merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit })
                 } else flowOf(Unit)

@@ -330,9 +330,18 @@ private fun ConversationScrollDate(
     val fullDate = rememberSmsDateFormatter("yMMMd")
     val topMessageId by remember(listState) {
         derivedStateOf {
-            if (!listState.isScrollInProgress) null else listState.layoutInfo.visibleItemsInfo
-                .filter { it.key is Long }
-                .maxByOrNull { it.index }?.key as? Long
+            if (!listState.isScrollInProgress) null else {
+                var highestIndex = -1
+                var messageId: Long? = null
+                for (item in listState.layoutInfo.visibleItemsInfo) {
+                    val id = item.key as? Long ?: continue
+                    if (item.index > highestIndex) {
+                        highestIndex = item.index
+                        messageId = id
+                    }
+                }
+                messageId
+            }
         }
     }
     val id = topMessageId ?: return
