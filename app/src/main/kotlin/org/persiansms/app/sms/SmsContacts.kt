@@ -124,7 +124,11 @@ internal class SmsContacts(private val context: Context) {
 
     fun nameForSearch(address: String): String? {
         val version = revision.value
-        return (lookup(lookupKey(address), version) as? Lookup.Found)?.details?.name
+        val key = lookupKey(address)
+        val cached = cachedLookup(key, version)
+        recordCacheHit(cached != Lookup.NotCached)
+        val result = if (cached == Lookup.NotCached) lookup(key, version) else cached
+        return (result as? Lookup.Found)?.details?.name
             ?.takeIf { version == revision.value && canReadContacts() }
     }
 
@@ -169,7 +173,9 @@ internal class SmsContacts(private val context: Context) {
 
     fun cached(key: String, pixels: Int, version: Long): SmsContactResult? {
         if (version != revision.value || permission == false) return null
-        val result = when (val entry = cachedLookup(key, version)) {
+        val entry = cachedLookup(key, version)
+        recordCacheHit(entry != Lookup.NotCached)
+        val result = when (entry) {
             Lookup.NotCached -> null
             Lookup.NotFound -> absent
             is Lookup.Found -> avatars[entry.details.avatarKey(key, pixels)] ?: entry.details.identity
@@ -283,9 +289,12 @@ internal class SmsContacts(private val context: Context) {
         return avatar
     }
 
+    private fun recordCacheHit(hit: Boolean) {
+        if (Perf.isEnabled()) Perf.event("contacts.cache", status = if (hit) "hit" else "miss")
+    }
+
     private fun cachedLookup(key: String, version: Long): Lookup {
         val entry = if (version == revision.value && permission != false) details[key] else null
-        Perf.event("contacts.cache", status = if (entry == null) "miss" else "hit")
         return if (version == revision.value) entry ?: Lookup.NotCached else Lookup.NotCached
     }
 
@@ -297,7 +306,9 @@ internal class SmsContacts(private val context: Context) {
             if (version != revision.value) return Lookup.NotCached
             details[key]?.let { return it }
             val contact = try {
-                queryContact(key)?.let { Lookup.Found(it) } ?: Lookup.NotFound
+                val contact = queryContact(key)
+                    ?: smsSearchNumber(key)?.takeIf { it != key }?.let(::queryContact)
+                contact?.let { Lookup.Found(it) } ?: Lookup.NotFound
             } catch (_: IOException) {
                 return Lookup.NotCached
             } catch (_: SecurityException) {

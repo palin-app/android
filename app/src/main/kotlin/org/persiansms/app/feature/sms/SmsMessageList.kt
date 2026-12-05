@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.diagnostics.performance.PerfList
+import org.persiansms.app.diagnostics.performance.perfRecordingEnabled
 import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
@@ -139,7 +140,7 @@ internal fun MessageList(
     val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
-    if (BuildConfig.DEBUG) {
+    if (BuildConfig.DEBUG && perfRecordingEnabled()) {
         val name = if (thread.spam) "archive_thread" else "thread"
         PerfList(
             if (state.threadQuery.isBlank()) name else name + "_search", listState, messages,

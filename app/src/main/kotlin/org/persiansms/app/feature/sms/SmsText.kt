@@ -66,7 +66,7 @@ internal class SmsTextCache {
     fun preview(body: String): String {
         val source = body.take(1024)
         val cached = previews[source]
-        Perf.event("preview.cache", source.length, if (cached == null) "miss" else "hit")
+        if (Perf.isEnabled()) Perf.event("preview.cache", source.length, if (cached == null) "miss" else "hit")
         return cached ?: perfOperation("preview.normalize") {
             normalizeSmsPreview(source).also { previews.put(source, it) }
         }
@@ -87,7 +87,7 @@ internal class SmsTextCache {
 
     private fun annotated(key: SmsTextKey): AnnotatedString {
         val cached = annotated[key]
-        Perf.event("text.cache", key.body.length, if (cached == null) "miss" else "hit")
+        if (Perf.isEnabled()) Perf.event("text.cache", key.body.length, if (cached == null) "miss" else "hit")
         return cached ?: perfOperation("text.prepare") {
             buildAnnotatedString {
                 append(key.body)

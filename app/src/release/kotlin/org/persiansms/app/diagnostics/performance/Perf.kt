@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 internal object Perf {
+    inline fun isEnabled(): Boolean = false
     inline fun attach(activity: Activity) = Unit
     inline fun detach(activity: Activity) = Unit
     inline fun input() = Unit
@@ -25,5 +26,8 @@ internal suspend inline fun <T> perfDispatch(name: String, dispatcher: Coroutine
 internal inline fun PerfContent(content: @Composable () -> Unit) = content()
 
 @Composable
-internal inline fun Modifier.perfUi(name: String, count: Int? = null): Modifier = this
+internal inline fun perfRecordingEnabled(): Boolean = false
+
+@Composable
+internal inline fun Modifier.perfUi(name: String, count: Int = -1): Modifier = this
 

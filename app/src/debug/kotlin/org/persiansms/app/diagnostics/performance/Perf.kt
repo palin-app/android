@@ -17,6 +17,7 @@ import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 
 internal object Perf {
+    fun isEnabled(): Boolean = PerformanceRecorder.enabled
     val recording get() = PerformanceRecorder.runningMode
     val parents = ThreadLocal<Long>()
 
@@ -88,11 +89,14 @@ internal fun PerfContent(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun Modifier.perfUi(name: String, count: Int? = null): Modifier {
+internal fun perfRecordingEnabled(): Boolean = LocalPerfRecording.current != null
+
+@Composable
+internal fun Modifier.perfUi(name: String, count: Int = -1): Modifier {
     val mode = LocalPerfRecording.current ?: return this
     val labels = remember(name) { PerfComponentLabels(name) }
     SideEffect {
-        if (mode == PerfMode.Detailed) Perf.event(labels.compose, count)
+        if (mode == PerfMode.Detailed) Perf.event(labels.compose, count.takeIf { it >= 0 })
         else PerformanceRecorder.component(labels.compose)
     }
     return layout { measurable, constraints ->

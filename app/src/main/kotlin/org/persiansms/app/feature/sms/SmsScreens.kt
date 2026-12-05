@@ -130,6 +130,7 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.diagnostics.performance.PerfList
+import org.persiansms.app.diagnostics.performance.perfRecordingEnabled
 import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.InboxFilters
@@ -446,7 +447,7 @@ private fun ConversationList(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
-    if (BuildConfig.DEBUG) {
+    if (BuildConfig.DEBUG && perfRecordingEnabled()) {
         val name = if (spam) "archive" else "inbox"
         PerfList(
             if (query.isBlank()) name else name + "_search", listState, conversations,
