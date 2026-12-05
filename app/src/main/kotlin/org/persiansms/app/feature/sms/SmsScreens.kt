@@ -137,6 +137,7 @@ import org.persiansms.app.design.lightFloatingShadow
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.design.glassSurface
+import org.persiansms.app.design.vazirmatn
 import org.persiansms.app.design.pressFeedback
 import org.persiansms.app.sms.DailyInboxCounts
 import org.persiansms.app.sms.SmsContact
@@ -1194,7 +1195,8 @@ private fun ConversationRow(
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val preview = smsText(row.body, textCache, preview = true)
+    val previewUsesVazirmatn = typography.bodyMedium.fontFamily == vazirmatn
+    val preview = smsText(row.body, textCache, preview = true, previewNeedsArabicFont = !previewUsesVazirmatn)
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = if (spam) MaterialTheme.shapes.large
@@ -1271,18 +1273,23 @@ private fun ConversationRow(
                         horizontalArrangement = Arrangement.spacedBy(Space.small),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            preview,
-                            modifier = Modifier.weight(1f),
-                            style = typography.bodyMedium.copy(
-                                fontSize = 14.sp, lineHeight = 22.sp,
-                                fontWeight = if (spam) FontWeight.Normal else FontWeight.Light,
-                            ),
-                            color = colors.onSurfaceVariant,
-                            textAlign = if (rtl) TextAlign.Right else TextAlign.Left,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        val previewModifier = Modifier.weight(1f)
+                        val previewStyle = typography.bodyMedium.copy(
+                            fontSize = 14.sp, lineHeight = 22.sp,
+                            fontWeight = if (spam) FontWeight.Normal else FontWeight.Light,
                         )
+                        val previewAlignment = if (rtl) TextAlign.Right else TextAlign.Left
+                        if (previewUsesVazirmatn) {
+                            Text(
+                                preview.text, previewModifier, color = colors.onSurfaceVariant, style = previewStyle,
+                                textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                preview, previewModifier, color = colors.onSurfaceVariant, style = previewStyle,
+                                textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         if (conversation.unread > 0 || conversation.pinned) {
                             Column(
                                 modifier = Modifier.align(

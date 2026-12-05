@@ -34,7 +34,13 @@ private fun AnnotatedString.Builder.appendMessageText(text: String) {
     }
 }
 
-internal data class SmsTextKey(val body: String, val preview: Boolean, val linkColor: Color, val activeLinks: Boolean)
+internal data class SmsTextKey(
+    val body: String,
+    val preview: Boolean,
+    val linkColor: Color,
+    val activeLinks: Boolean,
+    val previewNeedsArabicFont: Boolean,
+)
 
 internal class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
     override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
@@ -47,10 +53,11 @@ internal fun smsText(
     preview: Boolean = false,
     linkColor: Color = Color.Unspecified,
     activeLinks: Boolean = true,
+    previewNeedsArabicFont: Boolean = true,
 ): AnnotatedString {
     val displayBody = remember(body, preview) { if (preview) body.take(1024) else body }
-    val textKey = remember(displayBody, preview, linkColor, activeLinks) {
-        SmsTextKey(displayBody, preview, linkColor, activeLinks)
+    val textKey = remember(displayBody, preview, linkColor, activeLinks, previewNeedsArabicFont) {
+        SmsTextKey(displayBody, preview, linkColor, activeLinks, previewNeedsArabicFont)
     }
     val cached = remember(cache, textKey) { cache[textKey] }
     if (cached != null) return cached
@@ -60,7 +67,8 @@ internal fun smsText(
             value = cache[textKey] ?: withContext(Dispatchers.Default) {
                 buildAnnotatedString {
                     if (preview) {
-                        appendMessageText(previewWhitespace.replace(displayBody, " ").trim())
+                        val text = previewWhitespace.replace(displayBody, " ").trim()
+                        if (previewNeedsArabicFont) appendMessageText(text) else append(text)
                     } else {
                         appendMessageText(body)
                         var start = 0

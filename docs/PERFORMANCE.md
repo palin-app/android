@@ -6,6 +6,8 @@ The [before/after comparison](PERFORMANCE_COMPARISON.md) is the baseline for Pha
 
 The [Phase 3 controlled replay](PERFORMANCE_PHASE3.md) compares the Phase 1 and Phase 2 builds on the same handset. Repeat transitions across builds before assigning a regression to a code change. Sample Graphics PSS before opening a surface, during the transition, and after closing it so retained buffers from earlier surfaces are visible in the comparison.
 
+The [Phase 4 subtree audit](PERFORMANCE_PHASE4.md) maps Compose work to individual UI components. Keep diagnostic probes in an isolated build and use uninstrumented captures to compare frame times.
+
 ## Scheduling and storage
 
 - Process one bounded history page at a time. Use 32 rows on constrained devices with a visible window, 64 rows on other visible, power-limited, or constrained devices, and up to 128 otherwise. Keep the chosen limit through validation. Leave a CPU core available where possible and cap the background pool at four workers, or two on low-RAM devices and devices with four or fewer available CPUs. Use one worker during recent input, battery saver, supported moderate thermal warnings, or while a window is visible on a constrained device. Allow at most two workers in an idle visible window. Check incoming SMS and the interactive worker budget between messages.
@@ -19,6 +21,7 @@ The [Phase 3 controlled replay](PERFORMANCE_PHASE3.md) compares the Phase 1 and 
 - Compose Settings groups as they approach the viewport. Keep keyboard insets and navigation offsets in layout, and preserve the existing transition effects. Pass row-specific state to list items and keep their stable keys, content types, and page-boundary behavior.
 - Keep conversation first load to one page and retain the same refresh anchors, prefetch distance, and retained-page limit. Read viewport-derived state in the smallest scope that needs it. Scan existing visible items directly when only one item is needed.
 - Bound display caches, and key formatted data by its locale and formatting context. Reuse prepared text and contact data while preserving permission checks and revision invalidation. Keep provider queries, image decoding, and text preparation off the main thread.
+- Use plain text layout for conversation previews when the base typography already supplies the required font. Include preview styling in the text cache key so locale and theme changes use the correct representation.
 - Use the first eligible descending inbox window to resolve conversation heads. Keep the ordered lookup for subsequent windows and other sort directions. Use narrow initial reply queries and broaden the window only when the leading messages are archived. Keep search cancellable and preserve Persian matching, sort order, and routing scope. In conversation searches, match within bounded provider windows before acquiring the routing lock and joining matching rows with Room. Skip Room lookups for empty match batches and advance by the last provider row.
 
 ## Memory evidence
