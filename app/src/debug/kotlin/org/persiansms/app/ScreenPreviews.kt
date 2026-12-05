@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.paging.PagingData
@@ -20,6 +21,7 @@ import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.design.Space
 import org.persiansms.app.feature.sms.SmsInboxScreen
+import org.persiansms.app.feature.sms.SmsTextCache
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.sms.SmsAccess
@@ -53,6 +55,7 @@ private fun SpamDarkPreview() {
             SmsInboxScreen(
                 state = SmsUiState(),
                 contacts = null,
+                textCache = remember { SmsTextCache() },
                 inboxPages = flowOf(PagingData.empty()),
                 threadPages = flowOf(PagingData.empty()),
                 onOpenSettings = {},
