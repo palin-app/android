@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -184,14 +185,14 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         searchDelay: Long = 250,
         retainInactive: Boolean = true,
         load: (O) -> Flow<PagingData<T>>,
-    ) = state.map { it.access.read }.distinctUntilChanged().flatMapLatest { read ->
-        if (!read) flowOf(null)
+    ): StateFlow<SmsPagingPresentation<T>?> = state.map { it.access.read }.distinctUntilChanged().flatMapLatest { read ->
+        if (!read) flowOf<SmsPagingPresentation<T>?>(null)
         else {
             val requests = state.map { snapshot -> options(snapshot)?.let { it to snapshot.readAccessGeneration } }
             val activeRequests = if (retainInactive) requests.filter { it != null } else requests
             activeRequests.distinctUntilChanged().flatMapLatest { requested ->
                 if (requested == null) flowOf(null)
-                else flow {
+                else flow<SmsPagingPresentation<T>> {
                     coroutineScope {
                         val (request, accessGeneration) = requested
                         val pages = flow {
