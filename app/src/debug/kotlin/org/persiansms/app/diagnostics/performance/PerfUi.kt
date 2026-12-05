@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -15,12 +16,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun PerfScreen(name: String) {
-    LaunchedEffect(name) { Perf.screen(name) }
+    SideEffect { Perf.screen(name) }
 }
 
 @Composable
 internal fun PerfSurface(name: String, visible: Boolean = true) {
-    if (!LocalPerfRecording.current || !visible) return
+    if (LocalPerfRecording.current == null || !visible) return
     DisposableEffect(name) {
         val span = PerformanceRecorder.begin(name, null)
         onDispose { span?.finish("closed") }
@@ -29,7 +30,7 @@ internal fun PerfSurface(name: String, visible: Boolean = true) {
 
 @Composable
 internal fun PerfAnimation(name: String, idle: () -> Boolean) {
-    if (!LocalPerfRecording.current) return
+    if (LocalPerfRecording.current == null) return
     val current by rememberUpdatedState(idle)
     LaunchedEffect(name) {
         var span: PerformanceRecorder.Span? = null
@@ -56,7 +57,7 @@ internal fun <T : Any> PerfList(
     ready: Boolean,
     key: (T) -> Long,
 ) {
-    if (!LocalPerfRecording.current) return
+    val mode = LocalPerfRecording.current ?: return
     val rowKey by rememberUpdatedState(key)
     LaunchedEffect(name, ready) {
         if (ready) Perf.event("$name.content_ready", items.itemCount)
@@ -71,7 +72,7 @@ internal fun <T : Any> PerfList(
     LaunchedEffect(name, items) {
         snapshotFlow { items.itemSnapshotList }.collect { Perf.event("$name.items_available", it.items.size) }
     }
-    LaunchedEffect(name, list, items) {
+    LaunchedEffect(name, list, items, mode) {
         var interaction = 0L
         var dragging = false
         var dragSeen = false
@@ -83,8 +84,12 @@ internal fun <T : Any> PerfList(
                     is DragInteraction.Start -> {
                         dragging = true
                         dragSeen = true
+                        if (interaction != 0L) PerformanceRecorder.scroll(name, interaction, "drag")
                     }
-                    is DragInteraction.Stop, is DragInteraction.Cancel -> dragging = false
+                    is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                        dragging = false
+                        if (interaction != 0L) PerformanceRecorder.scroll(name, interaction, "fling")
+                    }
                     else -> Unit
                 }
             }
@@ -106,6 +111,7 @@ internal fun <T : Any> PerfList(
             }
         }
         try {
+            if (mode == PerfMode.Lightweight) kotlinx.coroutines.awaitCancellation()
             var previousAt = perfNow()
             var previousIndex = list.firstVisibleItemIndex
             var previousOffset = list.firstVisibleItemScrollOffset

@@ -597,6 +597,8 @@
     <string name="perf_saved">ضبط عملکرد ذخیره شد.</string>
     <string name="perf_unavailable">—</string>
     <string name="perf_elapsed_frames">%1$s ثانیه · %2$s فریم</string>
-    <string name="perf_render_stats">%1$s فریم‌برثانیه · %2$s٪ خارج از بودجه فریم · پردازنده %3$s٪</string>
+    <string name="perf_render_stats">%1$s فریم‌برثانیه · پردازنده %2$s٪</string>
+    <string name="perf_frame_overruns">گذشته از مهلت اندروید %1$s٪ · گذشته از بودجه تخمینی %2$s٪</string>
+    <string name="perf_detailed">ضبط با جزئیات</string>
     <string name="perf_memory_stats">حافظه جاوا %1$s مبی‌بایت · حافظه بومی %2$s مبی‌بایت</string>
 </resources>

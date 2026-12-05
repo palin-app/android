@@ -7,6 +7,8 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -50,7 +52,7 @@ internal class SeekPagingSource<K : Any, T : Any>(
             is LoadParams.Append -> "paging.append"
             is LoadParams.Prepend -> "paging.prepend"
         } else ""
-        perfAsync(operation, { (it as? LoadResult.Page<K, T>)?.data?.size }) { readPage(params) }
+        perfAsync(operation, { (it as? LoadResult.Page<K, T>)?.data?.size }) { withContext(Dispatchers.IO) { readPage(params) } }
     } catch (error: Exception) {
         if (error is CancellationException) throw error
         if (invalid) LoadResult.Invalid() else LoadResult.Error(error)

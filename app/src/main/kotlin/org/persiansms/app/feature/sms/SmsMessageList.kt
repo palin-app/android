@@ -135,7 +135,6 @@ internal fun MessageList(
     BackHandler(searching && !state.threadSelectionMode, onBack = closeSearch)
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val page = messages.itemSnapshotList
-    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsMessageRow::id) }
     val messageCount = page.size
     val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
@@ -196,7 +195,7 @@ internal fun MessageList(
         ) {
             ConversationWallpaper(visual, Modifier.matchParentSize())
             when {
-                !state.access.read -> SmsAccessPanel(state, onAction)
+                !state.access.read -> SmsAccessPanel(state.access, onAction)
                 waitingForReply -> Unit
                 preview == null && (staleMessages || messageCount == 0 && messages.loadState.refresh is LoadState.Loading) -> Unit
                 preview == null && messageCount == 0 && messages.loadState.refresh is LoadState.Error -> ErrorRow(messages::retry)
@@ -226,101 +225,12 @@ internal fun MessageList(
                     }
                 }
                 else -> {
-                    val dateLocale = LocalAppDateLocale.current
-                    val rtlDate = dateLocale.language == AppLanguage.Persian.tag
-                    val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
-                    val days = remember(calendar) { LruCache<Long, Int>(96) }
-                    calendar.timeInMillis = System.currentTimeMillis()
-                    val currentYear = calendar.get(Calendar.YEAR)
-                    val dayWithoutYear = rememberSmsDateFormatter("MMMMEEEEd", "EEEE، d MMMM")
-                    val dayWithYear = rememberSmsDateFormatter("yMMMMEEEEd", "EEEE، d MMMM y")
-                    val clipboard = rememberMessageClipboard()
-                    val clockFormatter = rememberMessageClock()
-                    val timeLabels = remember(clockFormatter) { LruCache<Long, String>(96) }
-                    val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
-                    val textScale = visual.textScale ?: defaultTextScale
-                    val incomingColors = conversationBubbleColors(visual, incoming = true)
-                    val outgoingColors = conversationBubbleColors(visual, incoming = false)
-                    val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
-                    val endShape = remember(visual.radius) { messageBubbleShape(false, visual.radius) }
-                    val selectedIds = state.selectedMessageIds.takeIf { state.threadSelectionMode }
-                    val spamActionEnabled = !state.threadActionRunning
-                    val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
-                    if (preview == null && (target == null || positioned) && !state.threadSelectionMode) {
-                        ObserveVisibleMessages(thread.id, state.threadQuery, messages, listState, onAction)
-                    }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        reverseLayout = true,
-                        verticalArrangement = Arrangement.spacedBy(visual.spacing.dp, Alignment.Bottom),
-                        contentPadding = PaddingValues(
-                            start = visual.messageSideInset, end = visual.messageSideInset,
-                            top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
-                        ),
-                    ) {
-                        if (preview == null) pagingBoundary(messages, newer = true)
-                        items(
-                            if (preview != null) 1 else messageCount,
-                            key = { index ->
-                                if (preview == null && index in duplicates) "message-duplicate-$index"
-                                else (preview ?: page[index])?.id ?: "placeholder-$index"
-                            },
-                            contentType = { index -> (preview ?: page[index])?.delivery == SmsDelivery.Received },
-                        ) { index ->
-                            val message = preview ?: if (messages.itemSnapshotList === page) messages[index] else page[index]
-                            if (message == null || preview == null && index in duplicates) return@items
-                            val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
-                            val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
-                                remember(days, message.date, older) {
-                                    smsJulianDay(calendar, days, message.date) != smsJulianDay(calendar, days, older)
-                                }
-                            val received = message.delivery == SmsDelivery.Received
-                            val time = remember(message.date, timeLabels) {
-                                timeLabels[message.date] ?: clockFormatter.format(Date(message.date)).also {
-                                    timeLabels.put(message.date, it)
-                                }
-                            }
-                            Column(
-                                Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
-                            ) {
-                                if (startsDay) {
-                                    val date = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
-                                        calendar.timeInMillis = message.date
-                                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
-                                        formatter.format(Date(message.date))
-                                    }
-                                    Box(Modifier.fillMaxWidth().padding(vertical = Space.medium), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            date,
-                                            modifier = Modifier.then(metadataBackplate(backplate)).semantics { heading() },
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                textDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr,
-                                            ),
-                                            textAlign = TextAlign.Center,
-                                            color = footerColor,
-                                        )
-                                    }
-                                }
-                                MessageBubble(
-                                    message, thread.spam, onAction, clipboard, time, textCache,
-                                    alignToStart = received == incomingOnStart,
-                                    textScale = textScale,
-                                    bubble = if (received) incomingColors else outgoingColors,
-                                    shape = if (received == incomingOnStart) startShape else endShape,
-                                    stampColor = footerColor,
-                                    stampBackground = backplate,
-                                    selectedForAction = selectedIds?.contains(message.id),
-                                    spamActionEnabled = spamActionEnabled,
-                                )
-                            }
-                        }
-                        if (preview == null) {
-                            pagingBoundary(messages, newer = false)
-                        } else if (!staleMessages && messages.loadState.refresh is LoadState.Error) {
-                            item("opening-retry", "retry") { ErrorRow(messages::retry) }
-                        }
-                    }
+                    ConversationHistory(
+                        messages, listState, thread, state.threadQuery, preview, !staleMessages,
+                        target == null || positioned, showComposer, visual, defaultTextScale,
+                        state.selectedMessageIds.takeIf { state.threadSelectionMode }, !state.threadActionRunning,
+                        footerColor, backplate, textCache, onAction,
+                    )
                     if (preview == null && (target == null || positioned)) {
                         ConversationScrollDate(listState, messages, Modifier.align(Alignment.TopCenter))
                     }
@@ -332,6 +242,124 @@ internal fun MessageList(
                 state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true,
                 customColor = visual.composer?.let(::Color),
             )
+        }
+    }
+}
+
+@Composable
+private fun ConversationHistory(
+    messages: LazyPagingItems<SmsMessageRow>,
+    listState: LazyListState,
+    thread: SmsRoute.Thread,
+    query: String,
+    preview: SmsMessageRow?,
+    currentThread: Boolean,
+    historyPositioned: Boolean,
+    showComposer: Boolean,
+    visual: ConversationStyle,
+    defaultTextScale: Float,
+    selectedIds: Set<Long>?,
+    spamActionEnabled: Boolean,
+    footerColor: Color,
+    backplate: Color?,
+    textCache: SmsTextCache,
+    onAction: (SmsAction) -> Unit,
+) {
+    val page = messages.itemSnapshotList
+    val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::id) }
+    val messageCount = page.size
+    val dateLocale = LocalAppDateLocale.current
+    val rtlDate = dateLocale.language == AppLanguage.Persian.tag
+    val calendar = remember(dateLocale) { Calendar.getInstance(dateLocale) }
+    val days = remember(calendar) { LruCache<Long, Int>(96) }
+    calendar.timeInMillis = System.currentTimeMillis()
+    val currentYear = calendar.get(Calendar.YEAR)
+    val dayWithoutYear = rememberSmsDateFormatter("MMMMEEEEd", "EEEE، d MMMM")
+    val dayWithYear = rememberSmsDateFormatter("yMMMMEEEEd", "EEEE، d MMMM y")
+    val dateTextStyle = MaterialTheme.typography.labelMedium
+    val dateDirection = if (rtlDate) TextDirection.Rtl else TextDirection.Ltr
+    val headerStyle = remember(dateTextStyle, dateDirection) { dateTextStyle.copy(textDirection = dateDirection) }
+    val clipboard = rememberMessageClipboard()
+    val clockFormatter = rememberMessageClock()
+    val timeLabels = remember(clockFormatter) { LruCache<Long, String>(96) }
+    val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
+    val textScale = visual.textScale ?: defaultTextScale
+    val incomingColors = conversationBubbleColors(visual, incoming = true)
+    val outgoingColors = conversationBubbleColors(visual, incoming = false)
+    val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
+    val endShape = remember(visual.radius) { messageBubbleShape(false, visual.radius) }
+    val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
+    if (historyPositioned && preview == null && selectedIds == null) {
+        ObserveVisibleMessages(thread.id, query, messages, listState, onAction)
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        reverseLayout = true,
+        verticalArrangement = Arrangement.spacedBy(visual.spacing.dp, Alignment.Bottom),
+        contentPadding = PaddingValues(
+            start = visual.messageSideInset, end = visual.messageSideInset,
+            top = Space.small, bottom = if (showComposer) 20.dp else Space.small,
+        ),
+    ) {
+        if (preview == null) pagingBoundary(messages, newer = true)
+        items(
+            if (preview != null) 1 else messageCount,
+            key = { index ->
+                if (preview == null && index in duplicates) "message-duplicate-$index"
+                else (preview ?: page[index])?.id ?: "placeholder-$index"
+            },
+            contentType = { index -> (preview ?: page[index])?.delivery == SmsDelivery.Received },
+        ) { index ->
+            val message = preview ?: if (messages.itemSnapshotList === page) messages[index] else page[index]
+            if (message == null || preview == null && index in duplicates) return@items
+            val older = if (preview == null && index + 1 < messageCount) page[index + 1]?.date else null
+            val startsDay = if (older == null) preview != null || messages.loadState.append.endOfPaginationReached else
+                remember(days, message.date, older) {
+                    smsJulianDay(calendar, days, message.date) != smsJulianDay(calendar, days, older)
+                }
+            val received = message.delivery == SmsDelivery.Received
+            val time = remember(message.date, timeLabels) {
+                timeLabels[message.date] ?: clockFormatter.format(Date(message.date)).also {
+                    timeLabels.put(message.date, it)
+                }
+            }
+            Column(
+                Modifier.animateItem(fadeInSpec = revealSpec, placementSpec = null, fadeOutSpec = null),
+            ) {
+                if (startsDay) {
+                    val date = remember(message.date, currentYear, calendar, dayWithoutYear, dayWithYear) {
+                        calendar.timeInMillis = message.date
+                        val formatter = if (calendar.get(Calendar.YEAR) == currentYear) dayWithoutYear else dayWithYear
+                        formatter.format(Date(message.date))
+                    }
+                    Box(Modifier.fillMaxWidth().padding(vertical = Space.medium), contentAlignment = Alignment.Center) {
+                        Text(
+                            date,
+                            modifier = Modifier.then(metadataBackplate(backplate)).semantics { heading() },
+                            style = headerStyle,
+                            textAlign = TextAlign.Center,
+                            color = footerColor,
+                        )
+                    }
+                }
+                MessageBubble(
+                    message, thread.spam, onAction, clipboard, time, textCache,
+                    alignToStart = received == incomingOnStart,
+                    textScale = textScale,
+                    bubble = if (received) incomingColors else outgoingColors,
+                    shape = if (received == incomingOnStart) startShape else endShape,
+                    stampColor = footerColor,
+                    stampBackground = backplate,
+                    selectedForAction = selectedIds?.contains(message.id),
+                    spamActionEnabled = spamActionEnabled,
+                )
+            }
+        }
+        if (preview == null) {
+            pagingBoundary(messages, newer = false)
+        } else if (currentThread && messages.loadState.refresh is LoadState.Error) {
+            item("opening-retry", "retry") { ErrorRow(messages::retry) }
         }
     }
 }
@@ -405,14 +433,9 @@ private fun MessageBubble(
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
-    var menu by remember(message.id) { mutableStateOf(false) }
+    var menu by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val body = smsText(
-        message.body, textCache,
-        linkColor = if (selectedForAction == null) bubble.link else Color.Unspecified,
-        webLinks = message.webLinks,
-    )
     val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
@@ -435,15 +458,16 @@ private fun MessageBubble(
         ) {
             Box {
                 SmsBubbleText(
-                    body, textScale,
+                    message, textCache, textScale,
+                    if (selectedForAction == null) bubble.link else Color.Unspecified,
                     (if (selectedForAction == null) Modifier.combinedClickable(
                         onLongClickLabel = actions,
                         onLongClick = { menu = true },
                         onClick = { menu = true },
                     ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
                 )
-                AppDropdownMenu(expanded = menu && selectedForAction == null, onDismissRequest = { menu = false }) {
-                    if (!spam && message.delivery in setOf(SmsDelivery.Failed, SmsDelivery.DeliveryFailed)) {
+                if (menu != null) AppDropdownMenu(expanded = menu == true && selectedForAction == null, onDismissRequest = { menu = false }) {
+                    if (!spam && (message.delivery == SmsDelivery.Failed || message.delivery == SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.sms_resend)) },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_resend), contentDescription = null) },
@@ -458,7 +482,7 @@ private fun MessageBubble(
                         leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
                     )
-                    if (menu && incoming) {
+                    if (menu == true && incoming) {
                         val authCode by produceState<String?>(null, message.body) {
                             value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
                         }
@@ -519,12 +543,38 @@ internal fun messageBubbleShape(leading: Boolean, radius: Int = 20) = RoundedCor
 )
 
 @Composable
-internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
+internal fun SmsBubbleText(
+    message: SmsMessageRow,
+    cache: SmsTextCache,
+    textScale: Float,
+    linkColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val annotated = smsBodyText(message, cache, linkColor)
+    if (annotated != null) {
+        SmsBubbleText(annotated, textScale, modifier)
+    } else {
+        Text(
+            message.body,
+            modifier = modifier.perfUi("message_text", message.body.length),
+            style = smsBubbleTextStyle(textScale),
+            textAlign = TextAlign.Start,
+        )
+    }
+}
+
+@Composable
+private fun smsBubbleTextStyle(textScale: Float): androidx.compose.ui.text.TextStyle {
     val style = MaterialTheme.typography.bodyLarge
+    return remember(style, textScale) { style.copy(fontSize = style.fontSize * textScale, lineHeight = 26.sp * textScale) }
+}
+
+@Composable
+internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
     Text(
         body,
         modifier = modifier.perfUi("message_text", body.length),
-        style = style.copy(fontSize = style.fontSize * textScale, lineHeight = 26.sp * textScale),
+        style = smsBubbleTextStyle(textScale),
         textAlign = TextAlign.Start,
     )
 }

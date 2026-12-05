@@ -5,12 +5,15 @@ import androidx.paging.PagingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -34,7 +37,6 @@ import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.diagnostics.performance.perfAsync
 import org.persiansms.app.diagnostics.performance.perfDispatch
 
-@OptIn(FlowPreview::class)
 internal class SmsPagingRepository(
     private val provider: SmsProvider,
     private val metadata: SmsMetadataDao,
@@ -43,7 +45,7 @@ internal class SmsPagingRepository(
     private val background: CoroutineScope,
     private val classificationLock: Mutex,
 ) {
-    private val historyChanges = changes.debounce(220)
+    private val historyChanges = changes.coalescePagingChanges().shareIn(background, SharingStarted.WhileSubscribed())
     private var archiveIndex: Job? = null
 
     fun thread(
@@ -54,7 +56,7 @@ internal class SmsPagingRepository(
         spam: Boolean,
         sendRefreshes: Flow<Unit>,
     ) =
-        seekPages(merge(changes, sendRefreshes).debounce(220), initialKey, config = THREAD_PAGING) {
+        seekPages(merge(historyChanges, sendRefreshes).conflate(), initialKey, config = THREAD_PAGING) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 perfDispatch("repository.thread_dispatch_wait", Dispatchers.IO) {
@@ -63,7 +65,7 @@ internal class SmsPagingRepository(
                     }
                     SeekWindow(rows.map { row ->
                         currentCoroutineContext().ensureActive()
-                        row.copy(webLinks = smsWebLinks(row.body))
+                        row.prepareBody(withLinks = true)
                     })
                 }
             }
@@ -138,15 +140,16 @@ internal class SmsPagingRepository(
                     var cursor = boundary
                     var include = inclusive
                     val results = ArrayList<SmsConversation>(limit)
+                    val hasUndated = hasUndatedArchive() ?: return@withContext SeekWindow(emptyList())
                     while (results.size < limit) {
-                        val (rows, messages) = spamBatch(cursor, newer, include, PROVIDER_BATCH, emptyList(), filters.sim)
+                        val (rows, messages) = spamBatch(hasUndated, cursor, newer, include, PROVIDER_BATCH, emptyList(), filters.sim)
                         val visible = messages.filter {
                             it.threadId > 0 && (!filters.pinnedOnly || it.threadId in pinned) &&
                                 filters.read.matches(if (it.read) 0 else 1)
                         }
                         for (message in search.filter(visible)) {
                             results += SmsConversation(
-                                message, if (message.read) 0 else 1, query, filters = filters, individual = true,
+                                message.prepareBody(withLinks = false), if (message.read) 0 else 1, query, filters = filters, individual = true,
                             )
                             if (results.size == limit) break
                         }
@@ -190,7 +193,12 @@ internal class SmsPagingRepository(
         return result
     }
 
+    private suspend fun hasUndatedArchive(): Boolean? = readArchive {
+        perfAsync("room.undated_archive", { it.size }) { metadata.undatedArchive(1) }.isNotEmpty()
+    }
+
     private suspend fun spamBatch(
+        hasUndated: Boolean,
         boundary: SmsKey?,
         newer: Boolean,
         inclusive: Boolean,
@@ -198,9 +206,6 @@ internal class SmsPagingRepository(
         excludedThreads: Collection<Long>,
         sim: Int?,
     ): Pair<List<SmsKey>, List<SmsMessageRow>> {
-        val hasUndated = readArchive {
-            perfAsync("room.undated_archive", { it.size }) { metadata.undatedArchive(1) }.isNotEmpty()
-        } ?: return emptyList<SmsKey>() to emptyList()
         if (hasUndated) {
             indexLegacyArchive()
             return messageBatch(boundary, newer, inclusive, limit, true, excludedThreads = excludedThreads, sim = sim)
@@ -284,11 +289,9 @@ internal class SmsPagingRepository(
     ): List<SmsConversation> = buildList {
         for (batch in pinned.chunked(PROVIDER_BATCH)) {
             val heads = LruCache<Long, SmsKey>(PROVIDER_BATCH)
-            resolveHeads(search, batch, heads, filters.sim, spam)
             val unread = LruCache<Long, Int>(PROVIDER_BATCH)
-            val messages = classificationLock.withLock {
-                scopedMessages(provider.messagesByIds(heads.snapshot().values.map(SmsKey::id), filters.sim).values, spam)
-            }
+            val messages = ArrayList<SmsMessageRow>(batch.size)
+            resolveHeads(search, batch, heads, filters.sim, spam) { messages.add(it) }
             countUnread(messages.map(SmsMessageRow::threadId), unread, filters.sim, spam)
             for (row in messages) {
                 val count = unread[row.threadId] ?: 0
@@ -377,10 +380,11 @@ internal class SmsPagingRepository(
         } else {
             var cursor = boundary
             var include = inclusive
+            val hasUndated = spam && (hasUndatedArchive() ?: return SeekWindow(emptyList()))
             while (result.size < limit) {
                 val skip = excluded + excludedPins + providerExclusions
                 val (rows, scoped) = if (spam) {
-                    spamBatch(cursor, newer, include, scanSize, skip, filters.sim)
+                    spamBatch(hasUndated, cursor, newer, include, scanSize, skip, filters.sim)
                 } else {
                     messageBatch(
                         cursor, newer, include, scanSize, false, threadIds = providerThreads, excludedThreads = skip, sim = filters.sim,
@@ -405,18 +409,23 @@ internal class SmsPagingRepository(
         heads: LruCache<Long, SmsKey>,
         sim: Int?,
         spam: Boolean,
+        onResolved: ((SmsMessageRow) -> Unit)? = null,
     ) {
         if (threads.isEmpty()) return
         val pending = threads.toMutableSet()
+        fun accept(row: SmsMessageRow) {
+            if (pending.remove(row.threadId)) {
+                heads.put(row.threadId, row.key)
+                onResolved?.invoke(row)
+            }
+        }
         if (!search.isEmpty) {
             provider.visitMessageWindows(
                 null, false, false, INBOX_SEARCH_BATCH, threads, emptyList(), sim,
                 acceptsThread = pending::contains, matches = search::matches,
             ) { matches, _ ->
                 val scoped = classificationLock.withLock { scopedMessages(matches, spam) }
-                for (row in scoped) {
-                    if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
-                }
+                scoped.forEach(::accept)
                 pending.isNotEmpty()
             }
             return
@@ -424,9 +433,7 @@ internal class SmsPagingRepository(
         var after: SmsKey? = null
         while (pending.isNotEmpty()) {
             val (rows, scoped) = messageBatch(after, false, false, PROVIDER_BATCH, spam, threadIds = pending, sim = sim)
-            for (row in scoped) {
-                if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
-            }
+            scoped.forEach(::accept)
             if (rows.size < PROVIDER_BATCH) return
             after = rows.last()
         }
@@ -525,4 +532,9 @@ internal class SmsPagingRepository(
         )
         val SEARCH_PAGING = PagingConfig(pageSize = 24, prefetchDistance = 4, initialLoadSize = 24, maxSize = 180, enablePlaceholders = false)
     }
+}
+
+private fun Flow<Unit>.coalescePagingChanges(): Flow<Unit> = conflate().transform {
+    delay(220)
+    emit(Unit)
 }

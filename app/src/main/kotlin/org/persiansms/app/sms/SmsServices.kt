@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -124,10 +123,15 @@ internal class SmsServices private constructor(context: Context) {
         }
         adaptiveSpam.schedule()
         background.launch {
+            observedAccess.filterNotNull().map { it.contacts }.distinctUntilChanged().collectLatest { allowed ->
+                contacts.updatePermission()
+                if (allowed) contacts.observeChanges().collect {}
+            }
+        }
+        background.launch {
             observedAccess.filterNotNull().map { it.read && it.contacts }.distinctUntilChanged().flatMapLatest { enabled ->
                 if (enabled) {
-                    contacts.changes()
-                        .onEach { contacts.invalidate() }
+                    contacts.revision
                         .debounce(CONTACT_REVIEW_DELAY_MILLIS)
                         .map { contacts.savedNumbers() }
                 } else flowOf(null)
@@ -160,6 +164,7 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
+        contacts.updatePermission()
         observedAccess.value = state
         notificationRefresh.tryEmit(Unit)
         if (state.read) adaptiveSpam.schedule()

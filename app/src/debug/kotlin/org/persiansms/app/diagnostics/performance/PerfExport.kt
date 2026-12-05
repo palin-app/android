@@ -120,6 +120,7 @@ private class Distribution {
     var missed = 0
     var budgeted = 0
     var estimated = 0
+    var estimatedMissed = 0
     private var first = Long.MAX_VALUE
     private var last = Long.MIN_VALUE
 
@@ -130,7 +131,10 @@ private class Distribution {
         if (deadline != null) {
             budgeted++
             if (isEstimate) estimated++
-            if (duration > deadline) missed++
+            if (duration > deadline) {
+                missed++
+                if (isEstimate) estimatedMissed++
+            }
         }
     }
 
@@ -148,6 +152,8 @@ private class Distribution {
             result.put("fps_observed_span", if (count > 1 && last > first) (count - 1) * 1_000_000_000.0 / (last - first) else null)
                 .put("budgeted_frames", budgeted).put("estimated_budget_frames", estimated)
                 .put("over_budget", missed).put("jank_percent", if (budgeted > 0) 100.0 * missed / budgeted else null)
+                .put("android_deadline_frames", budgeted - estimated).put("android_deadline_overruns", missed - estimatedMissed)
+                .put("estimated_budget_overruns", estimatedMissed)
         }
         return result
     }
@@ -191,7 +197,7 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
             val callback = cells[0].toLongOrNull() ?: return@forEach
             val duration = cells[7].toLongOrNull() ?: return@forEach
             val budget = cells[18].toLongOrNull()
-            val timestamp = cells[6].toLongOrNull() ?: callback
+            val timestamp = cells[5].toLongOrNull() ?: cells[6].toLongOrNull() ?: callback
             val estimate = cells[19] == "estimated_refresh_budget"
             total.frame(duration, timestamp, budget, estimate)
             screens.getOrPut(cells[1], ::Distribution).frame(duration, timestamp, budget, estimate)
@@ -231,6 +237,11 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
         .put("lost_frame_reports", session.optLong("lost_frame_reports"))
         .put("dropped_queue_events", session.optLong("dropped_queue_events"))
         .put("writer_cpu_ns", session.optLong("writer_cpu_ns"))
+        .put("recording_mode", session.optString("recording_mode", "detailed"))
+        .put("frame_attribution", session.optString("frame_attribution", "callback"))
+        .put("component_timings", session.optJSONObject("component_timings") ?: JSONObject())
+        .put("physical_presentation_available", false)
+        .put("total_recorder_overhead_available", false)
 
     ZipOutputStream(output.buffered()).use { zip ->
         fun entry(name: String, contents: (ZipOutputStream) -> Unit) {
@@ -255,14 +266,17 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
                 appendLine("# PersianSMS performance recording")
                 appendLine()
                 appendLine("- Status: ${session.optString("status")}")
-                appendLine("- Frames: ${total.count}, over budget: ${total.missed} of ${total.budgeted} (${total.estimated} estimated budgets)")
+                appendLine("- Mode: ${summary.optString("recording_mode")}")
+                appendLine("- Frames: ${total.count}")
+                appendLine("- Android deadline overruns: ${total.missed - total.estimatedMissed} of ${total.budgeted - total.estimated}")
+                appendLine("- Estimated refresh-budget overruns: ${total.estimatedMissed} of ${total.estimated}")
                 frameSummary.optLong("p95_ns", -1).takeIf { it >= 0 }?.let { appendLine("- Frame P95: ${ms(it)} ms") }
                 appendLine("- Callback reports lost: ${session.optLong("lost_frame_reports")}")
                 appendLine("- Queue events dropped at last checkpoint: ${session.optLong("dropped_queue_events")}")
-                appendLine("- Writer CPU: ${ms(session.optLong("writer_cpu_ns"))} ms. Probes and sampling add Debug overhead.")
+                appendLine("- Writer CPU: ${ms(session.optLong("writer_cpu_ns"))} ms. Total probe and sampling overhead is unavailable.")
                 appendLine("- FPS spans observed timestamps and may include idle time. No frames are inferred during idle.")
-                appendLine("- Frames describe app rendering. Screen and interaction attribution uses callback-time state.")
-                appendLine("- Next-draw latency and main-thread stacks are samples. They do not measure display presentation or establish root cause.")
+                appendLine("- Frame attribution: ${summary.optString("frame_attribution")}. Physical presentation is unavailable.")
+                appendLine("- Next-draw latency and main-thread stacks are samples. Stack collection is enabled in detailed mode.")
                 appendLine("- Span durations are inclusive and are not summed across nested operations. Empty values are unavailable.")
                 appendLine("- Startup recording attaches when the one-shot setting is read. Initial frame callbacks may precede attachment.")
                 appendLine()

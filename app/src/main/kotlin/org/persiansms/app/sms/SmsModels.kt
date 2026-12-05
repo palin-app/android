@@ -20,7 +20,7 @@ internal data class SmsMessageRow(
     val date: Long,
     val read: Boolean,
     val delivery: SmsDelivery,
-    val webLinks: List<SmsWebLink>? = null,
+    val bodyFormat: SmsBodyFormat? = null,
 )
 
 internal data class SmsWebLink(val url: String, val start: Int, val end: Int)

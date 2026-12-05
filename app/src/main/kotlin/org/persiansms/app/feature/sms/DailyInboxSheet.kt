@@ -64,7 +64,7 @@ internal fun DailyInboxSheet(
 ) {
     val messages = pages.collectAsLazyPagingItems()
     val page = messages.itemSnapshotList
-    val duplicates = remember(page) { duplicateRowIndices(page.items, SmsMessageRow::id) }
+    val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::id) }
     val clock = rememberMessageClock()
     val summary = state.dailyInbox
     val colors = MaterialTheme.colorScheme
@@ -98,7 +98,7 @@ internal fun DailyInboxSheet(
                 ) { index ->
                     val message = (if (messages.itemSnapshotList === page) messages[index] else page[index]) ?: return@items
                     if (index in duplicates) return@items
-                    val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision)
+                    val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision, 36.dp)
                     val expanded = expandedId == message.id
                     val shape = MaterialTheme.shapes.large
                     Surface(

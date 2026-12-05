@@ -45,6 +45,7 @@ internal fun PerformanceSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val running by PerformanceRecorder.running.collectAsStateWithLifecycle()
+    val mode by PerformanceRecorder.preferredMode.collectAsStateWithLifecycle()
     val armed by PerformanceRecorder.armed.collectAsStateWithLifecycle()
     val revision by PerformanceRecorder.revision.collectAsStateWithLifecycle()
     var recordings by remember { mutableStateOf(emptyList<PerfRecording>()) }
@@ -112,6 +113,23 @@ internal fun PerformanceSettings() {
         }
         AppPanel {
             Row(
+                Modifier.fillMaxWidth().toggleable(
+                    value = mode == PerfMode.Detailed,
+                    enabled = !busy && !running,
+                    role = Role.Switch,
+                    onValueChange = { detailed ->
+                        perform { PerformanceRecorder.setMode(context, if (detailed) PerfMode.Detailed else PerfMode.Lightweight) }
+                    },
+                ).padding(Space.medium),
+                horizontalArrangement = Arrangement.spacedBy(Space.medium),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.perf_detailed), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                AppSwitchIndicator(mode == PerfMode.Detailed)
+            }
+        }
+        AppPanel {
+            Row(
                 Modifier.fillMaxWidth().toggleable(armed, enabled = !busy, role = Role.Switch) {
                     perform { PerformanceRecorder.setArmed(context, it) }
                 }.padding(Space.medium),
@@ -165,7 +183,8 @@ private fun PerformanceStats() {
     val unavailable = stringResource(R.string.perf_unavailable)
     fun show(value: Number?): String = if (value == null) unavailable else format.format(value)
     Text(stringResource(R.string.perf_elapsed_frames, show(values.seconds), show(values.frames)))
-    Text(stringResource(R.string.perf_render_stats, show(values.fps), show(values.jank), show(values.cpu)))
+    Text(stringResource(R.string.perf_render_stats, show(values.fps), show(values.cpu)))
+    Text(stringResource(R.string.perf_frame_overruns, show(values.deadlineOverruns), show(values.estimatedOverruns)))
     Text(stringResource(R.string.perf_memory_stats, show(values.javaBytes?.div(1048576.0)), show(values.nativeBytes?.div(1048576.0))))
 }
 

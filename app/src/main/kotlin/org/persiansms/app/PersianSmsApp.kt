@@ -97,6 +97,7 @@ import org.persiansms.app.feature.settings.LanguageSettings
 import org.persiansms.app.feature.settings.CalendarSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.sms.SmsAction
+import org.persiansms.app.feature.sms.SmsTextCache
 import org.persiansms.app.feature.sms.SmsInboxScreen
 import org.persiansms.app.feature.sms.ThreadCustomizationScreen
 import org.persiansms.app.feature.sms.DailyInboxSheet
@@ -273,6 +274,7 @@ private fun AppShell(
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
+    val smsTextCache = remember(smsState.access.read) { SmsTextCache() }
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
     val visibleDestination = if (openingInbox) Destination.Inbox else selected
     fun goBack() {
@@ -407,6 +409,7 @@ private fun AppShell(
                                     Destination.Inbox, Destination.Spam -> SmsInboxScreen(
                                         state = smsState,
                                         contacts = contacts,
+                                        textCache = smsTextCache,
                                         inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
                                         folderPickerPages = folderPickerPages,
                                         threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,

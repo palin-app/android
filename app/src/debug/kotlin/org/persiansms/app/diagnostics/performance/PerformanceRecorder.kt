@@ -35,20 +35,25 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
 import java.util.concurrent.locks.LockSupport
 
 internal fun perfNow(): Long = System.nanoTime()
+
+internal enum class PerfMode { Lightweight, Detailed }
 
 internal data class PerfLive(
     val seconds: Long = 0,
     val frames: Long = 0,
     val fps: Double? = null,
-    val jank: Double? = null,
+    val deadlineOverruns: Double? = null,
+    val estimatedOverruns: Double? = null,
     val cpu: Double? = null,
     val javaBytes: Long? = null,
     val nativeBytes: Long? = null,
@@ -66,10 +71,15 @@ internal data class Attribution(
     val refreshHz: Float = 0f,
 )
 
+private data class AttributionChange(val at: Long, val value: Attribution)
+
 internal object PerformanceRecorder {
+    private const val ATTRIBUTION_CAPACITY = 512
+    const val SLOW_NS = 8_000_000L
     private const val MAX_NS = 30L * 60 * 1_000_000_000
     private const val MAX_BYTES = 100L * 1024 * 1024
     private const val QUEUE_SIZE = 8192
+    private val unavailableAttribution = Attribution(screen = "unavailable")
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "sms-perf-writer") }
     private val sampler = Executors.newSingleThreadScheduledExecutor { Thread(it, "sms-perf-sampler") }
     private val main = Handler(Looper.getMainLooper())
@@ -77,15 +87,22 @@ internal object PerformanceRecorder {
     private val initialized = AtomicBoolean()
     private val liveState = MutableStateFlow(PerfLive())
     private val runningState = MutableStateFlow(false)
+    private val runningModeState = MutableStateFlow<PerfMode?>(null)
+    private val preferredModeState = MutableStateFlow(PerfMode.Lightweight)
     private val armedState = MutableStateFlow(false)
     private val inventoryRevision = MutableStateFlow(0)
     val live = liveState.asStateFlow()
     val running = runningState.asStateFlow()
+    val runningMode = runningModeState.asStateFlow()
+    val preferredMode = preferredModeState.asStateFlow()
+    val enabled: Boolean get() = active?.accepting?.get() == true
+    val detailed: Boolean get() = active?.mode == PerfMode.Detailed
     val armed = armedState.asStateFlow()
     val revision = inventoryRevision.asStateFlow()
 
     @Volatile private var active: Session? = null
     @Volatile private var attribution = Attribution()
+    private var currentScreen = "startup"
     private var window: Window? = null
     private var listener: Window.OnFrameMetricsAvailableListener? = null
     private var frameThread: HandlerThread? = null
@@ -131,8 +148,9 @@ internal object PerformanceRecorder {
             val app = activity.applicationContext
             worker.execute {
                 if (prefs(app).getBoolean("next_startup", false)) {
+                    val mode = savedMode(app)
                     prefs(app).edit().remove("next_startup").commit()
-                    runCatching { startSession(app, startup = true) }
+                    runCatching { startSession(app, startup = true, mode = mode) }
                 }
             }
         }
@@ -153,17 +171,18 @@ internal object PerformanceRecorder {
         if (!session.accepting.get() || listener != null) return
         val thread = HandlerThread("sms-perf-frames", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
         val callback = Window.OnFrameMetricsAvailableListener { _, metrics, lost ->
-            session.frameReportLoss.addAndGet(lost.toLong())
+            if (lost > 0) session.frameReportLoss.addAndGet(lost.toLong())
             if (session.accepting.get()) {
-                val captured = attribution
                 val timings = LongArray(FRAME_METRICS.size) {
                     if (it < 2 && Build.VERSION.SDK_INT < 26) -1 else metrics.getMetric(FRAME_METRICS[it])
                 }
+                val callbackAt = perfNow()
+                val captured = session.attributionAt(timings[0], attribution)
                 val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else -1
                 val gpu = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1
                 val budget = if (deadline > 0) deadline else
                     if (captured.refreshHz > 0) (1_000_000_000.0 / captured.refreshHz).toLong() else -1
-                session.offer(Frame(perfNow(), captured, timings, gpu, budget, deadline > 0))
+                session.offer(Frame(callbackAt, captured, timings, gpu, budget, deadline > 0))
             }
         }
         listener = callback
@@ -197,12 +216,20 @@ internal object PerformanceRecorder {
     @Suppress("DEPRECATION")
     private fun refreshDisplayRate() {
         val hz = window?.windowManager?.defaultDisplay?.refreshRate ?: return
-        if (hz != attribution.refreshHz) attribution = attribution.copy(refreshHz = hz)
+        if (hz != attribution.refreshHz) updateAttribution(attribution.copy(refreshHz = hz))
+    }
+
+    private fun updateAttribution(value: Attribution) {
+        if (attribution == value) return
+        active?.recordAttribution(value)
+        attribution = value
     }
 
     fun screen(name: String) {
-        if (attribution.screen == name) return
-        attribution = attribution.copy(screen = name, interaction = 0, scroll = "idle")
+        if (currentScreen == name) return
+        currentScreen = name
+        if (!enabled) return
+        updateAttribution(attribution.copy(screen = name, interaction = 0, scroll = "idle"))
         firstDrawPending = true
         inputAt = 0L
         event("screen.enter")
@@ -214,7 +241,9 @@ internal object PerformanceRecorder {
     }
 
     fun scroll(screen: String, interaction: Long, state: String) {
-        if (attribution.screen == screen) attribution = attribution.copy(interaction = interaction, scroll = state)
+        if (enabled && attribution.screen == screen && (attribution.interaction != interaction || attribution.scroll != state)) {
+            updateAttribution(attribution.copy(interaction = interaction, scroll = state))
+        }
     }
 
     fun interactionId(): Long = active?.ids?.incrementAndGet() ?: 0
@@ -229,7 +258,12 @@ internal object PerformanceRecorder {
     ) {
         val session = active ?: return
         if (!session.accepting.get()) return
-        session.offer(Event(perfNow(), name, attribution, id ?: session.ids.incrementAndGet(), Perf.parents.get(),
+        if (session.mode == PerfMode.Lightweight && name.endsWith(".cache")) {
+            session.recordComponent(if (status == "hit") name + ".hit" else name + ".miss", 0)
+            return
+        }
+        val parent = if (session.mode == PerfMode.Detailed) Perf.parents.get() else null
+        session.offer(Event(perfNow(), name, attribution, id ?: session.ids.incrementAndGet(), parent,
             Process.myTid().toLong(), count, status, duration, extra))
     }
 
@@ -237,7 +271,9 @@ internal object PerformanceRecorder {
         val session = active ?: return null
         if (!session.accepting.get()) return null
         val span = Span(session, name, attribution, session.ids.incrementAndGet(), parent, perfNow())
-        session.offer(Event(span.started, name, span.subject, span.id, parent, Process.myTid().toLong(), status = "start"))
+        if (session.mode == PerfMode.Detailed) {
+            session.offer(Event(span.started, name, span.subject, span.id, parent, Process.myTid().toLong(), status = "start"))
+        }
         return span
     }
 
@@ -249,34 +285,43 @@ internal object PerformanceRecorder {
         private val parent: Long?,
         val started: Long,
     ) {
-        private val threadId = Process.myTid().toLong()
+        private val threadId = if (session.mode == PerfMode.Detailed) Process.myTid().toLong() else 0
         internal val subject get() = context
 
         fun finish(status: String, count: Int? = null) {
             val now = perfNow()
+            val elapsed = now - started
+            val detailed = session.mode == PerfMode.Detailed
+            if (!detailed && elapsed < SLOW_NS && status != "error" &&
+                !name.startsWith("paging.") && name != "navigation.animation" && !name.endsWith(".visible")
+            ) return
             val finishingThread = Process.myTid().toLong()
-            session.offer(Event(now, name, context, id, parent, finishingThread, count, status, now - started,
-                if (threadId == finishingThread) null else "start_thread_id=$threadId"))
+            session.offer(Event(now, name, context, id, parent, finishingThread, count, status, elapsed,
+                if (!detailed || threadId == finishingThread) null else "start_thread_id=$threadId"))
         }
     }
 
     suspend fun start(context: Context) = withContext(Dispatchers.IO) {
-        gate.withLock { startSession(context.applicationContext, startup = false) }
+        gate.withLock { startSession(context.applicationContext, startup = false, mode = preferredModeState.value) }
     }
 
     @Synchronized
-    private fun startSession(context: Context, startup: Boolean) {
+    private fun startSession(context: Context, startup: Boolean, mode: PerfMode) {
         if (active != null) return
         val stamp = System.currentTimeMillis()
         val recording = PerfRecording("$stamp-${UUID.randomUUID()}", stamp, partial = true)
         val folder = File(root(context), recording.id)
         if (!folder.mkdirs()) throw IOException("Could not create session")
-        val session = Session(context, folder, recording, if (startup) startupAt else perfNow(), startup)
+        val session = Session(context, folder, recording, if (startup) startupAt else perfNow(), startup, mode)
         session.writeMetadata()
         active = session
         liveState.value = PerfLive()
+        runningModeState.value = mode
         runningState.value = true
         main.post {
+            val initial = Attribution(screen = currentScreen, refreshHz = attribution.refreshHz)
+            attribution = initial
+            session.recordAttribution(initial)
             bindWindow()
             event("screen.enter")
         }
@@ -288,6 +333,7 @@ internal object PerformanceRecorder {
                 samples.cancel(false)
                 synchronized(this) {
                     active = null
+                    runningModeState.value = null
                     runningState.value = false
                     inventoryRevision.value++
                     main.post {
@@ -322,7 +368,16 @@ internal object PerformanceRecorder {
 
     suspend fun loadArmed(context: Context) = withContext(Dispatchers.IO) {
         armedState.value = prefs(context).getBoolean("next_startup", false)
+        preferredModeState.value = savedMode(context)
     }
+
+    suspend fun setMode(context: Context, mode: PerfMode) = withContext(Dispatchers.IO) {
+        if (!prefs(context).edit().putString("mode", mode.name).commit()) throw IOException("Could not save setting")
+        preferredModeState.value = mode
+    }
+
+    private fun savedMode(context: Context): PerfMode =
+        if (prefs(context).getString("mode", null) == PerfMode.Detailed.name) PerfMode.Detailed else PerfMode.Lightweight
 
     suspend fun delete(context: Context, recording: PerfRecording) = withContext(Dispatchers.IO) {
         val target = folderFor(context, recording)
@@ -345,13 +400,40 @@ internal object PerformanceRecorder {
     private fun root(context: Context) = File(context.noBackupFilesDir, "performance")
     private fun prefs(context: Context) = context.getSharedPreferences("debug_performance", Context.MODE_PRIVATE)
 
+    fun component(name: String, duration: Long = 0) {
+        val session = active ?: return
+        if (session.mode != PerfMode.Lightweight || !session.accepting.get()) return
+        session.recordComponent(name, duration)
+        if (duration >= SLOW_NS) event(name, duration = duration, status = "slow")
+    }
+
+    private class ComponentTiming {
+        private val calls = AtomicLong()
+        private val total = AtomicLong()
+        private val max = AtomicLong()
+
+        fun add(duration: Long) {
+            calls.incrementAndGet()
+            if (duration > 0) {
+                total.addAndGet(duration)
+                if (duration > max.get()) max.accumulateAndGet(duration, ::maxOf)
+            }
+        }
+
+        fun json() = JSONObject().put("count", calls.get()).put("total_ns", total.get()).put("max_ns", max.get())
+    }
+
     internal class Session(
         private val context: Context,
         val folder: File,
         val recording: PerfRecording,
         private val started: Long,
         private val startup: Boolean,
+        val mode: PerfMode,
     ) {
+        private val components = ConcurrentHashMap<String, ComponentTiming>()
+        private val timeline = AtomicReferenceArray<AttributionChange>(ATTRIBUTION_CAPACITY)
+        @Volatile private var attributionCount = 0L
         private val queue = ConcurrentLinkedQueue<Record>()
         private val queueSize = AtomicInteger()
         private val dropped = AtomicLong()
@@ -365,6 +447,32 @@ internal object PerformanceRecorder {
         private var writerCpuNs = 0L
         private var rawBytes = 0L
         private var written = 0L
+
+        fun recordComponent(name: String, duration: Long) {
+            val timing = components[name] ?: if (components.size < 256) {
+                components.getOrPut(name, ::ComponentTiming)
+            } else return
+            timing.add(duration)
+        }
+
+        fun recordAttribution(value: Attribution) {
+            val index = attributionCount
+            timeline.set((index % ATTRIBUTION_CAPACITY).toInt(), AttributionChange(perfNow(), value))
+            attributionCount = index + 1
+        }
+
+        fun attributionAt(at: Long, fallback: Attribution): Attribution {
+            if (at <= 0) return fallback
+            val count = attributionCount
+            val oldest = maxOf(0, count - ATTRIBUTION_CAPACITY)
+            var cursor = count - 1
+            while (cursor >= oldest) {
+                val change = timeline.get((cursor % ATTRIBUTION_CAPACITY).toInt()) ?: break
+                if (change.at <= at) return change.value
+                cursor--
+            }
+            return unavailableAttribution
+        }
 
         fun offer(record: Record) {
             val size = queueSize.incrementAndGet()
@@ -399,7 +507,7 @@ internal object PerformanceRecorder {
                         offer(Stall(perfNow(), "main_heartbeat", elapsed))
                     }
                 }
-            } else if (pending != 0L && now - pending >= 500_000_000 && sampledHeartbeat.getAndSet(pending) != pending) {
+            } else if (mode == PerfMode.Detailed && pending != 0L && now - pending >= 500_000_000 && sampledHeartbeat.getAndSet(pending) != pending) {
                 val stack = Looper.getMainLooper().thread.stackTrace.take(32).map { "${it.className}.${it.methodName}" }
                 offer(Stall(now, "main_stack_sample", now - pending, stack))
             }
@@ -433,6 +541,11 @@ internal object PerformanceRecorder {
                     .put("lost_frame_reports", frameReportLoss.get())
                     .put("written_events", written)
                     .put("writer_cpu_ns", writerCpuNs)
+                    .put("recording_mode", mode.name.lowercase(Locale.ROOT))
+                    .put("component_timings", JSONObject(components.mapValues { it.value.json() }))
+                    .put("frame_attribution", if (Build.VERSION.SDK_INT >= 26) "intended_vsync_with_callback_fallback" else "callback")
+                    .put("physical_presentation_available", false)
+                    .put("total_recorder_overhead_available", false)
                     .put("deadline_api_available", Build.VERSION.SDK_INT >= 31)
                     .put("vsync_timestamps_api_available", Build.VERSION.SDK_INT >= 26)
                     .put("gpu_duration_api_available", Build.VERSION.SDK_INT >= 31)
@@ -450,8 +563,10 @@ internal object PerformanceRecorder {
             var nextSample = perfNow()
             var samples = 0
             var totalFrames = 0L
-            var jankFrames = 0L
-            var budgeted = 0L
+            var deadlineMisses = 0L
+            var deadlines = 0L
+            var estimatedMisses = 0L
+            var estimates = 0L
             var intervalFrames = 0L
             try {
                 PerfFiles(folder).use { files ->
@@ -476,8 +591,14 @@ internal object PerformanceRecorder {
                                 totalFrames++
                                 intervalFrames++
                                 if (current.budget > 0) {
-                                    budgeted++
-                                    if (current.timings[2] > current.budget) jankFrames++
+                                    val over = current.timings[2] > current.budget
+                                    if (current.actualDeadline) {
+                                        deadlines++
+                                        if (over) deadlineMisses++
+                                    } else {
+                                        estimates++
+                                        if (over) estimatedMisses++
+                                    }
                                 }
                             }
                             record = if (index < 255) poll() else null
@@ -488,7 +609,8 @@ internal object PerformanceRecorder {
                             rawBytes += files.resource(now - started, values)
                             liveState.value = PerfLive(
                                 (now - started) / 1_000_000_000, totalFrames, resources.fps(now, intervalFrames),
-                                if (budgeted == 0L) null else 100.0 * jankFrames / budgeted,
+                                if (deadlines == 0L) null else 100.0 * deadlineMisses / deadlines,
+                                if (estimates == 0L) null else 100.0 * estimatedMisses / estimates,
                                 values.cpu, values.javaBytes, values.nativeBytes,
                             )
                             intervalFrames = 0

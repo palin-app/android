@@ -15,12 +15,14 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.material3.MaterialTheme
 import org.persiansms.app.design.vazirmatn
 import org.persiansms.app.diagnostics.performance.Perf
 import org.persiansms.app.diagnostics.performance.perfOperation
-import org.persiansms.app.sms.SmsWebLink
+import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsBodyFormat
+import org.persiansms.app.sms.prepareSmsBody
 import org.persiansms.app.sms.normalizeSmsPreview
-import org.persiansms.app.sms.smsWebLinks
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -42,42 +44,24 @@ internal fun SmsListTextMeasurement(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalBackgroundTextMeasurementExecutor provides textMeasurementExecutor, content = content)
 }
 
-private fun AnnotatedString.Builder.appendMessageText(text: String) {
-    append(text)
-    persianMessageRun.findAll(text).forEach { match ->
-        addStyle(persianMessageStyle, match.range.first, match.range.last + 1)
-    }
-}
-
-private fun AnnotatedString.Builder.styleNumericLines(body: String) {
-    var start = 0
-    var hasDigit = false
-    var hasLetter = false
-    for (index in body.indices) {
-        val character = body[index]
-        if (character == '\n') {
-            if (hasDigit && !hasLetter) addStyle(numericLineStyle, start, index + 1)
-            start = index + 1
-            hasDigit = false
-            hasLetter = false
-        } else if (!hasLetter) {
-            hasLetter = character.isLetter()
-            if (!hasDigit && !hasLetter) hasDigit = character.isDigit()
-        }
-    }
-    if (hasDigit && !hasLetter) addStyle(numericLineStyle, start, body.length)
-}
-
-internal data class SmsTextKey(
+private data class SmsTextKey(
     val body: String,
-    val preview: Boolean,
+    val baseUsesVazirmatn: Boolean,
     val linkColor: Color,
+    val format: SmsBodyFormat?,
 )
 
-internal class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
-    private val previews = LruCache<String, String>(96)
-
-    override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int = maxOf(1, key.body.length / 512)
+internal class SmsTextCache {
+    private val annotated = object : LruCache<SmsTextKey, AnnotatedString>(256 * 1024) {
+        override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int =
+            240 + 2 * key.body.length + 96 * (key.format?.let {
+                it.arabicRuns.size + it.numericLines.size + it.links.size
+            } ?: key.body.length / 2) +
+                (key.format?.links?.sumOf { 2 * it.url.length } ?: 0)
+    }
+    private val previews = object : LruCache<String, String>(192 * 1024) {
+        override fun sizeOf(key: String, value: String): Int = 96 + 2 * (key.length + value.length)
+    }
 
     fun preview(body: String): String {
         val source = body.take(1024)
@@ -87,30 +71,53 @@ internal class SmsTextCache : LruCache<SmsTextKey, AnnotatedString>(160) {
             normalizeSmsPreview(source).also { previews.put(source, it) }
         }
     }
+
+    fun annotatedPreview(body: String): AnnotatedString = annotated(
+        SmsTextKey(body, false, Color.Unspecified, null),
+    )
+
+    fun messageText(row: SmsMessageRow, baseUsesVazirmatn: Boolean, linkColor: Color): AnnotatedString? {
+        val format = row.bodyFormat ?: prepareSmsBody(row.body, withLinks = linkColor != Color.Unspecified)
+        val color = linkColor.takeUnless { format.links.isEmpty() } ?: Color.Unspecified
+        if ((baseUsesVazirmatn || format.arabicRuns.isEmpty()) &&
+            format.numericLines.isEmpty() && color == Color.Unspecified
+        ) return null
+        return annotated(SmsTextKey(row.body, baseUsesVazirmatn, color, format))
+    }
+
+    private fun annotated(key: SmsTextKey): AnnotatedString {
+        val cached = annotated[key]
+        Perf.event("text.cache", key.body.length, if (cached == null) "miss" else "hit")
+        return cached ?: perfOperation("text.prepare") {
+            buildAnnotatedString {
+                append(key.body)
+                if (!key.baseUsesVazirmatn) {
+                    if (key.format == null) {
+                        persianMessageRun.findAll(key.body).forEach {
+                            addStyle(persianMessageStyle, it.range.first, it.range.last + 1)
+                        }
+                    } else for (range in key.format.arabicRuns) {
+                        addStyle(persianMessageStyle, range.first, range.last + 1)
+                    }
+                }
+                key.format?.numericLines?.forEach { addStyle(numericLineStyle, it.first, it.last + 1) }
+                if (key.linkColor != Color.Unspecified && key.format != null) {
+                    val styles = TextLinkStyles(style = SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline))
+                    for (link in key.format.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+                }
+            }.also { annotated.put(key, it) }
+        }
+    }
 }
 
 @Composable
-internal fun smsText(
-    body: String,
-    cache: SmsTextCache,
-    preview: Boolean = false,
-    linkColor: Color = Color.Unspecified,
-    webLinks: List<SmsWebLink>? = null,
-): AnnotatedString = remember(cache, body, preview, linkColor) {
-    val key = SmsTextKey(body, preview, linkColor)
-    val cached = cache[key]
-    Perf.event("text.cache", body.length, if (cached == null) "miss" else "hit")
-    cached ?: perfOperation("text.prepare") {
-        buildAnnotatedString {
-            appendMessageText(body)
-            if (!preview) styleNumericLines(body)
-            if (linkColor != Color.Unspecified) {
-                val links = webLinks ?: smsWebLinks(body)
-                if (links.isNotEmpty()) {
-                    val styles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
-                    for (link in links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
-                }
-            }
-        }.also { cache.put(key, it) }
+internal fun smsPreviewText(body: String, cache: SmsTextCache): AnnotatedString =
+    remember(cache, body) { cache.annotatedPreview(body) }
+
+@Composable
+internal fun smsBodyText(row: SmsMessageRow, cache: SmsTextCache, linkColor: Color): AnnotatedString? {
+    val baseUsesVazirmatn = MaterialTheme.typography.bodyLarge.fontFamily == vazirmatn
+    return remember(cache, row.body, row.bodyFormat, baseUsesVazirmatn, linkColor) {
+        cache.messageText(row, baseUsesVazirmatn, linkColor)
     }
 }

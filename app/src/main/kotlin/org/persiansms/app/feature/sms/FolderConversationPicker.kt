@@ -59,8 +59,9 @@ internal fun FolderConversationPicker(
     val conversations = pages.collectAsLazyPagingItems()
     val page = conversations.itemSnapshotList
     val scroll = rememberLazyListState()
-    ResetListOnChange(scroll, picker.query)
-    val updating = page.items.firstOrNull()?.let { it.searchQuery != picker.query } == true
+    val query = remember(picker.query) { pagingSearchQuery(picker.query) }
+    ResetListOnChange(scroll, query)
+    val updating = page.items.firstOrNull()?.let { it.searchQuery != query } == true
     val refresh = conversations.loadState.refresh
     val waiting = page.items.isEmpty() && refresh !is LoadState.Error && !conversations.loadState.append.endOfPaginationReached
     val showEmpty = page.items.isEmpty() && !updating && !waiting && refresh !is LoadState.Error
@@ -129,7 +130,7 @@ internal fun FolderConversationPicker(
                             val thread = row.latest
                             val category = categories[thread.threadId]
                             if (category != picker.folder) {
-                                val contact = contactFor(thread.address, contacts, contactsAllowed, contactRevision)
+                                val contact = contactFor(thread.address, contacts, contactsAllowed, contactRevision, Space.large)
                                 val checked = thread.threadId in picker.selected
                                 Column {
                                     Row(

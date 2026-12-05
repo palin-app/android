@@ -77,7 +77,7 @@ internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
                 ComposeControls(state, onAction, editRecipient = true)
             }
         } else {
-            SmsAccessPanel(state, onAction)
+            SmsAccessPanel(state.access, onAction)
         }
     }
 }

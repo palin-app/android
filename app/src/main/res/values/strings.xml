@@ -598,6 +598,8 @@
     <string name="perf_saved">Performance recording saved.</string>
     <string name="perf_unavailable">—</string>
     <string name="perf_elapsed_frames">%1$s s · %2$s frames</string>
-    <string name="perf_render_stats">%1$s FPS · %2$s%% over budget · CPU %3$s%%</string>
+    <string name="perf_render_stats">%1$s FPS · CPU %2$s%%</string>
+    <string name="perf_frame_overruns">Android deadline %1$s%% · Estimated budget %2$s%%</string>
+    <string name="perf_detailed">Detailed recording</string>
     <string name="perf_memory_stats">Java heap %1$s MiB · Native heap %2$s MiB</string>
 </resources>
