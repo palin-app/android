@@ -4,6 +4,8 @@ The [real-device audit](PERFORMANCE_AUDIT.md) is the before-optimization baselin
 
 The [before/after comparison](PERFORMANCE_COMPARISON.md) is the baseline for Phase 2. Its inbox trace shows main-thread execution during scroll and separate app deadline misses and late presentations. Keep these measures separate when attributing frame delays. Compare warm launch paths independently and measure first message rendering, search readiness, and IME readiness independently of the first frame and accessibility observation.
 
+The [Phase 3 controlled replay](PERFORMANCE_PHASE3.md) compares the Phase 1 and Phase 2 builds on the same handset. Repeat transitions across builds before assigning a regression to a code change. Sample Graphics PSS before opening a surface, during the transition, and after closing it so retained buffers from earlier surfaces are visible in the comparison.
+
 ## Scheduling and storage
 
 - Process one bounded history page at a time. Use 32 rows on constrained devices with a visible window, 64 rows on other visible, power-limited, or constrained devices, and up to 128 otherwise. Keep the chosen limit through validation. Leave a CPU core available where possible and cap the background pool at four workers, or two on low-RAM devices and devices with four or fewer available CPUs. Use one worker during recent input, battery saver, supported moderate thermal warnings, or while a window is visible on a constrained device. Allow at most two workers in an idle visible window. Check incoming SMS and the interactive worker budget between messages.
