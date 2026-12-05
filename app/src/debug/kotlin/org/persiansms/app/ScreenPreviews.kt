@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.flow.flowOf
 import org.persiansms.app.data.AppLanguage
 import org.persiansms.app.data.AppSettings
@@ -25,6 +26,8 @@ import org.persiansms.app.feature.sms.SmsTextCache
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.settings.SettingsScreen
 import org.persiansms.app.sms.SmsAccess
+import org.persiansms.app.sms.SmsConversation
+import org.persiansms.app.sms.SmsMessageRow
 
 @Preview(widthDp = 393, heightDp = 800)
 @Preview(widthDp = 320, heightDp = 620, fontScale = 1.5f)
@@ -56,8 +59,8 @@ private fun SpamDarkPreview() {
                 state = SmsUiState(),
                 contacts = null,
                 textCache = remember { SmsTextCache() },
-                inboxPages = flowOf(PagingData.empty()),
-                threadPages = flowOf(PagingData.empty()),
+                conversations = remember { flowOf(PagingData.empty<SmsConversation>()) }.collectAsLazyPagingItems(),
+                messages = remember { flowOf(PagingData.empty<SmsMessageRow>()) }.collectAsLazyPagingItems(),
                 onOpenSettings = {},
                 defaultTextScale = it.messageTextScale,
                 onAction = {},

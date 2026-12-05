@@ -134,12 +134,14 @@ internal fun SmsIdentity(
     address: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
+    color: Color = Color.Unspecified,
 ) {
     val name = contact?.name.orEmpty()
     val phone = name.isBlank() && address.isNotBlank()
     Text(
         name.ifBlank { address.ifBlank { stringResource(R.string.sms_unknown_sender) } },
         modifier = modifier,
+        color = color,
         style = if (phone) style.copy(textDirection = TextDirection.Ltr) else style,
         textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
         maxLines = 1,

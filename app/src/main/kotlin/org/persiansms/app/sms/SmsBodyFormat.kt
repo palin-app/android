@@ -8,8 +8,8 @@ internal data class SmsBodyFormat(
     val links: List<SmsWebLink>,
 )
 
-internal fun SmsMessageRow.prepareBody(withLinks: Boolean): SmsMessageRow =
-    copy(bodyFormat = prepareSmsBody(body, withLinks))
+internal fun SmsMessageRow.prepareBody(withLinks: Boolean, query: String = threadQuery): SmsMessageRow =
+    copy(bodyFormat = prepareSmsBody(body, withLinks), threadQuery = query)
 
 internal fun prepareSmsBody(body: String, withLinks: Boolean): SmsBodyFormat {
     val arabic = arabicRun.findAll(body).map { it.range }.toList()

@@ -21,6 +21,7 @@ internal data class SmsMessageRow(
     val read: Boolean,
     val delivery: SmsDelivery,
     val bodyFormat: SmsBodyFormat? = null,
+    val threadQuery: String = "",
 )
 
 internal data class SmsWebLink(val url: String, val start: Int, val end: Int)

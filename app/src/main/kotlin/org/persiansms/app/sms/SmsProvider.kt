@@ -16,9 +16,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.provider.BaseColumns
 import android.provider.Telephony.Sms
+import android.util.LruCache
 import android.provider.Telephony.TextBasedSmsColumns as Columns
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,16 +41,91 @@ internal class SmsProvider(context: Context) {
     private val resolver = context.contentResolver
     @Volatile private var supportsSortLimit = true
 
-    fun changes(): Flow<Unit> = callbackFlow {
-        val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) {
-                trySend(Unit)
+    private val knownThreads = LruCache<Long, Long>(MAX_SMS_CHANGE_IDS)
+
+    fun changes(): Flow<SmsChange> = callbackFlow {
+        val signal = Channel<Unit>(Channel.CONFLATED)
+        val lock = Any()
+        var pending: SmsChange? = null
+
+        fun record(uri: Uri?, type: SmsChangeType) {
+            val message = smsMessageId(uri)
+            val thread = smsThreadId(uri)
+            val change = SmsChange(
+                SmsChangeOrigin.Provider, type,
+                messageIds = message?.let(::setOf).orEmpty(),
+                threadIds = when {
+                    thread != null -> setOf(thread)
+                    message != null -> emptySet()
+                    else -> null
+                },
+            )
+            synchronized(lock) {
+                if (pending == null) signal.trySend(Unit)
+                pending = pending?.merge(change) ?: change
             }
         }
-        resolver.registerContentObserver(Sms.CONTENT_URI, true, observer)
-        trySend(Unit)
-        awaitClose { resolver.unregisterContentObserver(observer) }
-    }.buffer(Channel.CONFLATED)
+
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) = record(null, SmsChangeType.Unknown)
+
+            override fun onChange(selfChange: Boolean, uri: Uri?) = record(uri, SmsChangeType.Unknown)
+
+            override fun onChange(selfChange: Boolean, uri: Uri?, flags: Int) = record(uri, smsChangeType(flags))
+
+            override fun onChange(selfChange: Boolean, uris: Collection<Uri>, flags: Int) {
+                val type = smsChangeType(flags)
+                if (uris.isEmpty()) record(null, type) else uris.forEach { record(it, type) }
+            }
+        }
+        try {
+            resolver.registerContentObserver(Sms.CONTENT_URI, true, observer)
+        } catch (_: SecurityException) {
+            close()
+            return@callbackFlow
+        }
+        send(SmsChange(SmsChangeOrigin.Provider, SmsChangeType.Initial))
+        launch {
+            for (event in signal) {
+                delay(60)
+                val change = synchronized(lock) { pending.also { pending = null } }
+                if (change != null) send(resolveThreads(change))
+            }
+        }
+        awaitClose {
+            resolver.unregisterContentObserver(observer)
+            signal.close()
+        }
+    }.buffer(0)
+
+    fun rememberThreads(rows: Collection<SmsMessageRow>) {
+        for (row in rows) if (row.threadId > 0) knownThreads.put(row.id, row.threadId)
+    }
+
+    private suspend fun resolveThreads(change: SmsChange): SmsChange {
+        val threads = change.threadIds ?: return change.also { knownThreads.evictAll() }
+        if (change.messageIds.isEmpty()) return change
+        if (change.type == SmsChangeType.Deleted) {
+            change.messageIds.forEach { knownThreads.remove(it) }
+            return change.copy(threadIds = null)
+        }
+        val previous = change.messageIds.associateWith { knownThreads[it] }
+        val now = try {
+            rowsByIds(change.messageIds.toList(), threadProjection, Sms.CONTENT_URI) {
+                it.getLong(0) to it.getLong(1)
+            }.toMap()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            return change.copy(threadIds = null)
+        }
+        now.forEach { (id, thread) -> if (thread > 0) knownThreads.put(id, thread) }
+        val complete = change.messageIds.all { id ->
+            (now[id] ?: 0L) > 0 && (change.type == SmsChangeType.Inserted || previous[id] != null)
+        }
+        return change.copy(
+            threadIds = if (complete) threads + now.values + previous.values.filterNotNull() else null,
+        )
+    }
 
     fun unsubscribeChanges(): Flow<Set<Long>?> = callbackFlow {
         val signal = Channel<Unit>(Channel.CONFLATED)
@@ -56,10 +135,7 @@ internal class SmsProvider(context: Context) {
             override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
 
             override fun onChange(selfChange: Boolean, uri: Uri?) {
-                val path = uri?.takeIf { it.authority == "sms" }?.pathSegments.orEmpty()
-                val id = path.lastOrNull()?.toLongOrNull()?.takeIf {
-                    it > 0 && (path.size == 1 || path.size == 2 && path.first() in unsubscribeFolders)
-                }
+                val id = smsMessageId(uri)
                 synchronized(ids) {
                     if (id == null || ids.size >= 256) unscoped = true
                     if (!unscoped && id != null) ids += id else ids.clear()
@@ -131,44 +207,36 @@ internal class SmsProvider(context: Context) {
     ) {
         val caller = currentCoroutineContext()
         val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
-        val cursor = suspendCancellableCoroutine<Cursor> { continuation ->
-            val signal = CancellationSignal()
-            continuation.invokeOnCancellation { signal.cancel() }
-            val opened = try {
-                caller.ensureActive()
-                checkNotNull(resolver.query(Sms.CONTENT_URI, projection, selection, args.toTypedArray(), messageOrder(newer), signal))
-            } catch (error: Exception) {
-                continuation.resumeWith(Result.failure(error))
-                return@suspendCancellableCoroutine
-            }
-            continuation.resume(opened) { _, unused, _ -> unused.close() }
-        }
-        cursor.use {
-            var previousDate = boundary?.date ?: 0L
-            var previousId = boundary?.id ?: 0L
-            var hasPrevious = boundary != null
-            var allowEqual = inclusive
-            while (true) {
-                caller.ensureActive()
-                var scanned = 0
-                val batch = ArrayList<SmsMessageRow>()
-                while (scanned < size && cursor.moveToNext()) {
+        withProviderCancellation { signal ->
+            checkNotNull(
+                resolver.query(Sms.CONTENT_URI, projection, selection, args.toTypedArray(), messageOrder(newer), signal),
+            ).use { cursor ->
+                var previousDate = boundary?.date ?: 0L
+                var previousId = boundary?.id ?: 0L
+                var hasPrevious = boundary != null
+                var allowEqual = inclusive
+                while (true) {
                     caller.ensureActive()
-                    val id = cursor.getLong(0)
-                    val date = cursor.getLong(4)
-                    check(!hasPrevious || follows(date, id, previousDate, previousId, newer, allowEqual))
-                    previousDate = date
-                    previousId = id
-                    hasPrevious = true
-                    allowEqual = false
-                    scanned++
-                    val threadId = cursor.getLong(1)
-                    if (!acceptsThread(threadId)) continue
-                    val address = cursor.getString(2).orEmpty()
-                    val body = cursor.getString(3).orEmpty()
-                    if (matches(address, body)) batch += cursor.toMessage(address, body)
+                    var scanned = 0
+                    val batch = ArrayList<SmsMessageRow>()
+                    while (scanned < size && cursor.moveToNext()) {
+                        caller.ensureActive()
+                        val id = cursor.getLong(0)
+                        val date = cursor.getLong(4)
+                        check(!hasPrevious || follows(date, id, previousDate, previousId, newer, allowEqual))
+                        previousDate = date
+                        previousId = id
+                        hasPrevious = true
+                        allowEqual = false
+                        scanned++
+                        val threadId = cursor.getLong(1)
+                        if (!acceptsThread(threadId)) continue
+                        val address = cursor.getString(2).orEmpty()
+                        val body = cursor.getString(3).orEmpty()
+                        if (matches(address, body)) batch += cursor.toMessage(address, body)
+                    }
+                    if ((batch.isNotEmpty() && !visit(batch, scanned == size)) || scanned < size) break
                 }
-                if ((batch.isNotEmpty() && !visit(batch, scanned == size)) || scanned < size) break
             }
         }
     }
@@ -317,7 +385,11 @@ internal class SmsProvider(context: Context) {
             val rows = takeRows(checkNotNull(resolver.query(uri, columns, selection, args, order, cancellation)))
             check(ordered(rows))
             rows
-        }.onFailure { Diagnostics.record(DiagnosticKind.SMS_READ_FAILED, DiagnosticComponent.TELEPHONY, it) })
+        }.onFailure { error ->
+            if (error !is CancellationException && error !is OperationCanceledException) {
+                Diagnostics.record(DiagnosticKind.SMS_READ_FAILED, DiagnosticComponent.TELEPHONY, error)
+            }
+        })
     }
 
     suspend fun singleThreadSim(threadId: Long, spamIds: suspend (List<Long>) -> List<Long>): Int? {
@@ -394,24 +466,48 @@ internal class SmsProvider(context: Context) {
 
     private fun Cursor.subscriptionId(index: Int): Int? = if (isNull(index)) null else getInt(index).takeIf { it >= 0 }
 
-    fun markRead(threadId: Long, ids: Set<Long>) {
-        for (chunk in ids.chunked(100)) {
-            val args = listOf(threadId.toString()) + chunk.map(Long::toString)
-            val where = "${Columns.THREAD_ID}=? AND ${Columns.READ}=0 AND ${inClause(BaseColumns._ID, chunk.size)}"
-            resolver.update(Sms.CONTENT_URI, readValues(true), where, args.toTypedArray())
-        }
+    suspend fun unreadIds(threadId: Long, ids: List<Long>): List<Long> {
+        if (ids.isEmpty()) return emptyList()
+        val where = "${Columns.THREAD_ID}=? AND ${Columns.READ}=0 AND ${inClause(BaseColumns._ID, ids.size)}"
+        return queryWindow(
+            arrayOf(BaseColumns._ID), where, listOf(threadId.toString()) + ids.map(Long::toString),
+            "${BaseColumns._ID} ASC", ids.size,
+        ) { it.getLong(0) }
     }
 
-    fun markRead(ids: List<Long>) {
+    fun markRead(threadId: Long, ids: Collection<Long>): Int = markReadBatch(threadId, ids)
+
+    fun markRead(ids: List<Long>): Int = markReadBatch(null, ids)
+
+    private fun markReadBatch(threadId: Long?, ids: Collection<Long>): Int {
+        var changed = 0
         for (chunk in ids.chunked(100)) {
-            val where = "${Columns.READ}=0 AND ${inClause(BaseColumns._ID, chunk.size)}"
-            resolver.update(Sms.CONTENT_URI, readValues(true), where, chunk.map(Long::toString).toTypedArray())
+            val thread = if (threadId == null) "" else "${Columns.THREAD_ID}=? AND "
+            val where = "$thread${Columns.READ}=0 AND ${inClause(BaseColumns._ID, chunk.size)}"
+            val args = listOfNotNull(threadId?.toString()) + chunk.map(Long::toString)
+            val uri = if (chunk.size == 1) ContentUris.withAppendedId(Sms.CONTENT_URI, chunk.first()) else Sms.CONTENT_URI
+            changed += updateReadStatus(uri, true, where, args.toTypedArray())
         }
+        return changed
     }
 
-    fun markUnread(threadId: Long, messageId: Long) {
+    fun markUnread(threadId: Long, messageId: Long): Int {
         val where = "${Columns.THREAD_ID}=? AND ${BaseColumns._ID}=? AND ${Columns.READ}=1"
-        resolver.update(Sms.CONTENT_URI, readValues(false), where, arrayOf(threadId.toString(), messageId.toString()))
+        val uri = ContentUris.withAppendedId(Sms.CONTENT_URI, messageId)
+        return updateReadStatus(uri, false, where, arrayOf(threadId.toString(), messageId.toString()))
+    }
+
+    private fun updateReadStatus(uri: Uri, read: Boolean, where: String, args: Array<String>): Int {
+        val values = readValues(read)
+        return try {
+            resolver.update(uri, values, where, args)
+        } catch (error: IllegalArgumentException) {
+            if (uri == Sms.CONTENT_URI) throw error
+            resolver.update(Sms.CONTENT_URI, values, where, args)
+        } catch (error: UnsupportedOperationException) {
+            if (uri == Sms.CONTENT_URI) throw error
+            resolver.update(Sms.CONTENT_URI, values, where, args)
+        }
     }
 
     fun deleteMessages(threadId: Long, ids: Set<Long>) {
@@ -769,6 +865,29 @@ internal class SmsProvider(context: Context) {
         )
     }
 
+    private fun smsMessageId(uri: Uri?): Long? {
+        val path = uri?.takeIf { it.authority == "sms" }?.pathSegments.orEmpty()
+        if (path.size != 1 && (path.size != 2 || path.first() !in unsubscribeFolders)) return null
+        return path.last().toLongOrNull()?.takeIf { it > 0 }
+    }
+
+    private fun smsThreadId(uri: Uri?): Long? {
+        val path = uri?.takeIf { it.authority == "sms" }?.pathSegments.orEmpty()
+        return if (path.size == 2 && path.first() == "conversations") {
+            path.last().toLongOrNull()?.takeIf { it > 0 }
+        } else null
+    }
+
+    private fun smsChangeType(flags: Int): SmsChangeType {
+        val mutation = flags and (ContentResolver.NOTIFY_INSERT or ContentResolver.NOTIFY_UPDATE or ContentResolver.NOTIFY_DELETE)
+        return when (mutation) {
+            ContentResolver.NOTIFY_INSERT -> SmsChangeType.Inserted
+            ContentResolver.NOTIFY_UPDATE -> SmsChangeType.Updated
+            ContentResolver.NOTIFY_DELETE -> SmsChangeType.Deleted
+            else -> SmsChangeType.Unknown
+        }
+    }
+
     private companion object {
         const val backupSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)"
         val backupIdentityProjection = arrayOf(Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.TYPE)
@@ -781,6 +900,7 @@ internal class SmsProvider(context: Context) {
         val replyProjectionWithBody = replyProjection + Columns.BODY
         val scanProjectionWithSim = scanProjection + Columns.SUBSCRIPTION_ID
         val unsubscribeProjection = scanProjectionWithSim + arrayOf(Columns.TYPE, Columns.DATE_SENT)
+        val threadProjection = arrayOf(BaseColumns._ID, Columns.THREAD_ID)
         val unsubscribeFolders = setOf("inbox", "sent", "draft", "outbox", "failed", "queued")
         const val unsubscribeRows = "(${Columns.TYPE} = ${Columns.MESSAGE_TYPE_INBOX} OR " +
             "(${Columns.TYPE} = ${Columns.MESSAGE_TYPE_SENT} AND TRIM(${Columns.BODY}) = '11'))"
@@ -788,5 +908,21 @@ internal class SmsProvider(context: Context) {
             BaseColumns._ID, Columns.THREAD_ID, Columns.ADDRESS, Columns.BODY,
             Columns.DATE, Columns.READ, Columns.TYPE, Columns.STATUS,
         )
+    }
+}
+
+internal suspend inline fun <T> withProviderCancellation(block: (CancellationSignal) -> T): T {
+    val context = currentCoroutineContext()
+    context.ensureActive()
+    val signal = CancellationSignal()
+    val guard = Job(context[Job])
+    guard.invokeOnCompletion { cause -> if (cause is CancellationException) signal.cancel() }
+    try {
+        return block(signal)
+    } catch (error: OperationCanceledException) {
+        context.ensureActive()
+        throw error
+    } finally {
+        guard.complete()
     }
 }

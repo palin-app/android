@@ -14,6 +14,7 @@ import androidx.paging.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -60,6 +61,9 @@ import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsBackupResult
+import org.persiansms.app.sms.SmsChange
+import org.persiansms.app.sms.SmsChangeOrigin
+import org.persiansms.app.sms.SmsChangeType
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsComposeRequest
 import org.persiansms.app.sms.SmsKey
@@ -106,6 +110,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
     private var surface = SmsSurface.Other
     private val foreground = MutableStateFlow(false)
+    private val readQueue = LinkedHashMap<ReadScope, PendingReads>()
+    private val readWork = Channel<Unit>(Channel.CONFLATED)
     private val foregroundSurface = MutableStateFlow(SmsSurface.Other)
     private var pendingRecovery: Job? = null
     private var notificationStatusLoad: Job? = null
@@ -128,7 +134,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             val picker = state.folderPicker
             state.inboxPreferences?.let { preferences ->
                 picker?.let {
-                    val query = pagingSearchQuery(it.query)
+                    val query = it.query
                     FolderPickerOptions(
                         query,
                         state.contactRevision.takeIf { state.access.contacts && query.isNotBlank() },
@@ -138,6 +144,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         },
         query = FolderPickerOptions::query,
+        normalize = { it.copy(query = pagingSearchQuery(it.query)) },
         searchDelay = 160,
     ) {
         services.paging.conversations(
@@ -149,7 +156,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         options = { state ->
             state.inboxPreferences?.takeIf { state.inboxPagingReady }?.let {
                 val folder = state.inboxFolder.takeUnless { spam }
-                val query = pagingSearchQuery(if (spam) state.spamQuery else state.query)
+                val query = if (spam) state.spamQuery else state.query
                 InboxOptions(
                     query, state.contactRevision.takeIf { state.access.contacts && query.isNotBlank() },
                     state.inboxFilters, it.pinned,
@@ -161,6 +168,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         },
         query = InboxOptions::query,
+        normalize = { it.copy(query = pagingSearchQuery(it.query)) },
         searchDelay = 60,
     ) { options ->
         if (options.individual) {
@@ -176,13 +184,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
 
     private fun threadPages(spam: Boolean): Flow<PagingData<SmsMessageRow>> = pages(
         options = { state ->
-            val thread = when (val route = state.route) {
-                is SmsRoute.Thread -> route
-                is SmsRoute.Composer -> route.parent
-                else -> null
-            }
-            thread?.takeIf { it.spam == spam }?.let {
-                val query = pagingSearchQuery(state.threadQuery)
+            state.route.parentThread?.takeIf { it.spam == spam }?.let {
+                val query = state.threadQuery
                 ThreadOptions(
                     it.id, query, state.contactRevision.takeIf { state.access.contacts && query.isNotBlank() },
                     it.searchMatch.takeIf { query.isBlank() },
@@ -190,10 +193,17 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
         },
         query = ThreadOptions::query,
+        normalize = { it.copy(query = pagingSearchQuery(it.query)) },
     ) { options ->
         services.paging.thread(
             options.id, options.query, options.contactsRevision != null, options.initialKey, spam,
-            sendRefreshes = threadSendRefresh.filter { it == options.id && !spam }.map { Unit },
+            sendRefreshes = threadSendRefresh.filter { it == options.id && !spam }.map {
+                SmsChange(SmsChangeOrigin.App, SmsChangeType.Sent, threadIds = setOf(it))
+            },
+            active = state.combine(foreground) { snapshot, foreground ->
+                val opened = snapshot.route.parentThread
+                foreground && snapshot.access.read && opened?.id == options.id && opened.spam == spam
+            }.distinctUntilChanged(),
         )
     }
 
@@ -201,6 +211,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun <O : Any, T : Any> pages(
         options: (SmsUiState) -> O?,
         query: (O) -> String,
+        normalize: (O) -> O = { it },
         clearOnChange: Boolean = false,
         searchDelay: Long = 250,
         load: (O) -> Flow<PagingData<T>>,
@@ -208,7 +219,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         if (!read) {
             flowOf(PagingData.empty())
         } else {
-            state.mapNotNull { options(it) }.distinctUntilChanged().flatMapLatest { settings ->
+            state.mapNotNull(options).distinctUntilChanged().map(normalize).distinctUntilChanged().flatMapLatest { settings ->
                 flow {
                     if (clearOnChange) {
                         val idle = LoadState.NotLoading(endOfPaginationReached = false)
@@ -237,6 +248,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         watchThreadReplies()
         watchOpenedThread()
+        drainThreadReads()
         watchDailyInbox()
         watchInboxUnread()
         observeThreadPreferences()
@@ -934,7 +946,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                             services.forgetRemovedThreads(ids)
                         }
                     }
-                    if (operation in setOf(InboxOperation.Read, InboxOperation.Mute, InboxOperation.Delete)) {
+                    if (operation == InboxOperation.Mute || operation == InboxOperation.Delete) {
                         services.notifications.reconcile()
                     }
                 }
@@ -1393,7 +1405,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         alert(R.string.settings_read_error)
                     }
                 }
-                services.messageChanges.conflate().collect {
+                services.threadContextChanges(thread.id).conflate().collect {
                     updateThreadReply(thread)
                 }
             }
@@ -1436,17 +1448,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun watchOpenedThread() = viewModelScope.launch {
         state.combine(foreground) { snapshot, active ->
             val thread = snapshot.route as? SmsRoute.Thread
-            if (active && snapshot.access.held && snapshot.access.read && thread != null) thread.id to thread.spam else null
-        }.distinctUntilChanged().collect { opened ->
-            val (threadId, spam) = opened ?: return@collect
-            try {
-                withContext(Dispatchers.IO) {
-                    services.markThreadRead(threadId, spam)
-                    if (!spam) services.notifications.reconcile()
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                alert(R.string.sms_read_error)
+            if (active && snapshot.access.held && snapshot.access.read && thread != null) ReadScope(thread.id, thread.spam) else null
+        }.distinctUntilChanged().collect { scope ->
+            if (scope != null) {
+                val pending = readQueue.getOrPut(scope, ::PendingReads)
+                if (!pending.scanning) pending.openRequested = true
+                readWork.trySend(Unit)
             }
         }
     }
@@ -1454,18 +1461,52 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun markVisible(action: SmsAction.MessagesVisible) {
         val snapshot = state.value
         val thread = snapshot.route as? SmsRoute.Thread ?: return
-        if (!foreground.value || !snapshot.access.held || !snapshot.access.read || thread.id != action.threadId) return
-        val unread = action.rows.filter(VisibleSms::unread).mapTo(HashSet(), VisibleSms::id)
-        if (unread.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                services.markRead(action.threadId, unread, thread.spam)
-                if (!thread.spam) services.notifications.reconcile()
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                alert(R.string.sms_read_error)
+        if (!foreground.value || !snapshot.access.held || !snapshot.access.read || thread.id != action.threadId ||
+            action.unreadIds.isEmpty()
+        ) return
+        val pending = readQueue.getOrPut(ReadScope(thread.id, thread.spam), ::PendingReads)
+        if (pending.ids.addAll(action.unreadIds)) readWork.trySend(Unit)
+    }
+
+    private fun drainThreadReads() = viewModelScope.launch {
+        for (signal in readWork) {
+            while (readQueue.isNotEmpty()) {
+                val (scope, pending) = readQueue.entries.first()
+                if (pending.openRequested) {
+                    pending.openRequested = false
+                    pending.scanning = true
+                    try {
+                        applyReadOperation { services.markThreadRead(scope.threadId, scope.spam) }
+                    } finally {
+                        pending.scanning = false
+                    }
+                }
+                val ids = pending.ids.take(100)
+                if (ids.isNotEmpty()) {
+                    applyReadOperation { services.markRead(scope.threadId, ids, scope.spam) }
+                    ids.forEach(pending.ids::remove)
+                }
+                readQueue.remove(scope)
+                if (pending.openRequested || pending.ids.isNotEmpty()) readQueue[scope] = pending
             }
         }
+    }
+
+    private suspend fun applyReadOperation(operation: suspend () -> Unit) {
+        try {
+            withContext(Dispatchers.IO) { operation() }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            alert(R.string.sms_read_error)
+        }
+    }
+
+    private data class ReadScope(val threadId: Long, val spam: Boolean)
+
+    private class PendingReads {
+        val ids = LinkedHashSet<Long>()
+        var openRequested = false
+        var scanning = false
     }
 
     private data class InboxOptions(
@@ -1488,6 +1529,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private data class FolderPickerOptions(val query: String, val contactsRevision: Long?, val members: Set<Long>)
 
 }
+
+private val SmsRoute.parentThread: SmsRoute.Thread?
+    get() = when (this) {
+        is SmsRoute.Thread -> this
+        is SmsRoute.Composer -> parent
+        SmsRoute.Inbox -> null
+    }
 
 internal fun pagingSearchQuery(query: String): String =
     java.text.Normalizer.normalize(query.trim(), java.text.Normalizer.Form.NFKC).lowercase(java.util.Locale.ROOT)

@@ -216,7 +216,7 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
                 val key = "$name:$status"
                 outcomes[key] = (outcomes[key] ?: 0) + 1
             }
-            if (event.has("duration_ns")) {
+            if (event.has("duration_ns") && status != "cancelled" && status != "invalidated" && status != "error") {
                 val elapsed = event.getLong("duration_ns")
                 operations.getOrPut(name, ::Distribution).add(elapsed)
                 worstOperations.add(Worst(name, event.getLong("at_ns"), elapsed, event.optLong("id")))
@@ -240,6 +240,7 @@ internal fun exportPerfZip(folder: File, output: OutputStream) {
         .put("recording_mode", session.optString("recording_mode", "detailed"))
         .put("frame_attribution", session.optString("frame_attribution", "callback"))
         .put("component_timings", session.optJSONObject("component_timings") ?: JSONObject())
+        .put("operation_counters", session.optJSONObject("operation_counters") ?: JSONObject())
         .put("physical_presentation_available", false)
         .put("total_recorder_overhead_available", false)
 

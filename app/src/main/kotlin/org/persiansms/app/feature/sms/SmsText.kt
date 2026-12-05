@@ -20,7 +20,7 @@ import org.persiansms.app.design.vazirmatn
 import org.persiansms.app.diagnostics.performance.Perf
 import org.persiansms.app.diagnostics.performance.perfOperation
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.SmsBodyFormat
+import org.persiansms.app.sms.SmsWebLink
 import org.persiansms.app.sms.prepareSmsBody
 import org.persiansms.app.sms.normalizeSmsPreview
 import java.util.concurrent.ArrayBlockingQueue
@@ -46,18 +46,17 @@ internal fun SmsListTextMeasurement(content: @Composable () -> Unit) {
 
 private data class SmsTextKey(
     val body: String,
-    val baseUsesVazirmatn: Boolean,
-    val linkColor: Color,
-    val format: SmsBodyFormat?,
+    val arabicRuns: List<IntRange>?,
+    val numericLines: List<IntRange> = emptyList(),
+    val links: List<SmsWebLink> = emptyList(),
+    val linkColor: Color = Color.Unspecified,
 )
 
 internal class SmsTextCache {
     private val annotated = object : LruCache<SmsTextKey, AnnotatedString>(256 * 1024) {
         override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int =
-            240 + 2 * key.body.length + 96 * (key.format?.let {
-                it.arabicRuns.size + it.numericLines.size + it.links.size
-            } ?: key.body.length / 2) +
-                (key.format?.links?.sumOf { 2 * it.url.length } ?: 0)
+            240 + 2 * key.body.length + 96 * ((key.arabicRuns?.size ?: key.body.length / 2) +
+                key.numericLines.size + key.links.size) + key.links.sumOf { 2 * it.url.length }
     }
     private val previews = object : LruCache<String, String>(192 * 1024) {
         override fun sizeOf(key: String, value: String): Int = 96 + 2 * (key.length + value.length)
@@ -73,16 +72,16 @@ internal class SmsTextCache {
     }
 
     fun annotatedPreview(body: String): AnnotatedString = annotated(
-        SmsTextKey(body, false, Color.Unspecified, null),
+        SmsTextKey(body, arabicRuns = null),
     )
 
     fun messageText(row: SmsMessageRow, baseUsesVazirmatn: Boolean, linkColor: Color): AnnotatedString? {
         val format = row.bodyFormat ?: prepareSmsBody(row.body, withLinks = linkColor != Color.Unspecified)
-        val color = linkColor.takeUnless { format.links.isEmpty() } ?: Color.Unspecified
-        if ((baseUsesVazirmatn || format.arabicRuns.isEmpty()) &&
-            format.numericLines.isEmpty() && color == Color.Unspecified
-        ) return null
-        return annotated(SmsTextKey(row.body, baseUsesVazirmatn, color, format))
+        val arabic = if (baseUsesVazirmatn) emptyList() else format.arabicRuns
+        val links = if (linkColor == Color.Unspecified) emptyList() else format.links
+        if (arabic.isEmpty() && format.numericLines.isEmpty() && links.isEmpty()) return null
+        val color = if (links.isEmpty()) Color.Unspecified else linkColor
+        return annotated(SmsTextKey(row.body, arabic, format.numericLines, links, color))
     }
 
     private fun annotated(key: SmsTextKey): AnnotatedString {
@@ -91,19 +90,18 @@ internal class SmsTextCache {
         return cached ?: perfOperation("text.prepare") {
             buildAnnotatedString {
                 append(key.body)
-                if (!key.baseUsesVazirmatn) {
-                    if (key.format == null) {
-                        persianMessageRun.findAll(key.body).forEach {
-                            addStyle(persianMessageStyle, it.range.first, it.range.last + 1)
-                        }
-                    } else for (range in key.format.arabicRuns) {
-                        addStyle(persianMessageStyle, range.first, range.last + 1)
+                val arabic = key.arabicRuns
+                if (arabic == null) {
+                    persianMessageRun.findAll(key.body).forEach {
+                        addStyle(persianMessageStyle, it.range.first, it.range.last + 1)
                     }
+                } else for (range in arabic) {
+                    addStyle(persianMessageStyle, range.first, range.last + 1)
                 }
-                key.format?.numericLines?.forEach { addStyle(numericLineStyle, it.first, it.last + 1) }
-                if (key.linkColor != Color.Unspecified && key.format != null) {
+                key.numericLines.forEach { addStyle(numericLineStyle, it.first, it.last + 1) }
+                if (key.links.isNotEmpty()) {
                     val styles = TextLinkStyles(style = SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline))
-                    for (link in key.format.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+                    for (link in key.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
                 }
             }.also { annotated.put(key, it) }
         }

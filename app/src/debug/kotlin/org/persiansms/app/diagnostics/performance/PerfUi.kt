@@ -110,13 +110,13 @@ internal fun <T : Any> PerfList(
                 }
             }
         }
+        var viewportWait: PerformanceRecorder.ViewportWait? = null
         try {
             if (mode == PerfMode.Lightweight) kotlinx.coroutines.awaitCancellation()
             var previousAt = perfNow()
             var previousIndex = list.firstVisibleItemIndex
             var previousOffset = list.firstVisibleItemScrollOffset
             var visible = emptySet<Long>()
-            var waiting = false
             while (true) {
                 val now = perfNow()
                 val layout = list.layoutInfo.visibleItemsInfo
@@ -128,9 +128,11 @@ internal fun <T : Any> PerfList(
                 val atAppend = lastKey != null && layout.any { it.key == lastKey }
                 val nextWait = (page.isEmpty() && load.refresh is LoadState.Loading) ||
                     (atPrepend && load.prepend is LoadState.Loading) || (atAppend && load.append is LoadState.Loading)
-                if (nextWait != waiting) {
-                    PerformanceRecorder.event("paging.viewport_wait", status = if (nextWait) "start" else "end")
-                    waiting = nextWait
+                if (nextWait) {
+                    if (viewportWait == null) viewportWait = PerformanceRecorder.beginViewportWait()
+                } else {
+                    viewportWait?.end()
+                    viewportWait = null
                 }
                 val index = list.firstVisibleItemIndex
                 val offset = list.firstVisibleItemScrollOffset
@@ -168,6 +170,7 @@ internal fun <T : Any> PerfList(
                 delay(120)
             }
         } finally {
+            viewportWait?.end(disposed = true)
             if (interaction != 0L) {
                 PerformanceRecorder.event("scroll.end", status = "disposed", duration = perfNow() - started, id = interaction)
                 PerformanceRecorder.scroll(name, 0, "idle")

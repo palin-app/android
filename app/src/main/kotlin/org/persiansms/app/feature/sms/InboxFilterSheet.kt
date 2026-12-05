@@ -53,12 +53,12 @@ import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.design.unreadBadgeColor
 
 @Composable
-internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun InboxFilterMenu(filters: InboxFilters, filtersEnabled: Boolean, onAction: (SmsAction) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val filters = state.inboxFilters
-    val count = listOf(filters.order != InboxOrder.Newest, filters.read != InboxReadFilter.All, filters.pinnedOnly).count { it }
+    val count = (if (filters.order != InboxOrder.Newest) 1 else 0) +
+        (if (filters.read != InboxReadFilter.All) 1 else 0) + (if (filters.pinnedOnly) 1 else 0)
     val active = count > 0
     val number = localizedNumber(count)
     val description = stringResource(R.string.sms_inbox_filters_active, number)
@@ -86,13 +86,12 @@ internal fun InboxFilterMenu(state: SmsUiState, onAction: (SmsAction) -> Unit) {
         }
     }
     if (expanded) {
-        InboxFilterSheet(state, { expanded = false }, onAction)
+        InboxFilterSheet(filters, filtersEnabled, { expanded = false }, onAction)
     }
 }
 
 @Composable
-private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
-    val applied = state.inboxFilters
+private fun InboxFilterSheet(applied: InboxFilters, filtersEnabled: Boolean, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
     var order by rememberSaveable { mutableStateOf(applied.order) }
     var read by rememberSaveable { mutableStateOf(applied.read) }
     var pinnedOnly by rememberSaveable { mutableStateOf(applied.pinnedOnly) }
@@ -159,7 +158,7 @@ private fun InboxFilterSheet(state: SmsUiState, onDismiss: () -> Unit, onAction:
                         dismissThen { onAction(SmsAction.ApplyInboxFilters(draft)) }
                     },
                     colors = primaryButtonColors(),
-                    enabled = enabled && state.inboxPreferences != null,
+                    enabled = enabled && filtersEnabled,
                     modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(stringResource(R.string.sms_thread_apply))

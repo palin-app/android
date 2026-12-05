@@ -1,13 +1,16 @@
 package org.persiansms.app.data.sms
 
-import androidx.paging.InvalidatingPagingSourceFactory
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -15,6 +18,10 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.diagnostics.performance.Perf
 import org.persiansms.app.diagnostics.performance.perfAsync
+import org.persiansms.app.sms.SmsChange
+import org.persiansms.app.sms.SmsChangeOrigin
+import org.persiansms.app.sms.SmsChangeType
+import java.util.concurrent.atomic.AtomicReference
 
 internal val smsPagingConfig = PagingConfig(
     pageSize = 30,
@@ -25,14 +32,22 @@ internal val smsPagingConfig = PagingConfig(
 )
 
 internal fun <K : Any, T : Any> seekPages(
-    changes: Flow<Unit>,
+    changes: Flow<SmsChange>,
     initialKey: K? = null,
     config: PagingConfig = smsPagingConfig,
-    create: () -> PagingSource<K, T>,
+    create: () -> SeekPagingSource<K, T>,
 ): Flow<PagingData<T>> = channelFlow {
-    val factory = InvalidatingPagingSourceFactory(create)
-    launch { changes.collect { factory.invalidate() } }
-    Pager(config, initialKey, factory).flow.collect { send(it) }
+    val activeSource = AtomicReference<SeekPagingSource<K, T>>()
+    launch(start = CoroutineStart.UNDISPATCHED) {
+        changes.collect { change ->
+            if (!change.isInitial) activeSource.get()?.invalidateFor(change)
+        }
+    }
+    try {
+        Pager(config, initialKey) { create().also(activeSource::set) }.flow.collect { send(it) }
+    } finally {
+        activeSource.getAndSet(null)?.invalidate()
+    }
 }
 
 internal data class SeekWindow<out T : Any>(val rows: List<T>, val hasMore: Boolean = false) {
@@ -46,16 +61,71 @@ internal class SeekPagingSource<K : Any, T : Any>(
     override fun getRefreshKey(state: PagingState<K, T>): K? =
         state.anchorPosition?.let(state::closestItemToPosition)?.let(keyOf)
 
-    override suspend fun load(params: LoadParams<K>): LoadResult<K, T> = try {
+    private val invalidationReason = AtomicReference<String>()
+
+    fun invalidateFor(change: SmsChange) {
+        if (invalid) return
+        if (BuildConfig.DEBUG && Perf.isEnabled()) {
+            val reason = when (change.type) {
+                SmsChangeType.Routing -> "archive_routing"
+                SmsChangeType.ReadStatus -> "app_read_status"
+                SmsChangeType.Inserted -> "provider_insert"
+                SmsChangeType.Updated -> "provider_update"
+                SmsChangeType.Deleted -> "provider_delete"
+                SmsChangeType.Sent -> "app_send"
+                else -> when {
+                    change.origin == SmsChangeOrigin.Mixed -> "combined_changes"
+                    change.threadIds != null -> "provider_scoped"
+                    else -> "provider_unscoped"
+                }
+            }
+            if (invalidationReason.compareAndSet(null, reason)) Perf.counter("paging.invalidation", status = reason)
+        }
+        invalidate()
+    }
+
+    override suspend fun load(params: LoadParams<K>): LoadResult<K, T> {
         val operation = if (BuildConfig.DEBUG) when (params) {
             is LoadParams.Refresh -> "paging.refresh"
             is LoadParams.Append -> "paging.append"
             is LoadParams.Prepend -> "paging.prepend"
         } else ""
-        perfAsync(operation, { (it as? LoadResult.Page<K, T>)?.data?.size }) { withContext(Dispatchers.IO) { readPage(params) } }
-    } catch (error: Exception) {
-        if (error is CancellationException) throw error
-        if (invalid) LoadResult.Invalid() else LoadResult.Error(error)
+        return try {
+            perfAsync(
+                operation,
+                count = { (it as? LoadResult.Page<K, T>)?.data?.size },
+                outcome = { result ->
+                    when (result) {
+                        is LoadResult.Page -> "ok"
+                        is LoadResult.Invalid -> "invalidated"
+                        is LoadResult.Error -> "error"
+                    }
+                },
+            ) {
+                withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        val load = coroutineContext.job
+                        val cancel = { load.cancel(CancellationException("Paging source invalidated")) }
+                        registerInvalidatedCallback(cancel)
+                        try {
+                            ensureActive()
+                            readPage(params)
+                        } finally {
+                            unregisterInvalidatedCallback(cancel)
+                        }
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) {
+                if (BuildConfig.DEBUG && Perf.isEnabled() && params is LoadParams.Refresh) {
+                    val reason = invalidationReason.get() ?: if (invalid) "source_invalidated" else "request_cancelled"
+                    Perf.counter("paging.refresh_cancelled", status = reason)
+                }
+                throw error
+            }
+            if (invalid) LoadResult.Invalid() else LoadResult.Error(error)
+        }
     }
 
     private suspend fun readPage(params: LoadParams<K>): LoadResult<K, T> {
@@ -94,10 +164,6 @@ internal class SeekPagingSource<K : Any, T : Any>(
                 )
             }
         }
-        if (invalid) {
-            Perf.event("paging.invalidated")
-            return LoadResult.Invalid()
-        }
-        return page
+        return if (invalid) LoadResult.Invalid() else page
     }
 }

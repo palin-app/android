@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
@@ -28,12 +29,14 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -48,6 +51,7 @@ import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SpamSender
 import org.persiansms.app.data.sms.seekPages
+import org.persiansms.app.diagnostics.performance.Perf
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
@@ -75,20 +79,21 @@ internal class SmsServices private constructor(context: Context) {
     )
     val bulkUnsubscribe by lazy { BulkUnsubscribeRepository(context, database, access, provider, transport) }
     val blockedNumbers by lazy { SmsBlockedNumbers(context) }
-    val providerChanges = provider.changes().shareIn(background, SharingStarted.WhileSubscribed(), replay = 1)
+    private val initialChange = SmsChange(SmsChangeOrigin.Provider, SmsChangeType.Initial)
+    private val appReadChanges = MutableSharedFlow<SmsChange>(extraBufferCapacity = 8)
     private val archiveChanges = database.invalidationTracker.createFlow("archive", emitInitialState = false)
         .catch { if (it is CancellationException) throw it }
-        .map { Unit }
+        .map { SmsChange(SmsChangeOrigin.Archive, SmsChangeType.Routing) }
         .conflate()
         .transform { change ->
             emit(change)
             delay(ARCHIVE_REFRESH_INTERVAL_MILLIS)
         }
+    private val messageChanges = merge(provider.changes().filter { !it.isInitial }, archiveChanges, appReadChanges)
         .shareIn(background, SharingStarted.WhileSubscribed())
-    val messageChanges = merge(providerChanges, archiveChanges)
-    val paging = SmsPagingRepository(
-        provider, metadata, contacts, merge(providerChanges.drop(1), archiveChanges), background, classificationLock,
-    )
+    private val historyChanges = messageChanges.coalesceSmsChanges(120)
+        .shareIn(background, SharingStarted.WhileSubscribed())
+    val paging = SmsPagingRepository(provider, metadata, contacts, messageChanges, historyChanges, background, classificationLock)
     val classification = ClassificationRepository(
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
     )
@@ -148,7 +153,11 @@ internal class SmsServices private constructor(context: Context) {
             var contactRevision = contacts.revision.value
             observedAccess.filterNotNull().map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
                 if (readable) {
-                    merge(messageChanges, notificationRefresh, contacts.revision.drop(1).map { Unit })
+                    merge(
+                        historyChanges.onSubscription { emit(initialChange) }.map { Unit },
+                        notificationRefresh,
+                        contacts.revision.drop(1).map { Unit },
+                    )
                 } else flowOf(Unit)
             }
                 .conflate().collect {
@@ -171,7 +180,9 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
-        messageChanges
+        messageChanges.onSubscription { emit(initialChange) }
+            .filter { !it.isAppReadStatus }
+            .coalesceSmsChanges(120)
             .conflate()
             .map {
                 val counts = try {
@@ -187,21 +198,23 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
-        seekPages(merge(providerChanges.drop(1), archiveChanges)) {
+        seekPages(historyChanges.filter { !it.isAppReadStatus }) {
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     var cursor = boundary
                     var include = inclusive
                     val results = ArrayList<SmsMessageRow>(limit)
                     while (results.size < limit) {
-                        val (rows, scoped) = classificationLock.withLock {
+                        val (rows, archived) = classificationLock.withTimedRoutingLock {
                             val page = provider.messageWindow(
                                 cursor, newer, include, limit, incomingDates = day.start..<day.end,
                             )
-                            val archived = dailyArchivedIds(page.map { ArchivedPosition(it.id, it.date) })
-                            page to page.filter { (it.id in archived) == spam }
+                            page to dailyArchivedIds(page.map { ArchivedPosition(it.id, it.date) })
                         }
-                        results += scoped.take(limit - results.size)
+                        for (row in rows) {
+                            if ((row.id in archived) == spam) results.add(row)
+                            if (results.size == limit) break
+                        }
                         if (rows.size < limit) break
                         cursor = rows.last().key
                         include = false
@@ -212,7 +225,12 @@ internal class SmsServices private constructor(context: Context) {
         }
     }
 
-    fun inboxUnreadCounts() = messageChanges.conflate().map { readInboxUnread() }.filterNotNull().distinctUntilChanged()
+    fun threadContextChanges(threadId: Long) = messageChanges.onSubscription { emit(initialChange) }
+        .filter { !it.isAppReadStatus && it.affectsThread(threadId) }
+        .coalesceSmsChanges(120)
+
+    fun inboxUnreadCounts() = historyChanges.onSubscription { emit(initialChange) }
+        .conflate().map { readInboxUnread() }.filterNotNull().distinctUntilChanged()
 
     private suspend fun readInboxUnread(): Int? = try {
         countInboxUnread()
@@ -268,7 +286,7 @@ internal class SmsServices private constructor(context: Context) {
             .filter { it.smsDate == null || it.smsDate == dates[it.smsId] }.mapTo(HashSet(), ArchivedMessage::smsId)
     }
 
-    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
+    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withTimedRoutingLock {
         provider.threadReplyContext(threadId, metadata::archivedIds)
     }
 
@@ -367,10 +385,18 @@ internal class SmsServices private constructor(context: Context) {
         if (spam) notifications.reconcile()
     }
 
-    suspend fun markRead(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
+    suspend fun markRead(threadId: Long, ids: List<Long>, spam: Boolean) = collectReadMutations { mutations ->
+        access.requireSmsWrite()
         for (batch in ids.chunked(100)) {
-            val archived = metadata.archivedIds(batch).toHashSet()
-            provider.markRead(threadId, batch.filter { (it in archived) == spam }.toSet())
+            classificationLock.withTimedRoutingLock {
+                val unread = provider.unreadIds(threadId, batch)
+                if (unread.isEmpty()) return@withTimedRoutingLock
+                val archived = metadata.archivedIds(unread).toHashSet()
+                val scoped = unread.filter { (it in archived) == spam }
+                if (scoped.isNotEmpty()) {
+                    mutations.add(provider.markRead(threadId, scoped), scoped, listOf(threadId))
+                }
+            }
         }
     }
 
@@ -378,28 +404,74 @@ internal class SmsServices private constructor(context: Context) {
 
     suspend fun markInboxThreadsRead(threads: Set<Long>) = markThreadsRead(threads, spam = false)
 
-    private suspend fun markThreadsRead(threads: Set<Long>, spam: Boolean) = classificationLock.withLock {
+    private suspend fun markThreadsRead(threads: Set<Long>, spam: Boolean) = collectReadMutations { mutations ->
         access.requireSmsWrite()
         val through = provider.latestSmsId()
         for (threadsBatch in threads.chunked(100)) {
             var after = 0L
             while (after < through) {
-                val batch = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true)
-                    .map(UnreadSms::id)
-                if (batch.isEmpty()) break
-                val archived = metadata.archivedIds(batch).toHashSet()
-                provider.markRead(batch.filter { (it in archived) == spam })
+                val batch = classificationLock.withTimedRoutingLock {
+                    access.requireSmsWrite()
+                    val rows = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true)
+                    if (rows.isNotEmpty()) {
+                        val archived = metadata.archivedIds(rows.map(UnreadSms::id)).toHashSet()
+                        val scoped = rows.filter { (it.id in archived) == spam }
+                        if (scoped.isNotEmpty()) {
+                            val ids = scoped.map(UnreadSms::id)
+                            val changed = if (threadsBatch.size == 1) provider.markRead(threadsBatch[0], ids) else provider.markRead(ids)
+                            mutations.add(changed, ids, scoped.map(UnreadSms::threadId))
+                        }
+                    }
+                    rows
+                }
                 if (batch.size < 100) break
-                after = batch.last()
+                after = batch.last().id
             }
         }
     }
 
-    suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = classificationLock.withLock {
+    suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = collectReadMutations { mutations ->
+        access.requireSmsWrite()
         for (batch in targets.chunked(100)) {
-            val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
-            batch.filterNot { it.id in archived }.forEach { provider.markUnread(it.threadId, it.id) }
+            classificationLock.withTimedRoutingLock {
+                val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
+                for (target in batch) {
+                    if (target.id !in archived) {
+                        mutations.add(provider.markUnread(target.threadId, target.id), listOf(target.id), listOf(target.threadId))
+                    }
+                }
+            }
         }
+    }
+
+    private suspend inline fun collectReadMutations(write: (ReadMutations) -> Unit) {
+        val mutations = ReadMutations()
+        try {
+            write(mutations)
+        } finally {
+            if (mutations.count > 0) {
+                Perf.counter("sms.read_mutations", mutations.count)
+                val change = mutations.change()
+                if (!appReadChanges.tryEmit(change)) withContext(NonCancellable) { appReadChanges.emit(change) }
+            }
+        }
+    }
+
+    private class ReadMutations {
+        private var messages: MutableSet<Long>? = LinkedHashSet()
+        private var threads: MutableSet<Long>? = LinkedHashSet()
+        var count = 0
+            private set
+
+        fun add(changed: Int, candidates: List<Long>, threadIds: List<Long>) {
+            if (changed <= 0) return
+            count += changed
+            messages = if (changed == candidates.size) messages?.apply { addAll(candidates) }
+                ?.takeIf { it.size <= MAX_SMS_CHANGE_IDS } else null
+            threads = threads?.apply { addAll(threadIds) }?.takeIf { it.size <= MAX_SMS_CHANGE_IDS }
+        }
+
+        fun change(): SmsChange = SmsChange(SmsChangeOrigin.App, SmsChangeType.ReadStatus, messages.orEmpty(), threads)
     }
 
     suspend fun forgetRemovedThreads(threads: Set<Long>) {

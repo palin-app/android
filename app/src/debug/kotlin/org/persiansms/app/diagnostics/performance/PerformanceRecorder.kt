@@ -267,6 +267,32 @@ internal object PerformanceRecorder {
             Process.myTid().toLong(), count, status, duration, extra))
     }
 
+    fun counter(name: String, count: Int, status: String?) {
+        val session = active ?: return
+        if (!session.accepting.get()) return
+        if (session.mode == PerfMode.Lightweight) {
+            session.recordCounter(if (status == null) name else "$name.$status", count)
+        } else {
+            event(name, count, status)
+        }
+    }
+
+    fun duration(name: String, duration: Long, status: String) {
+        val session = active ?: return
+        if (!session.accepting.get()) return
+        if (session.mode == PerfMode.Lightweight) {
+            session.recordComponent(if (status == "ok") name else "$name.$status", duration)
+            if (duration < SLOW_NS) return
+        }
+        event(name, duration = duration, status = status)
+    }
+
+    fun beginViewportWait(): ViewportWait? = active?.beginViewportWait(attribution)
+
+    internal class ViewportWait(private val session: Session, private val id: Long) {
+        fun end(disposed: Boolean = false) = session.endViewportWait(id, if (disposed) "disposed" else null)
+    }
+
     fun begin(name: String, parent: Long?): Span? {
         val session = active ?: return null
         if (!session.accepting.get()) return null
@@ -432,6 +458,8 @@ internal object PerformanceRecorder {
         val mode: PerfMode,
     ) {
         private val components = ConcurrentHashMap<String, ComponentTiming>()
+        private val counters = ConcurrentHashMap<String, AtomicLong>()
+        private val viewportWaits = LinkedHashMap<Long, Event>()
         private val timeline = AtomicReferenceArray<AttributionChange>(ATTRIBUTION_CAPACITY)
         @Volatile private var attributionCount = 0L
         private val queue = ConcurrentLinkedQueue<Record>()
@@ -447,6 +475,30 @@ internal object PerformanceRecorder {
         private var writerCpuNs = 0L
         private var rawBytes = 0L
         private var written = 0L
+
+        fun recordCounter(name: String, count: Int) {
+            val counter = counters[name] ?: if (counters.size < 256) counters.getOrPut(name, ::AtomicLong) else return
+            counter.addAndGet(count.toLong())
+        }
+
+        @Synchronized
+        fun beginViewportWait(subject: Attribution): ViewportWait? {
+            if (!accepting.get() || viewportWaits.size >= 32) return null
+            val start = Event(
+                perfNow(), "paging.viewport_wait", subject, ids.incrementAndGet(), null,
+                Process.myTid().toLong(), status = "start",
+            )
+            viewportWaits[start.id] = start
+            offer(start)
+            return ViewportWait(this, start.id)
+        }
+
+        @Synchronized
+        fun endViewportWait(id: Long, reason: String?) {
+            val start = viewportWaits.remove(id) ?: return
+            val now = perfNow()
+            offer(start.copy(at = now, status = "end", duration = now - start.at, extra = reason))
+        }
 
         fun recordComponent(name: String, duration: Long) {
             val timing = components[name] ?: if (components.size < 256) {
@@ -492,6 +544,7 @@ internal object PerformanceRecorder {
         fun requestStop(value: String) {
             if (!accepting.get()) return
             reason = value
+            for (id in viewportWaits.keys.toList()) endViewportWait(id, value)
             accepting.set(false)
         }
 
@@ -543,6 +596,7 @@ internal object PerformanceRecorder {
                     .put("writer_cpu_ns", writerCpuNs)
                     .put("recording_mode", mode.name.lowercase(Locale.ROOT))
                     .put("component_timings", JSONObject(components.mapValues { it.value.json() }))
+                    .put("operation_counters", JSONObject(counters.mapValues { it.value.get() }))
                     .put("frame_attribution", if (Build.VERSION.SDK_INT >= 26) "intended_vsync_with_callback_fallback" else "callback")
                     .put("physical_presentation_available", false)
                     .put("total_recorder_overhead_available", false)

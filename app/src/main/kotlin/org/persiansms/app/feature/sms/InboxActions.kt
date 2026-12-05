@@ -103,7 +103,7 @@ internal fun InboxConversationMenu(
 }
 
 @Composable
-internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, floating: Boolean, onAction: (SmsAction) -> Unit) {
+internal fun InboxSelectionToolbar(state: InboxControlsState, spam: Boolean, floating: Boolean, onAction: (SmsAction) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val count = state.inboxSelection.size
     val ids = state.inboxSelection.keys
@@ -135,17 +135,17 @@ internal fun InboxSelectionToolbar(state: SmsUiState, spam: Boolean, floating: B
                 if (!spam) {
                     SmsIconButton(
                         R.drawable.ic_delete, R.string.sms_inbox_delete, { apply(InboxOperation.Delete) },
-                        state.access.held && !state.inboxActionRunning,
+                        state.hasRole && !state.inboxActionRunning,
                     )
                     Box {
                         SmsIconButton(R.drawable.ic_more, R.string.sms_more_options, { expanded = true }, !state.inboxActionRunning)
                         AppDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                             val actionsEnabled = !state.inboxActionRunning
-                            val hasRole = state.access.held
+                            val hasRole = state.hasRole
                             InboxOperationItem(InboxOperation.Read, actionsEnabled, hasRole, apply)
                             InboxOperationItem(InboxOperation.Unread, actionsEnabled, hasRole, apply)
-                            val pinned = state.inboxPreferences?.pinned.orEmpty()
-                            val muted = state.inboxPreferences?.muted.orEmpty()
+                            val pinned = state.pinned
+                            val muted = state.muted
                             InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, actionsEnabled, hasRole, apply)
                             InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, actionsEnabled, hasRole, apply)
                             val canBlock = state.inboxSelection.values.all { smsDestination(it.address) != null }

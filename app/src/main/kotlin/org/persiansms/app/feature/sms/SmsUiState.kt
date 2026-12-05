@@ -210,7 +210,7 @@ internal sealed interface SmsAction {
     data class ApplyInboxOperation(val operation: InboxOperation, val target: InboxTarget? = null) : SmsAction
     data object ConfirmInboxDelete : SmsAction
     data object DismissInboxDelete : SmsAction
-    data class MessagesVisible(val threadId: Long, val rows: List<VisibleSms>) : SmsAction
+    data class MessagesVisible(val threadId: Long, val unreadIds: List<Long>) : SmsAction
     data class ThreadHistoryLoaded(val openingMessageId: Long) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction
@@ -243,4 +243,3 @@ internal sealed interface SmsAction {
     data class RetryFailedSms(val message: SmsMessageRow) : SmsAction
 }
 
-internal data class VisibleSms(val id: Long, val unread: Boolean)

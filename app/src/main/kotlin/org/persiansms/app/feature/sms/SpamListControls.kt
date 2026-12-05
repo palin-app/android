@@ -42,7 +42,7 @@ import org.persiansms.app.design.Space
 
 @Composable
 internal fun SpamListControls(
-    state: SmsUiState,
+    state: InboxControlsState,
     listState: LazyListState,
     searching: Boolean,
     onSearch: () -> Unit,
@@ -73,7 +73,7 @@ internal fun SpamListControls(
                 if (searching) R.string.sms_close_search else R.string.sms_search,
                 onSearch,
             )
-            InboxFilterMenu(state, onAction)
+            InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction)
             SmsIconButton(R.drawable.ic_tools, R.string.sms_spam_tools, onTools)
         }
     }

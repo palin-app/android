@@ -20,6 +20,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.net.Uri
+import android.os.OperationCanceledException
 import android.provider.ContactsContract
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.io.InputStream
 
@@ -43,7 +46,8 @@ internal data class SmsContactResult(val contact: SmsContact?, val complete: Boo
 
 internal class SmsContacts(private val context: Context) {
     private val avatarReads = Dispatchers.IO.limitedParallelism(2)
-    private val lookupLocks = Array(32) { Any() }
+    private val lookupLocks = Array(32) { Mutex() }
+    @Volatile private var lookupIdColumn = PhoneLookup.CONTACT_ID
     private val avatarLocks = Array(16) { Any() }
     private val details = LruCache<String, Lookup>(1024)
     @Volatile private var permission: Boolean? = null
@@ -122,9 +126,9 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    fun nameForSearch(address: String): String? {
+    suspend fun nameForSearch(address: String): String? {
         val version = revision.value
-        val key = lookupKey(address)
+        val key = lookupKey(address) ?: return null
         val cached = cachedLookup(key, version)
         recordCacheHit(cached != Lookup.NotCached)
         val result = if (cached == Lookup.NotCached) lookup(key, version) else cached
@@ -135,22 +139,25 @@ internal class SmsContacts(private val context: Context) {
     suspend fun matchingNumbers(matches: (String) -> Boolean): Set<String>? {
         val caller = currentCoroutineContext()
         return try {
-            context.contentResolver.query(
-                Phone.CONTENT_URI,
-                arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                val numbers = HashSet<String>()
-                while (cursor.moveToNext()) {
-                    caller.ensureActive()
-                    if (cursor.getString(0)?.let(matches) != true) continue
-                    cursor.getString(1)?.let(::contactNameSearchKey)?.let(numbers::add)
-                    cursor.getString(2)?.let(::contactNameSearchKey)?.let(numbers::add)
-                    if (numbers.size > MAX_SEARCH_NUMBERS) return@use null
+            withProviderCancellation { signal ->
+                context.contentResolver.query(
+                    Phone.CONTENT_URI,
+                    arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.NORMALIZED_NUMBER),
+                    null,
+                    null,
+                    null,
+                    signal,
+                )?.use { cursor ->
+                    val numbers = HashSet<String>()
+                    while (cursor.moveToNext()) {
+                        caller.ensureActive()
+                        if (cursor.getString(0)?.let(matches) != true) continue
+                        cursor.getString(1)?.let(::contactNameSearchKey)?.let(numbers::add)
+                        cursor.getString(2)?.let(::contactNameSearchKey)?.let(numbers::add)
+                        if (numbers.size > MAX_SEARCH_NUMBERS) return@use null
+                    }
+                    numbers
                 }
-                numbers
             }
         } catch (_: SecurityException) {
             null
@@ -158,16 +165,21 @@ internal class SmsContacts(private val context: Context) {
             null
         } catch (_: UnsupportedOperationException) {
             null
+        } catch (_: OperationCanceledException) {
+            null
         }
     }
 
-    fun lookupKey(address: String): String {
-        val number = smsSearchNumber(address) ?: return address
+    fun lookupKey(address: String): String? {
+        val value = address.trim()
+        if (value.length > MAX_ADDRESS_LENGTH || value.any(Char::isISOControl) || value.none(Char::isDigit)) return null
+        val number = smsDestination(value) ?: return value
         return when {
-            number.length == 11 && number.startsWith('0') && number.all(Char::isDigit) -> number
-            number.length == 10 && number.startsWith('9') && number.all(Char::isDigit) -> "0" + number
-            number.startsWith('+') && number.length in 11..16 && number.drop(1).all(Char::isDigit) -> number
-            else -> address
+            number.length == 13 && number.startsWith("+98") -> "0" + number.substring(3)
+            number.length == 14 && number.startsWith("0098") -> "0" + number.substring(4)
+            number.length == 12 && number.startsWith("98") -> "0" + number.substring(2)
+            number.length == 10 && number.startsWith('9') -> "0" + number
+            else -> number
         }
     }
 
@@ -186,7 +198,7 @@ internal class SmsContacts(private val context: Context) {
     suspend fun find(address: String): SmsContact? {
         if (!canReadContacts()) return null
         val version = revision.value
-        val key = lookupKey(address)
+        val key = lookupKey(address) ?: return null
         val pixels = (44 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         cached(key, pixels, version)?.takeIf(SmsContactResult::complete)?.let { return it.contact }
         return loadUncached(key, pixels, version)
@@ -201,7 +213,7 @@ internal class SmsContacts(private val context: Context) {
     private fun canReadContacts(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    private fun loadContact(key: String, pixels: Int, version: Long): SmsContact? {
+    private suspend fun loadContact(key: String, pixels: Int, version: Long): SmsContact? {
         val entry = (lookup(key, version) as? Lookup.Found)?.details ?: return null
         val avatarKey = entry.avatarKey(key, pixels)
         return synchronized(avatarLocks[avatarKey.hashCode() and (avatarLocks.size - 1)]) {
@@ -298,17 +310,15 @@ internal class SmsContacts(private val context: Context) {
         return if (version == revision.value) entry ?: Lookup.NotCached else Lookup.NotCached
     }
 
-    private fun lookup(key: String, version: Long): Lookup {
+    private suspend fun lookup(key: String, version: Long): Lookup {
         if (key.isBlank() || version != revision.value || !canReadContacts()) return Lookup.NotCached
         val cached = cachedLookup(key, version)
         if (cached != Lookup.NotCached) return cached
-        return synchronized(lookupLocks[key.hashCode() and (lookupLocks.size - 1)]) {
+        return lookupLocks[key.hashCode() and (lookupLocks.size - 1)].withLock {
             if (version != revision.value) return Lookup.NotCached
             details[key]?.let { return it }
             val contact = try {
-                val contact = queryContact(key)
-                    ?: smsSearchNumber(key)?.takeIf { it != key }?.let(::queryContact)
-                contact?.let { Lookup.Found(it) } ?: Lookup.NotFound
+                queryContact(key)?.let { Lookup.Found(it) } ?: Lookup.NotFound
             } catch (_: IOException) {
                 return Lookup.NotCached
             } catch (_: SecurityException) {
@@ -319,6 +329,8 @@ internal class SmsContacts(private val context: Context) {
                 return Lookup.NotCached
             } catch (_: android.database.SQLException) {
                 return Lookup.NotCached
+            } catch (_: OperationCanceledException) {
+                return Lookup.NotCached
             }
             synchronized(this) {
                 if (version != revision.value || !canReadContacts()) return Lookup.NotCached
@@ -328,26 +340,34 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    private fun queryContact(number: String): ContactDetails? =
-        perfOperation("contacts.query", { if (it == null) 0 else 1 }) { readContact(number) }
+    private suspend fun queryContact(number: String): ContactDetails? =
+        perfAsync("contacts.query", { if (it == null) 0 else 1 }) { readContact(number) }
 
-    private fun readContact(number: String): ContactDetails? {
+    private suspend fun readContact(number: String): ContactDetails? {
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         val resolver = context.contentResolver
-        val results = try {
-            resolver.query(uri, contactColumns(PhoneLookup.CONTACT_ID), null, null, null)
-        } catch (_: IllegalArgumentException) {
-            resolver.query(uri, contactColumns(PhoneLookup._ID), null, null, null)
-        }
-        if (results == null) throw IOException("Contacts provider unavailable")
-        return results.use { cursor ->
-            var first: ContactDetails? = null
-            while (cursor.moveToNext()) {
-                val entry = cursor.contactDetails()
-                if (entry.thumbnailUri != null || entry.photoUri != null) return@use entry
-                if (first == null) first = entry
+        val caller = currentCoroutineContext()
+        return withProviderCancellation { signal ->
+            val column = lookupIdColumn
+            val results = try {
+                resolver.query(uri, contactColumns(column), null, null, null, signal)
+            } catch (error: IllegalArgumentException) {
+                if (column == PhoneLookup._ID) throw error
+                Perf.counter("contacts.lookup_fallback")
+                resolver.query(uri, contactColumns(PhoneLookup._ID), null, null, null, signal)
+                    ?.also { lookupIdColumn = PhoneLookup._ID }
             }
-            first
+            if (results == null) throw IOException("Contacts provider unavailable")
+            results.use { cursor ->
+                var first: ContactDetails? = null
+                while (cursor.moveToNext()) {
+                    caller.ensureActive()
+                    val entry = cursor.contactDetails()
+                    if (entry.thumbnailUri != null || entry.photoUri != null) return@use entry
+                    if (first == null) first = entry
+                }
+                first
+            }
         }
     }
 

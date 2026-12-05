@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +116,7 @@ import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
 import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -199,7 +201,7 @@ internal fun PersianSmsApp(
                 state.settings.onboardingComplete -> AppPage.Main
                 else -> AppPage.Onboarding
             }
-            AnimatedPage(page, Modifier.fillMaxSize(), direction = { from, _ ->
+            AnimatedPage(page, Modifier.fillMaxSize(), clipBounds = false, direction = { from, _ ->
                 if (from == AppPage.Onboarding) 1 else 0
             }) { visiblePage ->
                 Box(
@@ -277,6 +279,15 @@ private fun AppShell(
     val smsTextCache = remember(smsState.access.read) { SmsTextCache() }
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
     val visibleDestination = if (openingInbox) Destination.Inbox else selected
+    var lastSmsDestination by rememberSaveable { mutableStateOf(Destination.Inbox) }
+    val smsDestination = when (visibleDestination) {
+        Destination.Inbox, Destination.Spam -> visibleDestination
+        else -> lastSmsDestination
+    }
+    SideEffect { if (lastSmsDestination != smsDestination) lastSmsDestination = smsDestination }
+    val archive = smsDestination == Destination.Spam
+    val inboxItems = (if (archive) spamPages else inboxPages).collectAsLazyPagingItems()
+    val threadItems = (if (archive) spamThreadPages else threadPages).collectAsLazyPagingItems()
     fun goBack() {
         selected = when {
             selected == Destination.Performance -> Destination.Diagnostics
@@ -410,9 +421,9 @@ private fun AppShell(
                                         state = smsState,
                                         contacts = contacts,
                                         textCache = smsTextCache,
-                                        inboxPages = if (destination == Destination.Spam) spamPages else inboxPages,
+                                        conversations = inboxItems,
                                         folderPickerPages = folderPickerPages,
-                                        threadPages = if (destination == Destination.Spam) spamThreadPages else threadPages,
+                                        messages = threadItems,
                                         spamScan = spamScan,
                                         adaptiveSpam = adaptiveSpam,
                                         onOpenSettings = openSettings,

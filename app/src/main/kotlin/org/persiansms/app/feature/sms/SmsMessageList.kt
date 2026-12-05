@@ -106,13 +106,17 @@ internal fun MessageList(
     onAction: (SmsAction) -> Unit,
 ) {
     val contact = contactFor(thread.address, contacts, state.access.contacts, state.contactRevision)
-    val target = thread.searchMatch?.takeIf { state.threadQuery.isBlank() }
-    var positioned by rememberSaveable(thread.id, target?.id) { mutableStateOf(false) }
-    LaunchedEffect(target, messages, listState) {
+    val pagingQuery = remember(state.threadQuery) { pagingSearchQuery(state.threadQuery) }
+    val target = thread.searchMatch?.takeIf { pagingQuery.isBlank() }
+    var positioned by remember(thread.id, target?.id) { mutableStateOf(false) }
+    LaunchedEffect(thread.id, target, pagingQuery, messages, listState) {
         if (target != null && !positioned) {
             val index = snapshotFlow {
                 val page = messages.itemSnapshotList.items
-                if (messages.loadState.refresh !is LoadState.NotLoading || page.firstOrNull()?.threadId != thread.id) {
+                val first = page.firstOrNull()
+                if (messages.loadState.refresh !is LoadState.NotLoading || first?.threadId != thread.id ||
+                    first.threadQuery != pagingQuery
+                ) {
                     null
                 } else {
                     val match = page.indexOfFirst { it.id == target.id }.coerceAtLeast(0)
@@ -137,7 +141,7 @@ internal fun MessageList(
     BackHandler(state.threadSelectionMode) { onAction(SmsAction.ExitThreadSelection) }
     val page = messages.itemSnapshotList
     val messageCount = page.size
-    val staleMessages = messageCount > 0 && page[0]?.threadId != thread.id
+    val staleMessages = page.items.firstOrNull()?.let { it.threadId != thread.id || it.threadQuery != pagingQuery } == true
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { staleMessages || messageCount == 0 }
     if (BuildConfig.DEBUG && perfRecordingEnabled()) {
@@ -227,7 +231,7 @@ internal fun MessageList(
                 }
                 else -> {
                     ConversationHistory(
-                        messages, listState, thread, state.threadQuery, preview, !staleMessages,
+                        messages, listState, thread, pagingQuery, preview, !staleMessages,
                         target == null || positioned, showComposer, visual, defaultTextScale,
                         state.selectedMessageIds.takeIf { state.threadSelectionMode }, !state.threadActionRunning,
                         footerColor, backplate, textCache, onAction,
@@ -591,11 +595,16 @@ internal fun MessageStamp(
 
 @Composable
 private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Modifier, color: Color, background: Color?) {
-    Column(modifier.then(metadataBackplate(background)).padding(horizontal = 2.dp, vertical = Space.tiny)) {
-        val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
-        val style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
-        Text(time, style = style, color = textColor)
-        deliveryLabel(delivery)?.let { label ->
+    val stamp = modifier.then(metadataBackplate(background)).padding(horizontal = 2.dp, vertical = Space.tiny)
+    val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
+    val bodySmall = MaterialTheme.typography.bodySmall
+    val style = remember(bodySmall) { bodySmall.copy(lineHeight = 18.sp) }
+    val label = deliveryLabel(delivery)
+    if (label == null) {
+        Text(time, modifier = stamp, style = style, color = textColor)
+    } else {
+        Column(stamp) {
+            Text(time, style = style, color = textColor)
             Text(stringResource(label), style = style, color = textColor)
         }
     }
@@ -609,7 +618,7 @@ private data class VisibleMessages(
     val viewportReady: Boolean,
     val atStart: Boolean,
     val scrolling: Boolean,
-    val rows: List<VisibleSms>,
+    val unread: List<Long>,
 )
 
 @Composable
@@ -624,7 +633,7 @@ private fun ObserveVisibleMessages(
     val dispatch by rememberUpdatedState(onAction)
     LaunchedEffect(lifecycle, threadId, query, messages, list) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var lastVisible = emptySet<Long>()
+            var lastUnread = emptyList<Long>()
             var previousNewest: SmsKey? = null
             var followedNewest = false
             var followScroll: Job? = null
@@ -636,10 +645,13 @@ private fun ObserveVisibleMessages(
                 val firstPlaced = layout.visibleItemsInfo.firstOrNull { it.key is Long }
                 val viewportReady = messages.loadState.refresh is LoadState.NotLoading &&
                     firstPlaced != null && page.getOrNull(firstPlaced.index - prependRow - retryRow)?.id == firstPlaced.key
-                val rows = layout.visibleItemsInfo.mapNotNull { item ->
+                var unread: MutableList<Long>? = null
+                for (item in layout.visibleItemsInfo) {
                     val index = item.index - prependRow - retryRow
-                    page.getOrNull(index)?.takeIf { it.id == item.key && it.delivery == SmsDelivery.Received }
-                        ?.let { VisibleSms(it.id, !it.read) }
+                    val row = page.getOrNull(index) ?: continue
+                    if (row.id != item.key || row.read || row.delivery != SmsDelivery.Received) continue
+                    val pending = unread ?: ArrayList<Long>().also { unread = it }
+                    pending.add(row.id)
                 }
                 VisibleMessages(
                     newest = page.firstOrNull()?.smsKey?.takeIf {
@@ -648,12 +660,14 @@ private fun ObserveVisibleMessages(
                     viewportReady = viewportReady,
                     atStart = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0,
                     scrolling = list.isScrollInProgress,
-                    rows = rows,
+                    unread = unread.orEmpty(),
                 )
-            }.collect { (newest, viewportReady, atStart, scrolling, rows) ->
-                val fresh = rows.filter { it.id !in lastVisible }
-                lastVisible = rows.mapTo(HashSet(), VisibleSms::id)
-                if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
+            }.collect { (newest, viewportReady, atStart, scrolling, unread) ->
+                if (unread != lastUnread) {
+                    val fresh = unread.filterNot(lastUnread::contains)
+                    lastUnread = unread
+                    if (fresh.isNotEmpty()) dispatch(SmsAction.MessagesVisible(threadId, fresh))
+                }
                 if (viewportReady) {
                     val before = previousNewest
                     if (followedNewest && !atStart && !scrolling && newest != null && before != null &&

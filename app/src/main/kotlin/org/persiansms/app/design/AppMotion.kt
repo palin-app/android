@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -56,6 +57,9 @@ internal object AppMotion {
     const val layoutMillis = 220
     const val pageMillis = 260
 
+    val pageFade = fadeIn(tween(layoutMillis, easing = enter), initialAlpha = 0.82f)
+    val pageSlide = tween<IntOffset>(pageMillis, easing = enter)
+
     val controlEnter = fadeIn(tween(feedbackMillis, easing = standard)) +
         scaleIn(tween(layoutMillis, easing = enter), initialScale = 0.9f)
     val controlExit = fadeOut(tween(110, easing = standard)) +
@@ -69,6 +73,7 @@ internal fun <T> AnimatedPage(
     contentKey: (T) -> Any? = { it },
     direction: (T, T) -> Int = { _, _ -> 0 },
     animateSize: Boolean = false,
+    clipBounds: Boolean = true,
     content: @Composable (T) -> Unit,
 ) {
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
@@ -77,13 +82,13 @@ internal fun <T> AnimatedPage(
     val transition = updateTransition(page, label = "page transition")
     PerfAnimation("navigation.animation") { !transition.isRunning && transition.currentState == transition.targetState }
     transition.AnimatedContent(
-        modifier = modifier.clipToBounds(),
+        modifier = if (clipBounds) modifier.clipToBounds() else modifier,
         contentKey = contentKey,
         transitionSpec = {
             val travel = direction(initialState, targetState) * forward
-            val fade = fadeIn(tween(AppMotion.layoutMillis, easing = AppMotion.enter), initialAlpha = 0.82f)
+            val fade = AppMotion.pageFade
             val enter = if (travel == 0) fade else {
-                fade + slideInHorizontally(tween(AppMotion.pageMillis, easing = AppMotion.enter)) {
+                fade + slideInHorizontally(AppMotion.pageSlide) {
                     minOf(it / 10, maxOffset) * travel
                 }
             }

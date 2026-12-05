@@ -27,6 +27,11 @@ internal object Perf {
     fun screen(name: String) = PerformanceRecorder.screen(name)
     fun event(name: String, count: Int? = null, status: String? = null) =
         PerformanceRecorder.event(name, count, status)
+    fun counter(name: String, count: Int = 1, status: String? = null) =
+        PerformanceRecorder.counter(name, count, status)
+
+    fun duration(name: String, elapsed: Long, status: String = "ok") =
+        PerformanceRecorder.duration(name, elapsed, status)
 }
 
 internal inline fun <T> perfOperation(
@@ -52,6 +57,7 @@ internal inline fun <T> perfOperation(
 internal suspend inline fun <T> perfAsync(
     name: String,
     count: (T) -> Int? = { null },
+    outcome: (T) -> String = { "ok" },
     crossinline work: suspend () -> T,
 ): T {
     if (!PerformanceRecorder.enabled) return work()
@@ -59,7 +65,7 @@ internal suspend inline fun <T> perfAsync(
     val span = PerformanceRecorder.begin(name, if (detailed) Perf.parents.get() else null) ?: return work()
     try {
         val result = if (detailed) withContext(Perf.parents.asContextElement(span.id)) { work() } else work()
-        span.finish("ok", count(result))
+        span.finish(outcome(result), count(result))
         return result
     } catch (error: Throwable) {
         span.finish(if (error is CancellationException) "cancelled" else "error")
