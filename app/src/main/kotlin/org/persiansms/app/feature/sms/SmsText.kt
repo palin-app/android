@@ -52,9 +52,9 @@ internal fun smsText(
     val textKey = remember(displayBody, preview, linkColor, activeLinks) {
         SmsTextKey(displayBody, preview, linkColor, activeLinks)
     }
+    val cached = remember(cache, textKey) { cache[textKey] }
+    if (cached != null) return cached
     return key(textKey, cache) {
-        val cached = remember { cache[textKey] }
-        if (cached != null) return@key cached
         val initial = remember { AnnotatedString(displayBody) }
         val text by produceState(initial) {
             value = cache[textKey] ?: withContext(Dispatchers.Default) {
