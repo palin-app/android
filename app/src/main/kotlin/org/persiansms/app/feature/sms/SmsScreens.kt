@@ -1536,10 +1536,13 @@ internal fun contactFor(
     if (!allowed || contacts == null || address.isBlank()) return null
     return key(address, contacts, revision) {
         val cached = remember { contacts.cached(address) }
-        if (cached?.complete == true) return@key cached.contact
-        produceState(cached?.contact) {
-            value = contacts.find(address)
-        }.value
+        if (cached?.complete == true) {
+            cached.contact
+        } else {
+            produceState(cached?.contact) {
+                value = contacts.find(address)
+            }.value
+        }
     }
 }
 
