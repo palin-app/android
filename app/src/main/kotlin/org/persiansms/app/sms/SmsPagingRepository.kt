@@ -275,7 +275,12 @@ internal class SmsPagingRepository(
             countUnread(messages.map(SmsMessageRow::threadId), unread, filters.sim, spam)
             for (row in messages) {
                 val count = unread[row.threadId] ?: 0
-                if (filters.read.matches(count)) add(SmsConversation(row, count, search.query, pinned = true, filters = filters))
+                if (filters.read.matches(count)) {
+                    add(SmsConversation(
+                        row, count, search.query, pinned = true, filters = filters,
+                        previewText = if (search.isEmpty) null else normalizeSmsPreview(row.body),
+                    ))
+                }
             }
         }
     }.sortedWith(compareByDescending<SmsConversation> { it.latest.date }.thenByDescending { it.latest.id })
@@ -333,7 +338,10 @@ internal class SmsPagingRepository(
             for (row in requested) {
                 val unreadCount = unread[row.threadId] ?: 0
                 if (!filters.read.matches(unreadCount)) continue
-                result += SmsConversation(row, unreadCount, search.query, filters = filters)
+                result += SmsConversation(
+                    row, unreadCount, search.query, filters = filters,
+                    previewText = if (search.isEmpty) null else normalizeSmsPreview(row.body),
+                )
                 if (result.size == limit) break
             }
         }

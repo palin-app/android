@@ -10,6 +10,8 @@ The [Phase 4 subtree audit](PERFORMANCE_PHASE4.md) maps Compose work to individu
 
 The [Phase 5 component replay](PERFORMANCE_PHASE5.md) isolates archive overflow from the search layout and records the before, candidate, and repeat-baseline runs.
 
+The [scrolling replay](PERFORMANCE_SCROLLING.md) separates forward motion into new rows, flings, reverse motion, and Paging append traces at measured handset refresh rates.
+
 ## Scheduling and storage
 
 - Process one bounded history page at a time. Use 32 rows on constrained devices with a visible window, 64 rows on other visible, power-limited, or constrained devices, and up to 128 otherwise. Keep the chosen limit through validation. Leave a CPU core available where possible and cap the background pool at four workers, or two on low-RAM devices and devices with four or fewer available CPUs. Use one worker during recent input, battery saver, supported moderate thermal warnings, or while a window is visible on a constrained device. Allow at most two workers in an idle visible window. Check incoming SMS and the interactive worker budget between messages.
@@ -24,6 +26,7 @@ The [Phase 5 component replay](PERFORMANCE_PHASE5.md) isolates archive overflow 
 - Keep conversation first load to one page and retain the same refresh anchors, prefetch distance, and retained-page limit. Read viewport-derived state in the smallest scope that needs it. Scan existing visible items directly when only one item is needed.
 - Bound display caches, and key formatted data by its locale and formatting context. Reuse prepared text and contact data while preserving permission checks and revision invalidation. Keep provider queries, image decoding, and text preparation off the main thread.
 - Use plain text layout for conversation previews when the base typography already supplies the required font. Include preview styling in the text cache key so locale and theme changes use the correct representation.
+- Prepare normalized plain previews while loading paged search results so a new Persian row measures its final text on first display. Use the existing annotated text path when the base typography needs font spans.
 - For a repeated row action with a fixed icon, use the fixed icon rendering path while retaining the shared press feedback, ripple, and accessibility behavior.
 - Use the first eligible descending inbox window to resolve conversation heads. Keep the ordered lookup for subsequent windows and other sort directions. Use narrow initial reply queries and broaden the window only when the leading messages are archived. Keep search cancellable and preserve Persian matching, sort order, and routing scope. In conversation searches, match within bounded provider windows before acquiring the routing lock and joining matching rows with Room. Skip Room lookups for empty match batches and advance by the last provider row.
 

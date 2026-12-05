@@ -2,6 +2,10 @@ package org.persiansms.app.sms
 
 import org.persiansms.app.data.InboxFilters
 
+private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
+
+internal fun normalizeSmsPreview(body: String): String = previewWhitespace.replace(body.take(1024), " ").trim()
+
 internal enum class SmsDelivery { Received, Draft, Sending, Sent, DeliveryPending, Delivered, Failed, DeliveryFailed }
 
 internal data class SmsMessageRow(
@@ -22,6 +26,7 @@ internal data class SmsConversation(
     val filters: InboxFilters = InboxFilters(),
     val individual: Boolean = false,
     val folder: String? = null,
+    val previewText: String? = null,
 ) {
     val listId: Long get() = if (individual) latest.id else latest.threadId
 }

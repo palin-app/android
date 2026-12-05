@@ -1197,7 +1197,6 @@ private fun ConversationRow(
     val typography = MaterialTheme.typography
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val previewUsesVazirmatn = typography.bodyMedium.fontFamily == vazirmatn
-    val preview = smsText(row.body, textCache, preview = true, previewNeedsArabicFont = !previewUsesVazirmatn)
     val top = if (startsSection) Space.gutter else 0.dp
     val bottom = if (endsSection) Space.gutter else 0.dp
     val shape = if (spam) MaterialTheme.shapes.large
@@ -1282,12 +1281,16 @@ private fun ConversationRow(
                         val previewAlignment = if (rtl) TextAlign.Right else TextAlign.Left
                         if (previewUsesVazirmatn) {
                             Text(
-                                preview.text, previewModifier, color = colors.onSurfaceVariant, style = previewStyle,
+                                conversation.previewText ?: smsText(
+                                    row.body, textCache, preview = true, previewNeedsArabicFont = false,
+                                ).text,
+                                previewModifier, color = colors.onSurfaceVariant, style = previewStyle,
                                 textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Text(
-                                preview, previewModifier, color = colors.onSurfaceVariant, style = previewStyle,
+                                smsText(row.body, textCache, preview = true), previewModifier,
+                                color = colors.onSurfaceVariant, style = previewStyle,
                                 textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             )
                         }

@@ -21,8 +21,8 @@ import androidx.compose.ui.text.style.TextDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.persiansms.app.design.vazirmatn
+import org.persiansms.app.sms.normalizeSmsPreview
 
-private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
 private val persianMessageRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
 private val persianMessageStyle = SpanStyle(fontFamily = vazirmatn)
 
@@ -67,7 +67,7 @@ internal fun smsText(
             value = cache[textKey] ?: withContext(Dispatchers.Default) {
                 buildAnnotatedString {
                     if (preview) {
-                        val text = previewWhitespace.replace(displayBody, " ").trim()
+                        val text = normalizeSmsPreview(displayBody)
                         if (previewNeedsArabicFont) appendMessageText(text) else append(text)
                     } else {
                         appendMessageText(body)
