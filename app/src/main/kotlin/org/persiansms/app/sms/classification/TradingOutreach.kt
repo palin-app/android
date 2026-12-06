@@ -5,6 +5,7 @@ import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
 internal object TradingOutreach {
+    private const val LINK = ClassificationText.LINK
     private const val GAP = """[^.!؟؛;\n]{0,48}"""
     private const val TOKEN = """(?:توکن|کوین|رمز ?ارز|ارز دیجیتال|تتر|بیت ?کوین|bitcoin|usdt|[a-z][a-z0-9]{1,9})"""
     private const val DESTINATION = """(?:حساب|کیف ?پول)(?: کاربری)?(?: شما|تان|ت)?"""
