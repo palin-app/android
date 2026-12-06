@@ -26,6 +26,7 @@ import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
 import org.persiansms.app.text.PersianSearch
+import org.persiansms.app.data.sms.ArchiveListPosition
 import org.persiansms.app.data.sms.ArchivedPosition
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
@@ -103,13 +104,21 @@ internal class SmsPagingRepository(
             val allowedPins = if (excludedFolderThreads.isEmpty()) visiblePins else visiblePins - excludedFolderThreads
             var pinnedRows: List<SmsConversation>? = null
             SeekPagingSource<InboxKey, SmsConversation>(
-                keyOf = { InboxKey(it.pinned, it.latest.key) },
+                keyOf = { InboxKey(it.pinned, it.latest.listKey) },
                 awaitReady = { visibility.await() },
             ) { boundary, towardStart, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     windows.withLock {
                         if (folderThreads?.isEmpty() == true || towardStart && boundary == null) {
                             return@withLock SeekWindow(emptyList())
+                        }
+                        if (spam) {
+                            val scope = if (filters.pinnedOnly) allowedPins else folderThreads
+                            if (scope?.isEmpty() == true) return@withLock SeekWindow(emptyList())
+                            return@withLock conversationWindow(
+                                search, heads, unread, filters, emptySet(), true,
+                                boundary?.message, towardStart, inclusive, limit, scope, excludedFolderThreads, visibility,
+                            )
                         }
                         val chronologicalAscending = towardStart != (filters.order == InboxOrder.Oldest)
                         val regularBoundary = boundary?.takeUnless(InboxKey::pinned)?.message
@@ -151,17 +160,16 @@ internal class SmsPagingRepository(
         PagingVisibility(active).let { visibility ->
             seekPages(visibility.changes(historyChanges.filter { !filters.pinnedOnly || it.threadIds?.any(pinned::contains) != false })) {
                 val search = MessageSearch(query, showContacts, checkContactNames = true)
-                SeekPagingSource(keyOf = { entry: SmsConversation -> entry.latest.key }, awaitReady = { visibility.await() }) { boundary, towardStart, inclusive, limit ->
+                SeekPagingSource(keyOf = { entry: SmsConversation -> entry.latest.listKey }, awaitReady = { visibility.await() }) { boundary, towardStart, inclusive, limit ->
                     withContext(Dispatchers.IO) {
-                        val newer = towardStart != (filters.order == InboxOrder.Oldest)
                         var cursor = boundary
                         var include = inclusive
                         val results = ArrayList<SmsConversation>(limit)
                         visibility.await()
-                        val hasUndated = hasUndatedArchive() ?: return@withContext SeekWindow(emptyList())
+                        if (boundary == null && hasUndatedArchive() == true) indexLegacyArchive()
                         while (results.size < limit) {
                             visibility.await()
-                            val (rows, messages) = spamBatch(hasUndated, cursor, newer, include, PROVIDER_BATCH, emptyList(), filters.sim)
+                            val (rows, messages) = spamBatch(cursor, towardStart, include, PROVIDER_BATCH, emptyList(), filters.sim)
                             val visible = messages.filter {
                                 it.threadId > 0 && (!filters.pinnedOnly || it.threadId in pinned) &&
                                     filters.read.matches(if (it.read) 0 else 1)
@@ -221,7 +229,6 @@ internal class SmsPagingRepository(
     }
 
     private suspend fun spamBatch(
-        hasUndated: Boolean,
         boundary: SmsKey?,
         newer: Boolean,
         inclusive: Boolean,
@@ -229,10 +236,6 @@ internal class SmsPagingRepository(
         excludedThreads: Collection<Long>,
         sim: Int?,
     ): Pair<List<SmsKey>, List<SmsMessageRow>> {
-        if (hasUndated) {
-            indexLegacyArchive()
-            return messageBatch(boundary, newer, inclusive, limit, true, excludedThreads = excludedThreads, sim = sim)
-        }
         val (positions, messages) = classificationLock.withLock {
             val positions = readArchive {
                 if (newer) {
@@ -244,11 +247,11 @@ internal class SmsPagingRepository(
                 }
             }
             if (positions.isNullOrEmpty()) return emptyList<SmsKey>() to emptyList()
-            positions to provider.messagesByIds(positions.map(ArchivedPosition::smsId), sim)
+            positions to provider.messagesByIds(positions.map(ArchiveListPosition::smsId), sim)
         }
         provider.rememberThreads(messages.values)
         return positions.map { it.key } to positions.mapNotNull { position ->
-            messages[position.smsId]?.takeUnless { it.threadId in excludedThreads }
+            messages[position.smsId]?.takeUnless { it.threadId in excludedThreads }?.copy(archivedAt = position.archivedAt)
         }
     }
 
@@ -357,7 +360,7 @@ internal class SmsPagingRepository(
         val excludedPins = pinned.takeIf { it.size <= 200 }.orEmpty()
         val providerThreads = folderThreads?.takeIf { it.size <= 200 }.orEmpty()
         val providerExclusions = excludedFolderThreads.takeIf { it.size <= 200 }.orEmpty()
-        var resolveFromStart = !spam && !newer && boundary == null
+        var resolveFromStart = !newer && boundary == null
         if (boundary != null) {
             heads.snapshot().forEach { (thread, head) ->
                 val position = compareValuesBy(head, boundary, SmsKey::date, SmsKey::id)
@@ -375,13 +378,13 @@ internal class SmsPagingRepository(
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
             if (resolveFromStart) {
                 for (row in candidates) {
-                    if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
+                    if (heads[row.threadId] == null) heads.put(row.threadId, row.listKey)
                 }
                 resolveFromStart = false
             } else {
                 resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam, visibility, closeOnPause)
             }
-            val representatives = candidates.filter { heads[it.threadId] == it.key }
+            val representatives = candidates.filter { heads[it.threadId] == it.listKey }
             if (newer) representatives.mapTo(excluded, SmsMessageRow::threadId) else excluded += threads
             while (excluded.size > 256) excluded.remove(excluded.first())
             val room = limit - result.size
@@ -413,12 +416,12 @@ internal class SmsPagingRepository(
             var cursor = boundary
             var include = inclusive
             visibility.await()
-            val hasUndated = spam && (hasUndatedArchive() ?: return SeekWindow(emptyList()))
+            if (spam && boundary == null && hasUndatedArchive() == true) indexLegacyArchive()
             while (result.size < limit) {
                 visibility.await()
                 val skip = excluded + excludedPins + providerExclusions
                 val (rows, scoped) = if (spam) {
-                    spamBatch(hasUndated, cursor, newer, include, scanSize, skip, filters.sim)
+                    spamBatch(cursor, newer, include, scanSize, skip, filters.sim)
                 } else {
                     messageBatch(
                         cursor, newer, include, scanSize, false, threadIds = providerThreads, excludedThreads = skip, sim = filters.sim,
@@ -448,6 +451,10 @@ internal class SmsPagingRepository(
         onResolved: ((SmsMessageRow) -> Unit)? = null,
     ) {
         if (threads.isEmpty()) return
+        if (spam) {
+            resolveArchiveHeads(search, threads, heads, sim, visibility)
+            return
+        }
         val pending = threads.toMutableSet()
         fun accept(row: SmsMessageRow) {
             if (pending.remove(row.threadId)) {
@@ -474,6 +481,37 @@ internal class SmsPagingRepository(
             if (rows.size < PROVIDER_BATCH) return
             after = rows.last()
         }
+    }
+
+    private suspend fun resolveArchiveHeads(
+        search: MessageSearch,
+        threads: List<Long>,
+        heads: LruCache<Long, SmsKey>,
+        sim: Int?,
+        visibility: PagingVisibility,
+    ) {
+        var after: SmsKey? = null
+        val latest = HashMap<Long, SmsKey>()
+        while (true) {
+            visibility.await()
+            val (rows, positions) = classificationLock.withLock {
+                val batch = provider.messageWindow(after, false, false, PROVIDER_BATCH, threadIds = threads, sim = sim)
+                val archive = if (batch.isEmpty()) emptyList() else readArchive {
+                    metadata.archiveListPositions(batch.map(SmsMessageRow::id))
+                }.orEmpty()
+                batch to archive.associateBy(ArchiveListPosition::smsId)
+            }
+            for (row in search.filter(rows.filter { it.id in positions })) {
+                val key = positions.getValue(row.id).key
+                val previous = latest[row.threadId]
+                if (previous == null || compareValuesBy(key, previous, SmsKey::date, SmsKey::id) > 0) {
+                    latest[row.threadId] = key
+                }
+            }
+            if (rows.size < PROVIDER_BATCH) break
+            after = rows.last().key
+        }
+        latest.forEach { (thread, key) -> heads.put(thread, key) }
     }
 
     private suspend fun countUnread(
@@ -558,7 +596,7 @@ internal class SmsPagingRepository(
 
     private data class InboxKey(val pinned: Boolean, val message: SmsKey)
 
-    private val ArchivedPosition.key get() = SmsKey(smsDate, smsId)
+    private val ArchiveListPosition.key get() = SmsKey(archivedAt, smsId)
 
     private companion object {
         const val PROVIDER_BATCH = 96

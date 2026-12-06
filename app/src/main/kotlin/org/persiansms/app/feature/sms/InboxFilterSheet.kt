@@ -61,11 +61,12 @@ internal fun InboxFilterMenu(
     filtersEnabled: Boolean,
     onAction: (SmsAction) -> Unit,
     markAllRead: MarkAllReadState? = null,
+    showOrder: Boolean = true,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val count = (if (filters.order != InboxOrder.Newest) 1 else 0) +
+    val count = (if (showOrder && filters.order != InboxOrder.Newest) 1 else 0) +
         (if (filters.read != InboxReadFilter.All) 1 else 0) + (if (filters.pinnedOnly) 1 else 0)
     val active = count > 0
     val number = localizedNumber(count)
@@ -94,7 +95,7 @@ internal fun InboxFilterMenu(
         }
     }
     if (expanded && inboxOverlayActive { expanded = false }) {
-        InboxFilterSheet(filters, filtersEnabled, markAllRead, { expanded = false }, onAction)
+        InboxFilterSheet(filters, filtersEnabled, markAllRead, showOrder, { expanded = false }, onAction)
     }
 }
 
@@ -103,6 +104,7 @@ private fun InboxFilterSheet(
     applied: InboxFilters,
     filtersEnabled: Boolean,
     markAllRead: MarkAllReadState?,
+    showOrder: Boolean,
     onDismiss: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -119,12 +121,14 @@ private fun InboxFilterSheet(
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.medium),
             ) {
-                FilterGroup(R.string.sms_inbox_sort_order) {
-                    FilterChoice(stringResource(R.string.sms_inbox_newest_first), order == InboxOrder.Newest) {
-                        order = InboxOrder.Newest
-                    }
-                    FilterChoice(stringResource(R.string.sms_inbox_oldest_first), order == InboxOrder.Oldest) {
-                        order = InboxOrder.Oldest
+                if (showOrder) {
+                    FilterGroup(R.string.sms_inbox_sort_order) {
+                        FilterChoice(stringResource(R.string.sms_inbox_newest_first), order == InboxOrder.Newest) {
+                            order = InboxOrder.Newest
+                        }
+                        FilterChoice(stringResource(R.string.sms_inbox_oldest_first), order == InboxOrder.Oldest) {
+                            order = InboxOrder.Oldest
+                        }
                     }
                 }
                 FilterGroup(R.string.sms_inbox_read_status) {

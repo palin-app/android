@@ -332,8 +332,9 @@ internal fun ConversationList(
                     val timestamp = message.date
                     val previous = if (index == 0) null else page[visibleIndices?.get(index - 1) ?: (index - 1)]
                     if (conversation.individual) {
-                        val previousDate = previous?.takeIf { it.individual }?.latest?.date
-                        val day = remember(dayLabels, timestamp) { dayLabels.day(timestamp) }
+                        val previousDate = previous?.takeIf { it.individual }?.latest?.let { it.archivedAt ?: it.date }
+                        val archiveDate = message.archivedAt ?: timestamp
+                        val day = remember(dayLabels, archiveDate) { dayLabels.day(archiveDate) }
                         val startsDay = previousDate == null || day != remember(dayLabels, previousDate) {
                             dayLabels.day(previousDate)
                         }
