@@ -1,5 +1,7 @@
 # Anti-spam engine
 
+The [offline ML experiment](../tools/antispam_ml/README.md) runs separately from Android. It compares local models against the operational rules without changing routing.
+
 The engine in `sms/classification` accepts a single body and sender and returns a deterministic decision with reason codes. It has no Android framework, storage, network, or UI dependency.
 
 1. `ClassificationText` creates a bounded matching copy with the shared Persian normalizer. The original message stays in Telephony.

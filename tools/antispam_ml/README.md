@@ -1,0 +1,32 @@
+# Offline anti-spam experiments
+
+The tools compare the current Kotlin V58 classifier, a TF-IDF logistic classifier, a local Persian ALBERT encoder with a trained logistic head, and guarded combinations. The Android app keeps its existing classifier.
+
+## Reproduce the experiment
+
+Run the commands from the repository root in an isolated Python 3.12 environment. Install pinned dependencies from PyPI and obtain the CPU Torch wheel from the official PyTorch index. The checked-in environment lock records the versions from the local run. The separate fetch command downloads only allowlisted public assets from the [pinned model revision](https://huggingface.co/shekar-ai/albert-base-v2-persian-zwnj-naab-mlm/tree/845ef2da3741967b6e8ac1715298737257a471a2) and checks their SHA-256 digests. The experiment opens local files only and sets Hugging Face offline mode.
+
+    python -B tools/antispam_ml/fetch_albert.py LOCAL_ALBERT_DIRECTORY
+
+Compile the Kotlin classes offline first. The replay expects the output layout of the repository's current Gradle setup and Kotlin stdlib 2.4.21 in the Gradle cache.
+
+    .\gradlew.bat :app:compileDebugKotlin --offline
+    python -B tools/antispam_ml/run_experiment.py --downloads PATH_TO_EXPORTS --out PRIVATE_OUTPUT_DIRECTORY --pretrained LOCAL_ALBERT_DIRECTORY --threads 6
+    python -B tools/antispam_ml/train_fasttext.py --out PRIVATE_FASTTEXT_DIRECTORY
+    python -B tools/antispam_ml/finalize.py --out PRIVATE_OUTPUT_DIRECTORY --fasttext PRIVATE_FASTTEXT_DIRECTORY --full-hybrid
+
+Omit --pretrained for Lite alone. The parent of the private output directory holds a checksum-keyed encoder-feature cache that supports restarting from completed input lengths. Keep the output and cache local. The tokenizer uses dynamic padding and splits a truncated message between the beginning and end.
+
+Run the synthetic preprocessing tests from this directory.
+
+    python -B -m unittest discover -s tests
+
+## Reading the reports
+
+- Dataset and split manifests contain aggregate counts and split hashes. Routing membership supplies no training labels. The development, validation, and historical test splits use whole message families. Confirmed critical cases and their related families stay outside fitting and calibration.
+- The evaluation report records metrics and confusion matrices. The holdout is a retrospective, spam-enriched sample. The separate critical set tests previously confirmed service messages.
+- The threshold and model comparison reports record calibration and validation-based selection. An uncertainty band leaves the message visible in a future integration.
+- The benchmark report records desktop measurements. Process RSS includes the interpreter and loaded libraries. First inference, model initialization where measured, tokenization, and warm execution have separate entries.
+- The SHA-256 manifest covers local output artifacts. Models, private features, exports, and source messages remain outside Git.
+
+The [PSSC release](https://zenodo.org/records/7832188) is open to view. Version 0.3 contains 4,324 records, with 2,193 ham and 2,131 spam labels. Its database has no exact-text duplicates, blank records, or exact bodies with conflicting labels. The repository metadata provides no explicit usage license. The experiment excludes its data from training and scoring.

@@ -12,7 +12,7 @@
 
 ## Privacy, security, and data
 
-- Keep the app offline. Prohibit INTERNET permission, telemetry, tracking, ads, cloud dependencies, machine learning, and external AI services. Keep app cloud backup and device transfer disabled.
+- Keep the app offline. Prohibit INTERNET permission, telemetry, tracking, ads, cloud dependencies, and external AI services. Local machine learning experiments are permitted in development tools. Android integration and external publication require separate approval. Keep app cloud backup and device transfer disabled.
 - Treat messages, contacts, backups, links, URIs, and IPC as untrusted. Use least privilege, private app storage, narrowly scoped exported components, explicit intents, immutable callbacks by default, and bounded processing. Keep the default SMS role debug-only. Enable it in release only after SMS reception and durable storage are verified and the developer explicitly approves the policy change.
 - Keep messaging text-only. The protected WAP receiver exists solely to satisfy Android's default SMS role and performs no work. Preserve legacy multimedia data on upgrade without exposing it through the app.
 - Maintain Telephony as the source for SMS bodies. Keep Room metadata, DataStore preferences, drafts, notification settings, and manual overrides compatible. Use migrations when necessary and preserve data. Require explicit user confirmation for destructive user actions.
