@@ -314,7 +314,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -328,7 +328,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
             Room.databaseBuilder(context, SmsMetadataDatabase::class.java, "sms-metadata.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
-                .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -568,6 +568,12 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         private val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sms_scan ADD COLUMN lastCompletedAt INTEGER")
+            }
+        }
+
+        private val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sms_scan ADD COLUMN ruleUpdateFrom INTEGER")
             }
         }
 

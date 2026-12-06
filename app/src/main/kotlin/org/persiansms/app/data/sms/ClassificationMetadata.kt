@@ -59,7 +59,10 @@ internal data class SmsScan(
     val processed: Int = 0,
     val elapsedMillis: Long = 0,
     val lastCompletedAt: Long? = null,
+    val ruleUpdateFrom: Int? = null,
 )
+
+internal data class HistoryPredictionIdentity(val smsId: Long, val archivedDate: Long?)
 
 internal const val CLASSIFICATION_REVIEW_QUERY =
     """SELECT p.smsId, p.classification AS prediction, p.version, p.confidence, p.reasons, p.protection,
@@ -113,6 +116,18 @@ internal abstract class ClassificationDao {
 
     @Query("SELECT * FROM sms_classification WHERE smsId IN (:ids)")
     abstract suspend fun predictions(ids: List<Long>): List<SmsClassification>
+
+    @Query(
+        """SELECT p.smsId, a.smsDate AS archivedDate FROM sms_classification p
+            LEFT JOIN archive a ON a.smsId = p.smsId AND a.origin <> 'legacy'
+            WHERE p.smsId IN (:ids) AND p.version IN (:previousVersion, :version)""",
+    )
+    abstract suspend fun reusableHistoryPredictions(
+        ids: List<Long>, previousVersion: Int, version: Int,
+    ): List<HistoryPredictionIdentity>
+
+    @Query("UPDATE sms_classification SET version = :version WHERE smsId IN (:ids) AND version = :previousVersion")
+    abstract suspend fun confirmHistoryPredictionVersions(ids: List<Long>, previousVersion: Int, version: Int)
 
     @Query(
         """SELECT p.smsId FROM sms_classification p WHERE p.smsId IN (:ids) AND p.version = :version

@@ -8,6 +8,7 @@ import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
 internal object ServiceMarketing {
     private const val LINK = ClassificationText.LINK
+    const val SERVICE_LINE_TERM = "خط"
     private val business = Cue(phrase(
         """مراکز (?:فروش|خدمت(?: رسانی)?)|شعب(?:ه| های)? (?:فروش|فعال)|دفاتر (?:فروش|خدمت|نمایندگی)|""" +
             """نمایندگی(?: های)? (?:فروش|رسمی|خدمت)|خدمت (?:شرکت|فروشگاه|کارگزاری)|روابط عمومی|رتبه (?:یک|اول) بازار""",
@@ -207,7 +208,7 @@ internal object ServiceMarketing {
     private val tutorialAction = Cue(phrase(
         """با (?:ویدیو|فیلم) زیر|یاد بگیر(?:ید|ین)?|(?:ویدیو|راهنمای) (?:اموزشی|کامل)|برای یادگیری""",
     ), 3)
-    private val businessLine = Cue(phrase("""خط (?:پیامکی|خدمت(?:ی)?)|شماره ارسال انبوه|پنل پیامک"""), 3)
+    private val businessLine = Cue(phrase("""$SERVICE_LINE_TERM (?:پیامکی|خدمت(?:ی)?)|شماره ارسال انبوه|پنل پیامک"""), 3)
     private val publicFeature = Cue(phrase("""عمومی|هدیه ویژه|(?:فعال|ارایه) کردیم"""), 2)
     private val publicLineBenefit = Cue(phrase(
         """بدون محدودیت لینک|به دست همه|(?:نگرانی از|عبور از) لیست سیاه|پیامک رایگان|[0-9]{1,6} پیامک هدیه""",

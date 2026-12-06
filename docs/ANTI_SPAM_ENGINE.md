@@ -277,3 +277,5 @@ The device review identified missed signed public advisories, civic memorial ann
 ## Built-in rule version 37
 
 The messaging-service outreach rule accepts the normalized form of the service-line term. It requires separate offer and benefit cues, a contact route, and an opt-out footer.
+
+Automatic history review can reuse decisions after a completed scan on an explicitly compatible preceding version. A scoped rule change declares source terms required by every affected match, with a conservative check for compatible Unicode forms. The version 36 to 37 transition uses this path. New rows, missing or incompatible decisions, and rows with stale archive identity still receive full classification. An explicit scan or a transition without a compatible scope reevaluates the history.
