@@ -115,6 +115,9 @@ internal object AcquisitionCampaigns {
         """(?:لینک|برای|جهت) (?:نصب|دانلود) (?:اپ(?:لیکیشن)?|برنامه|نسخه اندروید)|""" +
             """(?:دانلود|نصب) (?:اپ(?:لیکیشن)?|برنامه|نسخه اندروید) *(?=[:：])""",
     ), 4)
+    private val installationPoints = Cue(phrase(
+        """(?:نصب|دانلود) (?:اپ(?:لیکیشن)?|برنامه) *[:=：] *[0-9]{1,6} *امتیاز""",
+    ), 4)
     private val incentiveParticipation = Cue(phrase(
         """(?:با |برای )?(?:شرکت|ورود) در (?:قرعهکشی|گردونه)|(?:در قرعهکشی|در بازی|در گردونه) شرکت کن(?:ید)?|""" +
             """شانس (?:خود را برای |برای )?برنده شدن|جایزه (?:بگیرید|دریافت کنید)|""" +
@@ -144,6 +147,12 @@ internal object AcquisitionCampaigns {
         """(?:جایزه|پاداش|جوایز) (?:نقدی|ارزنده|ویژه|میلیونی)|برنده (?:شوید|می ?شوید)|""" +
             """(?:جایزه|پاداش|هدیه) (?:بگیرید|دریافت کنید)|شانس (?:برنده شدن|برد)""",
     ), 2)
+    private val ringbackPrizeEntry = Cue(phrase(
+        """(?:با|به ازای|برای) (?:فعالسازی|خرید) (?:سرویس |اهنگ )?(?:پیشواز|اوای انتظار)""",
+    ), 3)
+    private val merchandiseDraw = Cue(phrase(
+        """قرعهکشی (?:(?:یک|چند|[0-9]{1,3}) )?(?:دستگاه )?(?:گوشی|تبلت|لپ ?تاپ|خودرو)""",
+    ), 3)
     private val referralInvitation = Cue(phrase(
         """(?:با|برای|به ازای|در ازای) (?:دعوت|معرفی) (?:از )?(?:هر )?(?:دوست|رفیق)(?:ت|ان|تون|تان)?|""" +
             """(?:دوست|رفیق)(?:ت|ان|تون|تان)? (?:را|رو) (?:دعوت|معرفی) کن(?:ید)?|""" +
@@ -164,9 +173,11 @@ internal object AcquisitionCampaigns {
             message.hasSignInReward || evidence.matches(appEntry, incentiveParticipation) ||
             evidence.matches(appEntry, rewardClaim) || evidence.matches(callQualification, callBonus) ||
             evidence.matches(appInstallInvitation, incentiveParticipation, route = WEB) ||
-            evidence.matches(appInstallInvitation, rewardClaim, route = WEB) ->
+            evidence.matches(appInstallInvitation, rewardClaim, route = WEB) ||
+            evidence.matches(installationPoints, prizeEvent, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
-        evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ->
+        evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ||
+            evidence.matches(ringbackPrizeEntry, prizeParticipation, merchandiseDraw) ->
             ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD)
         evidence.matches(pricedDiscount, saleAction, saleWindow, WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)

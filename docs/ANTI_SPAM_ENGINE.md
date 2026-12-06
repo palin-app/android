@@ -247,3 +247,9 @@ Completed payments can use a labeled reference on an adjacent line. A completed 
 Personalized package catalogs require a separate selection or activation instruction and purchase route. SIM-conversion campaigns recognize additional lottery terms. First-sign-in mobile incentives and installment offers accept more wording while keeping their separate reward, product, or acquisition evidence. Versioned history continues through the recorded-provenance checks and existing adaptive and individual decision rules.
 
 The local review used all 31,273 incoming rows from the training export, which applies the contact and bidirectional exclusions at export. The Spam export corroborated all 8,508 archived training rows and contained 40 additional rows outside that export. The review used the current rules and grouped related wording by template. Stored folders lack decision provenance, and version 31 accuracy was not measured.
+
+## Built-in rule version 32
+
+The local review found missed SIM-conversion prize draws, targeted call packages, no-upfront-charge data offers, and installment upgrade offers. The rules now pair the conversion invitation with the draw, prize amount, and acquisition route. Call packages require a targeted offer or priced allowance and a separate action. A no-upfront-charge offer requires an explicit acquisition action, a package, and a route. An installment upgrade requires the product, payment terms, and a purchase route.
+
+The shared campaign matcher also covers priced subscriptions with a purchase-and-activation instruction, installation points tied to a prize draw, and explicit entry into a merchandise draw for activating a ringtone. A completed package activation with a concrete validity date retains service priority. Versioned history continues to honor saved contacts, individual decisions, and adaptive safeguards.

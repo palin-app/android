@@ -145,7 +145,7 @@ internal object EssentialDetector {
             } || recordedPackageActivation.findAll(clause).any {
                 isActual(clause, it) && !OperatorCampaigns.isSalesOnlyStatus(clause, it)
             }
-            recorded && (packageUsageTimeField.containsMatchIn(clause) ||
+            recorded && (packageValidityDate.containsMatchIn(clause) || packageUsageTimeField.containsMatchIn(clause) ||
                 clauses.getOrNull(index + 1)?.let(packageUsageTimeField::containsMatchIn) == true ||
                 clauses.getOrNull(index + 2)?.let(packageUsageTimeField::containsMatchIn) == true)
         }

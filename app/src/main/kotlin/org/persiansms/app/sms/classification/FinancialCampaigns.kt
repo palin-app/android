@@ -81,9 +81,9 @@ internal object FinancialCampaigns {
         """درخواست(?: خود|تان| اعتبار)? (?:را |رو )?(?:ثبت|ارسال|تکمیل) (?:کنید|کنین|کن)|""" +
             """(?:اعتبار|هدیه|پاداش) (?:را |رو )?(?:بگیرید|فعال کنید|دریافت کنید)""",
     ), 3)
-    private val financedProduct = Cue(phrase(
-        """گوشی(?: موبایل| هوشمند)?|تلفن همراه|لپ ?تاپ|تبلت|لوازم (?:خانگی|دیجیتال)|مبلمان|موتور ?سیکلت|خودرو""",
-    ), 3)
+    private const val FINANCED_PRODUCT =
+        """(?:گوشی(?: موبایل| هوشمند)?|تلفن همراه|لپ ?تاپ|تبلت|لوازم (?:خانگی|دیجیتال)|مبلمان|موتور ?سیکلت|خودرو)"""
+    private val financedProduct = Cue(phrase(FINANCED_PRODUCT), 3)
     private val installmentTerms = Cue(phrase(
         """خرید (?:قسطی|اعتباری)|(?:قسطی|بازپرداخت) [0-9]{1,3} *ماهه|چند ?قسطه|شرایط (?:قسطی|خرید قسطی)|""" +
             """بدون (?:نیاز به )?(?:پیش ?پرداخت|ضامن)|$CASH پیش ?پرداخت|[0-9]{1,2} قسط(?: بدون بهره)?|""" +
@@ -96,6 +96,10 @@ internal object FinancialCampaigns {
             """(?:برای|جهت) (?:خرید|ثبت سفارش|استعلام شرایط) (?:تماس|پیام) بگیرید|""" +
             """(?:جهت|برای) (?:اطلاعات بیشتر|مشاهده شرایط) (?:تماس بگیرید|کلیک کنید)|همین حالا سفارش دهید|""" +
             """(?:خرید|ثبت سفارش|مشاوره خرید|استعلام شرایط خرید|تماس و سفارش) *[:：] *(?=$LINK|[0-9]{8,14})""",
+    ), 3)
+    private val financedSalePitch = Cue(phrase(
+        """(?:بهترین )?فرصت(?: (?:ویژه|مناسب|محدود|استثنایی))? (?:خرید|تهیه|ارتقا(?:ی)?|تعویض)""" +
+            """(?= $FINANCED_PRODUCT)""",
     ), 3)
     private val financingEnrollment = Cue(phrase(
         """ثبتنام (?:کنید|کنین)|(?:همین حالا |اکنون )?درخواست(?: خود|تان)? (?:را )?ثبت کنید""",
@@ -215,6 +219,7 @@ internal object FinancialCampaigns {
             evidence.matches(loan, financingEnrollment, applicationTerms) ||
             evidence.matches(loan, financedPurchase, applicationTerms) ||
             evidence.matches(financedProduct, financedPurchase, installmentTerms) ||
+            evidence.matches(installmentTerms, financedSalePitch, financedProduct, WEB) ||
             evidence.matches(loan, publishedFinancingTerms, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(metalBonus, metalOnboarding, route = WEB) ||

@@ -2,6 +2,7 @@ package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
+import org.persiansms.app.sms.classification.ClassificationRules.USSD
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 
@@ -98,15 +99,28 @@ internal object OperatorCampaigns {
             """قرعهکشی (?:ماهانه|هفتگی|با جوایز|در تاریخ|مورخ|[0-9]{1,2}[/.-][0-9]{1,2})|""" +
             """(?:تاریخ|زمان) قرعهکشی *[:=：]? *(?=[0-9])""",
     ), 3)
+    private val conversionPrizeDraw = Cue(phrase(
+        """قرعهکشی[^.!؟؛;\n]{0,42}? (?:[0-9]{1,6} *(?:نفر(?: برنده)?|برنده)|نفر برنده|برنده (?:شوید|می ?شوید))""" +
+            """(?! (?:برنده )?(?:شدند|شدید|شده اند|معرفی شدند|اعلام شدند|مشخص شدند))""",
+    ), 3)
+    private const val PACKAGE_PITCH = """(?:ویژه|مخصوص|اختصاصی|پیشنهادی|منتخب|اقتصادی|تخفیف ?دار)"""
     private val catalogHeading = Cue(phrase(
-        """بسته ?های (?:ویژه|مخصوص|اختصاصی|پیشنهادی|منتخب) (?:شما|تان|تون)|""" +
+        """بسته[ \p{sc=Arabic}]{0,32}? $PACKAGE_PITCH (?:شما|تان|تون)|""" +
             """(?:پیشنهاد ویژه|پیشنهاد مخصوص) (?:بسته|مکالمه|اینترنت) (?:برای )?شما""",
     ), 4)
     private val catalogInvitation = Cue(phrase(
         """(?:برای |جهت )?(?:مشاهده|انتخاب|فعالسازی|خرید) (?:بسته(?: ?ها(?:ی)?)?|پیشنهادها|طرح ?ها)|""" +
             """(?:برای |جهت )?(?:مشاهده|انتخاب|فعالسازی|خرید) *(?=[:：]| شمارهگیری)|""" +
-            """(?:کد (?:پیشنهادی|انتخاب|فعالسازی)|شمارهگیری) *[:：]?[ \n]{0,8}(?=\*)""",
+            """(?:کد (?:پیشنهادی|انتخاب|فعالسازی)|شمارهگیری(?: (?:این )?کد(?: دستوری)?(?: زیر| بالا)?)?""" +
+            """(?: را| رو)?(?: (?:کنید|نمایید|فرمایید))?)(?=[ \n:：،,.!؟؛=«»()\-]{0,18}$USSD)""",
     ), 3)
+    private val featuredCallPackage = Cue(phrase(
+        """(?:خرید|فعالسازی|انتخاب) بسته[ \p{sc=Arabic}]{0,20}? (?:مکالمه|تماس)(?: ?ی)? $PACKAGE_PITCH""",
+    ), 4)
+    private val callPackageMinutes = Cue(phrase("""[0-9]{1,5} *دقیقه (?:مکالمه|تماس)"""), 3)
+    private val packagePurchase = Cue(phrase(
+        """خرید و فعالسازی|(?:خرید|فعالسازی) (?:این )?بسته|(?:خرید|فعالسازی)(?= (?:با|از طریق) شمارهگیری)""",
+    ), 2)
     private val planSubject = Cue(phrase(
         """(?:بسته(?: ?ی| ?های?)?|طرح) (?:(?:ویژه|اقتصادی|پیشنهادی) )?(?:اینترنت|مکالمه|تماس|ترکیبی|پیامک)|""" +
             """بسته(?: ?ی| ?های?)?(?= (?:تخفیف ?دار|تخفیفی|ارزان(?: تر)?) (?:اینترنت|مکالمه|تماس))""",
@@ -131,6 +145,13 @@ internal object OperatorCampaigns {
             """(?:بسته ?(?:ات|ت|تون|تان)|بسته (?:خود|دلخواه)) (?:را|رو) انتخاب کن(?:ید)?|""" +
             """(?:بسته|شارژ) (?:اعتباری|اضطراری|قرضی)(?: اینترنت)? (?:بگیرید|فعال کنید|بخرید)|""" +
             """(?:برای|جهت) (?:خرید|دریافت|فعالسازی) (?:بسته|شارژ|اینترنت)""",
+    ), 3)
+    private val noUpfrontCharge = Cue(phrase(
+        """بدون (?:نیاز به )?پرداخت (?:هیچ |هیچ ?گونه )?(?:هزینه|وجه)(?: ?ای)?|""" +
+            """بدون کسر (?:از )?(?:مانده )?شارژ""",
+    ), 4)
+    private val packageAcquisitionAction = Cue(phrase(
+        """(?:فعال|فعالسازی|دریافت|تهیه|خرید|خریداری) (?:کنید|کنین|کن|نمایید)|بخرید""",
     ), 3)
     private val salesStatusPrefix = Regex(
         """(?:^|[ ،,])(?:تخفیف|پیشنهاد(?: ویژه)?|فروش ویژه|جشنواره|کمپین) (?:خرید |فعالسازی )?$""",
@@ -160,9 +181,14 @@ internal object OperatorCampaigns {
             return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         }
         if (planStatus.containsMatchIn(evidence.text)) return null
-        val catalogOffer = evidence.matches(catalogHeading, catalogInvitation, route = PURCHASE) &&
-            !EssentialRules.currentMobileTariff.containsMatchIn(message.lines)
-        val packageOffer = catalogOffer || evidence.matches(sizedBundle, optIn, bundleTerms) ||
+        val directAcquisition =
+            (evidence.matches(conversionPrizeDraw, conversionInvitation, price, PURCHASE) ||
+                evidence.matches(catalogHeading, catalogInvitation, route = PURCHASE) ||
+                evidence.matches(featuredCallPackage, catalogInvitation, route = PURCHASE) ||
+                evidence.matches(callPackageMinutes, packagePurchase, price, PURCHASE) ||
+                evidence.matches(packageAcquisitionAction, noUpfrontCharge, bundle, PURCHASE)) &&
+                !EssentialRules.currentMobileTariff.containsMatchIn(message.lines)
+        val packageOffer = directAcquisition || evidence.matches(sizedBundle, optIn, bundleTerms) ||
             evidence.matches(conditionalBundle, optIn, communicationReward) ||
             evidence.matches(bundle, allowance, price, PURCHASE) ||
             evidence.matches(bundle, bundleAction, allowance, PURCHASE)

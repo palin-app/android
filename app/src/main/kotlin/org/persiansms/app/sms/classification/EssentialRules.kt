@@ -255,6 +255,7 @@ internal object EssentialRules {
         """(?:مهلت استفاده|تاریخ اعتبار|زمان (?:پایان|اتمام)|تاریخ (?:پایان|اتمام|انقضا))""" +
             """(?: بسته)?$FIELD(?:تا )?(?:تاریخ |ساعت )?$DATE_OR_TIME""",
     )
+    val packageValidityDate = phrase("""تا (?:تاریخ |مورخ )?$DATE""")
     val timedPackageDeadline = phrase("""(?:ساعت|زمان) *[:=]? *$TIME""")
     val datedPackageDeadline = phrase(DATE)
     val quantifiedPackageActivation = phrase(

@@ -1,6 +1,7 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
@@ -134,13 +135,17 @@ internal object DigitalDiscoveryCampaigns {
             """(?:همین حالا |اکنون )?(?:عضو شوید|ثبتنام کنید)|رایگان امتحان کنید|""" +
             """(?:دوره|نسخه) ازمایشی را شروع کنید|(?:اشتراک|عضویت)(?: را| رو)? (?:بخرید|فعال کنید)""",
     ), 3)
+    private val subscriptionPurchaseRoute = Cue(phrase(
+        """خرید و فعالسازی(?: (?:اشتراک|عضویت))? *(?=[:：])""",
+    ), 3)
 
     fun hasRenewalOffer(evidence: CampaignEvidence): Boolean =
         evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB) ||
             evidence.matches(expiringNudge, immediateRenewal)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(paidSubscription, startSubscription) ->
+        evidence.matches(paidSubscription, startSubscription) ||
+            evidence.matches(paidSubscription, subscriptionPurchaseRoute, route = PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(media, viewing, mediaAccess, WEB) ||
             evidence.matches(screening, mediaAccess, subscriptionIncentive, WEB) ||
