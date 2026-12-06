@@ -94,10 +94,21 @@ internal object OperatorCampaigns {
         """(?:اینترنت|مکالمه|شارژ|بسته) (?:رایگان|هدیه|ارزان تر)|(?:هدیه|جایزه) (?:اینترنت|مکالمه|شارژ)|""" +
             """[0-9]{1,5} *(?:روز|ماه|گیگ(?:ابایت)?|مگ(?:ابایت)?|دقیقه) (?:اینترنت |مکالمه )?(?:هدیه|رایگان)|""" +
             """(?:جایزه|پاداش) $VALUE|(?:شرکت|شانس) (?:در |برنده شدن در )?قرعهکشی|""" +
-            """(?:کاهش|تخفیف) (?:قیمت|تعرفه|هزینه)|قیمت (?:کمتر|ارزان تر)|قرعهکشی (?:ماهانه|هفتگی|با جوایز)""",
+            """(?:کاهش|تخفیف) (?:قیمت|تعرفه|هزینه)|قیمت (?:کمتر|ارزان تر)|""" +
+            """قرعهکشی (?:ماهانه|هفتگی|با جوایز|در تاریخ|مورخ|[0-9]{1,2}[/.-][0-9]{1,2})|""" +
+            """(?:تاریخ|زمان) قرعهکشی *[:=：]? *(?=[0-9])""",
+    ), 3)
+    private val catalogHeading = Cue(phrase(
+        """بسته ?های (?:ویژه|مخصوص|اختصاصی|پیشنهادی|منتخب) (?:شما|تان|تون)|""" +
+            """(?:پیشنهاد ویژه|پیشنهاد مخصوص) (?:بسته|مکالمه|اینترنت) (?:برای )?شما""",
+    ), 4)
+    private val catalogInvitation = Cue(phrase(
+        """(?:برای |جهت )?(?:مشاهده|انتخاب|فعالسازی|خرید) (?:بسته(?: ?ها(?:ی)?)?|پیشنهادها|طرح ?ها)|""" +
+            """(?:برای |جهت )?(?:مشاهده|انتخاب|فعالسازی|خرید) *(?=[:：]| شمارهگیری)|""" +
+            """(?:کد (?:پیشنهادی|انتخاب|فعالسازی)|شمارهگیری) *[:：]?[ \n]{0,8}(?=\*)""",
     ), 3)
     private val planSubject = Cue(phrase(
-        """(?:بسته(?: ?ی| ?های?)?|طرح) (?:اینترنت|مکالمه|تماس|ترکیبی|پیامک)|""" +
+        """(?:بسته(?: ?ی| ?های?)?|طرح) (?:(?:ویژه|اقتصادی|پیشنهادی) )?(?:اینترنت|مکالمه|تماس|ترکیبی|پیامک)|""" +
             """بسته(?: ?ی| ?های?)?(?= (?:تخفیف ?دار|تخفیفی|ارزان(?: تر)?) (?:اینترنت|مکالمه|تماس))""",
     ), 3)
     private val planDiscount = Cue(phrase(
@@ -149,7 +160,9 @@ internal object OperatorCampaigns {
             return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         }
         if (planStatus.containsMatchIn(evidence.text)) return null
-        val packageOffer = evidence.matches(sizedBundle, optIn, bundleTerms) ||
+        val catalogOffer = evidence.matches(catalogHeading, catalogInvitation, route = PURCHASE) &&
+            !EssentialRules.currentMobileTariff.containsMatchIn(message.lines)
+        val packageOffer = catalogOffer || evidence.matches(sizedBundle, optIn, bundleTerms) ||
             evidence.matches(conditionalBundle, optIn, communicationReward) ||
             evidence.matches(bundle, allowance, price, PURCHASE) ||
             evidence.matches(bundle, bundleAction, allowance, PURCHASE)

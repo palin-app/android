@@ -109,6 +109,7 @@ internal object EssentialDetector {
                 scheduledPackageExpiry.findAll(clause).any { isActual(clause, it) } ||
                 (timedPackageDeadline.containsMatchIn(clause) && datedPackageDeadline.containsMatchIn(clause) &&
                     packageUsageDeadline.findAll(clause).any { isActual(clause, it) }) ||
+                hasRecordedPackageAvailability(message.clauses, index, clause) ||
                 quantifiedPackageActivation.findAll(clause).any { isActual(clause, it) } ||
                 exhaustedTariffLimit.findAll(clause).any { isActual(clause, it) } ||
                 (currentMobileTariff.containsMatchIn(clause) &&
@@ -123,10 +124,31 @@ internal object EssentialDetector {
 
     private fun hasCompletedBankPayment(clauses: List<String>): Boolean = with(EssentialRules) {
         clauses.withIndex().any { (index, clause) ->
-            "پرداخت" in clause && completedBankPayment.findAll(clause).any { isActual(clause, it) } &&
-                clauses.subList(index, (index + 4).coerceAtMost(clauses.size)).any(numericBankPaymentReference::containsMatchIn)
+            if ("پرداخت" !in clause && "تراکنش" !in clause) return@any false
+            val nearby = clauses.subList((index - 1).coerceAtLeast(0), (index + 5).coerceAtMost(clauses.size))
+            val completed = completedBankPayment.findAll(clause).any { isActual(clause, it) } ||
+                (completedServicePayment.findAll(clause).any { isActual(clause, it) } &&
+                    nearby.any(postedWalletAmount::containsMatchIn))
+            completed && nearby.withIndex().any { (field, line) ->
+                numericBankPaymentReference.containsMatchIn(line) ||
+                    (bankPaymentReferenceLabel.matches(line) &&
+                        nearby.getOrNull(field + 1)?.let(bankPaymentReferenceValue::matches) == true)
+            }
         }
     }
+
+    private fun hasRecordedPackageAvailability(clauses: List<String>, index: Int, clause: String): Boolean =
+        with(EssentialRules) {
+            if ("بسته" !in clause && "اینترنت" !in clause) return false
+            val recorded = packageAvailability.findAll(clause).any {
+                isActual(clause, it) && !OperatorCampaigns.isSalesOnlyStatus(clause, it)
+            } || recordedPackageActivation.findAll(clause).any {
+                isActual(clause, it) && !OperatorCampaigns.isSalesOnlyStatus(clause, it)
+            }
+            recorded && (packageUsageTimeField.containsMatchIn(clause) ||
+                clauses.getOrNull(index + 1)?.let(packageUsageTimeField::containsMatchIn) == true ||
+                clauses.getOrNull(index + 2)?.let(packageUsageTimeField::containsMatchIn) == true)
+        }
 
     private fun hasExistingDebt(clauses: List<String>): Boolean = with(EssentialRules) {
         clauses.withIndex().any { (index, clause) ->
@@ -140,19 +162,22 @@ internal object EssentialDetector {
         clauses.withIndex().any { (index, clause) ->
             billingHeader.containsMatchIn(clause) &&
                 clauses.subList(index, (index + 8).coerceAtMost(clauses.size)).asSequence()
-                    .filter(billingField::matches).map { it.substringBefore(':').substringBefore('=').trim() }
+                    .mapNotNull { billingField.matchEntire(it)?.groupValues?.get(1) }
                     .distinct().take(2).count() == 2
         }
     }
 
     private fun hasRingtoneStatus(clauses: List<String>): Boolean = with(EssentialRules) {
         clauses.withIndex().any { (index, clause) ->
-            (ringtoneEvent.findAll(clause).any { isActual(clause, it) } ||
-                ringtoneRenewalCharge.findAll(clause).any { isActual(clause, it) }) &&
-                (ringtoneIdentity.containsMatchIn(clause) ||
-                    clauses.getOrNull(index - 1)?.let(ringtoneIdentity::containsMatchIn) == true) &&
-                (ringtoneTerm.containsMatchIn(clause) ||
-                    clauses.getOrNull(index + 1)?.let(ringtoneTerm::containsMatchIn) == true)
+            val identity = clauses.subList((index - 2).coerceAtLeast(0), index + 1)
+            if (identity.none(ringtoneIdentity::containsMatchIn)) return@any false
+            val event = ringtoneEvent.findAll(clause).any { isActual(clause, it) } ||
+                ringtoneRenewalCharge.findAll(clause).any { isActual(clause, it) }
+            val following = clauses.getOrNull(index + 1)
+            (event && (ringtoneTerm.containsMatchIn(clause) || following?.let(ringtoneTerm::containsMatchIn) == true)) ||
+                (scheduledRingtoneRenewal.findAll(clause).any { isActual(clause, it) } &&
+                    (renewalDebit.findAll(clause).any { isActual(clause, it) } ||
+                        following?.let { line -> renewalDebit.findAll(line).any { isActual(line, it) } } == true))
         }
     }
 
