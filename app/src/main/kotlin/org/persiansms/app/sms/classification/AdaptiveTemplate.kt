@@ -7,6 +7,7 @@ internal data class AdaptiveTemplate(
     val contextKey: String?,
     val intentKey: String?,
     val reason: ClassificationReason,
+    val exactKey: String? = null,
 ) {
     companion object {
         const val VERSION = 1
@@ -83,12 +84,13 @@ internal data class AdaptiveTemplate(
             val masked = code.replace(dates) { "${it.groupValues[1]} zzcodezz" }
             val words = token.findAll(masked).take(129).map { if (it.value[0].isDigit()) "#" else it.value }.toList()
             if (words.size > 128 || words.filter { it.length >= 3 && it !in placeholders }.toSet().size < 6) return null
+            val exact = "exact:" + digest(salt, "exact-content:1", message.exactMatchText())
             val contextualReason = ContextualPromotions.adaptiveReason(message)
             val reason = if (builtIn.archive) {
                 builtIn.reasons.firstOrNull { it != ClassificationReason.UNSUBSCRIBE }
             } else {
                 PromotionDetector.adaptiveOffer(message) ?: contextualReason
-            } ?: return null
+            } ?: return AdaptiveTemplate(exact, null, null, ClassificationReason.EXACT_FEEDBACK, exact)
             val context = contextLabels(text)
             val intent = when (contextualReason) {
                 null -> null
@@ -104,6 +106,7 @@ internal data class AdaptiveTemplate(
                 contextKey(context, salt),
                 intent,
                 reason,
+                exact,
             )
         }
 

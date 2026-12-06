@@ -130,15 +130,24 @@ internal abstract class ClassificationDao {
         """SELECT a.smsId FROM archive a JOIN sms_classification p ON p.smsId = a.smsId
             WHERE a.smsId IN (:ids) AND a.origin IN ('built_in', 'learned')
             AND a.smsDate IS NOT NULL AND p.version = :version AND p.protection != 0
-            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM sms_archive_override o WHERE o.smsId = a.smsId)""",
     )
     abstract suspend fun protectedAutomaticArchives(ids: List<Long>, version: Int): List<Long>
 
     @Query(
         """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.origin = 'built_in' AND a.smsDate IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM sms_archive_override o WHERE o.smsId = a.smsId)""",
     )
     abstract suspend fun builtInArchivesForReclassification(ids: List<Long>): List<Long>
+
+    @Query(
+        """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.origin = 'learned' AND a.smsDate IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM sms_archive_override o WHERE o.smsId = a.smsId)""",
+    )
+    abstract suspend fun learnedArchivesForReclassification(ids: List<Long>): List<Long>
 
     @Upsert
     protected abstract suspend fun savePredictions(rows: List<SmsClassification>)

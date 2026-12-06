@@ -17,6 +17,10 @@ internal object AuthenticationDetector {
     private val paymentPasswordDescription = ClassificationRules.phrase(
         """(?:بدون(?: نیاز به)?(?: وارد ?کردن)?|دسترسی(?: (?:اسان|امن|مستقیم))? به) رمز (?:دوم(?: پویا)?|پویا)""",
     )
+    private val authenticationProduct = ClassificationRules.phrase(
+        """(?:سرویس|پنل|سامانه|راهکار|خدمات) (?:پیامکی )?(?:ارسال|تولید) (?:کد|رمز) (?:یک ?بار ?مصرف|تایید)|""" +
+            """(?:ارسال|تولید) (?:کد|رمز) (?:یک ?بار ?مصرف|تایید) (?:برای|به) (?:کاربران|مشتریان|کسب و کار)""",
+    )
 
     fun codeForCopy(body: String): String? {
         if (body.length > ClassificationText.MAX_LENGTH) return null
@@ -64,7 +68,12 @@ internal object AuthenticationDetector {
                 descriptions.any { it.first <= label.range.first && label.range.last <= it.last } &&
                     numbers.none { linked(text, label, it) || nearExplicitLabel(text, label, it) }
             }
-            return unresolved(!descriptiveOnly || !message.hasPaymentFeatureOffer)
+            if (descriptiveOnly && message.hasPaymentFeatureOffer) return null
+            val productDescriptions = authenticationProduct.findAll(text).map(MatchResult::range).toList()
+            val commercialDescription = explicitLabels.all { label ->
+                productDescriptions.any { label.range.first >= it.first && label.range.last <= it.last }
+            }
+            return unresolved(!commercialDescription || !message.advertisesAuthentication)
         }
         if (numbers.isEmpty()) return unresolvedContext()
         val foreignLabels = rules.otherCodeLabel.findAll(text).toList()

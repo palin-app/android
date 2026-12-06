@@ -2,6 +2,7 @@ package org.persiansms.app.sms
 
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticMetric
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
@@ -39,6 +40,7 @@ import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.analyzeOrNull
+import org.persiansms.app.sms.classification.classificationOrNull
 import java.util.UUID
 
 internal class AdaptiveSpamRepository(
@@ -128,7 +130,21 @@ internal class AdaptiveSpamRepository(
         )
     }
 
-    suspend fun learnFrom(incoming: Collection<SmsMessageRow>, spam: Boolean) {
+    suspend fun learnFrom(ids: List<Long>, spam: Boolean) {
+        if (ids.isEmpty()) return
+        try {
+            val incoming = provider.incomingMessages(ids).values
+            database.withTransaction { saveLearning(incoming, spam) }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            Diagnostics.record(
+                DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE, error,
+                stage = DiagnosticStage.LEARN, result = DiagnosticResult.FAILED,
+            )
+        }
+    }
+
+    private suspend fun saveLearning(incoming: Collection<SmsMessageRow>, spam: Boolean) {
         if (incoming.isEmpty()) return
         val prefs = preferences()
         if (!prefs.learning) return
@@ -137,46 +153,65 @@ internal class AdaptiveSpamRepository(
                 currentCoroutineContext().ensureActive()
                 val analysis = OfflineMessageClassifier.analyzeOrNull(row.body, row.address) ?: return@mapNotNull null
                 val template = analysis.template(prefs.salt) ?: return@mapNotNull null
-                template to AdaptiveFeedback(
-                    fingerprint = template.key,
-                    smsId = row.id,
-                    sample = analysis.sample(prefs.salt),
-                    spam = spam,
-                )
+                val sample = if (template.key == template.exactKey) template.key else
+                    classificationOrNull { analysis.sample(prefs.salt) } ?: return@mapNotNull null
+                template to AdaptiveFeedback(fingerprint = template.key, smsId = row.id, sample = sample, spam = spam)
             }
         }
         var learned = 0
+        var limited = 0
+        var duplicate = 0
         for ((template, vote) in examples) {
-            val existing = dao.rule(template.key, AdaptiveTemplate.VERSION)
-            val key = if (existing == null && dao.ruleCount() >= MAX_RULES) {
-                if (spam) continue
-                matchingRules(template).firstOrNull { it.enabled }?.fingerprint ?: continue
-            } else template.key
+            val matching = if (spam) emptyList() else matchingRules(template)
+            val requested = matching.firstOrNull { it.fingerprint == template.exactKey }?.fingerprint ?: template.key
+            val existing = dao.rule(requested, AdaptiveTemplate.VERSION)
+            val key = when {
+                existing != null || dao.ruleCount() < MAX_RULES -> requested
+                else -> matching.firstOrNull { it.enabled }?.fingerprint
+            }
+            if (key == null) {
+                limited++
+                continue
+            }
             val last = dao.lastVote(key, vote.smsId)
-            if (last != null && last.spam == vote.spam && last.sample == vote.sample) continue
+            if (last != null && last.spam == vote.spam && last.sample == vote.sample) {
+                duplicate++
+                continue
+            }
             if (dao.feedbackCount() >= MAX_FEEDBACK) {
-                if (spam) continue
-                val oldest = dao.oldestPositive() ?: continue
+                val oldest = if (spam) null else dao.oldestPositive()
+                if (oldest == null) {
+                    limited++
+                    continue
+                }
                 dao.removeFeedback(oldest.id)
                 dao.recheck(oldest.fingerprint)
                 if (!dao.hasRuleFeedback(oldest.fingerprint)) dao.removeRule(oldest.fingerprint)
             }
-            dao.addRule(
-                AdaptiveRule(
-                    key, AdaptiveTemplate.VERSION, template.reason.name,
-                    contextKey = template.contextKey, contextIndexed = true,
-                    intentKey = template.intentKey, intentIndexed = true,
-                ),
-            )
-            if (template.contextKey != null) dao.saveRuleContext(key, template.contextKey)
-            if (template.intentKey != null) dao.saveRuleIntent(key, template.intentKey)
+            val rule = dao.rule(key, AdaptiveTemplate.VERSION)
+            if (rule == null) {
+                if (key == template.exactKey && !dao.hasExactRules()) dao.rewindCandidateIndex()
+                val context = template.contextKey.takeUnless { key == template.exactKey }
+                val intent = template.intentKey.takeUnless { key == template.exactKey }
+                dao.addRule(AdaptiveRule(key, AdaptiveTemplate.VERSION, template.reason.name,
+                    contextKey = context, contextIndexed = true, intentKey = intent, intentIndexed = true))
+            }
             dao.addFeedback(vote.copy(fingerprint = key))
             dao.recheck(key)
             learned++
         }
         Diagnostics.record(
             DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE, stage = DiagnosticStage.LEARN,
-            result = if (learned > 0) DiagnosticResult.OK else DiagnosticResult.SKIPPED, count = learned,
+            result = when {
+                learned > 0 -> DiagnosticResult.OK
+                limited > 0 -> DiagnosticResult.LIMIT
+                else -> DiagnosticResult.SKIPPED
+            }, count = learned,
+            metrics = mapOf(
+                DiagnosticMetric.LEARNING_INELIGIBLE to (incoming.size - examples.size).toLong(),
+                DiagnosticMetric.LEARNING_LIMIT to limited.toLong(),
+                DiagnosticMetric.LEARNING_DUPLICATE to duplicate.toLong(),
+            ),
         )
     }
 
@@ -209,14 +244,22 @@ internal class AdaptiveSpamRepository(
         val rules = if (pattern == null) emptyList() else {
             traceSmsWork("PersianSMS.incomingAdaptiveLookup") { matchingRules(pattern) }
         }
-        val origin = builtIn?.let { archiveOrigin(it, rules) }
+        val origin = builtIn?.let { adaptiveArchiveOrigin(it, rules) }
         val staleArchive = recoveredAt != null && metadata.datedRouting(listOf(receipt.smsId))
             .any { it.smsDate != recoveredAt }
         val routeAt = insertedAt ?: recoveredAt.takeIf { staleArchive }
         val saved = if (routeAt != null && origin != null) contacts.savedNumbers() else null
-        val shouldArchive = saved != null && (!saved.containsContact(sender) ||
-            (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact)) &&
-            (builtIn?.keywordFiltered != true || receipt.smsId in provider.incomingIdsWithoutSentReply(listOf(receipt.smsId)))
+        val routeBlock = when {
+            routeAt == null -> null
+            rules.any { it.protects } -> DiagnosticMetric.ROUTE_NEGATIVE_FEEDBACK
+            origin == null -> null
+            saved == null -> DiagnosticMetric.ROUTE_PERMISSION
+            saved.containsContact(sender) && !(origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact) ->
+                DiagnosticMetric.ROUTE_CONTACT
+            builtIn.keywordFiltered && receipt.smsId !in provider.incomingIdsWithoutSentReply(listOf(receipt.smsId)) ->
+                DiagnosticMetric.ROUTE_REPLIED
+            else -> null
+        }
         return traceSmsWork("PersianSMS.incomingRoom") {
             Diagnostics.measure(DiagnosticKind.DATABASE_OPERATION, DiagnosticComponent.DATABASE, DiagnosticStage.ROUTE, operation) {
                 database.withTransaction {
@@ -224,10 +267,18 @@ internal class AdaptiveSpamRepository(
                     if (pattern != null) {
                         dao.index(listOf(pattern.candidate(receipt.smsId).copy(pending = false)))
                     }
+                    val blocked = routeBlock ?: DiagnosticMetric.ROUTE_MANUAL_KEEP.takeIf {
+                        routeAt != null && origin != null && !metadata.canAutoArchive(receipt.smsId)
+                    }
+                    if (blocked != null) Diagnostics.record(
+                        DiagnosticKind.ADAPTIVE_OPERATION, DiagnosticComponent.ADAPTIVE,
+                        stage = DiagnosticStage.ROUTE, operationId = operation, decision = builtIn,
+                        result = DiagnosticResult.SKIPPED, metrics = mapOf(blocked to 1L),
+                    )
                     metadata.completeIncoming(
                         receipt,
                         builtIn?.let { SmsClassification(receipt.smsId, it) },
-                        routeAt.takeIf { shouldArchive },
+                        routeAt.takeIf { origin != null && blocked == null },
                         origin ?: ArchivedMessage.BUILT_IN,
                     )
                 }
@@ -239,7 +290,7 @@ internal class AdaptiveSpamRepository(
 
     suspend fun scanSalt(): String? = dao.historyScanSalt(AdaptiveTemplate.VERSION)
 
-    data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val added: Int = 0)
+    data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val matchedIds: Set<Long> = emptySet(), val added: Int = 0)
 
     suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): ScanRouting {
         val candidates = results.mapNotNull { it.pattern?.candidate(it.row.id) }
@@ -254,7 +305,7 @@ internal class AdaptiveSpamRepository(
             dao.complete(ids)
             count
         } else 0
-        return ScanRouting(matches.filterValues { rules -> rules.any { it.protects } }.keys, added)
+        return ScanRouting(matches.filterValues { rules -> rules.any { it.protects } }.keys, matches.keys, added)
     }
 
     private suspend fun reclassifyHistory() {
@@ -311,7 +362,7 @@ internal class AdaptiveSpamRepository(
         val changed = candidates.mapNotNull {
             val old = current[it.smsId] ?: return@mapNotNull null
             if (old.copy(pending = it.pending) == it) null else
-                AdaptiveCandidateKeys(it.smsId, it.fingerprint, it.contextKey, it.intentKey)
+                AdaptiveCandidateKeys(it.smsId, it.fingerprint, it.contextKey, it.intentKey, it.exactKey)
         }
         if (changed.isNotEmpty()) dao.updateCandidateKeys(changed)
     }
@@ -320,7 +371,7 @@ internal class AdaptiveSpamRepository(
         val keys = dao.ruleKeys(AdaptiveTemplate.VERSION).toHashSet()
         val contexts = dao.contextKeys(AdaptiveTemplate.VERSION).toHashSet()
         val intents = dao.intentKeys(AdaptiveTemplate.VERSION).toHashSet()
-        return candidates.filter { it.fingerprint in keys || it.contextKey in contexts || it.intentKey in intents }
+        return candidates.filter { it.fingerprint in keys || it.exactKey in keys || it.contextKey in contexts || it.intentKey in intents }
     }
 
     private suspend fun upgradeRuleKeys(salt: String) {
@@ -383,7 +434,7 @@ internal class AdaptiveSpamRepository(
         if (candidates.isEmpty()) return emptyMap()
         val rules = dao.matchingBatchRules(
             AdaptiveTemplate.VERSION,
-            candidates.map(AdaptiveCandidate::fingerprint).distinct(),
+            candidates.flatMap { listOfNotNull(it.fingerprint, it.exactKey) }.distinct(),
             candidates.mapNotNull(AdaptiveCandidate::contextKey).distinct(),
             candidates.mapNotNull(AdaptiveCandidate::intentKey).distinct(),
         )
@@ -392,7 +443,7 @@ internal class AdaptiveSpamRepository(
         val intents = rules.filter { it.intentKey != null }.groupBy(AdaptiveRuleSummary::intentKey)
         return buildMap {
             for (candidate in candidates) {
-                val matches = listOfNotNull(exact[candidate.fingerprint]) +
+                val matches = listOfNotNull(exact[candidate.fingerprint], exact[candidate.exactKey]).distinct() +
                     contextual[candidate.contextKey].orEmpty() + intents[candidate.intentKey].orEmpty()
                 if (matches.isNotEmpty()) put(candidate.smsId, matches)
             }
@@ -414,14 +465,15 @@ internal class AdaptiveSpamRepository(
         val learned = ArrayList<Long>()
         val now = System.currentTimeMillis()
         for ((row, base) in results) {
-            if (base.keywordFiltered) continue
+            val archive = archives[row.id]
+            if (base.keywordFiltered || row.id in overrides || archive != null && archive.smsDate != row.date) continue
             val rules = matches[row.id].orEmpty()
-            val target = archiveOrigin(base, rules)?.takeIf {
+            val target = adaptiveArchiveOrigin(base, rules)?.takeIf {
                 !contacts.containsContact(row.address) || (it == ArchivedMessage.BUILT_IN && base.archiveFromSavedContact)
             }
-            val old = archives[row.id]?.origin
+            val old = archive?.origin
             when {
-                old == null && target != null && rules.any { it.filters } && row.id !in overrides ->
+                old == null && target != null && rules.any { it.filters } ->
                     added += ArchivedMessage(row.id, now, row.date, target)
                 target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) -> removed += row.id
                 old == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN -> builtIn += row.id
@@ -436,20 +488,10 @@ internal class AdaptiveSpamRepository(
     }
 
     private fun AdaptiveTemplate.candidate(id: Long): AdaptiveCandidate =
-        AdaptiveCandidate(id, key, contextKey = contextKey, intentKey = intentKey)
+        AdaptiveCandidate(id, key, contextKey = contextKey, intentKey = intentKey, exactKey = exactKey)
 
     private suspend fun matchingRules(pattern: AdaptiveTemplate): List<AdaptiveRuleSummary> =
-        dao.matchingRules(pattern.key, pattern.contextKey, pattern.intentKey, AdaptiveTemplate.VERSION)
-
-    private fun archiveOrigin(base: ClassificationDecision, rules: List<AdaptiveRuleSummary>): String? {
-        if (base.protection.isNotEmpty()) return null
-        return when {
-            rules.any { it.protects } -> null
-            base.archive -> ArchivedMessage.BUILT_IN
-            base.classification == Classification.UNKNOWN && rules.any { it.filters } -> ArchivedMessage.LEARNED
-            else -> null
-        }
-    }
+        dao.matchingRules(pattern.key, pattern.contextKey, pattern.intentKey, pattern.exactKey, AdaptiveTemplate.VERSION)
 
     private suspend fun preferences(): AdaptivePreferences {
         val prefs = dao.preferences()
@@ -475,7 +517,14 @@ internal class AdaptiveSpamRepository(
     private companion object {
         const val BATCH = 64
         const val CONTEXT_EXAMPLES = 8
-        const val MAX_RULES = 256
-        const val MAX_FEEDBACK = 4096
+        const val MAX_RULES = 2048
+        const val MAX_FEEDBACK = 8192
     }
+}
+
+internal fun adaptiveArchiveOrigin(base: ClassificationDecision, rules: List<AdaptiveRuleSummary>): String? = when {
+    base.protection.isNotEmpty() || rules.any { it.protects } -> null
+    base.archive -> ArchivedMessage.BUILT_IN
+    base.classification == Classification.UNKNOWN && rules.any { it.filters } -> ArchivedMessage.LEARNED
+    else -> null
 }

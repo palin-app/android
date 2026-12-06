@@ -10,6 +10,11 @@ internal class ScanDiagnostics private constructor(private val operation: Long, 
     private var workers = 0L
     private var databaseMs = 0L
     private var throttledPages = 0L
+    private val routing = mutableMapOf<DiagnosticMetric, Long>()
+
+    fun route(metric: DiagnosticMetric, count: Int) {
+        if (count > 0) routing[metric] = (routing[metric] ?: 0L) + count
+    }
 
     fun checkpoint(processed: Int, cacheHits: Int, workerCount: Int, commitMs: Long, throttled: Boolean) {
         rows += processed
@@ -38,7 +43,7 @@ internal class ScanDiagnostics private constructor(private val operation: Long, 
                 DiagnosticMetric.DATABASE_MS to databaseMs,
                 DiagnosticMetric.HEAP_MIB to ((runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0) shr 20),
                 DiagnosticMetric.THROTTLED_PAGES to throttledPages,
-            ),
+            ) + routing,
         )
         since = now
         rows = 0
@@ -47,6 +52,7 @@ internal class ScanDiagnostics private constructor(private val operation: Long, 
         workers = 0
         databaseMs = 0
         throttledPages = 0
+        routing.clear()
     }
 
     companion object {

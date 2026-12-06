@@ -563,11 +563,11 @@ internal class SmsServices private constructor(context: Context) {
                     if (firstMoved == null) firstMoved = ids.firstOrNull()
                     adaptiveSpam.recordManual(ids, spam)
                 }
-                if (movedCount == 1L && firstMoved != null) {
-                    adaptiveSpam.learnFrom(provider.incomingMessages(listOf(checkNotNull(firstMoved))).values, spam)
-                }
             }
-            if (movedCount == 1L) adaptiveSpam.schedule()
+            if (movedCount == 1L) {
+                adaptiveSpam.learnFrom(listOf(checkNotNull(firstMoved)), spam)
+                adaptiveSpam.schedule()
+            }
             allMoved
         }
         if (spam && affectedThreads?.isEmpty() != true) awaitRoutingNotifications(affectedThreads)
@@ -578,27 +578,22 @@ internal class SmsServices private constructor(context: Context) {
         var archivedMessages = false
         classificationLock.withLock {
             val now = System.currentTimeMillis()
-            database.withTransaction {
-                for (batch in ids.chunked(100)) {
+            for (batch in ids.chunked(100)) {
+                val changed = database.withTransaction {
                     val archived = metadata.archivedIds(batch).toHashSet()
                     val rows = provider.messagesByIds(batch).values.filter {
                         it.threadId == threadId && (it.id in archived) != spam
                     }
-                    if (rows.isEmpty()) continue
-                    if (spam) {
-                        archivedMessages = true
-                        val moved = rows.map(SmsMessageRow::id)
-                        metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
-                        adaptiveSpam.recordManual(moved, spam = true)
-                        adaptiveSpam.learnFrom(provider.incomingMessages(moved).values, spam = true)
-                    } else {
-                        val restoredIds = rows.filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id)
-                        if (restoredIds.isEmpty()) continue
-                        metadata.restore(restoredIds)
-                        adaptiveSpam.recordManual(restoredIds, spam = false)
-                        adaptiveSpam.learnFrom(provider.incomingMessages(restoredIds).values, spam = false)
-                    }
+                    val eligible = if (spam) rows else rows.filterNot { hasSpamSender(it.address) }
+                    val changedIds = eligible.map(SmsMessageRow::id)
+                    if (changedIds.isEmpty()) return@withTransaction changedIds
+                    if (spam) metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                    else metadata.restore(changedIds)
+                    adaptiveSpam.recordManual(changedIds, spam)
+                    changedIds
                 }
+                if (changed.isNotEmpty() && spam) archivedMessages = true
+                adaptiveSpam.learnFrom(changed, spam)
             }
             adaptiveSpam.schedule()
         }

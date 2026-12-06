@@ -57,13 +57,13 @@ Sector coverage was compared with the [UN economic activity classification](http
 
 ## Adaptive rule format 1
 
-The built-in classifier remains authoritative for protected messages. An adaptive candidate needs a built-in promotional result or a specific commercial offer with independent textual corroboration and no protection signal. Saved contacts remain protected from learned-only filtering. The candidate must contain at least six distinct substantive words. The context fingerprint preserves ordered substantive terms while generalizing numbers, dates, prices, percentages, promotional codes, and links. It ignores common filler and normalizes a small set of Persian shopping, registration, and call-to-action forms. A context match requires at least six distinct substantive terms after normalization. Salted digests identify templates, contexts, and evidence. The index and rules store no message text, recipient names, sender numbers, URLs, or codes.
+The built-in classifier remains authoritative for protected messages. A generalizable adaptive candidate needs a built-in promotional result or a commercial offer with independent textual corroboration. Unprotected unknown messages with at least six distinct substantive words can also supply a strict fingerprint following explicit feedback. A strict match retains normalized numbers and URLs in the digest input. The ordered context fingerprint generalizes variable fields and requires at least six distinct substantive terms after normalization. Saved contacts remain protected from learned-only filtering. The index and rules store salted digests without message text, addresses, URLs, or codes.
 
 An enabled template can filter after the first valid explicit Spam correction. Only the latest vote per message counts. Review counts deduplicate feedback samples. One enabled matching Not Spam decision vetoes any matching learned rule and can also veto a built-in promotion. The veto applies across exact, context, and intent fingerprints. Feedback never affects an entire sender. Explicit individual moves train the matcher. Moving a conversation trains it only when the operation moves exactly one message.
 
 Changes are queued by template, context, and intent fingerprints. Automatic history processing builds a checkpointed candidate index and processes dirty matches in batches of 64. The single-sample upgrade keeps existing votes and settings, queues existing matches, and derives context keys from available local examples in the background. Rules with unavailable examples retain their original fingerprint. Requested scans can apply the current rules when automatic history review is paused. Archive provenance distinguishes manual, built-in, and learned moves. Rechecks restore known automatic moves when their rule no longer applies. Existing archive rows without reliable provenance stay in place until the user moves them. Reconciliation updates only existing notifications silently.
 
-The Spam menu provides learning and automatic history switches, counts, pattern management, undo, and confirmed reset. Undo rolls back the latest learning vote and preserves the message's explicit decision. Removing a pattern or resetting leaves manual message decisions intact. Rule storage is capped at 256 patterns and 4,096 feedback events. When feedback storage is full, a correction can replace the oldest positive vote to preserve negative evidence. A format change invalidates old learned evidence and schedules a recheck of its effects.
+The Spam menu provides learning and automatic history switches, counts, pattern management, undo, and confirmed reset. Manual decisions commit before optional learning. Undo rolls back the latest learning vote and preserves the message's explicit decision. Rule storage is capped at 2,048 patterns and 8,192 feedback events. At the feedback cap, negative evidence can replace the oldest positive vote. Diagnostics count ineligible samples, duplicate votes, and capacity limits.
 
 ## Built-in rule version 13
 
@@ -363,3 +363,30 @@ Generic fraud-prevention broadcasts use independent evidence of a risk and preve
 ## Built-in rule version 55
 
 Completed subscription activations, numbered subscriber credit postings, bank transaction alert destination changes, and feedback tied to a dated service request are protected. The same records qualify for automatic archive recovery.
+
+## Built-in rule version 56
+
+Shared commercial evidence pairs subjects, benefit claims, and action language across nearby clauses. Specific combinations cover comparative sales, priced packages, open enrollment, entertainment releases, software acquisition, public surveys, and other commercial solicitations. Public advisories have a distinct reason. Individual security incidents and urgent alerts retain priority.
+
+Separate fields corroborate completed charge credits, recorded ringback debits, confirmed appointments, payment requests, and pending orders. References to selling authentication services can qualify as commercial descriptions when no actual code or transfer verification is present.
+
+Room migration 20 to 21 adds an indexed strict fingerprint to adaptive candidates and preserves earlier keys, votes, and the installation salt. History commits only after classification covers every row in the verified page. Reclassification uses the current rules and restores dated automatic archives when the relevant evidence expires. Local diagnostics count routing protection and changes without collecting message data.
+
+The local JVM replay used 1,924 user-labeled promotional examples and 138 reviewed non-promotional examples. The holdout contained 373 promotional and 19 non-promotional examples, grouped by normalized body with numeric fields and URLs masked. Reviewed examples include difficult cases. These rates describe the selected messages.
+
+| Metric | All v55 | All v56 | Holdout v55 | Holdout v56 |
+|---|---:|---:|---:|---:|
+| True positives | 227 | 279 | 63 | 74 |
+| True negatives | 72 | 79 | 12 | 12 |
+| False positives | 66 | 59 | 7 | 7 |
+| False negatives | 1,697 | 1,645 | 310 | 299 |
+| Precision | 77.47% | 82.54% | 90.00% | 91.36% |
+| Recall | 11.80% | 14.50% | 16.89% | 19.84% |
+| F1 | 20.48% | 24.67% | 28.44% | 32.60% |
+| False positive rate | 47.83% | 42.75% | 36.84% | 36.84% |
+| False negative rate | 88.20% | 85.50% | 83.11% | 80.16% |
+| Unknown among labeled promotions | 85.50% | 82.90% | 80.97% | 78.02% |
+| Protected among labeled promotions | 3.01% | 3.01% | 2.14% | 2.14% |
+| Adaptive candidate coverage among missed promotions | 0.82% | 91.49% | 0.97% | 94.31% |
+
+Candidate coverage measures the ability to derive a template. Activation and live routing depend on explicit feedback, contact access, existing decisions, and the current history scan. A read-only device check before the upgrade found 187 of 227 reference promotions in the archive and found stored version 54 predictions for the 40 remaining messages.

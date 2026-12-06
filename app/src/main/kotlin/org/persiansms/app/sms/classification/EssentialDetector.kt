@@ -53,6 +53,7 @@ internal object EssentialDetector {
                 if (rule.signal == ProtectionSignal.PERSONAL) {
                     rule.confirmed.findAll(clause).any {
                         (it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message)) &&
+                            !(salesGreeting.matches(it.value) && message.hasComparativeOffer) &&
                             !ServiceMarketing.isSalesRhetoric(message, clause, it.value)
                     } &&
                         !(BroadcastCampaigns.isCatalogTitle(clause) && message.isRingbackCatalog)
@@ -69,6 +70,8 @@ internal object EssentialDetector {
                                 !EssentialRules.mobileUsage.containsMatchIn(message.lines)) &&
                             !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
                             !(rule.reason == ClassificationReason.ACCOUNT_STATUS && isPromotionalRenewal(message, it)) &&
+                            !(rule.reason == ClassificationReason.PUBLIC_SERVICE && advisoryCaseCue.containsMatchIn(it.value) &&
+                                message.hasPublicAdvisory && !caseReference.containsMatchIn(message.lines)) &&
                             !(rule.reason == ClassificationReason.BILLING_UPDATE &&
                                 CompactCampaigns.isBillTeaser(message, it.value))
                     }
@@ -91,7 +94,7 @@ internal object EssentialDetector {
         if (hasMobileFields(message)) {
             return Evidence(ClassificationReason.MOBILE_SERVICE, ProtectionSignal.SERVICE, true)
         }
-        if (TopicBroadcasts.isStandaloneGreeting(clauses)) {
+        if (TopicBroadcasts.isStandaloneGreeting(clauses) && !message.hasComparativeOffer) {
             return Evidence(ClassificationReason.PERSONAL_CONVERSATION, ProtectionSignal.PERSONAL, true)
         }
         if (uncertain == null && clauses.any { clause ->
@@ -385,6 +388,11 @@ internal object EssentialDetector {
             message.hasRenewalOffer
 
     private const val CONDITION_DISTANCE = 72
+    private val salesGreeting = Regex("""(?:سلام|خوبی|چطوری|حالت چطوره|کجایی)""")
+    private val advisoryCaseCue = ClassificationRules.phrase("""پرونده قضایی|اظهارنامه(?: مالیاتی)?|دادخواست""")
+    private val caseReference = ClassificationRules.phrase(
+        """(?:شماره|کد|شناسه) (?:ابلاغیه|دادخواست|پرونده|پیگیری) *[:=：]? *[0-9]{5,24}|پرونده (?:شما|تان)""",
+    )
     private val followingCondition = Regex(
         """^ +(?:تنها |فقط )?(?:در صورت(?:ی که)?|به شرط(?: اینکه)?|در ازای|به ازای|به محض|با انجام|پس از) """ +
             """(?:هر |اولین )?(?:خرید|ثبت ?نام|عضویت|تمدید|فعال ?سازی|پرداخت)(?![\p{L}\p{N}])""",

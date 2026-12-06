@@ -227,21 +227,31 @@ internal object InstitutionalCampaigns {
     private val fraudRisk = Cue(phrase(
         """کلاهبرداری|فیشینگ|بدافزار|الوده ?شدن (?:گوشی|تلفن همراه)|""" +
             """سرقت (?:از |موجودی |اطلاعات )?(?:حساب|کارت)|سرقت (?:اطلاعات|هویت)|سوء ?استفاده از (?:اطلاعات|حساب|شماره)|""" +
-            """(?:پیامک|لینک|پیوند|درگاه|اپلیکیشن|برنامه) (?:جعلی|مشکوک)""",
+            """(?:پیامک|لینک|پیوند|درگاه|اپلیکیشن|برنامه) (?:جعلی|مشکوک|الوده)|""" +
+            """(?:تخلیه|خالی شدن) (?:موجودی|حساب)|دسترسی غیر ?مجاز به اطلاعات""",
     ), 4)
     private val preventiveAdvice = Cue(phrase(
         """(?:کلیک|اعتماد|دانلود|نصب|باز) نکن(?:ید|ی)|مراقب باشید|""" +
             """از [^.!؟؛;\n]{1,44} خودداری کن(?:ید)?|در اختیار [^.!؟؛;\n]{1,28} قرار نده(?:ید)?|""" +
-            """(?:برای|جهت) (?:پیشگیری|جلوگیری)(?= از)|(?:موارد|پیام|لینک)(?: ?های)? مشکوک را گزارش (?:دهید|کنید)""",
+            """(?:برای|جهت) (?:پیشگیری|جلوگیری)(?= از)|(?:موارد|پیام|لینک)(?: ?های)? مشکوک را گزارش (?:دهید|کنید)|""" +
+            """هرگز [^.!؟؛;\n]{1,60} (?:نکنید|ندهید|نزنید)|فریب [^.!؟؛;\n]{1,48} نخورید|صرفا از [^.!؟؛;\n]{1,52} رسمی""",
     ), 3)
     private val riskyAction = Cue(phrase(
         """(?:کلیک (?:بر|روی)|باز ?کردن) (?:روی )?(?:لینک|پیوند|پیام)(?: ?های)?|""" +
-            """(?:دریافت|ارسال) (?:پیامک|پیام)(?: ?های)? از (?:طریق )?(?:شماره شخصی|افراد ناشناس)|""" +
+            """(?:(?:دریافت|ارسال) )?(?:پیامک|پیام)(?: ?های)? از (?:طریق )?(?:شماره شخصی|افراد ناشناس)|""" +
             """(?:نصب|دانلود) (?:برنامه|اپلیکیشن)(?: ?های)? از|درج اطلاعات بانکی""",
     ), 2)
     private val generalWarning = Cue(phrase(
         """هم ?وطن(?:ان)?(?: عزیز| گرامی)?|شهروندان|پلیس (?:فتا|امنیت اقتصادی)|""" +
             """(?:ممکن است|می ?تواند) (?:منجر|باعث|موجب)|(?:سبب|باعث|موجب|منجر به) (?=سرقت|نفوذ|الودگی|کلاهبرداری)""",
+    ), 2)
+    private val suspiciousChannel = Cue(phrase(
+        """(?:از|با) (?:خط|شماره) (?:موبایل |تلفن )?(?:شخصی|ناشناس)|""" +
+            """(?:پیامک|اطلاعیه) (?:فقط|صرفا) از (?:طریق )?(?:سرشماره|شماره رسمی)|به نام (?:پلیس|سامانه|سازمان)""",
+    ), 2)
+    private val collectiveSafety = Cue(phrase(
+        """هشدار|اطلاعیه امنیتی|به اطلاع (?:عموم|شهروندان)|توجه داشته باشید|(?:شهروندان|مردم) گرامی|""" +
+            """رمز(?: بانکی| پویا| یکبارمصرف)|اطلاعات (?:بانکی|کارت)|از طریق (?:مراجع|سامانه) رسمی""",
     ), 2)
     private val recordedSecurityEvent = phrase(
         """ورود (?:جدید|مشکوک|غیر ?مجاز) به حساب(?: شما| ?تان)?|رمز(?: عبور)?(?: شما| ?تان) (?:تغییر کرد|بازنشانی شد)|""" +
@@ -254,12 +264,21 @@ internal object InstitutionalCampaigns {
         """دادگستری|قوه قضاییه|معاونت(?: [\p{L}]{1,14}){0,4} پیشگیری از وقوع جرم""",
     ), 3)
     private val legalEducation = Cue(phrase(
-        """مطابق (?:قانون|ماده)|طبق (?:قانون|ماده)|قانون مجازات|قانون الزام به ثبت رسمی|حقوق شهروندی|""" +
+        """مطابق (?:قانون|ماده)|طبق (?:قانون|ماده)|قانون مجازات|(?:قانون )?الزام به ثبت رسمی|حقوق شهروندی|""" +
             """نگهداری و مصرف|در صورت ارتکاب""",
     ), 2)
     private val legalConsequence = Cue(phrase(
         """مجازات(?: قانونی)?|محکوم به|حبس|جریمه نقدی|مسوولیت (?:مدنی|کیفری)|""" +
-            """(?:جرم|تخلف) محسوب می ?شود|جرم است|مشمول تعقیب|ثبت رسمی (?:سند|معامله) الزامی است""",
+            """(?:جرم|تخلف) محسوب می ?شود|جرم است|مشمول تعقیب|ثبت رسمی (?:سند|معامله) الزامی است|""" +
+            """شفافیت مالکیت|(?:کاهش|جلوگیری از) [^.!؟؛;\n]{0,32} اختلافات حقوقی""",
+    ), 2)
+    private val generalLaw = Cue(phrase(
+        """قانون (?:الزام به|مجازات|جدید|حمایت از)|مطابق (?:قانون|ماده)|طبق (?:قانون|ماده)|""" +
+            """قوانین و مقررات|اشنایی با (?:قانون|حقوق)""",
+    ), 3)
+    private val publicLawScope = Cue(phrase(
+        """کلیه (?:افراد|شهروندان|معاملات|اشخاص)|(?:خریداران|فروشندگان|معامله گران)|(?:افراد|اشخاص) (?:مرتکب|متخلف)|""" +
+            """نگهداری و مصرف|در صورت ارتکاب|(?:عموم|حقوق) (?:مردم|شهروندان)|معاملات (?:اموال|ملک)""",
     ), 2)
     private val healthGuidance = Cue(phrase(
         """(?:بهداشت|سلامت) (?:عمومی|کودکان|خانواده)|(?:پیشگیری از|علایم) (?:بیماری|گرمازدگی|گزش)|""" +
@@ -279,12 +298,13 @@ internal object InstitutionalCampaigns {
     fun hasPublicFraudAdvisory(evidence: CampaignEvidence): Boolean =
         !recordedSecurityEvent.containsMatchIn(evidence.text) && (
             evidence.matches(fraudRisk, preventiveAdvice) ||
-                evidence.matches(fraudRisk, riskyAction, generalWarning)
+                evidence.matches(fraudRisk, riskyAction, generalWarning) ||
+                evidence.matches(preventiveAdvice, suspiciousChannel, collectiveSafety)
             )
 
-    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        message.hasPublicFraudAdvisory ||
+    fun advisory(evidence: CampaignEvidence): Boolean =
             evidence.matches(legalAuthority, legalEducation, legalConsequence) ||
+            evidence.matches(generalLaw, publicLawScope, legalConsequence) ||
             evidence.matches(healthGuidance, healthPrecaution) ||
             evidence.matches(publicNews, publicNewsAccess, route = WEB) ||
             evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
@@ -293,8 +313,11 @@ internal object InstitutionalCampaigns {
             evidence.matches(awarenessTopic, awarenessMaterial, advisorySignoff) ||
             evidence.matches(awarenessTopic, awarenessMaterial, organization, WEB) ||
             evidence.matches(economicAwareness, economicAppeal, economicTipLine) ||
-            evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
-            ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
+            evidence.matches(publicPortal, publicMenu, portalInvitation, WEB)
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        message.hasPublicAdvisory ->
+            ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.PUBLIC_ADVISORY)
         !personalRecipient.containsMatchIn(evidence.text) && evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||
             evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ||
             evidence.matches(religiousText, publicDraw, offeredPrize, WEB) ||

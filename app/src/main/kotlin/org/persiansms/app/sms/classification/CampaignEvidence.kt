@@ -16,6 +16,7 @@ internal object CampaignText {
         ClassificationRules.phrase("""پیشنهاد ?(?:مون|تون|شون)""") to "پیشنهاد",
         ClassificationRules.phrase("""هدیه ?(?:مون|تون|شون)""") to "هدیه",
         ClassificationRules.phrase("""(?:می[ -]?)?تونی (?:بگیری|دریافت کنی)|mitoni begiri""") to "می توانید دریافت کنید",
+        ClassificationRules.phrase("""می[ -]?(?:تونی(?:ن|د)?|توانید)|mitoni(?:d)?|mitavanid""") to "می توانید",
         ClassificationRules.phrase("""(?:وقتشه|vaghteshe)""") to "وقتش رسیده",
         ClassificationRules.phrase("""(?:ye|yek) sefaresh bede""") to "یه سفارش بده",
         ClassificationRules.phrase("""(?:az dastesh nadeh?|faghat emshab)""") to "فرصت محدود",

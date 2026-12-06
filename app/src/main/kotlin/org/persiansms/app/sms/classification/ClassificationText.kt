@@ -10,6 +10,7 @@ internal class ClassificationText(body: String) {
         it.groupValues[1]
     }
     private val withLinkSlots = replaceLinks(normalized)
+    fun exactMatchText(): String = normalized
     val textWithLinks = UnsubscribeRules.strip(withLinkSlots)
     val hasUnsubscribe = withLinkSlots != textWithLinks
     val hasLink = LINK in textWithLinks
@@ -37,8 +38,13 @@ internal class ClassificationText(body: String) {
         }
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
+    val hasComparativeOffer by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.comparisonOffer(campaignEvidence) }
+    val advertisesAuthentication by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.advertisesAuthentication(campaignEvidence) }
     val hasPublicFraudAdvisory by lazy(LazyThreadSafetyMode.NONE) {
         InstitutionalCampaigns.hasPublicFraudAdvisory(campaignEvidence)
+    }
+    val hasPublicAdvisory by lazy(LazyThreadSafetyMode.NONE) {
+        hasPublicFraudAdvisory || InstitutionalCampaigns.advisory(campaignEvidence)
     }
     val hasPaymentFeatureOffer by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && "رمز" in lines && FinancialCampaigns.hasPaymentFeatureOffer(campaignEvidence)
@@ -85,6 +91,7 @@ internal class ClassificationText(body: String) {
             }
             ?: (if (hasDatedCallNotice) null else LifecycleOffers.match(campaignEvidence))
             ?: structuredCampaign()
+            ?: SolicitationEvidence.match(campaignEvidence)
     }
 
     private fun structuredCampaign(): ContextualPromotions.Match? = when {

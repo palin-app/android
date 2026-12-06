@@ -31,6 +31,7 @@ import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticMetric
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.ScanDiagnostics
 import org.persiansms.app.diagnostics.Diagnostics
@@ -234,6 +235,7 @@ internal class ClassificationRepository(
                 }
                 val currentSalt = adaptiveSpam.scanSalt()
                 if (current == page.rows && currentSalt == batch.salt) {
+                    check(batch.results.size == current.size)
                     if (current.isEmpty() && page.through == scan.upperId) {
                         verifyHistoryTail(provider.hasIncomingAfter(page.after, page.through))
                     }
@@ -265,15 +267,22 @@ internal class ClassificationRepository(
                                 }
                             }
                             dao.saveHistoryPredictions(page.through, scan.lastId, ids, batch.predictions)
-                            val added = archivePromotions(ids, batch.results, routingContacts)
-                            checkpoint.copy(addedToSpam = scan.addedToSpam?.plus(added)).also { dao.saveScan(it) }
+                            val routing = archivePromotions(ids, batch.results, routingContacts, telemetry != null)
+                            val next = checkpoint.copy(addedToSpam = scan.addedToSpam?.plus(routing.added))
+                            dao.saveScan(next)
+                            next to routing
                         }
                     }
                     telemetry?.checkpoint(
                         ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,
                         waitedForIncoming || batch.throttled,
                     )
-                    return committed
+                    if (telemetry != null) {
+                        telemetry.route(DiagnosticMetric.ROUTE_ADDED, committed.second.added)
+                        telemetry.route(DiagnosticMetric.ROUTE_RESTORED, committed.second.restored)
+                        committed.second.blocks.forEach { (metric, count) -> telemetry.route(metric, count) }
+                    }
+                    return committed.first
                 }
                 current to currentSalt
             } ?: continue
@@ -332,13 +341,21 @@ internal class ClassificationRepository(
         restored
     }
 
+    private data class ArchiveResult(
+        val added: Int = 0,
+        val restored: Int = 0,
+        val blocks: Map<DiagnosticMetric, Int> = emptyMap(),
+    )
+
     private suspend fun archivePromotions(
         ids: List<Long>, results: List<AdaptiveSpamRepository.HistoryResult>, saved: Set<String>?,
-    ): Int {
-        if (ids.isEmpty()) return 0
+        recordMetrics: Boolean,
+    ): ArchiveResult {
+        if (ids.isEmpty()) return ArchiveResult()
         val metadata = database.metadata()
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
+        var restored = protected.size
         val routing = saved?.let { adaptiveSpam.processRequestedScan(results, it) }
         val keywordCandidates = if (saved == null) emptyList() else results.mapNotNull { (row, decision) ->
             row.id.takeIf { decision.keywordFiltered && !saved.containsContact(row.address) }
@@ -352,17 +369,44 @@ internal class ClassificationRepository(
         val restoreIds = keepVisible.mapNotNull { (row, _, pattern) -> row.id.takeIf { saved != null || pattern == null } }
         if (restoreIds.isNotEmpty()) {
             val unsupported = dao.builtInArchivesForReclassification(restoreIds)
-            if (unsupported.isNotEmpty()) metadata.unarchive(unsupported)
+            if (unsupported.isNotEmpty()) {
+                metadata.unarchive(unsupported)
+                restored += unsupported.size
+            }
+        }
+        if (routing != null) {
+            val unsupported = restoreIds.filterNot { it in routing.matchedIds }
+            if (unsupported.isNotEmpty()) {
+                val stale = dao.learnedArchivesForReclassification(unsupported)
+                if (stale.isNotEmpty()) {
+                    metadata.unarchive(stale)
+                    restored += stale.size
+                }
+            }
         }
         val added = routing?.added ?: 0
-        if (saved == null || eligible.isEmpty()) return added
+        val blocks = if (recordMetrics) {
+            val promotions = results.filter { it.decision.archive }
+            val manual = metadata.autoArchiveExcludedIds(promotions.map { it.row.id }).toHashSet()
+            promotions.groupingBy { (row, decision) ->
+                when {
+                    row.id in manual -> DiagnosticMetric.ROUTE_MANUAL_KEEP
+                    row.id in routing?.protectedIds.orEmpty() -> DiagnosticMetric.ROUTE_NEGATIVE_FEEDBACK
+                    saved == null -> DiagnosticMetric.ROUTE_PERMISSION
+                    saved.containsContact(row.address) && !decision.archiveFromSavedContact -> DiagnosticMetric.ROUTE_CONTACT
+                    decision.keywordFiltered && row.id !in withoutReply -> DiagnosticMetric.ROUTE_REPLIED
+                    else -> DiagnosticMetric.ROUTE_PROMOTION
+                }
+            }.eachCount()
+        } else emptyMap()
+        if (saved == null || eligible.isEmpty()) return ArchiveResult(added, restored, blocks)
         val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, VERSION).toHashSet()
         val now = System.currentTimeMillis()
         val archive = eligible.mapNotNull { (row) ->
             if (row.id in candidates) ArchivedMessage(row.id, now, row.date, ArchivedMessage.BUILT_IN) else null
         }
         if (archive.isNotEmpty()) metadata.archiveAll(archive)
-        return added + archive.size
+        return ArchiveResult(added + archive.size, restored, blocks)
     }
 
     suspend fun restoreSavedContacts(saved: Set<String>) {

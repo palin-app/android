@@ -113,6 +113,11 @@ internal enum class ClassificationReason {
     EXPLICIT_SOLICITATION,
     PERSONALIZED_RECOMMENDATION,
     KEYWORD_FILTER,
+    EXACT_FEEDBACK,
+    INSUFFICIENT_EVIDENCE,
+    PUBLIC_ADVISORY,
+    COMPARATIVE_OFFER,
+    SERVICE_SOLICITATION,
 }
 
 internal data class ClassificationDecision(
@@ -146,7 +151,7 @@ internal class MessageAnalysis(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 55
+    const val VERSION = 56
 
     data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 
@@ -175,7 +180,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body)
 
     private fun classify(message: ClassificationText?, keywordSource: String? = null): ClassificationDecision {
-        if (message == null) return ClassificationDecision(Classification.UNKNOWN)
+        if (message == null) return ClassificationDecision(Classification.UNKNOWN, setOf(ClassificationReason.INSUFFICIENT_EVIDENCE))
         AuthenticationDetector.detect(message)?.let {
             return ClassificationDecision(
                 if (it.code != null) Classification.AUTHENTICATION else Classification.POSSIBLE_AUTHENTICATION,
@@ -207,7 +212,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
         val promotion = PromotionDetector.detect(message)
         return ClassificationDecision(
             if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,
-            promotion.reasons,
+            if (promotion.archive) promotion.reasons else promotion.reasons + ClassificationReason.INSUFFICIENT_EVIDENCE,
         )
     }
 }

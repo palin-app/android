@@ -43,7 +43,7 @@ internal data class AdaptiveFeedback(
 
 @Entity(tableName = "adaptive_candidates", indices = [
     Index(value = ["fingerprint"]), Index(value = ["pending", "smsId"]),
-    Index(value = ["contextKey"]), Index(value = ["intentKey"]),
+    Index(value = ["contextKey"]), Index(value = ["intentKey"]), Index(value = ["exactKey"]),
 ])
 internal data class AdaptiveCandidate(
     @PrimaryKey val smsId: Long,
@@ -51,6 +51,7 @@ internal data class AdaptiveCandidate(
     val pending: Boolean = true,
     val contextKey: String? = null,
     val intentKey: String? = null,
+    val exactKey: String? = null,
 )
 
 internal data class AdaptiveCandidateKeys(
@@ -58,6 +59,7 @@ internal data class AdaptiveCandidateKeys(
     val fingerprint: String,
     val contextKey: String?,
     val intentKey: String?,
+    val exactKey: String?,
 )
 
 internal data class AdaptiveRuleSummary(
@@ -104,13 +106,14 @@ internal abstract class AdaptiveSpamDao {
 
     @Query(
         RULE_SUMMARIES + """ WHERE r.version = :version
-            AND (r.fingerprint = :fingerprint OR r.contextKey = :contextKey OR r.intentKey = :intentKey)
+            AND (r.fingerprint = :fingerprint OR r.fingerprint = :exactKey OR r.contextKey = :contextKey OR r.intentKey = :intentKey)
             GROUP BY r.fingerprint""",
     )
     abstract suspend fun matchingRules(
         fingerprint: String,
         contextKey: String?,
         intentKey: String?,
+        exactKey: String?,
         version: Int,
     ): List<AdaptiveRuleSummary>
 
@@ -134,6 +137,12 @@ internal abstract class AdaptiveSpamDao {
 
     @Query("SELECT COUNT(*) FROM adaptive_rules")
     abstract suspend fun ruleCount(): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM adaptive_rules WHERE fingerprint GLOB 'exact:*')")
+    abstract suspend fun hasExactRules(): Boolean
+
+    @Query("UPDATE adaptive_preferences SET indexedThrough = 0 WHERE id = 1")
+    abstract suspend fun rewindCandidateIndex()
 
     @Query("SELECT fingerprint FROM adaptive_rules WHERE version = :version")
     abstract suspend fun ruleKeys(version: Int): List<String>
@@ -220,7 +229,7 @@ internal abstract class AdaptiveSpamDao {
     abstract suspend fun updateCandidateKeys(candidates: List<AdaptiveCandidateKeys>)
 
     @Query(
-        """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint
+        """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint = :fingerprint OR exactKey = :fingerprint
             OR contextKey = (SELECT contextKey FROM adaptive_rules WHERE fingerprint = :fingerprint)
             OR intentKey = (SELECT intentKey FROM adaptive_rules WHERE fingerprint = :fingerprint)""",
     )
@@ -228,6 +237,7 @@ internal abstract class AdaptiveSpamDao {
 
     @Query(
         """UPDATE adaptive_candidates SET pending = 1 WHERE fingerprint IN (SELECT fingerprint FROM adaptive_rules)
+            OR exactKey IN (SELECT fingerprint FROM adaptive_rules)
             OR contextKey IN (SELECT contextKey FROM adaptive_rules WHERE contextKey IS NOT NULL)
             OR intentKey IN (SELECT intentKey FROM adaptive_rules WHERE intentKey IS NOT NULL)""",
     )
