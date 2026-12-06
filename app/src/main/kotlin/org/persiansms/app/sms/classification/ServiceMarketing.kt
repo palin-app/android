@@ -128,8 +128,8 @@ internal object ServiceMarketing {
             """درمان (?:دائم|دایم|قطعی|تضمینی)|با وکیل مشورت کنید|قسطی [0-9]{1,3} *ماه|رایگان""",
     ), 2)
     private val replyOffer = Cue(phrase(
-        """مشاوره *[:：]? *[0-9]{1,3}|(?:ارسال|ارسال عدد) *[0-9]{1,3}|""" +
-            """عدد *[0-9]{1,3} (?:را |رو )?ارسال کنید|[0-9]{1,3} *(?:را|رو) *بفرستید""",
+        """مشاوره *[:：]? *[0-9]{1,3}|(?:ارسال|پیامک)(?: عدد)? *[0-9]{1,3}|""" +
+            """(?:عدد *)?[0-9]{1,3} *(?:را|رو) *(?:بفرستید|ارسال کنید|پیامک کنید|بزنید)""",
     ), 2)
     private val localService = Cue(phrase(
         """کلینیک [\p{L}]{2,28}|دندان ?پزشکی|ارتودنسی|ایمپلنت|""" +
@@ -195,16 +195,26 @@ internal object ServiceMarketing {
     private val accessRoute = Cue(phrase("""از (?:لینک|نشانی) زیر استفاده کنید|از طریق لینک زیر وارد شوید"""), 2)
     private val supportChannel = Cue(phrase("""(?:تلفن |شماره |راه ارتباط با )?پشتیبانی(?= *[:：])"""), 2)
     private val reviewScope = Cue(phrase(
-        """(?:در مورد|درباره|در خصوص) (?:سفارش|خرید|اقامتگاه|سفر|خدمت|تجربه)|تجربه (?:خرید|سفارش|اقامت)""",
+        """(?:در ?مورد|درباره|در خصوص) (?:سفارش|خرید|اقامتگاه|سفر|خدمت|تجربه)|تجربه (?:خرید|سفارش|اقامت)""",
     ), 4)
-    private val reviewRequest = Cue(phrase("""(?:ثبت|درج|ارسال) (?:نظر|امتیاز|دیدگاه)|امتیاز ?دهی"""), 3)
+    private val reviewRequest = Cue(phrase(
+        """(?:ثبت|درج|ارسال) (?:نظر(?:ت|تان|تون)?|امتیاز|دیدگاه)|امتیاز ?دهی|در این نظرسنجی|به (?:ما|خدمت) امتیاز بدهید""",
+    ), 3)
+    private val reviewIncentive = Cue(phrase(
+        """(?:امتیاز|پاداش|هدیه) [^.!؟؛;\n]{0,30} بگیرید|با امتیاز دادن|به انتخاب دیگران کمک کنید""",
+    ), 2)
     private val marketingAdvice = Cue(phrase("""برای فروش بیشتر|چطور بیشتر بفروشم|بازاریابی پیامکی|ارسال انبوه پیامک"""), 4)
     private val tutorialAction = Cue(phrase(
         """با (?:ویدیو|فیلم) زیر|یاد بگیر(?:ید|ین)?|(?:ویدیو|راهنمای) (?:اموزشی|کامل)|برای یادگیری""",
     ), 3)
     private val businessLine = Cue(phrase("""خط (?:پیامکی|خدماتی)|شماره ارسال انبوه|پنل پیامک"""), 3)
     private val publicFeature = Cue(phrase("""عمومی|هدیه ویژه|(?:فعال|ارایه) کردیم"""), 2)
-    private val publicLineBenefit = Cue(phrase("""بدون محدودیت لینک|به دست همه|(?:نگرانی از|عبور از) لیست سیاه"""), 2)
+    private val publicLineBenefit = Cue(phrase(
+        """بدون محدودیت لینک|به دست همه|(?:نگرانی از|عبور از) لیست سیاه|پیامک رایگان|[0-9]{1,6} پیامک هدیه""",
+    ), 2)
+    private val lineAcquisition = Cue(phrase(
+        """امکان(?= (?:ارسال|فعالسازی))|تعرفه ویژه|ثبت سفارش|برای دریافت|فقط با یک پیامک""",
+    ), 2)
     private val vehicleWork = Cue(phrase(
         """(?:شستشوی|تعویض) رادیاتور|تزریق گاز کولر|سازگاری با سوخت|تعمیرگاه مجهز|سرویس دوره ای خودرو""",
     ), 4)
@@ -218,11 +228,13 @@ internal object ServiceMarketing {
         """با هر بودجه|با بودجه (?:کم|دلخواه)|شرایط (?:ویژه|قسطی)|پیش ?پرداخت کم|بازدید رایگان|(?:چند|[0-9]{1,2}) ماهه""",
     ), 3)
     private val quickVehicleSale = Cue(phrase(
-        """فروش (?:فوری|یک ?روزه|سریع) (?:خودرو|ماشین)|فروش (?:خودرو|ماشین) در (?:چند|[0-9]{1,2}) ساعت|""" +
-            """یک ?روزه بفروشید(?:ش)?|(?:خودرو|ماشین)(?:ت|تان|تون)? (?:رو|را) [^.!؟؛;\n]{0,42} به فروش (?:برسانید|برسون(?:ید)?)""",
+        """فروش (?:فوری|یک ?روزه|سریع) (?:خودروی?|ماشین)|فروش (?:خودروی?|ماشین) در (?:چند|[0-9]{1,2}) ساعت|""" +
+            """یک ?روزه (?:و امن )?بفروشید(?:ش)?|""" +
+            """(?:خودروی?|ماشین)(?: ?(?:ت|تان|تون))? (?:رو|را) [^.!؟؛;\n]{0,42} به فروش (?:برسانید|برسون(?:ید)?)""",
     ), 4)
     private val sellerLead = Cue(phrase(
-        """ثبت درخواست فروش(?: فوری)?|درخواست (?:کارشناسی|ارزیابی) رایگان|ارسال درخواست فروش""",
+        """ثبت درخواست فروش(?: فوری)?|درخواست (?:کارشناسی|ارزیابی) رایگان|ارسال درخواست فروش|""" +
+            """ثبت درخواست *(?=[:：]|[ \n]{1,8}$LINK)""",
     ), 3)
     private val rhetoricalLocation = phrase("""معلومه(?: [\p{L}]{1,16}){0,2} کجایی""")
     private val rhetoricalHealth = phrase("""اخرین بار کی (?:به )?سلامت(?:یت|یتان|ت)? رسیدی""")
@@ -247,7 +259,8 @@ internal object ServiceMarketing {
                     evidence.matches(productTopic, productRelease, route = CONTACT)
                 ) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(reviewScope, reviewRequest, route = WEB) ->
+        evidence.matches(reviewScope, reviewRequest, route = WEB) ||
+            evidence.matches(reviewRequest, reviewIncentive, customerContext, WEB) ->
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.BRAND_OUTREACH)
         evidence.matches(localHiring, jobTerms, route = CONTACT) ||
             message.hasUnsubscribe && evidence.matches(trainingTopic, trainingPitch, route = CONTACT) ->
@@ -257,6 +270,7 @@ internal object ServiceMarketing {
                 evidence.matches(publicWallet, walletGuide, walletAccess, WEB) ||
                     evidence.matches(marketingAdvice, tutorialAction, route = WEB) ||
                     evidence.matches(businessLine, publicFeature, publicLineBenefit, CONTACT) ||
+                    evidence.matches(businessLine, lineAcquisition, publicLineBenefit, CONTACT) ||
                     evidence.matches(broadcastDomain, domainDetails, route = WEB) ||
                     evidence.matches(vendorService, vendorPitch, route = WEB)
                 ) ->

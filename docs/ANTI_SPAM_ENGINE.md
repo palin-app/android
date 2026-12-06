@@ -269,3 +269,7 @@ The matcher recognizes joined opt-out instructions and alternate spellings of di
 Public judicial briefings require an initiative and a stated public benefit. Religious and cultural outreach combines a program or ritual with a public sponsor, venue, audience action, or participation route. Dates and amounts in compact retail catalogs, loyalty purchases, installment financing, and operator offers are interpreted alongside independent evidence of an offer.
 
 Service introductions, feedback requests, and booking or payment invitations require specific usage or acquisition wording. Actual transactions, personal legal notices, confirmed bookings, account events, and emergency alerts retain priority. Review used live message and routing metadata locally, with saved contacts and bidirectional personal conversations excluded from campaign analysis.
+
+## Built-in rule version 36
+
+The device review identified missed signed public advisories, civic memorial announcements, compact discount lists, and colloquial payment and seller invitations. Rules recognize these formats with separate topical and participation or commercial evidence. Itemized receipts and individual legal notices retain priority, and retail catalog rules exclude receipt-style headings.

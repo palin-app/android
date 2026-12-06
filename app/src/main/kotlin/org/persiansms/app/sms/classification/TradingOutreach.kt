@@ -152,7 +152,7 @@ internal object TradingOutreach {
     private val metalGift = Cue(phrase("""کارت هدیه(?: دیجیتال)? (?:طلا|نقره)"""), 4)
     private val giftCardRequest = Cue(phrase("""ساخت کارت هدیه(?= *[:：]|[ \n]{1,6}$LINK)|هدیه[^.!؟؛;\n]{0,28}طلایی کنید"""), 3)
     private val quotedPurchase = Cue(phrase(
-        """خرید(?: (?:اسان|انلاین|امن|مطمین|و امن|بدون کارمزد)){0,4} (?:طلا|نقره|سکه|رمز ?ارز)|""" +
+        """خرید(?: و فروش)?(?: (?:اسان|انلاین|امن|مطمین|و امن|بدون کارمزد)){0,4} (?:طلا|نقره|سکه|رمز ?ارز)|""" +
             """سرمایه گذاری (?:در|با|روی)|(?:خرید|ورود به) صندوق""",
     ), 3)
     private val marketPerks = Cue(phrase(
@@ -169,11 +169,13 @@ internal object TradingOutreach {
     private val tradingReturn = Cue(phrase(
         """شروع (?:معامله|سرمایه گذاری)|دوباره شروع کنید|برای شروع معامله|بازگشت به معاملات""",
     ), 4)
+    private val metalTradeCall = Cue(phrase("""(?:طلا|نقره) (?:بخرید|معامله کنید)|شروع کنید|رایگان امتحان کنید"""), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(offeredAsset, yieldPitch, assetAction, WEB) ||
             evidence.matches(offeredAsset, assetPurchase, assetAction, WEB) ||
             evidence.matches(quotedPurchase, marketPerks, quotedReturn, WEB) ||
+            evidence.matches(quotedPurchase, marketPerks, metalTradeCall, WEB) ||
             evidence.matches(missedOpportunity, tradingReturn, route = WEB) ||
             evidence.matches(investmentBasket, basketBenefits, route = WEB) ||
             evidence.matches(assetListing, listedAction, route = WEB) ||

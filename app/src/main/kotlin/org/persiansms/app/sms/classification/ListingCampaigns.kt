@@ -41,7 +41,13 @@ internal object ListingCampaigns {
     )
     private val offerRow = Regex(
         """(?m)^ *[\p{sc=Arabic}][\p{L}\p{M}0-9 .\-/]{1,60}? """ +
-            """(?:تا )?(?:[0-9]{1,3} *درصد|\(?[1-9] *\+ *[1-9]\)?) *$""",
+            """(?:تا )?(?:[0-9]{1,3} *درصد(?: تخفیف| ت)?|\(?[1-9] *\+ *[1-9]\)?) *$""",
+    )
+    private val lineWithValue = Regex(
+        """(?m)^ *[\p{sc=Arabic}][^\n]{1,64} [0-9][0-9.,]{0,14} *(?:تومان|تومن|ریال|درصد)(?: تخفیف| ت)? *$""",
+    )
+    private val receiptFrame = phrase(
+        """رسید (?:خرید|صندوق)|فاکتور (?:خرید|شماره)|شماره سفارش|ارزش افزوده|جمع کل (?:فاکتور|پرداخت)""",
     )
     private val buyQuantity = Cue(phrase(
         """(?:یکی|یک ?عدد|[1-9](?: ?عدد)?) بخرید[ ،,]{0,8}(?:دو ?تا|دو ?عدد|[2-9](?: ?عدد)?) ببر(?:ید|ین)?|""" +
@@ -72,17 +78,24 @@ internal object ListingCampaigns {
 
         if (evidence.matches(saleFrame, saleItem, route = CONTACT) ||
             evidence.matches(saleFrame, retailItem, compactPrice, CONTACT) ||
+            evidence.matches(saleFrame, retailer, compactPrice, CONTACT) ||
             evidence.matches(retailer, retailItem, compactPrice, CONTACT) ||
             evidence.matches(saleFrame, rate, route = CONTACT) && priceRows(text, 3) ||
-            market.containsMatchIn(text) && (
-                saleDays.containsMatchIn(text) && priceRows(text, 2) ||
-                    offerRow.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 ||
-                    evidence.matches(buyQuantity, memberAccess, route = CONTACT)
-                ) ||
+            marketCatalog(evidence) ||
             productLine.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 &&
             evidence.matches(contactItem, outletLocation, route = CONTACT)
         ) return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.COMMERCIAL_TERMS)
         return null
+    }
+
+    private fun marketCatalog(evidence: CampaignEvidence): Boolean {
+        val text = evidence.text
+        if (!market.containsMatchIn(text) || receiptFrame.containsMatchIn(text)) return false
+        val pricedRows = lineWithValue.findAll(text).map { it.value.trim() }.distinct().take(3).count()
+        return pricedRows == 3 ||
+            saleDays.containsMatchIn(text) && (pricedRows >= 2 || priceRows(text, 2)) ||
+            offerRow.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 ||
+            evidence.matches(buyQuantity, memberAccess, route = CONTACT)
     }
 
     private fun priceRows(text: String, minimum: Int): Boolean =

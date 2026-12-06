@@ -80,8 +80,21 @@ internal object InstitutionalCampaigns {
     ), 2)
 
     private val advisoryOffice = Cue(phrase(
-        """(?:معاونت|اداره|روابط عمومی)(?: [\p{L}]{1,14}){0,7} (?:دادگستری|فراجا|پلیس|شهرداری|وزارت بهداشت)""",
+        """(?:معاونت|اداره|روابط عمومی)(?: [\p{L}]{1,14}){0,8} (?:دادگستری|فراجا|پلیس|شهرداری|وزارت بهداشت|قوه قضاییه)""",
     ), 3)
+    private val advisorySignoff = Cue(Regex(
+        """(?m)^ *(?:معاونت|اداره(?: کل)?|مرکز|روابط عمومی)[^\n.!؟؛]{0,96}""" +
+            """(?:پیشگیری از وقوع جرم|دادگستری|قوه قضاییه|پلیس فتا|فراجا)[^\n.!؟؛]{0,48} *$""",
+    ), 3)
+    private val publicSafetyTopic = Cue(phrase(
+        """کلاهبرداری|سرقت|جعل|خرید اینترنتی|امنیت معامله|ثبت رسمی (?:معاملات|املاک)|معاملات (?:اموال )?غیر ?منقول|""" +
+            """چک (?:صیادی|بانکی)|اطلاعات (?:شخصی|بانکی)|نکات ایمنی|کمک به (?:پیشگیری|کاهش جرم)""",
+    ), 2)
+    private val generalAdvice = Cue(phrase(
+        """همشهریان(?: گرامی)?|توصیه(?: های)? (?:ایمنی|امنیتی|عمومی)|برای (?:پیشگیری|جلوگیری|اطمینان|کسب اطلاعات)|""" +
+            """از طریق (?:سامانه|سایت|نشانی) رسمی|پیش از (?:خرید|فروش|امضای|انجام)|اطلاعات بیشتر|""" +
+            """خودداری کنید|دقت کنید|اطمینان (?:حاصل کنید|یابید)|تایید کنید|تنظیم (?:سند|قرارداد)""",
+    ), 2)
     private val advisorySubject = Cue(phrase(
         """پیشگیری از (?:سرقت|وقوع جرم)|پیش از (?:هرگونه )?(?:انجام )?خدمت زیبایی|""" +
             """مجوز (?:مرکز|کلینیک)|صلاحیت پزشک""",
@@ -138,6 +151,10 @@ internal object InstitutionalCampaigns {
         """رهبر(?: ?معظم)? انقلاب|از طرف (?:ستاد|بنیاد|سازمان)|از سوی (?:ستاد|بنیاد|سازمان)|""" +
             """شهید(?:ان)? (?:ایران|گمنام|وطن)|فراخوان عمومی|حضور مردم""",
     ), 2)
+    private val publicMemorial = Cue(phrase(
+        """(?:شهدای|شهیدان|شهید) [\p{L}]{2,18}|(?:سراسری|ملی|مردمی|نیروهای مسلح|همه دعوتید)|""" +
+            """میدان اصلی|نماز جمعه|(?:ستاد|شورای) برگزاری|از عموم(?: مردم)?""",
+    ), 2)
     private val devotionalPractice = Cue(phrase(
         """نماز شب اول قبر|نماز وحشت|صدق(?:ه|ات) و نماز|اعمال (?:شب|روز|مستحبی)|اداب (?:تدفین|زیارت)""",
     ), 2)
@@ -162,6 +179,7 @@ internal object InstitutionalCampaigns {
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
+            evidence.matches(generalAdvice, publicSafetyTopic, advisorySignoff) ||
             evidence.matches(publicImplementation, judiciarySubject, publicBenefit) ||
             evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
@@ -169,6 +187,8 @@ internal object InstitutionalCampaigns {
             evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ||
             evidence.matches(religiousText, publicDraw, offeredPrize, WEB) ||
             evidence.matches(commemoration, publicSponsor, devotionalVenue) ||
+            !personalRecipient.containsMatchIn(evidence.text) &&
+                evidence.matches(commemoration, publicMemorial, schedule) ||
             evidence.matches(devotionalPractice, commemoration, devotionalGuide, WEB) ||
             evidence.matches(publicDonation, donationAction, route = WEB) ||
             evidence.matches(audienceSubmission, televisedProgram, replayProgram, WEB) ->
