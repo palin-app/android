@@ -1024,34 +1024,6 @@ private fun DailyInboxCard(
 }
 
 @Composable
-internal fun MarkAllReadMenu(hasRole: Boolean, running: Boolean, onAction: (SmsAction) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        SmsIconButton(
-            R.drawable.ic_more,
-            if (running) R.string.sms_mark_all_read_running else R.string.sms_more_options,
-            { expanded = true },
-        )
-        if (!expanded || inboxOverlayActive { expanded = false }) AppDropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
-                        Text(stringResource(if (running) R.string.sms_mark_all_read_running else R.string.sms_mark_all_read))
-                        Text(stringResource(R.string.sms_mark_all_read_scope), style = MaterialTheme.typography.bodySmall)
-                    }
-                },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
-                enabled = hasRole && !running,
-                onClick = {
-                    expanded = false
-                    onAction(SmsAction.MarkAllRead)
-                },
-            )
-        }
-    }
-}
-
-@Composable
 private fun InboxToolbar(
     state: InboxControlsState,
     listState: LazyListState,
