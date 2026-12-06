@@ -347,3 +347,7 @@ Catalogs can match through several distinct coded titles followed by an explicit
 ## Built-in rule version 51
 
 Catalog detection accepts titles with space-separated codes and can pair a recommendation heading with instructions to submit a code by SMS. Linked survey invitations combine a feedback request with a separate service-improvement goal. Retail recommendations can match colloquial browsing references and purchase invitations when the recommendation, history, and action are distinct.
+
+## Built-in rule version 52
+
+Referral campaigns match invitations that offer participation in a prize draw. Vehicle enrollment campaigns combine a linked proxy-account setup instruction with a vehicle purchase cue and exclude completed authorizations or fund holds. Mobile club offers require a separate bundle benefit and enrollment instruction. Confirmed mobile status keeps priority.

@@ -58,6 +58,18 @@ internal object OperatorCampaigns {
             """[^.!؟؛;\n]{0,22} فعال (?:شد|گردید)|""" +
             """(?:شارژ انجام شد|شارژ ثبت شد)[.\n،, ]{1,8}اعتبار ?شما""",
     )
+    private val mobileClub = Cue(phrase(
+        """باشگاه (?:مشتریان|مشترکین|مشترکان|وفاداری)|باشگاه ویژه(?: مشترکان)?|امتیاز(?:ات)? باشگاه""",
+    ), 2)
+    private val clubBundle = Cue(phrase(
+        """بسته (?:هدیه|اختصاصی|رایگان) (?:اینترنت|مکالمه|تماس)|""" +
+            """(?:اینترنت|مکالمه|شارژ)(?: و (?:مکالمه|اینترنت))? (?:رایگان|هدیه)|""" +
+            """[0-9]{1,4} *(?:ساعت|دقیقه) (?:تماس|مکالمه)|[0-9]{1,4} *(?:گیگ(?:ابایت)?|مگابایت) (?:اینترنت|هدیه)""",
+    ), 3)
+    private val clubBundleOptIn = Cue(phrase(
+        """(?:این |همین )?بسته(?: ?ات|تان|تون)? (?:را|رو) (?:دریافت|فعال) کن(?:ید|ین)?|""" +
+            """(?:برای|جهت) (?:دریافت|فعالسازی) (?:این )?بسته|(?:دریافت|فعالسازی) بسته *(?=[:：]|$LINK)""",
+    ), 2)
     private val sizedBundle = Cue(phrase(
         """بسته(?: (?:اینترنت(?:ی)?|مکالمه|ترکیبی|پیشنهادی)){0,2} """ +
             """[0-9]{1,5}(?:[.٫,/][0-9]{1,3})? *(?:گیگ(?:ا ?بایت)?|مگ(?:ا ?بایت)?|دقیقه|پیامک)(?:ی)?""",
@@ -263,7 +275,8 @@ internal object OperatorCampaigns {
             return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         }
         if (planStatus.containsMatchIn(evidence.text)) return null
-        if (evidence.matches(emergencyTopUp, newActivation, route = PURCHASE) ||
+        if (evidence.matches(mobileClub, clubBundle, clubBundleOptIn, PURCHASE) ||
+            evidence.matches(emergencyTopUp, newActivation, route = PURCHASE) ||
             evidence.matches(incrementalMinutes, extraMinutes, route = PURCHASE) ||
             evidence.matches(hourlyCalls, packageSavings, route = PURCHASE) ||
             evidence.matches(sizedBundle, newActivation, planCatalog, PURCHASE) ||

@@ -327,6 +327,20 @@ internal object FinancialCampaigns {
     private val lendingOnline = Cue(phrase(
         """با چک یا سفته|کاملا انلاین|اعتبارسنجی (?:برای|جهت) تعیین (?:نوع )?ضمانت|بدون نیاز به مراجعه""",
     ), 2)
+    private val vehicleEnrollment = Cue(phrase(
+        """(?:برای|جهت) خرید (?:خودروی?|ماشین)|طرح (?:فروش|خرید|عرضه) (?:خودروی?|ماشین)|""" +
+            """ثبت ?نام (?:در طرح |در )?(?:خرید |فروش )?(?:خودروی?|ماشین)|سامانه یکپارچه (?:فروش|عرضه) خودرو""",
+    ), 3)
+    private val proxyAccountInvitation = Cue(phrase(
+        """وکالتی (?:کن(?:ید|ین|ند)|نمای(?:ید|ند)|فرمایید)|""" +
+            """(?:برای|جهت|امکان) وکالتی ?(?:کردن|نمودن) (?:حساب|سپرده)|""" +
+            """(?:افتتاح|ایجاد) حساب وکالتی|ثبت درخواست وکالتی ?کردن (?:حساب|سپرده)""",
+    ), 4)
+    private val recordedProxyAccount = phrase(
+        """(?:حساب|سپرده)(?: [\p{L}]{1,16}){0,4} وکالتی (?:شد(?:ه است)?|گردید)|""" +
+            """حساب وکالتی(?: شما|تان)? (?:با موفقیت )?(?:ثبت|فعال|تایید) (?:شد|گردید)|""" +
+            """(?:مسدودی|رفع مسدودی) (?:وجه|مبلغ) (?:انجام|ثبت|تایید) شد|وجه [^.!؟؛;\n]{0,28} مسدود شد""",
+    )
 
     fun hasExpiringPurchaseCredit(message: ClassificationText, evidence: CampaignEvidence): Boolean =
         message.hasLink && message.hasUnsubscribe && !message.hasBankingReference &&
@@ -356,6 +370,9 @@ internal object FinancialCampaigns {
                     evidence.matches(financedProduct, financedPurchase, localTerms, CONTACT)
                 ) ->
             ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(vehicleEnrollment, proxyAccountInvitation, route = WEB) &&
+            !recordedProxyAccount.containsMatchIn(evidence.text) ->
+            ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(promise, qualifying, promiseDetail) ||
             evidence.matches(walletHeadline, qualifying, promiseDetail) ||
             evidence.matches(offeredCredit, creditAction) ||

@@ -187,12 +187,19 @@ internal object AcquisitionCampaigns {
         """(?:با|برای|به ازای|در ازای) (?:دعوت|معرفی) (?:از )?(?:هر )?(?:دوست|رفیق)(?:ت|ان|تون|تان)?|""" +
             """(?:دوست|رفیق)(?:ت|ان|تون|تان)? (?:را|رو) (?:دعوت|معرفی) کن(?:ید)?|""" +
             """از دوستان(?:ت|تان|تون)? (?:دعوت کنید|بخواهید عضو شوند)|""" +
-            """(?:به ازای|برای) هر (?:دعوت|معرفی) موفق""",
+            """(?:به ازای|برای) هر (?:دعوت|معرفی) موفق|""" +
+            """(?:با|به ازای) دعوت از (?:یکی از|هر یک از|[0-9]{1,3} نفر از) دوستان(?:ت|تان|تون)?""",
     ), 4)
     private val referralRewardClaim = Cue(phrase(
         """(?:اعتبار|پاداش|جایزه|هدیه)(?: خرید| نقدی| ویژه)? (?:بگیر(?:ید)?|دریافت کنید)|""" +
-            """(?:تا )?$VALUE (?:پاداش|جایزه|اعتبار|هدیه) (?:بگیرید|ببر(?:ید)?|دریافت کنید)|""" +
+            """(?:تا )?$VALUE (?:پاداش|جایزه|اعتبار|هدیه) (?:بگیر(?:ید|ین)?|ببر(?:ید|ین)?|دریافت کن(?:ید|ین)?)|""" +
             """پاداش (?:معرفی|دعوت) به حسابتان (?:اضافه می ?شود|واریز می ?شود)""",
+    ), 3)
+    private val referralDraw = Cue(phrase(
+        """(?:شانس|فرصت) (?:شرکت|برنده شدن) در قرعه ?کشی|(?:وارد|راهی) قرعه ?کشی (?:شوید|می ?شوید)|""" +
+            """در قرعه ?کشی(?: [\p{L}]{1,18}){0,3} """ +
+            """(?:شرکت کن(?:ید|ین)?|شرکت می ?کن(?:ید|ین)|شرکت داده می ?ش(?:وید|ید|ین)|حضور پیدا می ?کنید)|""" +
+            """(?:یک|[0-9]{1,3}) شانس (?:بیشتر|اضافه) (?:در|برای) قرعه ?کشی""",
     ), 3)
 
     fun hasSignInReward(evidence: CampaignEvidence): Boolean =
@@ -218,7 +225,8 @@ internal object AcquisitionCampaigns {
         evidence.matches(club, redeem, prize, PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.LOYALTY_REWARD, ClassificationReason.PURCHASE_INCENTIVE)
         evidence.matches(invitation, destination, incentive, WEB) ||
-            evidence.matches(referralInvitation, referralRewardClaim) ->
+            evidence.matches(referralInvitation, referralRewardClaim) ||
+            evidence.matches(referralInvitation, referralDraw, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.REFERRAL, ClassificationReason.PURCHASE_INCENTIVE)
         evidence.matches(paidReferral, referralEnroll, referralBenefit, WEB) ->
             ContextualPromotions.Match(ClassificationReason.REFERRAL, ClassificationReason.PURCHASE_INCENTIVE)
