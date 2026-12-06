@@ -3,7 +3,9 @@ package org.persiansms.app.sms.classification
 import org.persiansms.app.text.PersianSearch
 
 internal class ClassificationText(body: String) {
-    private val normalized = splitLinkPrefix.replace(body.lineSequence().joinToString("\n", transform = ::normalizeLine)) {
+    private val normalized = splitLinkPrefix.replace(
+        body.replace('\u2028', '\n').replace('\u2029', '\n').lineSequence().joinToString("\n", transform = ::normalizeLine),
+    ) {
         it.groupValues[1]
     }
     private val withLinkSlots = replaceLinks(normalized)
@@ -12,7 +14,7 @@ internal class ClassificationText(body: String) {
     val hasLink = LINK in textWithLinks
     val lines = textWithLinks.replace(LINK, ' ')
     val hasDatedCallNotice by lazy(LazyThreadSafetyMode.NONE) {
-        "تماس از " in lines && EssentialRules.datedCallNotice.containsMatchIn(lines)
+        "تماس" in lines && EssentialRules.datedCallNotice.containsMatchIn(lines)
     }
     val hasBankingReference by lazy(LazyThreadSafetyMode.NONE) { EssentialRules.bankingReference.containsMatchIn(lines) }
     val clauses by lazy(LazyThreadSafetyMode.NONE) {
@@ -63,8 +65,7 @@ internal class ClassificationText(body: String) {
                 hasRenewalOffer -> ContextualPromotions.Match(
                     ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_INCENTIVE,
                 )
-                hasLink -> DigitalDiscoveryCampaigns.match(campaignEvidence)
-                else -> null
+                else -> DigitalDiscoveryCampaigns.match(campaignEvidence)
             }
             ?: (if (hasDatedCallNotice) null else LifecycleOffers.match(campaignEvidence))
             ?: structuredCampaign()
@@ -113,11 +114,11 @@ internal class ClassificationText(body: String) {
         private val optOutLinkFooter = Regex(
             """(?m)^ *(?:لغو *[:：]? *)?(?:https?://)?(?:www\.)?11l\.eu/[a-z0-9][a-z0-9/_-]{0,62}[ .!،؛-]{0,6}(?=\s*\z)""",
         )
-        private val separators = Regex("""[\n!?؟؛;…]+|(?<![0-9])\.+|\.+(?![0-9])""")
+        private val separators = Regex("""[\n!?؟؛;…]+|\.{2,}|(?<![0-9])\.|\.(?![0-9])""")
         private val repeatedPunctuation = Regex("""([.!?؟،؛*_•])\1+""")
-        private val lineBreaks = charArrayOf('\r', '\n')
+        private val lineBreaks = charArrayOf('\r', '\n', '\u2028', '\u2029')
         private val commercialTokenBoundaries = Regex(
-            """(?<=[a-z0-9])(?=\p{sc=Arabic})|(?<=\p{sc=Arabic})(?=[a-z0-9])""",
+            """(?<=[a-z0-9])(?=[\p{L}&&\p{sc=Arabic}])|(?<=[\p{L}&&\p{sc=Arabic}])(?=[a-z0-9])""",
         )
         private val splitKeywords = ClassificationRules.phrase(
             listOf("تخفیف", "جشنواره", "حراج", "هدیه", "رایگان", "اقساطی", "قسطی", "جایزه", "کمپین", "takhfif", "discount")

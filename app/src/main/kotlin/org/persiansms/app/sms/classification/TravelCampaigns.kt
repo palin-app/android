@@ -43,9 +43,20 @@ internal object TravelCampaigns {
         """کد تخفیف|(?:تخفیف|هدیه|کشبک) (?:سفر|کرایه|اولین سفر)|[0-9]{1,3} *درصد تخفیف|""" +
             """${CommercialTerms.VALUE} تخفیف|اعتبار سفر|سفر ارزان|کرایه کمتر|بدون هزینه ارسال""",
     ), 2)
+    private val tour = Cue(phrase(
+        """تور (?:مسافرتی|داخلی|خارجی|گروهی|زمینی|هوایی|لحظه اخری)|(?:بسته|پکیج) (?:سفر|مسافرتی)|""" +
+            """رزرو ناتمام (?:هتل|اقامتگاه|پرواز|تور)|خرید ناتمام (?:بلیت|پرواز|تور)|اتاق(?: های)? هتل""",
+    ), 3)
+    private val bookOrComplete = Cue(phrase(
+        """رزرو (?:کنید|کنین|کن|بفرمایید|نمایید)|(?:رزرو|خرید)(?:ت|تان|تون)? (?:را |رو )?(?:کامل|تکمیل) کن(?:ید)?|""" +
+            """(?:برای|لینک) رزرو *[:：]? *(?=$LINK)|(?:سفارش|ثبتنام) (?:کنید|کنین)|جا بگیرید""",
+    ), 3)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(accommodation, booking, stayOffer, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(tour, bookOrComplete, stayOffer) ||
+            evidence.matches(accommodation, bookOrComplete, stayOffer) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(accommodation, survey, surveyReward, WEB) ->
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.PURCHASE_INCENTIVE)

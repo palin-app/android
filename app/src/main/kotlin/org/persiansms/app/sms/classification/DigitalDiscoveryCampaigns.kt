@@ -120,12 +120,26 @@ internal object DigitalDiscoveryCampaigns {
         """حقوق ثابت|بیمه تامین اجتماعی|مزایای شغلی|پورسانت|پاره ?وقت|تمام ?وقت|دورکاری|از راه دور|""" +
             """همه (?:افراد|علاقه مندان)|(?:فرصت|مهلت) ارسال|تا تکمیل ظرفیت|دعوت عمومی|بدون سابقه کار""",
     ), 2)
+    private val paidSubscription = Cue(phrase(
+        """(?:قیمت|هزینه|نرخ) (?:اشتراک|عضویت) (?:ماهانه|سالانه) *[:=]? *${CommercialTerms.PRICE}|""" +
+            """(?:اشتراک|عضویت) (?:ماهانه|سالانه)[ :،,]{1,6}(?:فقط |از )?${CommercialTerms.PRICE}|""" +
+            """(?:اشتراک|عضویت) (?:ماهانه|سالانه) (?:با )?قیمت (?:ویژه|کمتر)|""" +
+            """(?:دوره|اشتراک) ازمایشی (?:رایگان|[0-9]{1,3} *روزه|یک ?ماهه)""",
+    ), 4)
+    private val startSubscription = Cue(phrase(
+        """(?:برای|جهت) (?:خرید|فعالسازی) (?:اشتراک|عضویت|اقدام کنید)|""" +
+            """(?:فعال|فعالسازی) (?:کنید|کنین)|(?:خرید|تهیه|فعالسازی) اشتراک *(?=[:：])|""" +
+            """(?:همین حالا |اکنون )?(?:عضو شوید|ثبتنام کنید)|رایگان امتحان کنید|""" +
+            """(?:دوره|نسخه) ازمایشی را شروع کنید|(?:اشتراک|عضویت)(?: را| رو)? (?:بخرید|فعال کنید)""",
+    ), 3)
 
     fun hasRenewalOffer(evidence: CampaignEvidence): Boolean =
         evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB) ||
             evidence.matches(expiringNudge, immediateRenewal)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(paidSubscription, startSubscription) ->
+            ContextualPromotions.Match(ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(media, viewing, mediaAccess, WEB) ||
             evidence.matches(screening, mediaAccess, subscriptionIncentive, WEB) ||
             evidence.matches(media, mediaAccess, subscriptionIncentive, WEB) ->

@@ -131,6 +131,12 @@ internal abstract class ClassificationDao {
     )
     abstract suspend fun protectedAutomaticArchives(ids: List<Long>, version: Int): List<Long>
 
+    @Query(
+        """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.origin = 'built_in' AND a.smsDate IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
+    )
+    abstract suspend fun builtInArchivesForReclassification(ids: List<Long>): List<Long>
+
     @Upsert
     protected abstract suspend fun savePredictions(rows: List<SmsClassification>)
 

@@ -16,11 +16,6 @@ internal object TopicBroadcasts {
             """مهم(?:ا|و)نی(?: ?های)?|برگزاری|در حال برگزاری|گرامی ?داشت|بزرگداشت|سالگرد|تلاوت|قرایت|توسل|""" +
             """حافظ جز|اطعام|اعلام حضور|اعزام کاروان|برپایی|ثواب|التماس دعا|مراسم تشییع|موکب|میزبانی|مهمان""",
     )
-    private val eventSignals = phrase(
-        """ساعت *[0-9]{1,2}|مسیر اصلی|برای (?:حضور|مشارکت|شرکت)|ثبت ?نام|دعوت(?: ?نامه)?|""" +
-            """برگزار (?:می ?شود|خواهد شد|می ?گردد)|اطلاعات بیشتر|از شبکه|پخش زنده|مراسم|عضو کانال|""" +
-            """اعلام حضور|میلاد|سالگرد|جشن بزرگ|نصب از طریق|التماس دعا|عید(?: سعید)?""",
-    )
     private val religiousGreeting = phrase(
         """(?:عید(?: سعید)? (?:غدیر(?: خم)?|قربان|فطر)|نیمه شعبان|میلاد (?:امام|پیامبر|نبی)$eventHonorific)""" +
             """(?: بر شما)? (?:مبارک|خجسته)(?: باد)?|""" +
@@ -79,6 +74,12 @@ internal object TopicBroadcasts {
             """(?:اسامی|لیست|فهرست) (?:نامزدها|نامزد ?های|کاندیدا ?ها|داوطلبان|شعب(?:ه)? اخذ رای)|""" +
             """شعبه اخذ رای|تبلیغات (?:رسمی|مردمی)|تجدید بیعت|ستاد خبری|موارد مشکوک را گزارش""",
     )
+    private val publicDistribution = phrase(
+        """روابط عمومی|اطلاعیه (?:عمومی|رسمی)|از سوی (?:ستاد|سازمان|کمیته|شورای)|""" +
+            """از عموم(?: مردم)? دعوت|حضور (?:یابید|به هم رسانید)|همه دعوتید|فراخوان (?:عمومی|مردمی)|""" +
+            """محل برگزاری|زمان برگزاری|پخش زنده|پخش سراسری|از شبکه [\p{L}]{2,18}|""" +
+            """در سراسر (?:ایران|کشور)|حضور سراسری|خطاب به عموم""",
+    )
     private val devotionalMedia = phrase(
         """محتوا(?:ی| های)? ویژه (?:اربعین|محرم|غدیر)|(?:عزاداری|هی[ای](?:ت|ات)(?: ?ها(?:ی)?)?)$programGap (?:در|از)\s{1,4}روبیکا""",
     )
@@ -86,18 +87,28 @@ internal object TopicBroadcasts {
 
     fun isEmergency(text: String): Boolean = emergency.containsMatchIn(text)
 
+    fun isStandaloneGreeting(clauses: List<String>): Boolean = clauses.singleOrNull()?.let(religiousGreeting::matches) == true
+
     fun matches(message: ClassificationText): Boolean {
         val text = message.marketingText
         if (isEmergency(text)) return false
-        val armed = armedTopic.find(text)
-        return (campaign.containsMatchIn(text) && campaignContext.containsMatchIn(text)) ||
-            (religious.containsMatchIn(text) && religiousProgram.containsMatchIn(text) && eventSignals.containsMatchIn(text)) ||
-            religiousGreeting.containsMatchIn(text) ||
-            (election.containsMatchIn(text) && electionContext.containsMatchIn(text)) ||
-            (politicalVoice.containsMatchIn(text) && politicalContext.containsMatchIn(text)) ||
-            (armed != null && armedContext.findAll(text).any { !it.overlaps(armed) }) ||
+        return hasPublicContext(text, campaign, campaignContext) ||
+            hasPublicContext(text, religious, religiousProgram) ||
+            hasPublicContext(text, religiousGreeting) ||
+            hasPublicContext(text, election, electionContext) ||
+            hasPublicContext(text, politicalVoice, politicalContext) ||
+            hasPublicContext(text, armedTopic, armedContext) ||
             (ClassificationText.LINK in text && devotionalMedia.containsMatchIn(text) && devotionalAccess.containsMatchIn(text)) ||
             vocabularyBroadcast(message)
+    }
+
+    private fun hasPublicContext(text: String, topic: Regex, context: Regex? = null): Boolean {
+        val subject = topic.find(text) ?: return false
+        val frame = publicDistribution.findAll(text).take(PromotionRules.MATCH_LIMIT)
+            .firstOrNull { !it.overlaps(subject) } ?: return false
+        return context == null || context.findAll(text).take(PromotionRules.MATCH_LIMIT).any {
+            !it.overlaps(subject) && !it.overlaps(frame)
+        }
     }
 
     private fun vocabularyBroadcast(message: ClassificationText): Boolean {

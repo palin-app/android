@@ -139,7 +139,7 @@ internal class MessageAnalysis(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 28
+    const val VERSION = 29
 
     data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 

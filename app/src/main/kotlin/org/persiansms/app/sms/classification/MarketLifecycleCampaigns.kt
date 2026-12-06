@@ -21,6 +21,14 @@ internal object MarketLifecycleCampaigns {
             """قیمت(?:ش|شان)? (?:کمتر شد|پایین امد|شکست)|(?:این بار|دوباره) به خرید برگرد(?:ید|ین)?|""" +
             """finish your purchase|complete checkout|price dropped""",
     ), 3)
+    private val cartIncentive = Cue(phrase(
+        """کد تخفیف|با تخفیف|(?:هدیه|کشبک|اعتبار) (?:خرید|بازگشت)|(?:ارسال|تحویل) رایگان|""" +
+            """موجودی محدود|فروش ویژه|قیمت (?:ویژه|کمتر)|[0-9]{1,3} *درصد تخفیف""",
+    ), 2)
+    private val storefrontRoute = Cue(phrase(
+        """(?:برگشت|بازگشت|ورود) به فروشگاه|(?:برای|لینک) (?:ادامه خرید|مشاهده سبدخرید)|""" +
+            """(?:از|در) فروشگاه (?:انلاین|اینترنتی)""",
+    ), 2)
     private val recommendationSource = Cue(phrase(
         """(?:بر اساس|با توجه به|بنا به) (?:بازدید(?:های)?|خرید(?:های)?|جستجو(?:های)?) (?:اخیر|قبلی)(?: شما|تان)?|""" +
             """(?:بر اساس|با توجه به) (?:محصول|کالا)(?:اتی|هایی|ی)? که (?:قبلا |اخیرا )?(?:مشاهده کردید|دیدید|خریدید)|""" +
@@ -158,7 +166,7 @@ internal object MarketLifecycleCampaigns {
     ), 3)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(browsing, followUp) ->
+        evidence.matches(browsing, followUp, cartIncentive) || evidence.matches(browsing, followUp, storefrontRoute, WEB) ->
             ContextualPromotions.Match(ClassificationReason.CHECKOUT_REMINDER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(recommendationSource, recommendation, discovery) ||
             evidence.matches(recommendationSource, recommendation, action) ->

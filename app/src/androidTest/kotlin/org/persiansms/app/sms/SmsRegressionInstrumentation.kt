@@ -35,8 +35,10 @@ import org.persiansms.app.data.sms.AdaptiveCandidate
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.IncomingReceipt
 import org.persiansms.app.data.sms.OutgoingRequest
+import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsFeedback
 import org.persiansms.app.data.sms.SmsMetadataDatabase
+import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.data.sms.UnsubscribeAttempt
 import org.persiansms.app.data.sms.UnsubscribeBatch
 import org.persiansms.app.data.sms.UnsubscribeCandidate
@@ -71,6 +73,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "migrationPreservesArchive" to suspend { migrationPreservesArchive() },
                 "settingsAndDrafts" to suspend { settingsAndDrafts() },
                 "adaptiveFeedback" to suspend { adaptiveFeedback() },
+                "classifierV29HistoryRouting" to suspend { classifierV29HistoryRouting() },
                 "platformDeclarations" to suspend { platformDeclarations() },
                 "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
                 "encryptedBackup" to suspend { encryptedBackup() },
@@ -219,6 +222,31 @@ class SmsRegressionInstrumentation : Instrumentation() {
         } catch (_: InterruptedWrite) {
             check(dao.archivedIds(listOf(id)) == listOf(id))
         }
+    }
+
+    private suspend fun classifierV29HistoryRouting() = withRepository { db, _ ->
+        val metadata = db.metadata()
+        val classifications = db.classifications()
+        val version = OfflineMessageClassifier.VERSION
+        val offer = OfflineMessageClassifier.classify("بسته ۱٫۵ گیگابایتی با تخفیف ۳۰ درصد، همین حالا فعال کنید", "")
+        val notice = OfflineMessageClassifier.classify("سیم‌کارت اعتباری شما به دائمی تبدیل شد", "")
+        check(offer.archive)
+        val ids = (1L..6L).toList()
+        metadata.archiveAll(listOf(
+            ArchivedMessage(3, 10, 10, ArchivedMessage.BUILT_IN),
+            ArchivedMessage(4, 10, 10, ArchivedMessage.BUILT_IN),
+            ArchivedMessage(5, 10, 10, ArchivedMessage.MANUAL),
+        ))
+        db.adaptiveSpam().saveCorrections(listOf(
+            SmsFeedback(1, null, false, 10, Classification.PROMOTION, version - 1),
+            SmsFeedback(4, null, true, 10, Classification.PROMOTION, version - 1),
+        ))
+        metadata.restore(listOf(6))
+        val scan = SmsScan(version = version, upperId = 6, lastId = 6)
+        classifications.saveBatch(scan, 0, ids, ids.map { SmsClassification(it, if (it in 3L..5L) notice else offer) })
+        check(classifications.automaticArchiveCandidates(ids, version) == listOf(2L))
+        check(classifications.protectedAutomaticArchives(ids, version) == listOf(3L))
+        check(classifications.builtInArchivesForReclassification(ids) == listOf(3L))
     }
 
     private suspend fun recoveredIdClearsRouting() = withRepository { db, repository ->

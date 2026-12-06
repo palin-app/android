@@ -55,6 +55,31 @@ internal object OperatorCampaigns {
             """[^.!؟؛;\n]{0,22} فعال (?:شد|گردید)|""" +
             """(?:شارژ انجام شد|شارژ ثبت شد)[.\n،, ]{1,8}اعتبار ?شما""",
     )
+    private val sizedBundle = Cue(phrase(
+        """بسته(?: (?:اینترنت(?:ی)?|مکالمه|ترکیبی|پیشنهادی)){0,2} """ +
+            """[0-9]{1,5}(?:[.٫,/][0-9]{1,3})? *(?:گیگ(?:ا ?بایت)?|مگ(?:ا ?بایت)?|دقیقه|پیامک)(?:ی)?""",
+    ), 3)
+    private val bundleTerms = Cue(phrase(
+        """(?:قیمت|تعرفه|هزینه) *[:=]? *$VALUE|[0-9]{1,3} *درصد تخفیف|با تخفیف|""" +
+            """[0-9]{1,3} *(?:روزه|ساعته|ماهه|روز|ماه)[ :،,–-]{1,6}$VALUE|فقط $VALUE""",
+    ), 2)
+    private val optIn = Cue(phrase(
+        """(?:خرید|فعال|فعالسازی|سفارش|ثبتنام) (?:کنید|کنین|کن)|(?:برای|جهت) (?:فعالسازی|ثبتنام|خرید) *(?=[:：])|""" +
+            """(?:کد (?:دستوری|خرید|فعالسازی)|شمارهگیری) *[:：]? *(?=\*)|""" +
+            """(?:عدد|کد) *[0-9]{1,5} (?:را|رو) (?:بفرستید|ارسال کنید|پیامک کنید)""",
+    ), 3)
+    private val simConversion = Cue(phrase(
+        """(?:تبدیل|مهاجرت|ارتقا)(?: خط| سیم ?کارت)?(?: از)? (?:اعتباری به (?:خط |سیم ?کارت )?دایمی|""" +
+            """(?:سیم ?کارت|خط)(?: اعتباری| فعلی)?)|(?:سیم ?کارت|خط) اعتباری (?:را|رو) دایمی کنید""",
+    ), 3)
+    private val communicationReward = Cue(phrase(
+        """(?:اینترنت|مکالمه|بسته|شارژ) (?:هدیه|رایگان)|(?:هدیه|جایزه) (?:اینترنت|مکالمه|شارژ)|""" +
+            """[0-9]{1,5}(?:[.٫,/][0-9]{1,3})? *(?:دقیقه|گیگ(?:ابایت)?|مگ(?:ابایت)?) (?:هدیه|رایگان)""",
+    ), 2)
+    private val conditionalBundle = Cue(phrase(
+        """(?:با|به ازای|پس از) (?:هر |اولین )?(?:خرید|شارژ|ثبتنام|فعالسازی) (?:بسته|اعتبار|سیم ?کارت)|""" +
+            """(?:جشنواره|طرح|پیشنهاد) (?:مکالمه|اینترنت|شارژ)""",
+    ), 3)
 
     fun hasGiftCampaign(evidence: CampaignEvidence): Boolean =
         evidence.matches(gifted, entertainment, giftPitch)
@@ -65,10 +90,13 @@ internal object OperatorCampaigns {
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
         if (message.hasDatedCallNotice || planStatus.containsMatchIn(evidence.text)) return null
-        val packageOffer = evidence.matches(bundle, allowance, price, PURCHASE) ||
+        val packageOffer = evidence.matches(sizedBundle, optIn, bundleTerms) ||
+            evidence.matches(conditionalBundle, optIn, communicationReward) ||
+            evidence.matches(bundle, allowance, price, PURCHASE) ||
             evidence.matches(bundle, bundleAction, allowance, PURCHASE)
         val acquisition = !EssentialRules.completedNetworkSelection.containsMatchIn(message.lines) &&
-            (evidence.matches(network, networkAction, networkBenefit, PURCHASE) ||
+            (evidence.matches(simConversion, optIn, communicationReward) ||
+                evidence.matches(network, networkAction, networkBenefit, PURCHASE) ||
                 evidence.matches(network, networkAction, networkMode, PURCHASE))
         return if (message.hasGiftCampaign || packageOffer || acquisition) {
             ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)

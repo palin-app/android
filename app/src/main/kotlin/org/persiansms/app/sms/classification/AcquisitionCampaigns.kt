@@ -89,12 +89,25 @@ internal object AcquisitionCampaigns {
             """(?:لینک|کد) (?:دعوت|معرفی) (?:خود را )?(?:بفرستید|ارسال کنید|بگیرید)|""" +
             """(?:برای دعوت|ثبتنام|دعوت از دوستان) *(?=[:：])|invite now""",
     ), 2)
+    private val rewardAction = Cue(phrase(
+        """(?:با|پس از|به ازای) (?:نصب (?:این )?(?:برنامه|اپلیکیشن|اپ)|ثبتنام و فعالسازی حساب|""" +
+            """عضویت در باشگاه مشتریان|فعالسازی (?:حساب|کمپین)|(?:اولین|نخستین) (?:پرداخت|خرید|معامله|سفارش))|""" +
+            """(?:برنامه|اپلیکیشن|اپ) (?:را|رو) نصب کن(?:ید)?|(?:نصب|دانلود) (?:کنید|کن) و وارد شوید|""" +
+            """(?:دوست|رفیق)(?:ت|تان|تون) (?:را|رو) دعوت کن(?:ید)?|""" +
+            """دوباره (?:خرید|سفارش) کن(?:ید)?|به باشگاه مشتریان بپیوندید""",
+    ), 4)
+    private val rewardClaim = Cue(phrase(
+        """(?:هدیه(?: (?:مخصوص|ویژه) (?:بازگشت|برگشت))?|جایزه|پاداش|اعتبار خرید|اینترنت هدیه|مکالمه رایگان) """ +
+            """(?:را |رو )?(?:دریافت کن(?:ید)?|بگیر(?:ید)?)|""" +
+            """(?:پاداش|هدیه) (?:ثبتنام|نصب|بازگشت|اولین خرید) (?:بگیرید|دریافت کنید)""",
+    ), 3)
 
     fun hasSignInReward(evidence: CampaignEvidence): Boolean =
         evidence.matches(firstSignIn, mobileReward, appInstall, WEB)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(firstAction, benefit, destination) || message.hasSignInReward ->
+        evidence.matches(firstAction, benefit, destination) || evidence.matches(rewardAction, rewardClaim) ||
+            message.hasSignInReward ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(pricedDiscount, saleAction, saleWindow, WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)

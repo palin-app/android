@@ -89,6 +89,10 @@ internal object TradingOutreach {
     private val completedCredit = phrase(
         """(?:به $DESTINATION$GAP $COMPLETED)|(?:$COMPLETED به $DESTINATION)""",
     )
+    private val linkedPayout = phrase(
+        """(?:این (?:مبلغ|اعتبار|هدیه|پاداش)|هدیه (?:شما|تان))[^.!؟؛;\n]{0,50} """ +
+            """(?:فعال|قابل برداشت|قابل استفاده|ازاد) (?:می ?شود|خواهد شد)""",
+    )
     private val transferInvitation = Cue(phrase(
         """با انتقال (?:مبلغی از |بخشی از )?(?:مانده|موجودی) حساب (?:بانکی|روزمره)""",
     ), 4)
@@ -102,6 +106,16 @@ internal object TradingOutreach {
             evidence.matches(creditedMoney, tradeReferral, payout, WEB)
 
     fun isTokenCredit(value: String): Boolean = completedCredit.containsMatchIn(value)
+
+    fun isClaimedCredit(text: String, clause: String): Boolean {
+        val normalized = CampaignText.normalize(PromotionLanguage.normalize(clause))
+        val claim = creditedToken.pattern.find(normalized) ?: creditedMoney.pattern.find(normalized) ?: return false
+        if (qualify.pattern.containsMatchIn(normalized) && payout.pattern.containsMatchIn(normalized)) return true
+        val claimAt = text.indexOf(claim.value)
+        if (claimAt < 0) return false
+        val following = text.drop(claimAt + claim.value.length).take(120)
+        return linkedPayout.containsMatchIn(following) && qualify.pattern.containsMatchIn(following)
+    }
 
     fun hasBalanceTransferReward(evidence: CampaignEvidence): Boolean =
         evidence.matches(transferInvitation, sweepstakes, transferReward, WEB)

@@ -310,13 +310,17 @@ internal class ClassificationRepository(
         val metadata = database.metadata()
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
-        if (saved == null) return
-        val blocked = adaptiveSpam.processRequestedScan(results, saved)
-        val eligible = results.filter { (row, decision) ->
+        val blocked = if (saved == null) emptySet() else adaptiveSpam.processRequestedScan(results, saved)
+        val (eligible, keepVisible) = results.partition { (row, decision) ->
             decision.archive && row.id !in blocked &&
-                (!saved.containsContact(row.address) || decision.archiveFromSavedContact)
+                (saved == null || !saved.containsContact(row.address) || decision.archiveFromSavedContact)
         }
-        if (eligible.isEmpty()) return
+        val restoreIds = keepVisible.mapNotNull { (row, _, pattern) -> row.id.takeIf { saved != null || pattern == null } }
+        if (restoreIds.isNotEmpty()) {
+            val unsupported = dao.builtInArchivesForReclassification(restoreIds)
+            if (unsupported.isNotEmpty()) metadata.unarchive(unsupported)
+        }
+        if (saved == null || eligible.isEmpty()) return
         val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, VERSION).toHashSet()
         val now = System.currentTimeMillis()
         val archive = eligible.mapNotNull { (row) ->
