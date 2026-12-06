@@ -57,15 +57,21 @@ internal object CampaignText {
 }
 
 internal class CampaignEvidence(private val message: ClassificationText) {
-    enum class Route { NONE, PURCHASE, WEB }
+    enum class Route { NONE, PURCHASE, WEB, CONTACT }
     data class Cue(val pattern: Regex, val weight: Int)
 
     val text: String = message.campaignText
     private val hasDial by lazy(LazyThreadSafetyMode.NONE) { dial.containsMatchIn(text) }
+    private val hasPhone by lazy(LazyThreadSafetyMode.NONE) { phone.containsMatchIn(text) }
 
     fun matches(anchor: Cue, action: Cue, terms: Cue? = null, route: Route = Route.NONE): Boolean {
         if (anchor.weight + action.weight + (terms?.weight ?: 0) < PromotionRules.ARCHIVE_SCORE) return false
-        if (route != Route.NONE && !message.hasLink && (route != Route.PURCHASE || !hasDial)) return false
+        if (route != Route.NONE && !message.hasLink && when (route) {
+                Route.PURCHASE -> !hasDial
+                Route.CONTACT -> !hasPhone
+                else -> true
+            }
+        ) return false
         return anchor.pattern.findAll(text).take(PromotionRules.MATCH_LIMIT).any { subject ->
             val start = (subject.range.first - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)
             val end = (subject.range.last + PromotionRules.CONTEXT_DISTANCE + 1).coerceAtMost(text.length)
@@ -88,11 +94,16 @@ internal class CampaignEvidence(private val message: ClassificationText) {
     private fun hasRoute(window: String, route: Route): Boolean {
         if (route == Route.NONE) return true
         if (route == Route.PURCHASE && dial.containsMatchIn(window)) return true
+        if (route == Route.CONTACT && phone.containsMatchIn(window)) return true
         return ClassificationText.LINK in window && message.campaignDomains.isNotEmpty()
     }
 
     companion object {
         private val dial = ClassificationRules.ussd
+        private val phone = Regex(
+            """(?m)(?:^|(?:تلفن|تماس|مشاوره|اموزش|ثبتنام|سفارش) *[:=：]) *""" +
+                """(?:\+?98[0-9]{10}|0098[0-9]{10}|0[0-9]{7,10})(?![0-9])""",
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.CONTACT
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
@@ -82,7 +83,8 @@ internal object FinancialCampaigns {
             """(?:اعتبار|هدیه|پاداش) (?:را |رو )?(?:بگیرید|فعال کنید|دریافت کنید)""",
     ), 3)
     private const val FINANCED_PRODUCT =
-        """(?:گوشی(?: موبایل| هوشمند)?|تلفن همراه|لپ ?تاپ|تبلت|لوازم (?:خانگی|دیجیتال)|مبلمان|موتور ?سیکلت|خودرو)"""
+        """(?:گوشی(?: موبایل| هوشمند)?|تلفن همراه|لپ ?تاپ|تبلت|لوازم (?:خانگی|دیجیتال)|""" +
+            """فرش|پوشاک|کولر ?گازی|مبلمان|موتور ?سیکلت|خودرو|ماشین)"""
     private val financedProduct = Cue(phrase(FINANCED_PRODUCT), 3)
     private val installmentTerms = Cue(phrase(
         """خرید (?:قسطی|اعتباری)|(?:قسطی|بازپرداخت) [0-9]{1,3} *ماهه|چند ?قسطه|شرایط (?:قسطی|خرید قسطی)|""" +
@@ -195,7 +197,71 @@ internal object FinancialCampaigns {
     fun hasBalanceGrowthOffer(evidence: CampaignEvidence): Boolean =
         evidence.matches(balanceSource, topUpAction, balanceGrowth, WEB)
 
+    private val retailCard = Cue(phrase("""کارت(?: بانکی| خرید| اعتباری| پیش ?پرداخت)?|کارت ?خوان"""), 3)
+    private val cardCashback = Cue(phrase(
+        """کشبک|پول بر ?می ?گرده|از هر خرید(?:[^.!؟؛;\n]{0,40})? پس بگیر(?:ید)?|""" +
+            """(?:مبلغ|پول)[^.!؟؛;\n]{0,32} به (?:حساب|کیف ?پول)(?:ت|تان)? برگرد(?:ه|د)""",
+    ), 2)
+    private val cardRequest = Cue(phrase(
+        """درخواست کارت|دریافت(?= *[:：])|فعالسازی کنید|با $CASH فعال(?:ش)? کنید|""" +
+            """$CASH شد|(?:خرید|درخواست|تهیه) کارت *(?=[:：]|$LINK)""",
+    ), 3)
+    private val walletCashback = Cue(phrase(
+        """هر خرید(?:[^.!؟؛;\n]{0,30})? به (?:حساب|کیف ?پول)(?:ت|تان)? برگرد(?:ه|د)|""" +
+            """[0-9]{1,3} *درصد (?:کشبک|از هر خرید)|پول بر ?می ?گرده به کیف ?پول""",
+    ), 4)
+    private val paymentCategory = Cue(phrase("""قبض|قبوض|خلافی|عوارض|جریمه خودرو"""), 2)
+    private val financedPayment = Cue(phrase("""اعتباری پرداخت کنید|پرداخت (?:انلاین )?اعتباری"""), 2)
+    private val paymentReward = Cue(phrase(
+        """با هر پرداخت[^.!؟؛;\n]{0,45} اعتبار بیشتر|شانس دریافت[^.!؟؛;\n]{0,45} اعتبار|""" +
+            """اعتبار بیشتر (?:دریافت کنید|بگیرید)""",
+    ), 3)
+    private val shopperCredit = Cue(phrase(
+        """$CASH اعتبار(?: [0-9]{1,2} *قسطه)? (?:گرفتی|گرفتید)|(?:اعتبار|وام) (?:بدون|ویژه)(?= [\p{L}])""",
+    ), 4)
+    private val creditActivation = Cue(phrase(
+        """فعالسازی (?:انی|فوری)|فعالسازی *(?=[:：\n]|$LINK)|""" +
+            """به درگاه .{2,24} مراجعه کنید|بدون اعتبارسنجی""",
+    ), 3)
+    private val loanProgressPitch = Cue(phrase(
+        """(?:زودتر|سریع ?تر) وام(?:ت|تان|تون)? (?:را|رو) دریافت کن(?:ی|ید)|وام(?= بگیرید)|""" +
+            """به پشتوانه دارایی(?:ت|تان|تون)?|دریافت[^.!؟؛;\n]{0,18}وام""",
+    ), 4)
+    private val loanProgressAction = Cue(phrase(
+        """اطلاعات هویت(?:ی)?(?:ت|تان|تون)? (?:را|رو) تکمیل کنید|بگیرید(?=[^.!؟؛;\n]{0,40}$LINK)|""" +
+            """کارمزد (?:کمتر از|زیر|تا) [0-9]{1,3}(?:[.٫][0-9]{1,2})? *درصد|بدون اعتبارسنجی""",
+    ), 3)
+    private val localTerms = Cue(phrase(
+        """[0-9]{1,3} *ماهه|(?:بدون|با) (?:چک|ضامن|پیش(?: ?پرداخت)?)|با ?سود ?بانکی|سند ?به ?نام""",
+    ), 2)
+    private val localFinancing = Cue(phrase(
+        """$CASH اعتبار|فروش قسطی|(?:بدون چک )?قسطی|قسطی بگیرید|بخرید""",
+    ), 2)
+    private val retailInsurance = Cue(phrase(
+        """بیمه (?:سرقت|ثالث|بدنه|گوشی|موبایل)|(?:گوشی|موبایل)(?:ت|تان)? (?:را|رو) بیمه کنید|""" +
+            """از روی (?:قبض|شارژ) (?:بیمه|پرداخت)|پرداخت بیمه""",
+    ), 3)
+    private val insurancePitch = Cue(phrase(
+        """به مدت محدود|قسطی|ماهی(?:انه)? $CASH|پرداخت در [0-9]{1,3} *قسط|روی قبض یا شارژ""",
+    ), 2)
+    private val insuranceAction = Cue(phrase(
+        """ارسال عدد *[0-9]{1,3} به (?:سرشماره *)?[0-9]{3,8}|تمدید کنید|(?:خرید|فعالسازی) بیمه""",
+    ), 2)
+
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(retailCard, cardCashback, cardRequest, WEB) ||
+            evidence.matches(walletCashback, cardRequest, route = WEB) && message.hasUnsubscribe ||
+            evidence.matches(paymentCategory, financedPayment, paymentReward, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
+        evidence.matches(shopperCredit, creditActivation, route = WEB) ||
+            evidence.matches(loanProgressPitch, loanProgressAction, route = WEB) ||
+            evidence.matches(retailInsurance, insuranceAction, insurancePitch, WEB) ||
+            message.hasUnsubscribe && (
+                evidence.matches(financedProduct, localFinancing, localTerms) ||
+                    evidence.matches(retailInsurance, insuranceAction, insurancePitch) ||
+                    evidence.matches(financedProduct, financedPurchase, localTerms, CONTACT)
+                ) ->
+            ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(promise, qualifying, promiseDetail) ||
             evidence.matches(walletHeadline, qualifying, promiseDetail) ||
             evidence.matches(offeredCredit, creditAction) ||

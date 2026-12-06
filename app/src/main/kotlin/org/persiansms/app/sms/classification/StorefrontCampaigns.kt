@@ -1,6 +1,7 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.CONTACT
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 import org.persiansms.app.sms.classification.CommercialTerms.PRICE
@@ -23,7 +24,8 @@ internal object StorefrontCampaigns {
             """(?:خرید|سفارش|مشاهده|دیدن) (?:انلاین|مدل|کالا|محصول|کالکشن|کلکسیون) *(?=[:：]|$LINK)|""" +
             """از فروشگاه(?: [\p{L}]{1,14}){0,3} (?:خرید|سفارش) کنید|""" +
             """(?:خرید|سفارش) (?:از|از طریق) (?:فروشگاه|سایت|اپلیکیشن)|""" +
-            """(?:خرید|سفارش) *(?=[:：]|$LINK)|سفارش (?:بدید|بدهید|بده|کنید)|بخرید""",
+            """(?:خرید|سفارش) *(?=[:：]|[ \n]{0,8}$LINK)|خرید(?= (?:با|به) (?:بهترین|کمترین|عالی ترین) قیمت)|""" +
+            """سفارش (?:بدید|بدهید|بده|کنید)|بخرید""",
     ), 3)
     private val sales = Cue(phrase(
         """فروش (?:ویژه|قسطی|عمده|مستقیم)|(?:پیشنهاد|قیمت) مخصوص|پیشنهاد ویژه|خرید قسطی|""" +
@@ -40,6 +42,51 @@ internal object StorefrontCampaigns {
             """کد تخفیف (?:اختصاصی|فروشگاه|خرید|سفارش)""",
     ), 4)
     private val redemptionCode = Cue(phrase("""(?:کد تخفیف|کوپن خرید) *[:=：] *[a-z0-9][a-z0-9_-]{2,23}"""), 3)
+    private val annotatedCode = Cue(phrase(
+        """(?:کد(?: ?(?:خرید|تخفیف|هدیه|سفارش|کوپن))?|کوپن) *[:=：]? *(?=[a-z0-9_-]{3,24}(?![a-z0-9_-]))""" +
+            """[a-z0-9_-]{0,20}[a-z][a-z0-9_-]{0,20}""",
+    ), 3)
+    private val orderMinimum = Cue(phrase(
+        """(?:حداقل|کف)(?: (?:خرید|سفارش))? *[:=：]? *$VALUE|(?:روی|خرید|سفارش) *$VALUE""",
+    ), 3)
+    private val advertisedDiscount = Cue(phrase(
+        """$VALUE *(?:تخفیف|هدیه)|(?:تخفیف(?: ?من)?|هدیه) *(?:به ارزش )?$VALUE""",
+    ), 4)
+    private val pricePitch = Cue(phrase(
+        """(?:فقط|تنها) *(?:با )?$PRICE|(?:به ?جای|به عوض) *$VALUE *[،,]? *(?:با )?قیمت *$VALUE|""" +
+            """(?:با|به) (?:بهترین|کمترین|عالی ترین) قیمت""",
+    ), 4)
+    private val retailCondition = Cue(phrase(
+        """(?:خرید|پرداخت) (?:قسطی|اعتباری)|(?:پرداخت|خرید) از درگاه|فقط (?:داخل|در) درگاه|ارسال رایگان""",
+    ), 3)
+    private val advertisingEvent = Cue(phrase(
+        """جمعه سیاه|(?:بلک )?فرایدی|قسطی ?جمعه|روزهای پر ?تخفیف|هفته پر ?تخفیف""",
+    ), 4)
+    private val eventLaunch = Cue(phrase("""(?:شروع|اغاز) (?:شد|شده)|همین (?:امروز|امشب)|از دست نده(?:ید|ین)?"""), 3)
+    private val eventTerms = Cue(phrase("""[0-9]{1,3} *درصد|تخفیف|شارژ هدیه|$VALUE"""), 3)
+    private val eventDeadline = Cue(phrase(
+        """تا ?(?:پایان )?(?:امشب|جمعه|امروز|فردا|(?:[0-9]{1,2}|دوشنبه|سه شنبه|پنجشنبه)""" +
+            """(?: روز)? [\p{sc=Arabic}]{2,12})|(?:فقط|تنها) امروز|[0-9]{1,2} *(?:صبح|ظهر|عصر|شب)""",
+    ), 2)
+    private val storefrontLink = Cue(phrase(
+        """فروشگاه (?:انترنتی|انلاین)|شعب (?:حضوری|فروشگاه)|(?:فهرست|ادرس) شعب|""" +
+            """(?:هایپر|سوپر) ?مارکت|فروشگاه زنجیره ?ای|(?:خانه|مرکز|فروشگاه) تخفیف""",
+    ), 3)
+    private val merchandising = Cue(phrase(
+        """(?:گوناگونی|تنوع) (?:بالا|محصول|کالا)|(?:محبوب ترین|جدیدترین) (?:برند|محصول|کالا)(?: ?های)?|""" +
+            """(?:جذاب ترین|بهترین|کمترین) قیمت(?: ?های)?|(?:تخفیف ویژه|کف قیمت) برای اعضا(?:ی)?""",
+    ), 4)
+    private val membershipOffer = Cue(phrase("""تخفیف(?: ویژه)? برای اعضا(?:ی)?|تخفیف (?:اعضا|باشگاه مشتری)"""), 4)
+    private val memberShop = Cue(phrase(
+        """(?:در|از) (?:فروشگاه|پوشاک|لباس|رستوران|سایت|اپلیکیشن)|(?:برای|در) (?:خرید|سفارش)""",
+    ), 3)
+    private val financedBasket = Cue(phrase(
+        """(?:خرید (?:انلاین|قسطی|اعتباری)|لوازم (?:خانگی|اشپزخانه|اشپزخونه)|سفارش (?:انلاین|قسطی))""",
+    ), 4)
+    private val creditOrShipping = Cue(phrase(
+        """(?:به صورت )?قسطی|(?:پرداخت|خرید) اعتباری|ارسال رایگان|پرداخت در [0-9]{1,2} قسط""",
+    ), 3)
+    private val shoppingAmount = Cue(phrase("""$VALUE"""), 2)
     private val curated = Cue(phrase(
         """(?:برای شما|برات(?:ون)?|واست(?:ون)?) انتخاب کردیم|(?:پیشنهاد|محصول|کالا) (?:منتخب|اختصاصی) (?:شما|برای شما)|""" +
             """(?:داغ ترین|پرفروش ?ترین|پرطرفدارترین) (?:کالا|محصول|مدل)|محصول(?:ی)? که پسندید(?:ی|ید|ین)""",
@@ -79,6 +126,18 @@ internal object StorefrontCampaigns {
             """سبدخرید (?:هنوز )?(?:باز|خالی نشده|جا) (?:مانده|مونده)|""" +
             """(?:جا گذاشت(?:ی|ید)|رها کرد(?:ی|ید))(?=.{0,28}سبدخرید)|we miss you|return to your cart""",
     ), 4)
+    private val shortSale = Cue(phrase(
+        """حراج|[0-9]{1,3} *درصد تخفیف|تخفیف (?:ویژه|تا)|جشن (?:بزرگ|سالگرد) افتتاح|""" +
+            """[0-9]{1,3} *درصد(?= کل کالا)""",
+    ), 4)
+    private val outletMarker = Cue(phrase(
+        """(?:در|جنب|داخل|شعبه|طبقه|غرفه) (?:مرکز خرید|مجتمع|پاساژ|بازار|[\p{L}]{2,18} ?مال)|""" +
+            """(?:در|تا) [0-9]{1,2} *(?:مهر|ابان|اذر|دی|بهمن|اسفند)|""" +
+            """(?:فقط )?تا (?:پایان )?(?:امشب|جمعه|امروز)|(?:هدیه|تخفیف)[،, ]{1,5}(?:پذیرایی|جایزه)""",
+    ), 3)
+    private val purchaseCampaign = Cue(phrase(
+        """هدیه روز (?:مادر|دختر|پدر|زن|مرد)|هدیه خرید|کد(?= *[:：])|[0-9]{1,3} *درصد شارژ هدیه""",
+    ), 3)
     private val nextPurchase = Cue(phrase(
         """(?:خرید|سفارش) (?:بعدی|دوباره)|به خرید ادامه (?:بدهید|بدید|دهید)|برای تکمیل (?:خرید|سبدخرید)|""" +
             """(?:کامل|تکمیل) کردن (?:سبدخرید|خرید)|ادامه خرید|ادامه سفارش|خرید کنید|سفارش (?:بدید|بدهید|بده)|""" +
@@ -115,6 +174,33 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(opening, localOutlet, openingOffer) ->
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(discount, orderMinimum, annotatedCode, WEB) ||
+            evidence.matches(advertisedDiscount, orderMinimum, annotatedCode, WEB) ||
+            message.hasUnsubscribe && evidence.matches(advertisedDiscount, orderMinimum, retailCondition) ->
+            ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)
+        evidence.matches(financedBasket, annotatedCode, shoppingAmount, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.VOUCHER_CODE)
+        evidence.matches(pricePitch, shop, route = WEB) ||
+            evidence.matches(membershipOffer, memberShop, route = WEB) ||
+            evidence.matches(merchandising, storefrontLink, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
+        message.hasUnsubscribe && (
+            evidence.matches(shortSale, outletMarker) ||
+                evidence.matches(advertisingEvent, purchaseCampaign) ||
+                evidence.matches(purchaseCampaign, advertisedDiscount, retailCondition) ||
+                evidence.matches(advertisedDiscount, annotatedCode, shoppingAmount, WEB)
+            ) ->
+            ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(advertisingEvent, eventTerms, route = WEB) ||
+            evidence.matches(advertisingEvent, eventLaunch, route = WEB) ||
+            message.hasUnsubscribe && (evidence.matches(advertisingEvent, eventTerms, eventDeadline) ||
+                evidence.matches(advertisingEvent, eventLaunch, eventTerms) ||
+                evidence.matches(advertisingEvent, eventLaunch, eventDeadline)) ->
+            ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(catalog, storefrontLink, route = WEB) ||
+            evidence.matches(financedBasket, creditOrShipping, route = WEB) ||
+            evidence.matches(sales, merchandise, eventDeadline, CONTACT) ->
+            ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         message.hasUnsubscribe && evidence.matches(discount, redemptionCode) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)
         evidence.matches(discount, shop, merchandise, WEB) ->

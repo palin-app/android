@@ -52,7 +52,15 @@ internal object TravelCampaigns {
             """(?:برای|لینک) رزرو *[:：]? *(?=$LINK)|(?:سفارش|ثبتنام) (?:کنید|کنین)|جا بگیرید""",
     ), 3)
 
+    private const val STAY_VALUE = CommercialTerms.VALUE
+    private val firstStay = Cue(phrase("""اقامتگاه|هتل|ویلا|رزرو اقامت|مقصد سفر"""), 3)
+    private val firstStayCredit = Cue(phrase(
+        """$STAY_VALUE (?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو|(?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو""",
+    ), 4)
+
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(firstStay, firstStayCredit, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(accommodation, booking, stayOffer, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(tour, bookOrComplete, stayOffer) ||

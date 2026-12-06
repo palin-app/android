@@ -253,3 +253,9 @@ The local review used all 31,273 incoming rows from the training export, which a
 The local review found missed SIM-conversion prize draws, targeted call packages, no-upfront-charge data offers, and installment upgrade offers. The rules now pair the conversion invitation with the draw, prize amount, and acquisition route. Call packages require a targeted offer or priced allowance and a separate action. A no-upfront-charge offer requires an explicit acquisition action, a package, and a route. An installment upgrade requires the product, payment terms, and a purchase route.
 
 The shared campaign matcher also covers priced subscriptions with a purchase-and-activation instruction, installation points tied to a prize draw, and explicit entry into a merchandise draw for activating a ringtone. A completed package activation with a concrete validity date retains service priority. Versioned history continues to honor saved contacts, individual decisions, and adaptive safeguards.
+
+## Built-in rule version 33
+
+Compact coupons, amount and price tables, seasonal sales, and financing offers combine separate signs of an offer, its terms, and a way to act. Contextual rules also cover recruitment, local services, courses, entertainment, operator plans, investment offers, and broad institutional outreach. The matching copy handles joined quantities and service terms and recognizes bounded contact routes where the advertised service uses a phone number.
+
+Posted credits, receipts, dated service events, urgent alerts, and individual decisions retain priority. History review and adaptive filtering use the existing safeguards.

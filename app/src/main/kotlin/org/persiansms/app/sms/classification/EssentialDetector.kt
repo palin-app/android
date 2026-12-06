@@ -42,7 +42,10 @@ internal object EssentialDetector {
         for (rule in EssentialRules.notices) {
             if (clauses.withIndex().any { (index, clause) ->
                 if (rule.signal == ProtectionSignal.PERSONAL) {
-                    rule.confirmed.findAll(clause).any { it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message) } &&
+                    rule.confirmed.findAll(clause).any {
+                        (it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message)) &&
+                            !ServiceMarketing.isSalesRhetoric(message, clause, it.value)
+                    } &&
                         !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
                 } else {
                     rule.confirmed.findAll(clause).any {

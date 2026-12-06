@@ -38,6 +38,8 @@ internal class ClassificationText(body: String) {
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(this, campaignEvidence) }
+    val storefrontCampaign by lazy(LazyThreadSafetyMode.NONE) { StorefrontCampaigns.match(this, campaignEvidence) }
+    val serviceCampaign by lazy(LazyThreadSafetyMode.NONE) { ServiceMarketing.match(this, campaignEvidence) }
     val hasConditionalTradingCredit by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && !hasBankingReference &&
             TradingOutreach.hasConditionalCredit(campaignEvidence)
@@ -63,13 +65,14 @@ internal class ClassificationText(body: String) {
         financialCampaign ?: RetailAndOutreachCampaigns.match(this, campaignEvidence)
             ?: MarketLifecycleCampaigns.match(campaignEvidence)
             ?: AcquisitionCampaigns.match(this, campaignEvidence)
-            ?: StorefrontCampaigns.match(this, campaignEvidence)
+            ?: storefrontCampaign
+            ?: ListingCampaigns.match(this, campaignEvidence)
             ?: TravelCampaigns.match(campaignEvidence)
             ?: when {
                 hasRenewalOffer -> ContextualPromotions.Match(
                     ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_INCENTIVE,
                 )
-                else -> DigitalDiscoveryCampaigns.match(campaignEvidence)
+                else -> DigitalDiscoveryCampaigns.match(this, campaignEvidence)
             }
             ?: (if (hasDatedCallNotice) null else LifecycleOffers.match(campaignEvidence))
             ?: structuredCampaign()
@@ -85,7 +88,7 @@ internal class ClassificationText(body: String) {
         else -> TradingOutreach.match(campaignEvidence)
             ?: InstitutionalCampaigns.match(campaignEvidence)
             ?: OfferMechanics.match(campaignEvidence)
-            ?: ServiceMarketing.match(campaignEvidence)
+            ?: serviceCampaign
             ?: OperatorCampaigns.match(this, campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }

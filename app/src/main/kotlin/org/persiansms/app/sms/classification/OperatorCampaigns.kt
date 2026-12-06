@@ -2,6 +2,7 @@ package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.USSD
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 import org.persiansms.app.sms.classification.CommercialTerms.VALUE
@@ -153,6 +154,27 @@ internal object OperatorCampaigns {
     private val packageAcquisitionAction = Cue(phrase(
         """(?:فعال|فعالسازی|دریافت|تهیه|خرید|خریداری) (?:کنید|کنین|کن|نمایید)|بخرید""",
     ), 3)
+    private val emergencyTopUp = Cue(phrase("""شارژ (?:اضطراری|قرضی) خودکار|شارژ خودکار در مواقع ضروری"""), 4)
+    private val newActivation = Cue(phrase(
+        """(?:مشاهده و )?فعالسازی(?: رایگان)? *(?=[:：]| با شمارهگیری| با ارسال)|""" +
+            """فقط با یک ?بار فعال ?کردن|بسته مکالمه(?: خودت)? (?:را|رو) فعال کنید""",
+    ), 3)
+    private val incrementalMinutes = Cue(phrase("""(?:با|به ازای) هر [0-9]{1,3} *دقیقه (?:مکالمه|تماس)"""), 4)
+    private val extraMinutes = Cue(phrase(
+        """[0-9]{1,3} *دقیقه بعدی(?:[^.!؟؛;\n]{0,32})? مهمان|دقیقه (?:اضافه|بیشتر) (?:هدیه|رایگان)""",
+    ), 3)
+    private val hourlyCalls = Cue(phrase("""بسته (?:مکالمه|تماس) (?:ساعتی|ویژه ساعت)|مکالمه ساعتی"""), 4)
+    private val packageSavings = Cue(phrase("""هزینه کمتر(?:ی)?|تماس بیشتر|قیمت پایین تر"""), 3)
+    private val planCatalog = Cue(phrase(
+        """بازه مصرف *[:：]|اینترنت (?:صبحانه|صبحانت)|چند بسته اینترنت|انتخاب از میان بسته""",
+    ), 2)
+    private val businessMobile = Cue(phrase("""سرویس موبایل سازمانی|سیمکارت سازمانی|تلفن همراه سازمانی"""), 3)
+    private val corporateBenefit = Cue(phrase("""مکالمه رایگان و نامحدود|مکالمه بین کارکنان|مکالمه درون ?سازمانی"""), 2)
+    private val businessRequest = Cue(phrase("""ثبت درخواست|برای ثبتنام|درخواست سرویس|اطلاعات بیشتر"""), 2)
+    private val premiumNumber = Cue(phrase("""(?:خط|شماره) (?:طلایی|رند|منتخب)|سیمکارت رند"""), 4)
+    private val numberListing = Cue(phrase(
+        """(?:شمار(?:ه|ت)تون|شمارتان|شماره انتخابی|شماره پیشنهادی) *[:：] *0[0-9]{9,10}|فروش(?= (?:خط|شماره|سیمکارت))""",
+    ), 3)
     private val salesStatusPrefix = Regex(
         """(?:^|[ ،,])(?:تخفیف|پیشنهاد(?: ویژه)?|فروش ویژه|جشنواره|کمپین) (?:خرید |فعالسازی )?$""",
     )
@@ -181,6 +203,15 @@ internal object OperatorCampaigns {
             return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         }
         if (planStatus.containsMatchIn(evidence.text)) return null
+        if (evidence.matches(emergencyTopUp, newActivation, route = PURCHASE) ||
+            evidence.matches(incrementalMinutes, extraMinutes, route = PURCHASE) ||
+            evidence.matches(hourlyCalls, packageSavings, route = PURCHASE) ||
+            evidence.matches(sizedBundle, newActivation, planCatalog, PURCHASE) ||
+            evidence.matches(businessMobile, corporateBenefit, businessRequest, WEB)
+        ) return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
+        if (message.hasUnsubscribe && evidence.matches(premiumNumber, numberListing, route = WEB)) {
+            return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.LINKED_OFFER)
+        }
         val directAcquisition =
             (evidence.matches(conversionPrizeDraw, conversionInvitation, price, PURCHASE) ||
                 evidence.matches(catalogHeading, catalogInvitation, route = PURCHASE) ||

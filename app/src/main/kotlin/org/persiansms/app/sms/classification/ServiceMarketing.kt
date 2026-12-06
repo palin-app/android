@@ -1,6 +1,7 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.CONTACT
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
@@ -118,7 +119,91 @@ internal object ServiceMarketing {
     private val release = Cue(phrase("""ضبط جدید|قسمت جدید|چک ?لیست رایگان|درامد (?:طراحی|سئو)"""), 3)
     private val directLink = Cue(phrase("""${LINK}"""), 2)
 
-    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+    private val advisoryOffer = Cue(phrase(
+        """(?:ارتقا(?:ی)?|اخذ|دریافت) (?:مدرک|گواهی ?نامه)|سفیدی مو|""" +
+            """مشکل حقوقی|مشاوره حقوقی|ایمپلنت|رفع ریزش مو""",
+    ), 3)
+    private val advisoryPitch = Cue(phrase(
+        """کوتاه ?ترین زمان|فرصت محدود|شرایط ویژه|رفع (?:دائم|دایم|قطعی)|""" +
+            """درمان (?:دائم|دایم|قطعی|تضمینی)|با وکیل مشورت کنید|قسطی [0-9]{1,3} *ماه|رایگان""",
+    ), 2)
+    private val replyOffer = Cue(phrase(
+        """مشاوره *[:：]? *[0-9]{1,3}|(?:ارسال|ارسال عدد) *[0-9]{1,3}|""" +
+            """عدد *[0-9]{1,3} (?:را |رو )?ارسال کنید|[0-9]{1,3} *(?:را|رو) *بفرستید""",
+    ), 2)
+    private val localService = Cue(phrase(
+        """کلینیک [\p{L}]{2,28}|دندان ?پزشکی|ارتودنسی|ایمپلنت|""" +
+            """(?:برق|تعمیرگاه|سرویس) (?:اتومبیل|خودرو)|(?:چکاپ|معاینه فنی) خودرو""",
+    ), 4)
+    private val servicePitch = Cue(phrase(
+        """(?:ویزیت|مشاوره|چکاپ|معاینه) رایگان|همراه سلامت (?:شما|تان)|قسطی (?:درستش کنید|بگیرید)|""" +
+            """در شعبه جدید|ایمپلنت از واحدی|قیمت اقتصادی|رفع ناک|هزینه کمتر""",
+    ), 3)
+    private val healthAccess = Cue(phrase(
+        """نوبت (?:پزشک|انلاین)|پذیرش انلاین|(?:چکاپ|ویزیت|ازمایش) (?:یا|و) (?:چکاپ|ویزیت|ازمایش)|""" +
+            """(?:پذیرش|نوبت)(?= بگیرید)|(?:نظر خود(?:تان|تون)?|دیدگاه خود(?:تان|تون)?) درباره (?:دکتر|پزشک)""",
+    ), 4)
+    private val healthInvitation = Cue(phrase(
+        """فقط با (?:یه|یک) کلیک|خدمت جدید|در هر ساعت از شبانه ?روز|اکنون از|بدون معطلی|""" +
+            """(?<=پذیرش )بگیرید|(?<=نوبت )بگیرید|به اشتراک (?:بگذار(?:ید|ین)|بذار(?:ید|ین))|انتخاب (?:پزشک|دکتر)""",
+    ), 3)
+    private val localHiring = Cue(phrase("""فرصت استخدام|استخدام(?: (?:در|نیروی))?|جذب نیرو|دعوت به همکاری"""), 4)
+    private val jobTerms = Cue(phrase(
+        """مزایا *[:：]|درامد *[:：]|دارای (?:خودرو(?:ی)? شخصی|وسیله نقلیه|گواهی ?نامه)|""" +
+            """بیمه[ ،,؛]+اموزش رایگان|به عنوان (?:سرویس ?کار|تعمیرکار|تکنسین|فروشنده|کارشناس)""",
+    ), 3)
+    private val productTopic = Cue(phrase(
+        """فیلتر(?: (?:تصفیه|اب|هوا))?|محصول (?:مصرفی|بهداشتی|صنعتی)|مدل(?: (?:اقتصادی|جدید))?|""" +
+            """قطعه(?: یدکی)?|مواد (?:اولیه|مصرفی)""",
+    ), 3)
+    private val productRelease = Cue(phrase(
+        """با قیمت اقتصادی (?:تولید|عرضه) کردیم|مواد اولیه (?:داخلی|وارداتی)|""" +
+            """نیمبها[^.!؟؛;\n]{0,20} خریدم|(?:تقلبی و بی ?کیفیت|تضمین اصالت)""",
+    ), 4)
+    private val trainingTopic = Cue(phrase(
+        """ثبتنام [\p{L}]{2,28} ترم|ثبتنام (?:کلاس|کارگاه|دوره)|تزریقات|نسخه ?پیچی|""" +
+            """(?:اموزش|دوره) (?:تخصصی|مهارتی|حرفه ?ای)""",
+    ), 4)
+    private val trainingPitch = Cue(phrase(
+        """ترم (?:تابستان|پاییز|زمستان|بهار)(?:ی)? (?:شروع|اغاز) شد|""" +
+            """مشاوره */ *ثبتنام|اموزش(?= *[:：] *0)|ظرفیت محدود|ویژه (?:هنرجویان|علاقه مندان)""",
+    ), 3)
+    private val broadcastDomain = Cue(phrase("""دامنه (?:ما|رسمی مجموعه) به(?= *$LINK)"""), 4)
+    private val domainDetails = Cue(phrase("""تغییر (?:کرده|کرد)|نشانی[^.!؟؛;\n]{0,44} معتبر است|توضیحات مهم"""), 3)
+    private val vendorService = Cue(phrase(
+        """پلتفرم تبلیغاتی|ارسال انبوه پیامک|تعرفه(?:ش| های)? (?:ارسال|پیامک)|پیامک(?= از [0-9])""",
+    ), 4)
+    private val vendorPitch = Cue(phrase(
+        """(?:لینک )?اشنایی با (?:خدمت|امکانات)|با کمترین هزینه ارسال کنید|""" +
+            """واسطه (?:را|رو) حذف کرد|تعرفه(?:ش)? (?:همون|همان) نرخ""",
+    ), 3)
+    private val rhetoricalLocation = phrase("""معلومه(?: [\p{L}]{1,16}){0,2} کجایی""")
+    private val rhetoricalHealth = phrase("""اخرین بار کی (?:به )?سلامت(?:یت|یتان|ت)? رسیدی""")
+
+    fun isSalesRhetoric(message: ClassificationText, clause: String, cue: String): Boolean =
+        message.hasUnsubscribe && when (cue) {
+            "کجایی" -> rhetoricalLocation.containsMatchIn(clause) && message.storefrontCampaign != null
+            "رسیدی" -> rhetoricalHealth.containsMatchIn(clause) &&
+                message.serviceCampaign?.reason == ClassificationReason.COMMERCIAL_LISTING
+            else -> false
+        }
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(healthAccess, healthInvitation, route = WEB) ||
+            evidence.matches(localService, servicePitch, route = CONTACT) ||
+            message.hasUnsubscribe && (
+                evidence.matches(advisoryOffer, advisoryPitch, replyOffer) ||
+                    evidence.matches(productTopic, productRelease, route = CONTACT)
+                ) ->
+            ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(localHiring, jobTerms, route = CONTACT) ||
+            message.hasUnsubscribe && evidence.matches(trainingTopic, trainingPitch, route = CONTACT) ->
+            ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
+        message.hasUnsubscribe && (
+            evidence.matches(broadcastDomain, domainDetails, route = WEB) ||
+                evidence.matches(vendorService, vendorPitch, route = WEB)
+            ) ->
+            ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(business, outreach, details, WEB) ->
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(feedback, customerContext, feedbackRequest, PURCHASE) ->

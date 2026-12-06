@@ -79,7 +79,59 @@ internal object InstitutionalCampaigns {
             """open call for (?:proposals|submissions)|call for (?:papers|entries)""",
     ), 2)
 
+    private val advisoryOffice = Cue(phrase(
+        """(?:معاونت|اداره|روابط عمومی)(?: [\p{L}]{1,14}){0,7} (?:دادگستری|فراجا|پلیس|شهرداری|وزارت بهداشت)""",
+    ), 3)
+    private val advisorySubject = Cue(phrase(
+        """پیشگیری از (?:سرقت|وقوع جرم)|پیش از (?:هرگونه )?(?:انجام )?خدمت زیبایی|""" +
+            """مجوز (?:مرکز|کلینیک)|صلاحیت پزشک""",
+    ), 2)
+    private val advisoryInstruction = Cue(phrase(
+        """اطمینان حاصل (?:کنید|کرده)|پارک کنید|قفل شدن (?:کامل )?(?:درها|درب ?ها)|مطمیین شوید|""" +
+            """سامانه صدور پروانه|در محل(?: های)? روشن""",
+    ), 2)
+    private val judiciarySubject = Cue(phrase(
+        """ارجاع(?: ضابطه ?مند)? پرونده|پرونده(?: های)? کارشناسی|ارجاع پرونده به کارشناس(?:ان)?|""" +
+            """(?:تودیع|تامین)(?: و تامین)?(?: هوشمند| برخط)? وثیقه|وثایق و کفالت|فرایند(?:های)? قضایی""",
+    ), 3)
+    private val digitalProcess = Cue(phrase("""هوشمند ?سازی|هوشمند|تامین برخط|به صورت برخط|وضعیت برخط"""), 2)
+    private val publicBenefit = Cue(phrase(
+        """ارتقای شفافیت|تقویت اعتماد عمومی|کاهش مراجعات|تسهیل (?:فرایند(?:های)? قضایی|دادرسی)|""" +
+            """تسریع در فرایند ازادی|حذف مداخلات سلیقه ?ای|معیارهای عادلانه""",
+    ), 2)
+    private val publicPortal = Cue(phrase(
+        """سامانه (?:رسمی|ملی) (?:کالا ?برگ|یارانه|خدمت(?: دولتی)?|پیگیری درخواست)|درگاه یکپارچه خدمت""",
+    ), 3)
+    private val publicMenu = Cue(phrase(
+        """ثبت اعتراض (?:حذف|یا)|درخواست افزایش|مانده اعتبار(?=[،, ]{1,5}سابقه خرید)|سابقه خرید|اطلاعیه(?: های)? جدید""",
+    ), 2)
+    private val portalInvitation = Cue(phrase(
+        """پیگیری کنید|در لینک زیر|در (?:برنامه|اپلیکیشن) (?:پیگیری|مشاهده) کنید|برای پیگیری مراجعه کنید""",
+    ), 2)
+    private val devotionalSubject = Cue(phrase(
+        """شهادت (?:حضرت|امام)|حرم (?:حضرت|امام)|شهید گمنام|صحن مجازی حرم|""" +
+            """ختم (?:مشترک )?قران|نذورات مردمی|نذورات (?:ایام )?اربعین|زندگی با ایه(?: ?ها)?|ایام اربعین""",
+    ), 4)
+    private val devotionalProgram = Cue(phrase(
+        """مراسم(?: عزاداری)?|عزاداری|وداع با|ویژه برنامه|مداحی|زیارت|صحن مجازی|پویش ملی|""" +
+            """جمع ?اوری نذورات|انتخاب سهم|مهمان [\p{L}]{2,18}|دعوتید به|در کانال""",
+    ), 2)
+    private val devotionalAccess = Cue(phrase(
+        """با ارسال عدد *[0-9]{1,4} *به *[0-9]{4,8}|مراجعه به کانال|مشاهده برنامه|در کانال|""" +
+            """اطلاعات بیشتر|از طریق لینک زیر اقدام (?:کنید|فرمایید|نمایید)|جایزه(?: های)? نفیس""",
+    ), 3)
+    private val devotionalVenue = Cue(phrase(
+        """(?:میدان|مسجد|مصلی|حسینیه) [\p{L}]{2,22}|ساعت *[0-9]{1,2}(?::[0-9]{2})?""",
+    ), 2)
+
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
+            evidence.matches(judiciarySubject, digitalProcess, publicBenefit) ||
+            evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
+        evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||
+            evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
         evidence.matches(occasion, greeting, organization) ||
             (!personalRecipient.containsMatchIn(evidence.text) &&
                 (evidence.matches(institutionalOccasion, greeting) || evidence.matches(institutionalOccasion, civicSlogan))) ->

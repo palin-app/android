@@ -120,7 +120,44 @@ internal object TradingOutreach {
     fun hasBalanceTransferReward(evidence: CampaignEvidence): Boolean =
         evidence.matches(transferInvitation, sweepstakes, transferReward, WEB)
 
+    private val offeredAsset = Cue(phrase(
+        """تتر(?:ت|تان|هات)?|استیبل ?کوین|رمز ?ارز|ارز دیجیتال|طلا(?:ت|ی)?|نقره|دارایی دیجیتال""",
+    ), 3)
+    private val yieldPitch = Cue(phrase(
+        """(?:سالانه|سالیانه) [0-9]{1,3}(?:[.٫][0-9]{1,2})? *درصد سود|""" +
+            """سود [0-9]{1,3}(?:[.٫][0-9]{1,2})? *درصد (?:سالانه|سالیانه|دلاری)|سود سالانه|سود دلاری""",
+    ), 2)
+    private val assetAction = Cue(phrase(
+        """بگیرید|را (?:معامله|تبدیل|پس ?انداز) کنید|رو [\p{L}]{2,20} کنید|""" +
+            """برای سرمایه گذاری|شروع رایگان|ویژه نصب|نصب(?: کنید)? *(?=[:：]|$LINK)|کارت هدیه *[:：]""",
+    ), 2)
+    private val assetPurchase = Cue(phrase(
+        """خرید و فروش(?: [0-9]{1,2} *ساعته)?|(?:معامله|خرید) (?:انلاین|بدون کارمزد)|""" +
+            """کی بخری[،, ]{1,5}کی بفروشی|(?:تهیه|ساخت) کارت هدیه""",
+    ), 2)
+    private val investmentBasket = Cue(phrase(
+        """(?:بورس|سهام) ?باکس|باکس (?:بورس|سهام)|سبد (?:بورسی|سهام)|صندوق سهام""",
+    ), 4)
+    private val basketBenefits = Cue(phrase(
+        """معامله *[:：]? *بدون پیش ?نیاز|برداشت سود و سرمایه|بی ?نیاز از (?:بررسی|انتخاب) (?:و انتخاب )?سهام|""" +
+            """معامله[^.!؟؛;\n]{0,24} با چند کلیک""",
+    ), 3)
+    private val assetListing = Cue(phrase(
+        """لیست شدن|عرضه (?:توکن|رمز ?ارز|ارز دیجیتال)|صرافی(?: های)? بزرگ|ارز پرطرفدار""",
+    ), 3)
+    private val listedAction = Cue(phrase(
+        """معامله (?:ارز|رمز ?ارز|توکن)(?: ?های)? جدید|معامله ارز(?= *[:：])|ادامه به بازار معاملات""",
+    ), 4)
+    private val metalGift = Cue(phrase("""کارت هدیه(?: دیجیتال)? (?:طلا|نقره)"""), 4)
+    private val giftCardRequest = Cue(phrase("""ساخت کارت هدیه(?= *[:：]|[ \n]{1,6}$LINK)|هدیه[^.!؟؛;\n]{0,28}طلایی کنید"""), 3)
+
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(offeredAsset, yieldPitch, assetAction, WEB) ||
+            evidence.matches(offeredAsset, assetPurchase, assetAction, WEB) ||
+            evidence.matches(investmentBasket, basketBenefits, route = WEB) ||
+            evidence.matches(assetListing, listedAction, route = WEB) ||
+            evidence.matches(metalGift, giftCardRequest, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(freeAsset, qualify, acquire, WEB) ||
             evidence.matches(bonus, finance, route = WEB) || evidence.matches(bonus, bonusTerms) ||
             evidence.matches(method, finance, acquire, WEB) || evidence.matches(method, depositPitch, acquire, WEB) ||

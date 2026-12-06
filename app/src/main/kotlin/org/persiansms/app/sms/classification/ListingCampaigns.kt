@@ -1,0 +1,67 @@
+package org.persiansms.app.sms.classification
+
+import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.CONTACT
+import org.persiansms.app.sms.classification.ClassificationRules.phrase
+import org.persiansms.app.sms.classification.CommercialTerms.VALUE
+
+internal object ListingCampaigns {
+    private const val LISTED_PRICE = """(?:$VALUE|[0-9]{1,3} *درصد|[1-9][0-9]{1,7})"""
+    private const val DESTINATION =
+        """(?:کیش|قشم|مشهد|شیراز|اصفهان|استانبول|انکارا|کوشاداسی|انتالیا|دبی|ارمنستان|گرجستان|ترکیه|تایلند|روسیه|باکو|مسقط)"""
+    private val priceRow = Regex(
+        """(?m)(?:^|[،؛]) *([\p{sc=Arabic}][\p{L}\p{M}0-9 .\-/]{1,54}?) +$LISTED_PRICE *(?=$|[،؛])""",
+    )
+    private val destinationRow = Regex(
+        """(?m)^ *$DESTINATION(?: [\p{L}\p{M}0-9]{1,22}){0,5} +$LISTED_PRICE *$""",
+    )
+    private val destination = Cue(phrase(DESTINATION), 4)
+    private val rate = Cue(phrase(LISTED_PRICE), 3)
+    private val saleFrame = Cue(phrase(
+        """حراج|اخرین فرصت|با(?:زم|ز هم) تخفیف|قیمت (?:همکاری|عمده|تولیدی|ویژه|پارسال)|کمترین قیمت|""" +
+            """(?:این|همین) قیمت(?: ?های)?[^.!؟؛;\n]{0,20}(?:تکرار نمی ?شود|تکرار نمی ?شه)|دیگه تکرار نمی ?شه""",
+    ), 4)
+    private val saleItem = Cue(phrase(
+        """(?:کوله(?: پشتی)?|کیف|کفش|صندل|کتانی|کتونی|پوشاک|لباس|لوازم خانگی|کولر ?گازی)""" +
+            """(?: [\p{L}\p{M}]{1,14}){0,2} +$LISTED_PRICE""",
+    ), 3)
+    private val market = phrase(
+        """(?:هایپر|سوپر)[ \p{sc=Arabic}]{2,24}|فروشگاه زنجیره ?ای|(?:لیست|فهرست) قیمت|فروش عمده""",
+    )
+    private val saleDays = phrase(
+        """[0-9]{1,2} *(?:تا|الی|و|-) *[0-9]{1,2} *(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)""",
+    )
+    private val productLine = Regex(
+        """(?m)^ *(?:شارژر|فلش(?: مموری)?|پارتی ?باکس|اسپیکر|محافظ برق|پاور ?بانک|هندزفری|تبدیل|کابل(?: شارژ)?) *$""",
+    )
+    private val contactItem = Cue(phrase("""شارژر|فلش|محافظ برق|پارتی ?باکس|پاور ?بانک|هندزفری|اسپیکر|کابل"""), 4)
+    private val outletLocation = Cue(phrase(
+        """(?:فاز|طبقه|پلاک|غرفه) *[0-9]{1,4}|(?:میدان|خیابان|بلوار|پاساژ|مجتمع تجاری|بازار) [\p{L}]{2,20}""",
+    ), 3)
+    private val soldCategory = Cue(phrase(
+        """فروش (?:انواع )?(?:عایق|پشم سنگ|تجهیزات|قطعات|لوازم|مصالح|ابزار|پارچه|پوشاک|کالا|محصول)""",
+    ), 4)
+    private val supplierTerms = Cue(phrase("""قیمت (?:همکاری|عمده|تولیدی)|تحویل عمده|قیمت همکار|فروش (?:فله|کیلویی)"""), 3)
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
+        val text = evidence.text
+        if (evidence.matches(soldCategory, supplierTerms, route = CONTACT)) {
+            return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.COMMERCIAL_TERMS)
+        }
+        if (!message.hasUnsubscribe) return null
+        if (destinationRow.findAll(text).take(2).count() == 2 &&
+            evidence.matches(destination, rate, route = CONTACT)
+        ) return ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.COMMERCIAL_TERMS)
+
+        if (evidence.matches(saleFrame, saleItem, route = CONTACT) ||
+            evidence.matches(saleFrame, rate, route = CONTACT) && priceRows(text, 3) ||
+            market.containsMatchIn(text) && saleDays.containsMatchIn(text) && priceRows(text, 2) ||
+            productLine.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 &&
+            evidence.matches(contactItem, outletLocation, route = CONTACT)
+        ) return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.COMMERCIAL_TERMS)
+        return null
+    }
+
+    private fun priceRows(text: String, minimum: Int): Boolean =
+        priceRow.findAll(text).map { it.groupValues[1].trim() }.distinct().take(minimum).count() == minimum
+}

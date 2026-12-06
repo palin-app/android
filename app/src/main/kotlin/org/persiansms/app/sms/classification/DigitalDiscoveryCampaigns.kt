@@ -143,7 +143,65 @@ internal object DigitalDiscoveryCampaigns {
         evidence.matches(renewalSubject, renewalAction, renewalBenefit, WEB) ||
             evidence.matches(expiringNudge, immediateRenewal)
 
-    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+    private val releaseMedia = Cue(phrase(
+        """فیلم(?:یه)?|سریال|مستند|قسمت(?:های)? (?:اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|جدید|اخر|[0-9]{1,3})|""" +
+            """قسمت(?: ?های)? جدید|سینمای انلاین|اکران انلاین|انیمیشن|new episodes?""",
+    ), 4)
+    private val streamInvitation = Cue(phrase(
+        """برای تماشا|تماشا ?(?:کنید|بفرمایید)|تماشا(?:ی)?(?= (?:قسمت|در|$LINK))|""" +
+            """(?:در سینمای انلاین|اکران انلاین)|(?:در|تو) [\p{L}]{2,22} رایگان تماشا|""" +
+            """رایگان (?:ببینید|تماشا)|بزنی (?:رو|روی) لینک|قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)""",
+    ), 3)
+    private val liveEntertainment = Cue(phrase(
+        """کنسرت(?: ?نمایش|ی)?|نمایش موزیکال|(?:فیلم|کمدی) جدید سینما|اجرای زنده|نمایش صحنه ?ای""",
+    ), 4)
+    private val ticketOffer = Cue(phrase(
+        """فروش (?:بلیت|بلیط|ساعت *[0-9]{1,2})|خرید(?: اعتباری)? *(?=[:：]|$LINK)|""" +
+            """بلیت (?:بخرید|بگیرید|تهیه کنید)|(?:خرید|تهیه) بلی(?:ت|ط)|فروش بلی(?:ت|ط) روزهای""",
+    ), 3)
+    private val liveTiming = Cue(phrase(
+        """اخرین کنسرت|اولین کنسرت|[0-9]{1,2} *(?:شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)|""" +
+            """همین *[1-7]? *شنبه|شب تعطیل|بزرگترین سالن|(?:هتل|سالن|باشگاه) [\p{L}]{2,24}|بعد از [0-9]{1,2} ماه""",
+    ), 3)
+    private val collaborationTool = Cue(phrase(
+        """(?:کلاس|جلسه)(?: ?ها)?(?:ت|تون|تان)? (?:و (?:کلاس|جلسه)(?: ?ها)?(?:ت|تون|تان)? )?(?:رو |را )?انلاین|""" +
+            """تالار گفت ?و ?گو|صحن مجازی|(?:بازی|مزرعه)(?: مورد علاقه(?: ?ت|تان)?)?""",
+    ), 4)
+    private val launchAction = Cue(phrase(
+        """از امروز|برگزار کنید|به شبکه اجتماعی|(?:امد|رسید)(?= *[\n$LINK])|شبکه اجتماعی|""" +
+            """نصب(?: کنید)?(?=[:： \n]{1,8}$LINK)|اکنون با""",
+    ), 3)
+    private val socialGrowth = Cue(phrase(
+        """فالوور(?:های)?|اکسپلور ?اینستاگرام|ممبر(?: تلگرام)?|بازدید پست|لایک و بازدید""",
+    ), 4)
+    private val socialPitch = Cue(phrase(
+        """تضمینی|کم ?ریزش|بدون ریزش|پاپ ?اپ|vip|رشد تضمینی|تحویل فوری""",
+    ), 3)
+    private val lesson = Cue(phrase(
+        """جمع ?بندی (?:ریاضی|هندسه|ادبیات|فارسی|زبان|عربی|زیست(?: شناسی)?|شیمی|فیزیک|کنکور|دروس)|""" +
+            """(?:دسترسی به|همه) [0-9]{1,6} دوره (?:اموزشی|تخصصی)|همه دوره"",
+    ), 4)
+    private val lessonAccess = Cue(phrase(
+        """با استاد|(?:در|با) (?:مدرسه|پلتفرم|[\p{L}]{2,22} ?مدرسه)|نمره (?:کامل|[0-9]{1,2})|""" +
+            """به قیمت یک دوره|خرید اشتراک|فروش قسطی|ثبتنام ترم""",
+    ), 3)
+    private val courseSale = Cue(phrase("""فروش قسطی|خرید اشتراک|پرداخت قسطی"""), 4)
+    private val courseSalePitch = Cue(phrase(
+        """دسترسی به (?:همه|تمام) دوره|دوره (?:اموزشی|مهارتی)|(?:دنبال|یادگیری) مهارت(?:ی)?|تا یک ?سال دسترسی""",
+    ), 3)
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(releaseMedia, streamInvitation, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.LINKED_OFFER)
+        evidence.matches(liveEntertainment, ticketOffer, route = WEB) ||
+            message.hasUnsubscribe && evidence.matches(liveEntertainment, liveTiming, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.EVENT_INVITATION, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(collaborationTool, launchAction, route = WEB) ||
+            evidence.matches(socialGrowth, socialPitch, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.LINKED_OFFER)
+        evidence.matches(lesson, lessonAccess, route = WEB) ||
+            evidence.matches(courseSale, courseSalePitch, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(paidSubscription, startSubscription) ||
             evidence.matches(paidSubscription, subscriptionPurchaseRoute, route = PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_ACTION)
