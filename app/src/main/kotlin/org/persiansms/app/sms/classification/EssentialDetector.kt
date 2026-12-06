@@ -72,7 +72,8 @@ internal object EssentialDetector {
                 cue.findAll(clause).any {
                     isActual(clause, it) &&
                         !(rule.reason == ClassificationReason.FINANCIAL_TRANSACTION &&
-                            isFundingInvitation(message, clause, it))
+                            (isFundingInvitation(message, clause, it) ||
+                                (EssentialRules.walletBalance.matches(clause) && message.hasExpiringPurchaseCredit)))
                 }
             }) {
                 uncertain = Evidence(rule.reason, rule.signal, false)

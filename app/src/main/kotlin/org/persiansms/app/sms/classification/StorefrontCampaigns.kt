@@ -65,8 +65,9 @@ internal object StorefrontCampaigns {
     private val eventLaunch = Cue(phrase("""(?:شروع|اغاز) (?:شد|شده)|همین (?:امروز|امشب)|از دست نده(?:ید|ین)?"""), 3)
     private val eventTerms = Cue(phrase("""[0-9]{1,3} *درصد|تخفیف|شارژ هدیه|$VALUE"""), 3)
     private val eventDeadline = Cue(phrase(
-        """تا ?(?:پایان )?(?:امشب|جمعه|امروز|فردا|(?:[0-9]{1,2}|دوشنبه|سه شنبه|پنجشنبه)""" +
-            """(?: روز)? [\p{sc=Arabic}]{2,12})|(?:فقط|تنها) امروز|[0-9]{1,2} *(?:صبح|ظهر|عصر|شب)""",
+        """تا ?(?:پایان )?(?:(?:[12345] ?شنبه|شنبه|یک ?شنبه|دو ?شنبه|سه ?شنبه|چهار ?شنبه|پنج ?شنبه|جمعه) )?""" +
+            """[0-9]{1,2} *(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)|""" +
+            """تا ?(?:پایان )?(?:امشب|جمعه|امروز|فردا)|(?:فقط|تنها) امروز|[0-9]{1,2} *(?:صبح|ظهر|عصر|شب)""",
     ), 2)
     private val storefrontLink = Cue(phrase(
         """فروشگاه (?:انترنتی|انلاین)|شعب (?:حضوری|فروشگاه)|(?:فهرست|ادرس) شعب|""" +
@@ -138,6 +139,9 @@ internal object StorefrontCampaigns {
     private val purchaseCampaign = Cue(phrase(
         """هدیه روز (?:مادر|دختر|پدر|زن|مرد)|هدیه خرید|کد(?= *[:：])|[0-9]{1,3} *درصد شارژ هدیه""",
     ), 3)
+    private val mallOutlet = Cue(Regex(
+        """(?m)^ *(?:(?:مرکز خرید|مجتمع تجاری|پاساژ) [\p{L}][\p{L} ]{1,32}|[\p{L}]{2,20} ?مال) *$""",
+    ), 2)
     private val nextPurchase = Cue(phrase(
         """(?:خرید|سفارش) (?:بعدی|دوباره)|به خرید ادامه (?:بدهید|بدید|دهید)|برای تکمیل (?:خرید|سبدخرید)|""" +
             """(?:کامل|تکمیل) کردن (?:سبدخرید|خرید)|ادامه خرید|ادامه سفارش|خرید کنید|سفارش (?:بدید|بدهید|بده)|""" +
@@ -190,6 +194,8 @@ internal object StorefrontCampaigns {
                 evidence.matches(purchaseCampaign, advertisedDiscount, retailCondition) ||
                 evidence.matches(advertisedDiscount, annotatedCode, shoppingAmount, WEB)
             ) ->
+            ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
+        evidence.matches(shortSale, outletMarker, mallOutlet, CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(advertisingEvent, eventTerms, route = WEB) ||
             evidence.matches(advertisingEvent, eventLaunch, route = WEB) ||

@@ -150,8 +150,12 @@ internal object DigitalDiscoveryCampaigns {
     private val streamInvitation = Cue(phrase(
         """برای تماشا|تماشا ?(?:کنید|بفرمایید)|تماشا(?:ی)?(?= (?:قسمت|در|$LINK))|""" +
             """(?:در سینمای انلاین|اکران انلاین)|(?:در|تو) [\p{L}]{2,22} رایگان تماشا|""" +
-            """رایگان (?:ببینید|تماشا)|بزنی (?:رو|روی) لینک|قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)""",
+            """رایگان (?:ببینید|تماشا ?(?:کن|کنید|کنین))|بزنی (?:رو|روی) لینک|""" +
+            """قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)""",
     ), 3)
+    private val releaseFrame = Cue(phrase(
+        """اکنون در|پرفروش ?ترین|پخش اختصاصی|تماشا بدون اشتراک|دسترسی رایگان برای مشترکین""",
+    ), 2)
     private val liveEntertainment = Cue(phrase(
         """کنسرت(?: ?نمایش|ی)?|نمایش موزیکال|(?:فیلم|کمدی) جدید سینما|اجرای زنده|نمایش صحنه ?ای""",
     ), 4)
@@ -163,9 +167,10 @@ internal object DigitalDiscoveryCampaigns {
         """اخرین کنسرت|اولین کنسرت|[0-9]{1,2} *(?:شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)|""" +
             """همین *[1-7]? *شنبه|شب تعطیل|بزرگترین سالن|(?:هتل|سالن|باشگاه) [\p{L}]{2,24}|بعد از [0-9]{1,2} ماه""",
     ), 3)
+    private const val MEETING = """(?:کلاس|جلسه|جلسات)(?: ?ها)?(?:ت|تون|تان)?"""
     private val collaborationTool = Cue(phrase(
-        """(?:کلاس|جلسه)(?: ?ها)?(?:ت|تون|تان)? (?:و (?:کلاس|جلسه)(?: ?ها)?(?:ت|تون|تان)? )?(?:رو |را )?انلاین|""" +
-            """تالار گفت ?و ?گو|صحن مجازی|(?:بازی|مزرعه)(?: مورد علاقه(?: ?ت|تان)?)?""",
+        """$MEETING (?:و $MEETING )?(?:رو |را )?انلاین|""" +
+            """تالار گفت ?و ?گو(?:ی)?|صحن مجازی|(?:بازی|مزرعه)(?: مورد علاقه(?: ?ت|تان)?)?""",
     ), 4)
     private val launchAction = Cue(phrase(
         """از امروز|برگزار کنید|به شبکه اجتماعی|(?:امد|رسید)(?= *[\n$LINK])|شبکه اجتماعی|""" +
@@ -185,13 +190,15 @@ internal object DigitalDiscoveryCampaigns {
         """با استاد|(?:در|با) (?:مدرسه|پلتفرم|[\p{L}]{2,22} ?مدرسه)|نمره (?:کامل|[0-9]{1,2})|""" +
             """به قیمت یک دوره|خرید اشتراک|فروش قسطی|ثبتنام ترم""",
     ), 3)
+    private val instructor = Cue(phrase("""استاد [\p{L}]{2,20}"""), 3)
     private val courseSale = Cue(phrase("""فروش قسطی|خرید اشتراک|پرداخت قسطی"""), 4)
     private val courseSalePitch = Cue(phrase(
         """دسترسی به (?:همه|تمام) دوره|دوره (?:اموزشی|مهارتی)|(?:دنبال|یادگیری) مهارت(?:ی)?|تا یک ?سال دسترسی""",
     ), 3)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(releaseMedia, streamInvitation, route = WEB) ->
+        message.hasUnsubscribe && evidence.matches(releaseMedia, streamInvitation, route = WEB) ||
+            evidence.matches(releaseMedia, streamInvitation, releaseFrame, WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.LINKED_OFFER)
         evidence.matches(liveEntertainment, ticketOffer, route = WEB) ||
             message.hasUnsubscribe && evidence.matches(liveEntertainment, liveTiming, route = WEB) ->
@@ -200,6 +207,7 @@ internal object DigitalDiscoveryCampaigns {
             evidence.matches(socialGrowth, socialPitch, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.LINKED_OFFER)
         evidence.matches(lesson, lessonAccess, route = WEB) ||
+            message.hasUnsubscribe && evidence.matches(lesson, instructor, route = WEB) ||
             evidence.matches(courseSale, courseSalePitch, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(paidSubscription, startSubscription) ||

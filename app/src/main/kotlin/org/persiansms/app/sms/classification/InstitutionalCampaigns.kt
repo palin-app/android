@@ -121,16 +121,20 @@ internal object InstitutionalCampaigns {
             """اطلاعات بیشتر|از طریق لینک زیر اقدام (?:کنید|فرمایید|نمایید)|جایزه(?: های)? نفیس""",
     ), 3)
     private val devotionalVenue = Cue(phrase(
-        """(?:میدان|مسجد|مصلی|حسینیه) [\p{L}]{2,22}|ساعت *[0-9]{1,2}(?::[0-9]{2})?""",
+        """(?:میدان|مسجد|مصلی|حسینیه) [\p{L}]{2,22}""",
     ), 2)
+    private val religiousText = Cue(phrase("""ایه(?: های)? (?:قران|وحی)|ایات (?:قران|وحی)|قران کریم|تلاوت قران"""), 3)
+    private val publicDraw = Cue(phrase("""پویش ملی|پویش سراسری|مسابقه مردمی"""), 2)
+    private val offeredPrize = Cue(phrase("""جایزه(?: های)? نفیس|کمک هزینه (?:حج|عمره|زیارت)|قرعهکشی جوایز"""), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
             evidence.matches(judiciarySubject, digitalProcess, publicBenefit) ||
             evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
-        evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||
-            evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ->
+        !personalRecipient.containsMatchIn(evidence.text) && evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||
+            evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ||
+            evidence.matches(religiousText, publicDraw, offeredPrize, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
         evidence.matches(occasion, greeting, organization) ||
             (!personalRecipient.containsMatchIn(evidence.text) &&

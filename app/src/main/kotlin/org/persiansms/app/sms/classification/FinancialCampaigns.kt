@@ -199,7 +199,8 @@ internal object FinancialCampaigns {
 
     private val retailCard = Cue(phrase("""کارت(?: بانکی| خرید| اعتباری| پیش ?پرداخت)?|کارت ?خوان"""), 3)
     private val cardCashback = Cue(phrase(
-        """کشبک|پول بر ?می ?گرده|از هر خرید(?:[^.!؟؛;\n]{0,40})? پس بگیر(?:ید)?|""" +
+        """کشبک|(?:بازگشت|برگشت) (?:انی|فوری) (?:وجه|پول|مبلغ)|پول بر ?می ?گرده|""" +
+            """از هر خرید(?:[^.!؟؛;\n]{0,40})? پس بگیر(?:ید)?|""" +
             """(?:مبلغ|پول)[^.!؟؛;\n]{0,32} به (?:حساب|کیف ?پول)(?:ت|تان)? برگرد(?:ه|د)""",
     ), 2)
     private val cardRequest = Cue(phrase(
@@ -217,7 +218,8 @@ internal object FinancialCampaigns {
             """اعتبار بیشتر (?:دریافت کنید|بگیرید)""",
     ), 3)
     private val shopperCredit = Cue(phrase(
-        """$CASH اعتبار(?: [0-9]{1,2} *قسطه)? (?:گرفتی|گرفتید)|(?:اعتبار|وام) (?:بدون|ویژه)(?= [\p{L}])""",
+        """$CASH اعتبار(?: [0-9]{1,2} *قسطه)?(?: [\p{L}]{2,18}){0,3} (?:گرفتی|گرفتید)|""" +
+            """(?:اعتبار|وام) (?:بدون|ویژه)(?= [\p{L}])""",
     ), 4)
     private val creditActivation = Cue(phrase(
         """فعالسازی (?:انی|فوری)|فعالسازی *(?=[:：\n]|$LINK)|""" +
@@ -247,6 +249,19 @@ internal object FinancialCampaigns {
     private val insuranceAction = Cue(phrase(
         """ارسال عدد *[0-9]{1,3} به (?:سرشماره *)?[0-9]{3,8}|تمدید کنید|(?:خرید|فعالسازی) بیمه""",
     ), 2)
+    private val loyaltyGift = Cue(phrase(
+        """به پاس (?:همراهی|وفاداری)|(?:هدیه|پاداش) (?:همراهی|وفاداری|باشگاه مشتری)|به عنوان هدیه""",
+    ), 3)
+    private val walletPurchaseCredit = Cue(phrase(
+        """اعتبار خرید[^.!؟؛;\n]{0,36} (?:به|در) کیف ?پول|کیف ?پول[^.!؟؛;\n]{0,36} اعتبار خرید""",
+    ), 2)
+    private val redemptionWindow = Cue(phrase(
+        """(?:فقط|تنها) (?:تا )?[0-9]{1,2} *(?:روز|ساعت)|مهلت استفاده *[:：]? *[0-9]{1,2} *(?:روز|ساعت)""",
+    ), 2)
+
+    fun hasExpiringPurchaseCredit(message: ClassificationText, evidence: CampaignEvidence): Boolean =
+        message.hasLink && message.hasUnsubscribe && !message.hasBankingReference &&
+            evidence.matches(walletPurchaseCredit, loyaltyGift, redemptionWindow, WEB)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(retailCard, cardCashback, cardRequest, WEB) ||
@@ -267,7 +282,7 @@ internal object FinancialCampaigns {
             evidence.matches(offeredCredit, creditAction) ||
             evidence.matches(offeredCredit, financedPurchase, qualifying) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE, explicit = true)
-        evidence.matches(merchantCredit, deadline) ->
+        message.hasExpiringPurchaseCredit || evidence.matches(merchantCredit, deadline) ->
             ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.LIMITED_TIME)
         message.hasBalanceGrowthOffer ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)

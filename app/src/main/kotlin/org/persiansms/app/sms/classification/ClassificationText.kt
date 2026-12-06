@@ -57,6 +57,9 @@ internal class ClassificationText(body: String) {
     val hasBalanceGrowthOffer by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
     }
+    val hasExpiringPurchaseCredit by lazy(LazyThreadSafetyMode.NONE) {
+        FinancialCampaigns.hasExpiringPurchaseCredit(this, campaignEvidence)
+    }
     val hasSignInReward by lazy(LazyThreadSafetyMode.NONE) { AcquisitionCampaigns.hasSignInReward(campaignEvidence) }
     val hasRenewalOffer by lazy(LazyThreadSafetyMode.NONE) {
         DigitalDiscoveryCampaigns.hasRenewalOffer(campaignEvidence)
