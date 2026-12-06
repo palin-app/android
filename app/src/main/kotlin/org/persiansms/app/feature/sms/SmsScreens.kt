@@ -1087,8 +1087,14 @@ private fun InboxToolbar(
         label = "pinned toolbar opacity",
     )
     val actions: @Composable () -> Unit = {
-        MarkAllReadMenu(state.hasRole, state.markAllReadRunning, onAction)
-        InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction)
+        InboxFilterMenu(
+            state.inboxFilters, state.foldersEnabled, onAction,
+            markAllRead = when {
+                state.markAllReadRunning -> MarkAllReadState.Running
+                state.hasRole -> MarkAllReadState.Available
+                else -> MarkAllReadState.Unavailable
+            },
+        )
         SmsIconButton(
             if (searching) R.drawable.ic_close else R.drawable.ic_search,
             if (searching) R.string.sms_close_search else R.string.sms_search,

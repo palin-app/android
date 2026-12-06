@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,8 +53,15 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.design.unreadBadgeColor
 
+internal enum class MarkAllReadState { Available, Running, Unavailable }
+
 @Composable
-internal fun InboxFilterMenu(filters: InboxFilters, filtersEnabled: Boolean, onAction: (SmsAction) -> Unit) {
+internal fun InboxFilterMenu(
+    filters: InboxFilters,
+    filtersEnabled: Boolean,
+    onAction: (SmsAction) -> Unit,
+    markAllRead: MarkAllReadState? = null,
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
@@ -86,12 +94,18 @@ internal fun InboxFilterMenu(filters: InboxFilters, filtersEnabled: Boolean, onA
         }
     }
     if (expanded && inboxOverlayActive { expanded = false }) {
-        InboxFilterSheet(filters, filtersEnabled, { expanded = false }, onAction)
+        InboxFilterSheet(filters, filtersEnabled, markAllRead, { expanded = false }, onAction)
     }
 }
 
 @Composable
-private fun InboxFilterSheet(applied: InboxFilters, filtersEnabled: Boolean, onDismiss: () -> Unit, onAction: (SmsAction) -> Unit) {
+private fun InboxFilterSheet(
+    applied: InboxFilters,
+    filtersEnabled: Boolean,
+    markAllRead: MarkAllReadState?,
+    onDismiss: () -> Unit,
+    onAction: (SmsAction) -> Unit,
+) {
     var order by rememberSaveable { mutableStateOf(applied.order) }
     var read by rememberSaveable { mutableStateOf(applied.read) }
     var pinnedOnly by rememberSaveable { mutableStateOf(applied.pinnedOnly) }
@@ -133,6 +147,29 @@ private fun InboxFilterSheet(applied: InboxFilters, filtersEnabled: Boolean, onD
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         AppSwitchIndicator(pinnedOnly)
+                    }
+                }
+                if (markAllRead != null) {
+                    OutlinedButton(
+                        onClick = { dismissThen { onAction(SmsAction.MarkAllRead) } },
+                        enabled = enabled && markAllRead == MarkAllReadState.Available,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Space.compact),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                val label = if (markAllRead == MarkAllReadState.Running) {
+                                    R.string.sms_mark_all_read_running
+                                } else {
+                                    R.string.sms_mark_all_read
+                                }
+                                Text(stringResource(label))
+                                Text(stringResource(R.string.sms_mark_all_read_scope), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
