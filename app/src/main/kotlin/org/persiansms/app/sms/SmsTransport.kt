@@ -41,9 +41,12 @@ import java.io.IOException
 import java.io.Serializable
 import java.nio.file.Files
 import java.security.MessageDigest
+import org.persiansms.app.sms.classification.BlockedKeywords
+import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.analyzeOrNull
+import org.persiansms.app.sms.classification.classificationOrNull
 import java.util.Locale
 
 internal const val MAX_OUTGOING_SMS_LENGTH = 255 * 160
@@ -374,7 +377,13 @@ internal class SmsTransport(
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
                     val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
-                        withContext(Dispatchers.Default) { classifier.analyzeOrNull(message.body, message.address) }
+                        withContext(Dispatchers.Default) {
+                            when (classificationOrNull { BlockedKeywords.matches(message.body) }) {
+                                true -> MessageAnalysis(message.body, BlockedKeywords.decision)
+                                false -> classifier.analyzeOrNull(message.body, message.address)
+                                null -> null
+                            }
+                        }
                     }
                     if (analysis == null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER,

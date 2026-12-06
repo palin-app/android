@@ -33,6 +33,7 @@ import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.ScanDiagnostics
 import org.persiansms.app.diagnostics.Diagnostics
+import org.persiansms.app.sms.classification.BlockedKeywords
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
@@ -308,8 +309,13 @@ internal class ClassificationRepository(
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
         val blocked = if (saved == null) emptySet() else adaptiveSpam.processRequestedScan(results, saved)
+        val keywordCandidates = if (saved == null) emptyList() else results.mapNotNull { (row, decision) ->
+            row.id.takeIf { decision.keywordFiltered && !saved.containsContact(row.address) }
+        }
+        val withoutReply = provider.incomingIdsWithoutSentReply(keywordCandidates)
         val (eligible, keepVisible) = results.partition { (row, decision) ->
             decision.archive && row.id !in blocked &&
+                (!decision.keywordFiltered || row.id in withoutReply) &&
                 (saved == null || !saved.containsContact(row.address) || decision.archiveFromSavedContact)
         }
         val restoreIds = keepVisible.mapNotNull { (row, _, pattern) -> row.id.takeIf { saved != null || pattern == null } }
@@ -341,7 +347,7 @@ internal class ClassificationRepository(
                     messages.mapNotNull { message ->
                         currentCoroutineContext().ensureActive()
                         val decision = OfflineMessageClassifier.classifyOrNull(message.body, message.address)
-                        message.id.takeUnless { decision?.archiveFromSavedContact == true }
+                        message.id.takeUnless { decision?.archiveFromSavedContact == true && !BlockedKeywords.matches(message.body) }
                     }
                 }
                 if (restore.isNotEmpty()) metadata.unarchive(restore)

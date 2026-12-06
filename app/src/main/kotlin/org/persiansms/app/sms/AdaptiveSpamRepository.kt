@@ -200,7 +200,7 @@ internal class AdaptiveSpamRepository(
             }
         }
         val builtIn = analysis?.decision
-        val pattern = if (analysis != null && analysis.decision.protection.isEmpty()) {
+        val pattern = if (analysis != null && !analysis.decision.keywordFiltered && analysis.decision.protection.isEmpty()) {
             traceSmsWork("PersianSMS.incomingAdaptiveTemplate") {
                 val salt = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }?.salt
                 salt?.let { withContext(Dispatchers.Default) { analysis.template(it) } }
@@ -215,7 +215,8 @@ internal class AdaptiveSpamRepository(
         val routeAt = insertedAt ?: recoveredAt.takeIf { staleArchive }
         val saved = if (routeAt != null && origin != null) contacts.savedNumbers() else null
         val shouldArchive = saved != null && (!saved.containsContact(sender) ||
-            (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact))
+            (origin == ArchivedMessage.BUILT_IN && builtIn.archiveFromSavedContact)) &&
+            (builtIn?.keywordFiltered != true || receipt.smsId in provider.incomingIdsWithoutSentReply(listOf(receipt.smsId)))
         return traceSmsWork("PersianSMS.incomingRoom") {
             Diagnostics.measure(DiagnosticKind.DATABASE_OPERATION, DiagnosticComponent.DATABASE, DiagnosticStage.ROUTE, operation) {
                 database.withTransaction {
@@ -410,6 +411,7 @@ internal class AdaptiveSpamRepository(
         val learned = ArrayList<Long>()
         val now = System.currentTimeMillis()
         for ((row, base) in results) {
+            if (base.keywordFiltered) continue
             val rules = matches[row.id].orEmpty()
             val target = archiveOrigin(base, rules)?.takeIf {
                 !contacts.containsContact(row.address) || (it == ArchivedMessage.BUILT_IN && base.archiveFromSavedContact)

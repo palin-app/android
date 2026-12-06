@@ -655,6 +655,35 @@ internal class SmsProvider(context: Context) {
         return ScanSms(id, address, body, date, sim)
     }
 
+    suspend fun incomingIdsWithoutSentReply(ids: List<Long>): Set<Long> {
+        if (ids.isEmpty()) return emptySet()
+        return try {
+            val threads = windows.queryWindow(
+                arrayOf(BaseColumns._ID, Columns.THREAD_ID),
+                "${smsInClause(BaseColumns._ID, ids.size)} AND ${Columns.THREAD_ID}>0",
+                ids.map(Long::toString), "${BaseColumns._ID} ASC", ids.size, Sms.Inbox.CONTENT_URI,
+            ) { it.getLong(0) to it.getLong(1) }
+            if (threads.isEmpty()) return emptySet()
+            val threadIds = threads.map { it.second }.toSet()
+            val where = "${smsInClause(Columns.THREAD_ID, threadIds.size)} AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
+            val context = currentCoroutineContext()
+            val replied = checkNotNull(resolver.query(
+                Sms.Sent.CONTENT_URI, arrayOf(Columns.THREAD_ID), where, threadIds.map(Long::toString).toTypedArray(), null,
+            )).use { cursor ->
+                buildSet {
+                    while (size < threadIds.size && cursor.moveToNext()) {
+                        context.ensureActive()
+                        add(cursor.getLong(0))
+                    }
+                }
+            }
+            threads.mapNotNullTo(HashSet()) { (id, thread) -> id.takeUnless { thread in replied } }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            emptySet()
+        }
+    }
+
     suspend fun incomingMessages(ids: List<Long>): Map<Long, SmsMessageRow> = messagesByIds(ids, Sms.Inbox.CONTENT_URI)
 
     suspend fun messagesByIds(ids: List<Long>, subscriptionId: Int? = null): Map<Long, SmsMessageRow> =

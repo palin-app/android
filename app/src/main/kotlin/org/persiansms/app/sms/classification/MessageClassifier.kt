@@ -107,6 +107,7 @@ internal enum class ClassificationReason {
     CONTEXTUAL_PROMOTION,
     EXPLICIT_SOLICITATION,
     PERSONALIZED_RECOMMENDATION,
+    KEYWORD_FILTER,
 }
 
 internal data class ClassificationDecision(
@@ -122,6 +123,7 @@ internal data class ClassificationDecision(
         }
     val archive: Boolean get() = classification == Classification.PROMOTION && protection.isEmpty()
     val archiveFromSavedContact: Boolean get() = archive && ClassificationReason.EXPLICIT_SOLICITATION in reasons
+    val keywordFiltered: Boolean get() = ClassificationReason.KEYWORD_FILTER in reasons
 }
 
 internal class MessageAnalysis(
@@ -139,7 +141,7 @@ internal class MessageAnalysis(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 40
+    const val VERSION = 41
 
     data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 
@@ -153,6 +155,8 @@ internal object OfflineMessageClassifier : MessageClassifier {
     }
 
     fun classifyHistory(body: String, salt: String?): HistoryDecision? {
+        val keyword = classificationOrNull { BlockedKeywords.matches(body) } ?: return null
+        if (keyword) return HistoryDecision(BlockedKeywords.decision, null)
         if (salt == null) {
             val decision = classificationOrNull { classify(matchingText(body)) } ?: return null
             return HistoryDecision(decision, null)

@@ -295,3 +295,9 @@ An offer still requires independent message-level evidence such as submission, b
 The rules cover additional SIM conversion incentives, daily package catalogs, free-bundle enrollment, multi-employer job digests, free viewing and subscription giveaways, app launches, and club-funded contributions. Coupon, installment, rewards, booking, and immigration offers require independent offer and action cues. A tariff reference in a conversion pitch can coexist with a separately stated conversion reward. Concrete usage, transaction, account, and booking notices retain protection.
 
 A classifier upgrade waits for the user's request to review history with the new rules. Foreground recovery resumes only an interrupted scan for the current rule version.
+
+## Built-in rule version 41
+
+The user-supplied keyword list matches complete words and phrases anywhere in normalized incoming text. A single match supplies the archive decision before the contextual classifier. The keyword rule requires available contacts and SMS history and skips saved contacts and threads with a sent reply. A standalone unsubscribe reply does not establish a personal conversation. Manual message decisions retain priority.
+
+Keyword matches do not create adaptive patterns or qualify senders for bulk unsubscribe. A requested history scan reconciles known automatic moves when a contact or thread qualifies for the exception.
