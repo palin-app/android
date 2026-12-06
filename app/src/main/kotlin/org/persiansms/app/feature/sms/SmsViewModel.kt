@@ -1467,6 +1467,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         if (readContext != context) {
             readContext = context
             clearReadMetadata()
+            readQueue.entries.removeAll { (_, pending) ->
+                if (pending.context != context) {
+                    pending.keys.clear()
+                    pending.context = null
+                }
+                !pending.scanning && !pending.openRequested && pending.keys.isEmpty()
+            }
         }
     }
 
@@ -1478,9 +1485,15 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun watchReadMetadata() = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
         state.map { it.readContext() }.distinctUntilChanged().collectLatest { context ->
             syncReadContext()
-            context?.let {
-                services.readMetadataChanges(it.options.id).collect {
-                    if (state.value.readContext() == context) clearReadMetadata()
+            if (context == null) return@collectLatest
+            val scope = ReadScope(context.options.id, context.options.spam)
+            services.readMetadataChanges(scope.threadId).collect {
+                if (state.value.readContext() == context) {
+                    clearReadMetadata()
+                    val pending = readQueue[scope]
+                    if (foreground.value && pending != null && pending.context == context && pending.recheckAttempted()) {
+                        readWork.trySend(Unit)
+                    }
                 }
             }
         }
@@ -1492,7 +1505,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             if (active && snapshot.access.held && snapshot.access.read && thread != null) ReadScope(thread.id, thread.spam) else null
         }.distinctUntilChanged().collect { scope ->
             if (scope != null) {
+                syncReadContext()
                 val pending = readQueue.getOrPut(scope, ::PendingReads)
+                for (entry in pending.keys.entries) entry.setValue(ReadAttempt.Ready)
                 if (!pending.scanning) pending.openRequested = true
                 readWork.trySend(Unit)
             }
@@ -1508,29 +1523,43 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             pending.keys.clear()
             pending.context = context
         }
+        val settled = state.value.threadReadMetadata?.settled.orEmpty()
+        var added = false
         for (key in action.unread) {
-            if (pending.keys.size >= MAX_SMS_CHANGE_IDS) break
-            if (key !in state.value.threadReadMetadata?.settled.orEmpty()) pending.keys.add(key)
+            if (key in settled || key in pending.keys) continue
+            if (pending.keys.size >= MAX_SMS_CHANGE_IDS) {
+                val parked = pending.keys.entries.firstOrNull { !it.value.ready } ?: break
+                pending.keys.remove(parked.key)
+            }
+            pending.keys[key] = ReadAttempt.Ready
+            added = true
         }
-        readWork.trySend(Unit)
+        if (added) readWork.trySend(Unit)
     }
 
     private fun drainThreadReads() = viewModelScope.launch {
         for (signal in readWork) {
-            while (readQueue.isNotEmpty()) {
-                val (scope, pending) = readQueue.entries.first()
+            while (true) {
                 syncReadContext()
+                val access = state.value.access
+                if (!access.held || !access.read) {
+                    readQueue.clear()
+                    break
+                }
+                if (!foreground.value) break
+                val (scope, pending) = readQueue.entries.firstOrNull { (_, work) ->
+                    work.openRequested || work.keys.values.any(ReadAttempt::ready)
+                } ?: break
                 if (pending.openRequested) {
                     pending.openRequested = false
                     pending.scanning = true
                     val epoch = readEpoch
                     val context = readContext
-                    val tracked = pending.keys.toSet().takeIf { pending.context == context }.orEmpty()
+                    val tracked = if (pending.context == context) pending.keys.keys.toSet() else emptySet()
                     try {
                         val result = applyReadOperation { services.markThreadRead(scope.threadId, scope.spam, tracked) }
                         if (result != null && acceptReadResult(context, epoch, result) && pending.context == context) {
-                            pending.keys.removeAll(result.read)
-                            pending.keys.removeAll(result.unavailable)
+                            pending.complete(result)
                         }
                     } finally {
                         pending.scanning = false
@@ -1538,18 +1567,21 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
                 syncReadContext()
                 val context = pending.context
-                if (context != readContext) pending.keys.clear()
-                val keys = pending.keys.take(100)
-                if (keys.isNotEmpty()) {
-                    val epoch = readEpoch
-                    val result = applyReadOperation { services.markRead(scope.threadId, keys, scope.spam) }
-                    if (result != null) acceptReadResult(context, epoch, result)
-                    if (pending.context == context && (epoch == readEpoch || context != readContext || result == null)) {
-                        keys.forEach(pending.keys::remove)
+                if (foreground.value && context != null && context == readContext) {
+                    val keys = pending.keys.asSequence().filter { it.value.ready }.map { it.key }.take(100).toList()
+                    if (keys.isNotEmpty()) {
+                        val epoch = readEpoch
+                        val reportFailure = keys.any { pending.keys[it] == ReadAttempt.Ready }
+                        for (key in keys) {
+                            pending.keys[key] = if (pending.keys[key] == ReadAttempt.Ready) ReadAttempt.Attempted else ReadAttempt.Parked
+                        }
+                        val result = applyReadOperation(reportFailure) { services.markRead(scope.threadId, keys, scope.spam) }
+                        if (result != null && acceptReadResult(context, epoch, result) && pending.context == context) {
+                            pending.complete(result)
+                        }
                     }
                 }
-                readQueue.remove(scope)
-                if (pending.openRequested || pending.keys.isNotEmpty()) readQueue[scope] = pending
+                if (!pending.openRequested && pending.keys.isEmpty() && readQueue[scope] === pending) readQueue.remove(scope)
             }
         }
     }
@@ -1570,23 +1602,46 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         return true
     }
 
-    private suspend fun applyReadOperation(operation: suspend () -> SmsReadResult): SmsReadResult? =
+    private suspend fun applyReadOperation(
+        reportFailure: Boolean = true,
+        operation: suspend () -> SmsReadResult,
+    ): SmsReadResult? =
         try {
             withContext(Dispatchers.IO) { operation() }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            alert(R.string.sms_read_error)
+            if (reportFailure) alert(R.string.sms_read_error)
             null
         }
 
     private data class ReadScope(val threadId: Long, val spam: Boolean)
     private data class ReadContext(val options: ThreadOptions, val accessGeneration: Long)
 
+    private enum class ReadAttempt(val ready: Boolean) {
+        Ready(true), Attempted(false), Recheck(true), Parked(false),
+    }
+
     private class PendingReads {
-        val keys = LinkedHashSet<SmsKey>()
+        val keys = LinkedHashMap<SmsKey, ReadAttempt>()
         var context: ReadContext? = null
         var openRequested = false
         var scanning = false
+
+        fun recheckAttempted(): Boolean {
+            var pending = false
+            for (entry in keys.entries) {
+                if (entry.value == ReadAttempt.Attempted) {
+                    entry.setValue(ReadAttempt.Recheck)
+                    pending = true
+                }
+            }
+            return pending
+        }
+
+        fun complete(result: SmsReadResult) {
+            keys.keys.removeAll(result.read)
+            keys.keys.removeAll(result.unavailable)
+        }
     }
 
 }

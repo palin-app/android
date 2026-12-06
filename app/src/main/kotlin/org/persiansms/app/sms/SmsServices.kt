@@ -12,13 +12,18 @@ import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,7 +38,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -42,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -91,8 +96,8 @@ internal class SmsServices private constructor(context: Context) {
     private val unreadCountLock = Mutex()
     private var lastDailyCount: Pair<DailyCountKey, DailyInboxCounts>? = null
     private var lastUnreadCount: Pair<UnreadCountKey, Int>? = null
-    private val providerChanges = provider.changes(onPending = { invalidateCounts() })
-        .onEach { if (it.isInitial) setCountObserver(provider = true, active = true) else invalidateCounts() }
+    private val providerChanges = provider.changes(onMutation = { invalidateCounts() })
+        .onEach { if (it.isInitial) setCountObserver(provider = true, active = true) }
         .onCompletion { setCountObserver(provider = true, active = false) }
         .filter { !it.isInitial }
     private val archiveChanges = kotlinx.coroutines.flow.flow {
@@ -123,6 +128,7 @@ internal class SmsServices private constructor(context: Context) {
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
+    private val manualNotificationRefresh = Channel<NotificationRefresh>(Channel.BUFFERED)
     private val observedAccess = MutableStateFlow<SmsAccess?>(null)
     private val inboxDays = callbackFlow {
         val receiver = object : BroadcastReceiver() {
@@ -180,28 +186,55 @@ internal class SmsServices private constructor(context: Context) {
         }
         background.launch {
             var contactRevision = contacts.revision.value
-            observedAccess.filterNotNull().map { it.held && it.read }.distinctUntilChanged().flatMapLatest { readable ->
-                if (readable) {
-                    merge(
-                        messageChanges,
-                        notificationRefresh,
-                        contacts.revision.drop(1).map { GLOBAL_NOTIFICATION_CHANGE },
-                    ).onStart { emit(GLOBAL_NOTIFICATION_CHANGE) }
-                } else flowOf(GLOBAL_NOTIFICATION_CHANGE)
-            }.drainSmsChanges(120) { change ->
-                try {
-                    if (change.origin == SmsChangeOrigin.Archive || change.origin == SmsChangeOrigin.Mixed) {
-                        classificationLock.withLock {}
+            val automaticRefresh = observedAccess.filterNotNull().map { it.held && it.read }
+                .distinctUntilChanged().flatMapLatest { readable ->
+                    if (readable) {
+                        merge(
+                            messageChanges,
+                            notificationRefresh,
+                            contacts.revision.drop(1).map { GLOBAL_NOTIFICATION_CHANGE },
+                        ).onStart { emit(GLOBAL_NOTIFICATION_CHANGE) }
+                    } else flowOf(GLOBAL_NOTIFICATION_CHANGE)
+                }.map { NotificationRefresh(it) }
+            merge(automaticRefresh, manualNotificationRefresh.receiveAsFlow())
+                .drainChanges(120, NotificationRefresh::merge) { batch ->
+                    try {
+                        val change = batch.change
+                        if (change.origin == SmsChangeOrigin.Archive || change.origin == SmsChangeOrigin.Mixed) {
+                            classificationLock.withLock {}
+                        }
+                        val revision = contacts.revision.value
+                        val refresh = revision != contactRevision
+                        notifications.reconcile(refresh = refresh, threads = change.threadIds.takeUnless { refresh })
+                        contactRevision = revision
+                        batch.completions.forEach { it.complete(Unit) }
+                    } catch (error: Exception) {
+                        batch.completions.forEach { it.completeExceptionally(error) }
+                        if (error is CancellationException) currentCoroutineContext().ensureActive()
                     }
-                    val revision = contacts.revision.value
-                    val refresh = revision != contactRevision
-                    notifications.reconcile(refresh = refresh, threads = change.threadIds.takeUnless { refresh })
-                    contactRevision = revision
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
                 }
-            }
         }
+    }
+
+    private data class NotificationRefresh(
+        val change: SmsChange,
+        val completions: List<CompletableDeferred<Unit>> = emptyList(),
+    ) {
+        fun merge(other: NotificationRefresh) = NotificationRefresh(
+            change.merge(other.change), completions + other.completions,
+        )
+    }
+
+    private suspend fun awaitRoutingNotifications(threads: Set<Long>?) {
+        val completion = CompletableDeferred<Unit>()
+        val request = NotificationRefresh(
+            SmsChange(SmsChangeOrigin.App, SmsChangeType.Routing, threadIds = threads),
+            listOf(completion),
+        )
+        if (!manualNotificationRefresh.trySend(request).isSuccess) {
+            background.launch { manualNotificationRefresh.send(request) }
+        }
+        completion.await()
     }
 
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
@@ -229,28 +262,37 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
-        countRevision.map { it.dailyKey(day) }.distinctUntilChanged()
-            .mapLatest { key ->
+        countRequests { it.dailyKey(day) }
+            .map { key ->
                 val counts = dailyCountLock.withLock {
-                    if (key.cacheable && lastDailyCount?.first == key) lastDailyCount?.second
-                    else {
-                        val count = try {
-                            countIncoming(day)
-                        } catch (error: Exception) {
-                            if (error is CancellationException) throw error
-                            null
+                    val current = { observedAccess.value?.read == true && countRevision.value.dailyKey(day) == key }
+                    when {
+                        !current() -> null
+                        key.cacheable && lastDailyCount?.first == key -> lastDailyCount?.second
+                        else -> {
+                            val count = try {
+                                countIncoming(day, current)
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
+                                null
+                            }
+                            if (count != null && current() && InboxDay.today() == day) {
+                                if (key.cacheable) lastDailyCount = key to count
+                                count
+                            } else null
                         }
-                        if (count != null && countRevision.value.dailyKey(InboxDay.today()) == key &&
-                            observedAccess.value?.read == true
-                        ) {
-                            if (key.cacheable) lastDailyCount = key to count
-                            count
-                        } else null
                     }
                 }
                 DailyInboxSummary(day.start, counts)
             }.onStart { emit(DailyInboxSummary(day.start)) }
     }.distinctUntilChanged()
+
+    private fun <K> countRequests(keyOf: (CountRevision) -> K): Flow<K> =
+        countRevision.map(keyOf).distinctUntilChanged().conflate()
+            .map {
+                delay(COUNT_REFRESH_INTERVAL_MILLIS)
+                keyOf(countRevision.value)
+            }.distinctUntilChanged()
 
     private data class CountRevision(
         val daily: Long = 0,
@@ -301,33 +343,37 @@ internal class SmsServices private constructor(context: Context) {
         .filter { !it.isAppReadStatus && it.affectsThread(threadId) }
         .coalesceSmsChanges(120)
 
-    fun inboxUnreadCounts() = countRevision.map(CountRevision::unreadKey).distinctUntilChanged()
-        .mapLatest { key ->
+    fun inboxUnreadCounts() = countRequests(CountRevision::unreadKey)
+        .map { key ->
             unreadCountLock.withLock {
-                if (key.cacheable && lastUnreadCount?.first == key) lastUnreadCount?.second
-                else {
-                    val count = readInboxUnread()
-                    if (count != null && countRevision.value.unreadKey() == key && observedAccess.value?.read == true) {
-                        if (key.cacheable) lastUnreadCount = key to count
-                        count
-                    } else null
+                val current = { observedAccess.value?.read == true && countRevision.value.unreadKey() == key }
+                when {
+                    !current() -> null
+                    key.cacheable && lastUnreadCount?.first == key -> lastUnreadCount?.second
+                    else -> {
+                        val count = try {
+                            countInboxUnread(current)
+                        } catch (error: Exception) {
+                            if (error is CancellationException) throw error
+                            null
+                        }
+                        if (count != null && current()) {
+                            if (key.cacheable) lastUnreadCount = key to count
+                            count
+                        } else null
+                    }
                 }
             }
         }.filterNotNull().distinctUntilChanged()
 
-    private suspend fun readInboxUnread(): Int? = try {
-        countInboxUnread()
-    } catch (error: Exception) {
-        if (error is CancellationException) throw error
-        null
-    }
-
-    private suspend fun countInboxUnread(): Int = withContext(Dispatchers.IO) {
+    private suspend fun countInboxUnread(current: () -> Boolean): Int? = withContext(Dispatchers.IO) {
+        if (!current()) return@withContext null
         val through = provider.latestSmsId()
         var after = 0L
         var count = 0
         while (after < through && count <= MAX_INBOX_UNREAD_BADGE) {
             val rows = classificationLock.withLock {
+                if (!current()) return@withContext null
                 val batch = provider.unreadWindow(null, null, after, 100, through)
                 if (batch.isNotEmpty()) {
                     val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
@@ -341,13 +387,15 @@ internal class SmsServices private constructor(context: Context) {
         count.coerceAtMost(MAX_INBOX_UNREAD_BADGE + 1)
     }
 
-    private suspend fun countIncoming(day: InboxDay): DailyInboxCounts = withContext(Dispatchers.IO) {
+    private suspend fun countIncoming(day: InboxDay, current: () -> Boolean): DailyInboxCounts? = withContext(Dispatchers.IO) {
+        if (!current()) return@withContext null
         val through = provider.latestSmsId()
         var after = 0L
         var messages = 0
         var spam = 0
         while (after < through) {
             val positions = classificationLock.withLock {
+                if (!current()) return@withContext null
                 val page = provider.incomingPositions(day.start, day.end, after, through, 100)
                 if (page.isNotEmpty()) {
                     val archived = dailyArchivedIds(page).size
@@ -381,6 +429,7 @@ internal class SmsServices private constructor(context: Context) {
 
     suspend fun setSpamSender(address: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         val sender = requireNotNull(spamSenderKey(address))
+        var affectedMessages = false
         classificationLock.withLock {
             check(access.snapshot().read)
             database.withTransaction {
@@ -393,6 +442,7 @@ internal class SmsServices private constructor(context: Context) {
                     if (page.isEmpty()) break
                     val matching = page.filter { spamSenderKey(it.second) == sender }.map { it.first }
                     if (matching.isNotEmpty()) {
+                        affectedMessages = true
                         if (enabled) {
                             metadata.archiveAll(matching.map { ArchivedMessage(it.smsId, now, it.smsDate, ArchivedMessage.SENDER_RULE) })
                         } else {
@@ -403,66 +453,81 @@ internal class SmsServices private constructor(context: Context) {
                 }
             }
         }
+        if (affectedMessages) awaitRoutingNotifications(threads = null)
     }
 
-    suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean = classificationLock.withLock {
-        val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
-        val now = System.currentTimeMillis()
-        var allMoved = true
-        var movedCount = 0L
-        var firstMoved: Long? = null
-        database.withTransaction {
-            forEachThreadBatch(threads, inSpam = !spam) { positions ->
-                val ids = if (spam) {
-                    val eligible = provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values.filterNot {
-                        saved.containsContact(it.address)
-                    }
-                    allMoved = allMoved && eligible.size == positions.size
-                    metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
-                    eligible.map(SmsMessageRow::id)
-                } else {
-                    provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values
-                        .filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id).also {
-                            allMoved = allMoved && it.size == positions.size
-                            if (it.isNotEmpty()) metadata.restore(it)
+    suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean {
+        var affectedThreads: MutableSet<Long>? = HashSet()
+        val allMoved = classificationLock.withLock {
+            val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
+            val now = System.currentTimeMillis()
+            var allMoved = true
+            var movedCount = 0L
+            var firstMoved: Long? = null
+            database.withTransaction {
+                forEachThreadBatch(threads, inSpam = !spam) { positions ->
+                    val ids = if (spam) {
+                        val eligible = provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values.filterNot {
+                            saved.containsContact(it.address)
                         }
+                        allMoved = allMoved && eligible.size == positions.size
+                        metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                        affectedThreads?.let { scope ->
+                            for (row in eligible) scope.add(row.threadId)
+                            if (scope.size > MAX_SMS_CHANGE_IDS) affectedThreads = null
+                        }
+                        eligible.map(SmsMessageRow::id)
+                    } else {
+                        provider.messagesByIds(positions.map(ArchivedPosition::smsId)).values
+                            .filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id).also {
+                                allMoved = allMoved && it.size == positions.size
+                                if (it.isNotEmpty()) metadata.restore(it)
+                            }
+                    }
+                    movedCount += ids.size
+                    if (firstMoved == null) firstMoved = ids.firstOrNull()
+                    adaptiveSpam.recordManual(ids, spam)
                 }
-                movedCount += ids.size
-                if (firstMoved == null) firstMoved = ids.firstOrNull()
-                adaptiveSpam.recordManual(ids, spam)
+                if (movedCount == 1L && firstMoved != null) {
+                    adaptiveSpam.learnFrom(provider.incomingMessages(listOf(checkNotNull(firstMoved))).values, spam)
+                }
             }
-            if (movedCount == 1L && firstMoved != null) {
-                adaptiveSpam.learnFrom(provider.incomingMessages(listOf(checkNotNull(firstMoved))).values, spam)
-            }
+            if (movedCount == 1L) adaptiveSpam.schedule()
+            allMoved
         }
-        if (movedCount == 1L) adaptiveSpam.schedule()
-        allMoved
+        if (spam && affectedThreads?.isEmpty() != true) awaitRoutingNotifications(affectedThreads)
+        return allMoved
     }
 
-    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) = classificationLock.withLock {
-        val now = System.currentTimeMillis()
-        database.withTransaction {
-            for (batch in ids.chunked(100)) {
-                val archived = metadata.archivedIds(batch).toHashSet()
-                val rows = provider.messagesByIds(batch).values.filter {
-                    it.threadId == threadId && (it.id in archived) != spam
-                }
-                if (rows.isEmpty()) continue
-                if (spam) {
-                    val moved = rows.map(SmsMessageRow::id)
-                    metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
-                    adaptiveSpam.recordManual(moved, spam = true)
-                    adaptiveSpam.learnFrom(provider.incomingMessages(moved).values, spam = true)
-                } else {
-                    val restoredIds = rows.filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id)
-                    if (restoredIds.isEmpty()) continue
-                    metadata.restore(restoredIds)
-                    adaptiveSpam.recordManual(restoredIds, spam = false)
-                    adaptiveSpam.learnFrom(provider.incomingMessages(restoredIds).values, spam = false)
+    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) {
+        var archivedMessages = false
+        classificationLock.withLock {
+            val now = System.currentTimeMillis()
+            database.withTransaction {
+                for (batch in ids.chunked(100)) {
+                    val archived = metadata.archivedIds(batch).toHashSet()
+                    val rows = provider.messagesByIds(batch).values.filter {
+                        it.threadId == threadId && (it.id in archived) != spam
+                    }
+                    if (rows.isEmpty()) continue
+                    if (spam) {
+                        archivedMessages = true
+                        val moved = rows.map(SmsMessageRow::id)
+                        metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                        adaptiveSpam.recordManual(moved, spam = true)
+                        adaptiveSpam.learnFrom(provider.incomingMessages(moved).values, spam = true)
+                    } else {
+                        val restoredIds = rows.filterNot { hasSpamSender(it.address) }.map(SmsMessageRow::id)
+                        if (restoredIds.isEmpty()) continue
+                        metadata.restore(restoredIds)
+                        adaptiveSpam.recordManual(restoredIds, spam = false)
+                        adaptiveSpam.learnFrom(provider.incomingMessages(restoredIds).values, spam = false)
+                    }
                 }
             }
+            adaptiveSpam.schedule()
         }
-        adaptiveSpam.schedule()
+        if (archivedMessages) awaitRoutingNotifications(setOf(threadId))
     }
 
     suspend fun markRead(threadId: Long, keys: List<SmsKey>, spam: Boolean): SmsReadResult =
@@ -681,6 +746,7 @@ internal class SmsServices private constructor(context: Context) {
 
     companion object {
         private val GLOBAL_NOTIFICATION_CHANGE = SmsChange(SmsChangeOrigin.App, SmsChangeType.Unknown)
+        private const val COUNT_REFRESH_INTERVAL_MILLIS = 120L
         private const val ARCHIVE_REFRESH_INTERVAL_MILLIS = 750L
         private const val CONTACT_REVIEW_DELAY_MILLIS = 750L
         @Volatile private var instance: SmsServices? = null

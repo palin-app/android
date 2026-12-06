@@ -43,7 +43,7 @@ internal class SmsProvider(context: Context) {
 
     private val knownThreads = LruCache<Long, Long>(MAX_SMS_CHANGE_IDS)
 
-    fun changes(onPending: () -> Unit = {}): Flow<SmsChange> = callbackFlow {
+    fun changes(onMutation: () -> Unit = {}): Flow<SmsChange> = callbackFlow {
         val signal = Channel<Unit>(Channel.CONFLATED)
         val lock = Any()
         var pending: SmsChange? = null
@@ -61,22 +61,26 @@ internal class SmsProvider(context: Context) {
                 },
             )
             synchronized(lock) {
-                if (pending == null) {
-                    onPending()
-                    signal.trySend(Unit)
-                }
+                if (pending == null) signal.trySend(Unit)
                 pending = pending?.merge(change) ?: change
             }
         }
 
         val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) = record(null, SmsChangeType.Unknown)
+            override fun onChange(selfChange: Boolean) = onChange(selfChange, null)
 
-            override fun onChange(selfChange: Boolean, uri: Uri?) = record(uri, SmsChangeType.Unknown)
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                onMutation()
+                record(uri, SmsChangeType.Unknown)
+            }
 
-            override fun onChange(selfChange: Boolean, uri: Uri?, flags: Int) = record(uri, smsChangeType(flags))
+            override fun onChange(selfChange: Boolean, uri: Uri?, flags: Int) {
+                onMutation()
+                record(uri, smsChangeType(flags))
+            }
 
             override fun onChange(selfChange: Boolean, uris: Collection<Uri>, flags: Int) {
+                onMutation()
                 val type = smsChangeType(flags)
                 if (uris.isEmpty()) record(null, type) else uris.forEach { record(it, type) }
             }

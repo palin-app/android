@@ -64,7 +64,9 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -88,10 +90,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -118,6 +123,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -234,6 +240,8 @@ internal fun SmsInboxScreen(
     BackHandler(route != SmsRoute.Inbox) { onAction(SmsAction.Back) }
     val dateContext = rememberSmsDateContext()
     val inboxActive = rememberUpdatedState(route == SmsRoute.Inbox)
+    val searchFocused = remember(state.readAccessGeneration) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     val waitingForSearch = state.access.read && (
         !state.inboxPagingReady ||
             query.isNotBlank() && conversations.isLoadingFirstPage()
@@ -250,10 +258,11 @@ internal fun SmsInboxScreen(
             SmsListTextMeasurement {
                 ConversationList(
                     stateHolder, conversations, contacts, onOpenSettings, inboxScroll, textCache, dateContext, waitingForSearch, spam, individual, query, defaultTextScale,
-                    spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose,
+                    spamScan, adaptiveSpam, bottomOverlay, showEmpty, showCompose, searchFocused,
                 ) { action ->
                     if (inboxActive.value) {
                         if (action is SmsAction.OpenThread) {
+                            if (searchFocused.value) focusManager.clearFocus()
                             val index = inboxScroll.firstVisibleItemIndex
                             val anchor = inboxScroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key as? Long
                             returnPosition = anchor?.let {
@@ -515,6 +524,7 @@ private fun ConversationList(
     bottomOverlay: (() -> Dp)?,
     showEmpty: Boolean,
     showCompose: Boolean,
+    searchFocused: MutableState<Boolean>,
     onAction: (SmsAction) -> Unit,
 ) {
     val rows by remember(current, spam) {
@@ -644,6 +654,7 @@ private fun ConversationList(
                             searching = searching,
                             query = query,
                             focusSearch = searchOpen,
+                            searchFocused = searchFocused,
                             onSearch = { if (searching) closeSearch() else searchOpen = true },
                             onAction = onAction,
                         )
@@ -956,6 +967,7 @@ private fun InboxToolbar(
     searching: Boolean,
     query: String,
     focusSearch: Boolean,
+    searchFocused: MutableState<Boolean>,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
@@ -1053,7 +1065,19 @@ private fun InboxToolbar(
             Box(if (spam) sizeMotion else Modifier) {
                 if (searching) {
                     Box(Modifier.fillMaxWidth().padding(top = if (spam) Space.small else 0.dp).clip(CircleShape)) {
-                        MessageSearchField(query, onAction, autoFocus = focusSearch)
+                        val active = LocalInboxPresentationActive.current
+                        val enabled = active?.value != false
+                        DisposableEffect(searchFocused) {
+                            onDispose { searchFocused.value = false }
+                        }
+                        MessageSearchField(
+                            query,
+                            { action -> if (active?.value != false) onAction(action) },
+                            modifier = Modifier.onFocusChanged { searchFocused.value = it.isFocused }
+                                .focusProperties { canFocus = active?.value != false },
+                            autoFocus = enabled && focusSearch,
+                            enabled = enabled,
+                        )
                         InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
                     }
                 }
@@ -1491,93 +1515,83 @@ private fun ConversationRow(
                 },
             ),
         content = {
-            Row(
-                Modifier.padding(
-                    start = Space.compact, end = if (spam && !selecting) Space.tiny else Space.compact,
-                    top = Space.compact, bottom = Space.compact,
-                ),
-                verticalAlignment = if (spam) Alignment.Top else Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (spam) Space.small else Space.compact),
-            ) {
-                if (checked) {
-                    Box(
-                        Modifier.size(44.dp).background(colors.primary, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
-                    }
-                } else SmsAvatar(contact, size = if (spam) Space.extraLarge else 44.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                        if (muted) {
-                            Icon(
-                                painterResource(R.drawable.ic_mute), stringResource(R.string.sms_inbox_muted),
-                                Modifier.align(Alignment.CenterVertically).size(16.dp), tint = colors.onSurfaceVariant,
-                            )
+            val noPreviewIndicators = !conversation.pinned && conversation.unread == 0
+            val preview: @Composable (Modifier) -> Unit = { width ->
+                ConversationPreview(
+                    row, conversation.previewText, textCache, previewUsesVazirmatn,
+                    styles.preview, colors.onSurfaceVariant, rtl, width,
+                )
+            }
+            val heading: @Composable () -> Unit = {
+                ConversationRowHeading(contact, row.address, date, muted, styles, contentColor, colors.onSurfaceVariant, rtl)
+            }
+            if (!spam && !selecting && !checked && !muted && noPreviewIndicators) {
+                Layout(
+                    modifier = Modifier.padding(Space.compact),
+                    content = {
+                        SmsAvatar(contact)
+                        heading()
+                        preview(Modifier.fillMaxWidth())
+                    },
+                    measurePolicy = simpleConversationRowMeasurePolicy,
+                )
+            } else {
+                Row(
+                    Modifier.padding(
+                        start = Space.compact, end = if (spam && !selecting) Space.tiny else Space.compact,
+                        top = Space.compact, bottom = Space.compact,
+                    ),
+                    verticalAlignment = if (spam) Alignment.Top else Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (spam) Space.small else Space.compact),
+                ) {
+                    if (checked) {
+                        Box(
+                            Modifier.size(44.dp).background(colors.primary, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
                         }
-                        SmsIdentity(
-                            contact, row.address, Modifier.weight(1f).alignByBaseline(),
-                            style = styles.title, color = contentColor, phoneStyle = styles.phone,
-                        )
-                        Text(
-                            date,
-                            modifier = Modifier.widthIn(max = 104.dp).alignByBaseline(),
-                            style = styles.date,
-                            color = colors.onSurfaceVariant,
-                            textAlign = if (rtl) TextAlign.Left else TextAlign.Right,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(Space.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val previewModifier = Modifier.weight(1f).perfUi("conversation_preview", row.body.length)
-                        val previewAlignment = if (rtl) TextAlign.Right else TextAlign.Left
-                        val preview = conversation.previewText ?: remember(textCache, row.body) { textCache.preview(row.body) }
-                        val annotated = if (previewUsesVazirmatn) null else smsPreviewText(preview, textCache)
-                        if (annotated == null) {
-                            Text(
-                                preview,
-                                previewModifier, color = colors.onSurfaceVariant, style = styles.preview,
-                                textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
+                    } else SmsAvatar(contact, size = if (spam) Space.extraLarge else 44.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        heading()
+                        if (noPreviewIndicators) {
+                            preview(Modifier.fillMaxWidth())
                         } else {
-                            Text(
-                                annotated, previewModifier,
-                                color = colors.onSurfaceVariant, style = styles.preview,
-                                textAlign = previewAlignment, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        when {
-                            conversation.pinned && conversation.unread > 0 -> Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(Space.small),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                ConversationPin()
-                                ConversationUnreadBadge(conversation.unread, badgeLabel)
+                                preview(Modifier.weight(1f))
+                                when {
+                                    conversation.pinned && conversation.unread > 0 -> Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(Space.tiny),
+                                    ) {
+                                        ConversationPin()
+                                        ConversationUnreadBadge(conversation.unread, badgeLabel)
+                                    }
+                                    conversation.pinned -> ConversationPin(Modifier.align(Alignment.Bottom))
+                                    else -> ConversationUnreadBadge(conversation.unread, badgeLabel)
+                                }
                             }
-                            conversation.pinned -> ConversationPin(Modifier.align(Alignment.Bottom))
-                            conversation.unread > 0 -> ConversationUnreadBadge(conversation.unread, badgeLabel)
                         }
                     }
-                }
-                if (spam && !selecting) {
-                    Box {
-                        CompositionLocalProvider(LocalContentColor provides contentColor) {
-                            AppIconButton(
-                                R.drawable.ic_more,
-                                R.string.sms_message_actions,
-                                onClick = { menuOpen = true },
-                                animateIconChanges = false,
-                            )
-                        }
-                        if (menuOpen != null && inboxOverlayActive { menuOpen = null }) {
-                            InboxConversationMenu(
-                                conversation, true, menuOpen == true, { menuOpen = false }, onAction,
-                                actionsEnabled = actionsEnabled, hasRole = hasRole,
-                            )
+                    if (spam && !selecting) {
+                        Box {
+                            CompositionLocalProvider(LocalContentColor provides contentColor) {
+                                AppIconButton(
+                                    R.drawable.ic_more,
+                                    R.string.sms_message_actions,
+                                    onClick = { menuOpen = true },
+                                    animateIconChanges = false,
+                                )
+                            }
+                            if (menuOpen != null && inboxOverlayActive { menuOpen = null }) {
+                                InboxConversationMenu(
+                                    conversation, true, menuOpen == true, { menuOpen = false }, onAction,
+                                    actionsEnabled = actionsEnabled, hasRole = hasRole,
+                                )
+                            }
                         }
                     }
                 }
@@ -1597,6 +1611,87 @@ private fun ConversationRow(
             row.placeRelative(0, 0)
             anchor?.placeRelative(0, 0)
         }
+    }
+}
+
+private val simpleConversationRowMeasurePolicy = MeasurePolicy { children, constraints ->
+    val available = constraints.copy(minWidth = 0, minHeight = 0)
+    val avatar = children[0].measure(available)
+    val avatarGap = minOf(Space.compact.roundToPx(), available.maxWidth - avatar.width)
+    val textX = avatar.width + avatarGap
+    val textWidth = if (available.hasBoundedWidth) available.maxWidth - textX else Constraints.Infinity
+    val heading = children[1].measure(available.copy(maxWidth = textWidth))
+    val headingGap = minOf(2.dp.roundToPx(), available.maxHeight - heading.height)
+    val preview = children[2].measure(
+        available.copy(
+            maxWidth = textWidth,
+            maxHeight = if (available.hasBoundedHeight) available.maxHeight - heading.height - headingGap else Constraints.Infinity,
+        ),
+    )
+    val contentHeight = heading.height + headingGap + preview.height
+    val height = maxOf(avatar.height, contentHeight)
+    val width = constraints.constrainWidth(textX + maxOf(heading.width, preview.width))
+    layout(width, height) {
+        avatar.placeRelative(0, Alignment.CenterVertically.align(avatar.height, height))
+        val contentY = Alignment.CenterVertically.align(contentHeight, height)
+        heading.placeRelative(textX, contentY)
+        preview.placeRelative(textX, contentY + heading.height + headingGap)
+    }
+}
+
+@Composable
+private fun ConversationRowHeading(
+    contact: SmsContact?,
+    address: String,
+    date: String,
+    muted: Boolean,
+    styles: ConversationRowStyles,
+    titleColor: Color,
+    secondaryColor: Color,
+    rtl: Boolean,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+        if (muted) {
+            Icon(
+                painterResource(R.drawable.ic_mute), stringResource(R.string.sms_inbox_muted),
+                Modifier.align(Alignment.CenterVertically).size(16.dp), tint = secondaryColor,
+            )
+        }
+        SmsIdentity(
+            contact, address, Modifier.weight(1f).alignByBaseline(),
+            style = styles.title, color = titleColor, phoneStyle = styles.phone,
+        )
+        Text(
+            date,
+            modifier = Modifier.widthIn(max = 104.dp).alignByBaseline(),
+            style = styles.date,
+            color = secondaryColor,
+            textAlign = if (rtl) TextAlign.Left else TextAlign.Right,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ConversationPreview(
+    row: SmsMessageRow,
+    preparedPreview: String?,
+    textCache: SmsTextCache,
+    baseUsesVazirmatn: Boolean,
+    style: TextStyle,
+    color: Color,
+    rtl: Boolean,
+    modifier: Modifier,
+) {
+    val textModifier = modifier.perfUi("conversation_preview", row.body.length)
+    val alignment = if (rtl) TextAlign.Right else TextAlign.Left
+    val preview = preparedPreview ?: remember(textCache, row.body) { textCache.preview(row.body) }
+    val annotated = if (baseUsesVazirmatn) null else smsPreviewText(preview, textCache)
+    if (annotated == null) {
+        Text(preview, textModifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    } else {
+        Text(annotated, textModifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1673,6 +1768,7 @@ internal fun MessageSearchField(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
     autoFocus: Boolean = false,
+    enabled: Boolean = true,
 ) {
     UnicodeTextField(
         value = query,
@@ -1681,6 +1777,7 @@ internal fun MessageSearchField(
         modifier = modifier.fillMaxWidth(),
         kind = InputKind.Search,
         autoFocus = autoFocus,
+        enabled = enabled,
         trailingIcon = if (onClose == null) null else {
             { SmsIconButton(R.drawable.ic_close, R.string.sms_close_search, onClose) }
         },

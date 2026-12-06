@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -79,15 +80,16 @@ internal fun UnicodeTextField(
 ) {
     val fieldModifier = if (autoFocus && enabled) {
         val focus = remember { FocusRequester() }
+        val focused = remember { mutableStateOf(false) }
         val window = LocalWindowInfo.current
         val keyboard = LocalSoftwareKeyboardController.current
         LaunchedEffect(focus, window) {
             snapshotFlow { window.isWindowFocused }.first { it }
             focus.requestFocus()
             withFrameNanos {}
-            keyboard?.show()
+            if (focused.value) keyboard?.show()
         }
-        modifier.focusRequester(focus)
+        modifier.focusRequester(focus).onFocusChanged { focused.value = it.isFocused }
     } else modifier
     var editing by (editingState ?: rememberUnicodeEditing(value))
     val current = if (value == editing.text) editing else

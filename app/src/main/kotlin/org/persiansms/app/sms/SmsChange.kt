@@ -70,19 +70,20 @@ internal fun Flow<SmsChange>.coalesceSmsChanges(intervalMillis: Long): Flow<SmsC
     }
 }
 
-internal suspend fun Flow<SmsChange>.drainSmsChanges(
+internal suspend fun <T : Any> Flow<T>.drainChanges(
     intervalMillis: Long,
-    consume: suspend (SmsChange) -> Unit,
+    merge: (T, T) -> T,
+    consume: suspend (T) -> Unit,
 ) = coroutineScope {
     val lock = Any()
     val ready = Channel<Unit>(Channel.CONFLATED)
-    var pending: SmsChange? = null
+    var pending: T? = null
     launch(start = CoroutineStart.UNDISPATCHED) {
         try {
             collect { change ->
                 synchronized(lock) {
                     if (pending == null) ready.trySend(Unit)
-                    pending = pending?.merge(change) ?: change
+                    pending = pending?.let { merge(it, change) } ?: change
                 }
             }
         } finally {

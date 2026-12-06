@@ -53,10 +53,13 @@ private data class SmsTextKey(
 )
 
 internal class SmsTextCache {
-    private val annotated = object : LruCache<SmsTextKey, AnnotatedString>(256 * 1024) {
-        override fun sizeOf(key: SmsTextKey, value: AnnotatedString): Int =
-            240 + 2 * key.body.length + 96 * ((key.arabicRuns?.size ?: value.spanStyles.size) +
-                key.numericLines.size + key.links.size) + key.links.sumOf { 2 * it.url.length }
+    private class CachedText(val text: AnnotatedString?)
+
+    private val annotated = object : LruCache<SmsTextKey, CachedText>(256 * 1024) {
+        override fun sizeOf(key: SmsTextKey, value: CachedText): Int =
+            if (value.text == null) 96 + 2 * key.body.length else
+                240 + 2 * key.body.length + 96 * ((key.arabicRuns?.size ?: value.text.spanStyles.size) +
+                    key.numericLines.size + key.links.size) + key.links.sumOf { 2 * it.url.length }
     }
     private val previews = object : LruCache<String, String>(192 * 1024) {
         override fun sizeOf(key: String, value: String): Int = 96 + 2 * (key.length + value.length)
@@ -72,7 +75,7 @@ internal class SmsTextCache {
     }
 
     fun annotatedPreview(body: String): AnnotatedString? =
-        annotated(SmsTextKey(body, arabicRuns = null)).takeIf { it.spanStyles.isNotEmpty() }
+        annotated(SmsTextKey(body, arabicRuns = null))
 
     fun messageText(row: SmsMessageRow, baseUsesVazirmatn: Boolean, linkColor: Color): AnnotatedString? {
         val format = row.bodyFormat ?: prepareSmsBody(row.body, withLinks = linkColor != Color.Unspecified)
@@ -83,16 +86,20 @@ internal class SmsTextCache {
         return annotated(SmsTextKey(row.body, arabic, format.numericLines, links, color))
     }
 
-    private fun annotated(key: SmsTextKey): AnnotatedString {
+    private fun annotated(key: SmsTextKey): AnnotatedString? {
         val cached = annotated[key]
         if (Perf.isEnabled()) Perf.event("text.cache", key.body.length, if (cached == null) "miss" else "hit")
-        return cached ?: perfOperation("text.prepare") {
-            buildAnnotatedString {
+        if (cached != null) return cached.text
+        return perfOperation("text.prepare") {
+            val arabic = key.arabicRuns
+            val first = if (arabic == null) persianMessageRun.find(key.body) else null
+            val text = if (arabic == null && first == null) null else buildAnnotatedString {
                 append(key.body)
-                val arabic = key.arabicRuns
                 if (arabic == null) {
-                    persianMessageRun.findAll(key.body).forEach {
-                        addStyle(persianMessageStyle, it.range.first, it.range.last + 1)
+                    var match = first
+                    while (match != null) {
+                        addStyle(persianMessageStyle, match.range.first, match.range.last + 1)
+                        match = match.next()
                     }
                 } else for (range in arabic) {
                     addStyle(persianMessageStyle, range.first, range.last + 1)
@@ -102,7 +109,9 @@ internal class SmsTextCache {
                     val styles = TextLinkStyles(style = SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline))
                     for (link in key.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
                 }
-            }.also { annotated.put(key, it) }
+            }
+            annotated.put(key, CachedText(text))
+            text
         }
     }
 }
