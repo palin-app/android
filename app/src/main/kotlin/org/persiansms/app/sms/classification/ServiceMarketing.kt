@@ -25,6 +25,15 @@ internal object ServiceMarketing {
         """نظرسنجی|(?:ثبت|درج|ارسال) (?:نظر|امتیاز|دیدگاه)|رضایت ?سنجی|ارزیابی (?:کیفیت|تجربه)|""" +
             """(?:اقامتگاه|سفر|سفارش|تجربه)(?:ت|تان|تون| شما)? چطور بود""",
     ), 3)
+    private val linkedFeedback = Cue(phrase(
+        """(?:از|در|از طریق) (?:این لینک|لینک زیر)|(?:در|با) (?:تکمیل|پر کردن) پرسشنامه|""" +
+            """(?:نظر|دیدگاه)(?:ت|تان|تون|اتون| شما)? (?:رو|را) (?:در میان|در ?میون|به اشتراک) (?:بگذار|بذار|بزار)(?:ید|ین)?""",
+    ), 2)
+    private val feedbackGoal = Cue(phrase(
+        """(?:ارایه|دریافت) (?:خدمت|خدمات|پشتیبانی) بهتر|(?:خدمت|خدمات) بهتر|""" +
+            """(?:بهبود|ارتقای) (?:کیفیت|خدمت|خدمات|تجربه خرید)|بهتر شدن (?:خدمت|خدمات|تجربه خرید)|""" +
+            """به (?:ما|خریداران دیگر|سایر خریداران) کمک کن(?:ید|ین)?|کمک به (?:بهبود|انتخاب بهتر)""",
+    ), 2)
     private val customerContext = Cue(phrase(
         """(?:کیفیت|بهبود|رضایت از) (?:خدمت|سرویس|رویداد)|مشتری (?:بعدی|دیگر)|رضایت (?:شما|مشتری)|""" +
             """تجربه (?:سفر|خرید|اقامت|سفارش)|(?:اقامتگاه|سفر|سفارش)(?:تان|تون| شما)|""" +
@@ -367,6 +376,7 @@ internal object ServiceMarketing {
         evidence.matches(business, outreach, details, WEB) ->
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(feedback, customerContext, feedbackRequest, PURCHASE) ||
+            evidence.matches(feedback, linkedFeedback, feedbackGoal, WEB) ||
             evidence.matches(opinionInvitation, surveyServiceContext, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.BRAND_OUTREACH)
         evidence.matches(promotedSupportService, supportFeatures, supportInvitation, WEB) ->

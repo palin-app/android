@@ -343,3 +343,7 @@ Linked campaign rules recognize colloquial viewing invitations with separate rel
 ## Built-in rule version 50
 
 Catalogs can match through several distinct coded titles followed by an explicit SMS activation instruction. Linked viewing and booking invitations use separate reward or availability cues. Public economic-awareness campaigns require an institutional or civic topic, an appeal, and a public reporting instruction. Authentication and confirmed account and service events retain priority.
+
+## Built-in rule version 51
+
+Catalog detection accepts titles with space-separated codes and can pair a recommendation heading with instructions to submit a code by SMS. Linked survey invitations combine a feedback request with a separate service-improvement goal. Retail recommendations can match colloquial browsing references and purchase invitations when the recommendation, history, and action are distinct.
