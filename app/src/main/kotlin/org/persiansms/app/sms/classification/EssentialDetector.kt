@@ -129,6 +129,9 @@ internal object EssentialDetector {
         if (message.hasDatedCallNotice && hasCompletedDatedCall(text)) return true
         if (completedNetworkSelection.containsMatchIn(text)) return true
         if ("بسته" !in text && "اینترنت" !in text && "دیتا" !in text && "سیم" !in text) return false
+        if (numberedSubscriber.containsMatchIn(text) &&
+            message.clauses.any { clause -> presentMobileTariff.findAll(clause).any { isActual(clause, it) } }
+        ) return true
         message.clauses.withIndex().any { (index, clause) ->
             mobileState.findAll(clause).any { isActual(clause, it) } ||
                 mobileGiftDelivery.findAll(clause).any { isActual(clause, it) } ||

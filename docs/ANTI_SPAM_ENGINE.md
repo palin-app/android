@@ -319,3 +319,7 @@ The explicit service recovery action also reviews confirmed financial receipts, 
 The rules recognize dated package expiry, completed package activation and gift delivery, reserved packages, charged ringtone renewals, and purchase receipts with banking and payment references. Confirmed billing fields, issued insurance records, dated exam access, booked orders, and recorded account expiry take priority over an appended offer.
 
 Service recovery uses the same recorded mobile and service evidence. The keyword list, contact exceptions, and manual decisions retain their existing precedence.
+
+## Built-in rule version 45
+
+A numbered subscriber notice that states the current internet tariff in the present tense retains service protection alongside a package or SIM conversion offer. General tariff descriptions and conditional offers still require the usual campaign evidence.
