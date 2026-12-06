@@ -2,6 +2,7 @@ package org.persiansms.app.sms
 
 import android.os.SystemClock
 import android.os.Trace
+import android.util.LruCache
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +100,7 @@ internal class ClassificationRepository(
 
     private suspend fun runScan(initial: SmsScan) {
         var scan = initial
+        val cache = ScanCache()
         var telemetry = ScanDiagnostics.forSession(null, initial.processed)
         try {
             val started = SystemClock.elapsedRealtime()
@@ -111,9 +113,9 @@ internal class ClassificationRepository(
                     provider.incomingScanPage(scan.lastId, scan.upperId, limit)
                 }
                 val page = ScanPage(scan.lastId, historyPageEnd(rows.lastOrNull()?.id, scan.upperId), limit, rows)
-                val batch = prepare(page, adaptiveSpam.scanSalt())
+                val batch = prepare(page, adaptiveSpam.scanSalt(), cache)
                 telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
-                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry)
+                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry, cache)
                 telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
                 if (scan.status == ScanStatus.RUNNING) yield()
             } while (scan.status == ScanStatus.RUNNING)
@@ -131,6 +133,17 @@ internal class ClassificationRepository(
 
     private data class ScanPage(val after: Long, val through: Long, val limit: Int, val rows: List<ScanSms>)
 
+    private data class ScanContacts(val revision: Long, val loadedAt: Long, val numbers: Set<String>)
+
+    private class ScanCache {
+        var salt: String? = null
+        var contacts: ScanContacts? = null
+        val decisions = object : LruCache<String, OfflineMessageClassifier.HistoryDecision>(SCAN_CACHE_BYTES) {
+            override fun sizeOf(key: String, value: OfflineMessageClassifier.HistoryDecision): Int =
+                512 + key.length * 2
+        }
+    }
+
     private data class PreparedPage(
         val page: ScanPage,
         val salt: String?,
@@ -143,7 +156,11 @@ internal class ClassificationRepository(
         val needsContacts = results.any { it.decision.archive || it.pattern != null }
     }
 
-    private suspend fun prepare(page: ScanPage, salt: String?, previous: PreparedPage? = null): PreparedPage {
+    private suspend fun prepare(page: ScanPage, salt: String?, cache: ScanCache, previous: PreparedPage? = null): PreparedPage {
+        if (cache.salt != salt) {
+            cache.decisions.evictAll()
+            cache.salt = salt
+        }
         val indices = HashMap<String, Int>(page.rows.size)
         val bodies = ArrayList<String>(page.rows.size)
         for (row in page.rows) {
@@ -152,19 +169,18 @@ internal class ClassificationRepository(
                 bodies.lastIndex
             }
         }
-        val computed = arrayOfNulls<OfflineMessageClassifier.HistoryDecision>(bodies.size)
-        var reused = 0
+        val computed = Array<OfflineMessageClassifier.HistoryDecision?>(bodies.size) { cache.decisions[bodies[it]] }
         if (previous != null && previous.salt == salt) {
             previous.results.forEach { (row, decision, pattern) ->
                 val index = indices[row.body]
                 if (index != null && computed[index] == null) {
                     computed[index] = OfflineMessageClassifier.HistoryDecision(decision, pattern)
-                    reused++
                 }
             }
         }
+        val missing = bodies.indices.filter { computed[it] == null }
         val next = AtomicInteger()
-        val workers = minOf(scanScheduler.workerCount(), (bodies.size - reused + 7) / 8)
+        val workers = minOf(scanScheduler.workerCount(), (missing.size + 7) / 8)
         val throttled = scanScheduler.throttled
         coroutineScope {
             repeat(workers) { worker ->
@@ -176,11 +192,8 @@ internal class ClassificationRepository(
                             while (!scanScheduler.hasIncoming) {
                                 ensureActive()
                                 if (worker >= scanScheduler.workerCount()) return@launch
-                                val index = next.getAndIncrement()
-                                if (index >= bodies.size) return@launch
-                                if (computed[index] == null) {
-                                    computed[index] = OfflineMessageClassifier.classifyHistory(bodies[index], salt)
-                                }
+                                val index = missing.getOrNull(next.getAndIncrement()) ?: return@launch
+                                computed[index] = OfflineMessageClassifier.classifyHistory(bodies[index], salt)
                             }
                         } finally {
                             Trace.endSection()
@@ -189,14 +202,15 @@ internal class ClassificationRepository(
                 }
             }
         }
+        for (index in missing) computed[index]?.let { cache.decisions.put(bodies[index], it) }
         val results = page.rows.mapNotNull { row ->
             computed[indices.getValue(row.body)]?.let { AdaptiveSpamRepository.HistoryResult(row, it.decision, it.pattern) }
         }
-        return PreparedPage(page, salt, results, page.rows.size - bodies.size + reused, workers, throttled || scanScheduler.throttled)
+        return PreparedPage(page, salt, results, page.rows.size - missing.size, workers, throttled || scanScheduler.throttled)
     }
 
     private suspend fun persistBatch(
-        scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long, telemetry: ScanDiagnostics?,
+        scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long, telemetry: ScanDiagnostics?, cache: ScanCache,
     ): SmsScan {
         var batch = initial
         var waitedForIncoming = false
@@ -205,7 +219,7 @@ internal class ClassificationRepository(
             scanScheduler.yieldToIncoming()
             val page = batch.page
             val contactRevision = contacts.revision.value
-            val saved = if (batch.needsContacts && access.canReadContacts()) contacts.savedNumbers() else null
+            val saved = if (batch.needsContacts) scanContacts(cache, contactRevision) else null
             val updated = classificationLock.withLock {
                 if (scanScheduler.hasIncoming) {
                     if (telemetry != null) waitedForIncoming = true
@@ -262,8 +276,22 @@ internal class ClassificationRepository(
             } ?: continue
             val (rows, salt) = updated
             val through = if (rows.size == page.limit) rows.last().id else page.through
-            batch = prepare(page.copy(through = through, rows = rows), salt, previous = batch)
+            batch = prepare(page.copy(through = through, rows = rows), salt, cache, previous = batch)
         }
+    }
+
+    private suspend fun scanContacts(cache: ScanCache, revision: Long): Set<String>? {
+        if (!access.canReadContacts()) {
+            cache.contacts = null
+            return null
+        }
+        val now = SystemClock.elapsedRealtime()
+        cache.contacts?.takeIf { it.revision == revision && now - it.loadedAt < CONTACT_SNAPSHOT_MILLIS }?.let {
+            return it.numbers
+        }
+        val numbers = contacts.savedNumbers()
+        cache.contacts = numbers?.let { ScanContacts(revision, now, it) }
+        return numbers
     }
 
     suspend fun restoreTransactionNotices(): Int = withContext(maintenance) {
@@ -376,6 +404,8 @@ internal class ClassificationRepository(
     private companion object {
         const val VERSION = OfflineMessageClassifier.VERSION
         const val SCAN_BATCH = 128
+        const val SCAN_CACHE_BYTES = 768 * 1024
+        const val CONTACT_SNAPSHOT_MILLIS = 2_000L
         const val PROGRESS_INTERVAL_MILLIS = 150L
         val resumable = setOf(ScanStatus.RUNNING, ScanStatus.PAUSED, ScanStatus.FAILED)
     }
