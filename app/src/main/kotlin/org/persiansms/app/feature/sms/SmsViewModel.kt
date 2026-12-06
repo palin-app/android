@@ -681,7 +681,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun openConversation(action: SmsAction) {
+    private fun openConversation(action: SmsAction.OpenThread) {
         show(
             SmsRoute.Thread(
                 action.row.threadId, action.row.address, action.row.key.takeIf { action.fromSearch }, action.spam,
@@ -692,7 +692,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         )
     }
 
-    private fun openDailyConversation(action: SmsAction) {
+    private fun openDailyConversation(action: SmsAction.OpenThread) {
         val generation = state.value.readAccessGeneration
         viewModelScope.launch {
             val row = try {
