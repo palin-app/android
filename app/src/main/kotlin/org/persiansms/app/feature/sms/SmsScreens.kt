@@ -1150,7 +1150,6 @@ private fun InboxToolbar(
                             modifier = Modifier.onFocusChanged { searchFocused.value = it.isFocused }
                                 .focusProperties { canFocus = active?.value != false },
                             autoFocus = enabled && focusSearch,
-                            enabled = enabled,
                         )
                         InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
                     }
