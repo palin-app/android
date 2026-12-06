@@ -169,7 +169,7 @@ private object UnsubscribeRules {
             """(?:\n *)?$LINK[ \t.!،؛\-]{0,8}(?=\s*\z)""",
     )
     private val eleven = ClassificationRules.phrase(
-        """(?:برای )?$CANCEL$GAP(?:(?:$SEND|عدد)$GAP)?11(?: +را (?:ارسال کنید|بفرستید))?(?: +به *[:=]? *[0-9]{3,18})?|""" +
+        """(?:برای )?$CANCEL$GAP(?:(?:$SEND|عدد)$GAP)?11(?: +را (?:ارسال کنید|بفرستید))?(?: *به *[:=]? *[0-9]{3,18})?|""" +
             """11$GAP""" + """لغو|(?:ارسال عدد|ارسال|عدد)$GAP(?:11)(?: +را (?:ارسال کنید|بفرستید))?(?: +برای (?:لغو|انصراف))?|""" +
             """(?:unsubscribe|opt[ -]?out|stop)(?: code)?$GAP(?:by (?:sending|texting) )?11|""" +
             """(?:send|text|reply(?: with)?) +11 +to +(?:unsubscribe|opt[ -]?out|stop)""",

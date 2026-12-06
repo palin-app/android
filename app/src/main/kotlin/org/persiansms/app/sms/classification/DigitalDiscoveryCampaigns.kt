@@ -170,7 +170,7 @@ internal object DigitalDiscoveryCampaigns {
     private const val MEETING = """(?:کلاس|جلسه|جلسات)(?: ?ها)?(?:ت|تون|تان)?"""
     private val collaborationTool = Cue(phrase(
         """$MEETING (?:و $MEETING )?(?:رو |را )?انلاین|""" +
-            """تالار گفت ?و ?گو(?:ی)?|صحن مجازی|(?:بازی|مزرعه)(?: مورد علاقه(?: ?ت|تان)?)?""",
+            """تالار گفت(?: ?و)? ?گو(?:ی)?|صحن مجازی|(?:بازی|مزرعه)(?: مورد علاقه(?: ?ت|تان)?)?""",
     ), 4)
     private val launchAction = Cue(phrase(
         """از امروز|برگزار کنید|به شبکه اجتماعی|(?:امد|رسید)(?= *[\n$LINK])|شبکه اجتماعی|""" +

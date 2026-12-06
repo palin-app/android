@@ -256,6 +256,10 @@ The shared campaign matcher also covers priced subscriptions with a purchase-and
 
 ## Built-in rule version 33
 
-Compact coupons, amount and price tables, seasonal sales, and financing offers combine separate signs of an offer, its terms, and a way to act. Contextual rules also cover recruitment, local services, courses, entertainment, operator plans, investment offers, and broad institutional outreach. The matching copy handles joined quantities and service terms and recognizes bounded contact routes where the advertised service uses a phone number.
+Compact coupons, amount and price tables, seasonal sales, and financing offers combine separate signs of an offer, its terms, and a way to act. Contextual rules also cover recruitment, local services, courses, entertainment, operator plans, investment offers, and broad institutional outreach. The matcher recognizes bounded contact routes where the advertised service uses a phone number.
 
 Confirmed credits, receipts, dated service events, urgent alerts, and individual decisions retain priority. A wallet balance line alone does not establish a transaction when the wording identifies a loyalty gift with a separate purchase-credit expiry and redemption link. History review and adaptive filtering use the existing safeguards.
+
+## Built-in rule version 34
+
+The matcher recognizes joined opt-out instructions and alternate spellings of discussion-room launches. The version advances so devices that already reviewed their history with version 33 reconsider those messages.
