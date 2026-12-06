@@ -263,6 +263,13 @@ internal object FinancialCampaigns {
     private val insuranceIncentive = Cue(phrase(
         """بدون (?:سود|بهره|پیش ?پرداخت)|قسطی|با تخفیف|فرصت محدود(?: برای تمدید)?|شرایط ویژه(?: تمدید)?""",
     ), 2)
+    private val insuranceDiscount = Cue(phrase(
+        """(?:تخفیف|هدیه) (?:ویژه|اختصاصی)|[0-9]{1,3} *درصد تخفیف|$CASH تخفیف|کد تخفیف""",
+    ), 2)
+    private val insuranceLead = Cue(phrase(
+        """(?:برای|لینک) (?:خرید|تمدید|استعلام قیمت)|(?:خرید|تمدید) کنید|دریافت (?:مشاوره|استعلام) رایگان|""" +
+            """(?:امکان|قابلیت) (?:خرید|تمدید) انلاین|(?:استعلام|خرید) *(?=[:：]|$LINK)""",
+    ), 2)
     private val loyaltyGift = Cue(phrase(
         """به پاس (?:همراهی|وفاداری)|(?:هدیه|پاداش) (?:همراهی|وفاداری|باشگاه مشتری)|به عنوان هدیه""",
     ), 3)
@@ -322,6 +329,7 @@ internal object FinancialCampaigns {
         evidence.matches(paymentCategory, automaticPayment, paymentAdvantage, WEB) ||
             evidence.matches(paymentCategory, financedPayment, paymentAdvantage, WEB) ||
             evidence.matches(vehiclePolicy, insuranceRenewal, insuranceIncentive, WEB) ||
+            evidence.matches(retailInsurance, insuranceLead, insuranceDiscount, WEB) ||
             evidence.matches(metalInstallments, purchaseAvailability, route = WEB) ||
             evidence.matches(lendingLaunch, statedLoan, lendingOnline, WEB) ||
             message.hasUnsubscribe && evidence.matches(pledgedLoan, quickLoanPitch, route = CONTACT) ->

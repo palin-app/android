@@ -151,6 +151,13 @@ internal object AcquisitionCampaigns {
         """پیش ?بینی(?:ت|تان|تون)? (?:را|رو) (?:ثبت|عوض|تغییر) ک(?:نید|نی)|""" +
             """(?:ثبت|تغییر) پیش ?بینی|در (?:مسابقه|رقابت|لیگ پیش ?بینی) شرکت کنید|شرکت در لیگ پیش ?بینی""",
     ), 4)
+    private val sportsPrediction = Cue(phrase(
+        """پیش ?بینی(?: نتیجه)? (?:بازی|دیدار|مسابقه|فوتبال)|پیش ?بینی (?:لیگ|نتیجه لیگ)""",
+    ), 4)
+    private val predictionPrize = Cue(phrase(
+        """(?:امتیاز|سکه) جمع کنید|شرکت در قرعهکشی|جایزه ببرید|برنده شوید|(?:جایزه|جوایز) (?:نقدی|ارزنده)|""" +
+            """قرعهکشی (?:بین|میان) شرکت کنندگان""",
+    ), 3)
     private val contestPayoff = Cue(phrase(
         """(?:لیگ|مسابقه) پیش ?بینی|جایزه (?:لیگ|مسابقه)|(?:هر روز|هر هفته) (?:یک|[0-9]{1,6}) .{0,24} """ +
             """(?:برنده|جایزه|بدون قرعهکشی)|(?:برنده|جایزه) [0-9]{1,7} *نفر|[0-9]{1,4} *شانس بیشتر""",
@@ -201,6 +208,7 @@ internal object AcquisitionCampaigns {
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ||
             evidence.matches(contestEntry, contestPayoff, route = WEB) ||
+            evidence.matches(sportsPrediction, predictionPrize, route = WEB) ||
             evidence.matches(challengeEntry, rewardUnits, route = PURCHASE) ||
             evidence.matches(minimumPurchase, prizeOpportunity, route = WEB) ||
             evidence.matches(ringbackPrizeEntry, prizeParticipation, merchandiseDraw) ->

@@ -37,6 +37,27 @@ internal object ServiceMarketing {
             """ممنون می ?شیم|اختصاص زمان|شرکت (?:کنید|فرمایید|نمایید|نموده)|با شرکت در|""" +
             """ثبت (?:امتیاز|نظر) *(?=[:：]|${LINK})""",
     ), 2)
+    private val opinionInvitation = Cue(phrase(
+        """ما را از (?:نظر(?:ات)?|دیدگاه(?: ?ها)?|پیشنهاد(?:ها)?)(?: ارزشمند)?(?:تان|تون| خود| شما)?|""" +
+            """نظر(?:ات)?(?: ارزشمند)?(?:تان|تون| خود| شما)? (?:را|رو) (?:به اشتراک بگذارید|ثبت کنید|بنویسید|ارسال کنید)|""" +
+            """(?:شرکت|مشارکت) در نظرسنجی|به (?:پرسشنامه|سوالات نظرسنجی) پاسخ دهید|(?:تکمیل|لینک) پرسشنامه""",
+    ), 4)
+    private val surveyServiceContext = Cue(phrase(
+        """تجربه استفاده از|کیفیت (?:ارایه )?(?:خدمت|سرویس|محصول|پشتیبانی)|""" +
+            """بهبود (?:کیفیت|خدمت|پشتیبانی)|رضایت (?:شما|مشتری)|تجربه (?:خرید|کاربری|سفارش)|""" +
+            """(?:ممنون|سپاسگزار) از همراهی|چند (?:ثانیه|دقیقه) از وقت|نظر ارزشمند|ثبت (?:امتیاز|دیدگاه)""",
+    ), 3)
+    private val supportChannel = Cue(phrase(
+        """پشتیبانی (?:انلاین|هوشمند|کالا|مشتریان)|مرکز (?:پاسخگویی|پشتیبانی)|(?:سرویس|کانال) (?:جدید )?پشتیبانی""",
+    ), 3)
+    private val supportFeatures = Cue(phrase(
+        """(?:پاسخ|پاسخگویی|پاسخ ?گویی) به (?:پرسش|سوال|درخواست)|ثبت (?:سوال|پرسش|درخواست) انلاین|""" +
+            """پشتیبانی (?:سریع تر|شبانه ?روزی|[0-9]{1,2} *ساعته)""",
+    ), 2)
+    private val supportInvitation = Cue(phrase(
+        """برای استفاده از (?:این )?(?:سرویس|سامانه|امکانات)|(?:از طریق|روی) لینک (?:زیر )?(?:وارد شوید|کلیک کنید)|""" +
+            """استفاده از (?:این )?(?:سرویس|سامانه) از طریق|سرویس جدید را امتحان کنید""",
+    ), 2)
     private val grocery = Cue(phrase(
         """میوه(?: های)? (?:تابستونی|تابستانی|تازه)|(?:میوه و )?سبزیجات دست ?چین|(?:غذا|منوی) جدید|""" +
             """گوشت و اجیل|محصول پروتیینی|فروشگاه زنجیره ?ای|هایپرمارکت|سوپرمارکت|رستوران|کترینگ|""" +
@@ -335,8 +356,11 @@ internal object ServiceMarketing {
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(business, outreach, details, WEB) ->
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
-        evidence.matches(feedback, customerContext, feedbackRequest, PURCHASE) ->
+        evidence.matches(feedback, customerContext, feedbackRequest, PURCHASE) ||
+            evidence.matches(opinionInvitation, surveyServiceContext, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.BRAND_OUTREACH)
+        evidence.matches(supportChannel, supportFeatures, supportInvitation, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.LINKED_OFFER)
         evidence.matches(grocery, foodPitch, order) ->
             ContextualPromotions.Match(ClassificationReason.DELIVERY_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(travel, availability, bookingAction, WEB) ->

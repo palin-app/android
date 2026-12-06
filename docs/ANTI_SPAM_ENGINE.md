@@ -323,3 +323,7 @@ Service recovery uses the same recorded mobile and service evidence. The keyword
 ## Built-in rule version 45
 
 A numbered subscriber notice that states the current internet tariff in the present tense retains service protection alongside a package or SIM conversion offer. General tariff descriptions and conditional offers still require the usual campaign evidence.
+
+## Built-in rule version 46
+
+The rules recognize app redesign campaigns, linked customer surveys, purchase digests, alternative sales channels, prepaid deals, automated investment offers, open enrollment, entertainment releases, sports prediction prizes, and public awareness broadcasts. Each added pattern combines independent evidence of the subject and the offer or participation. Authentication and recorded account, payment, and service events keep priority over contextual campaign rules.

@@ -114,6 +114,21 @@ internal object StorefrontCampaigns {
     private val selectionView = Cue(phrase(
         """(?:ببینید|مشاهده کنید)|(?:لینک|برای) مشاهده|(?:مشاهده|دیدن) *(?:[:：][ \n]{0,8})?(?=$LINK)""",
     ), 3)
+    private val purchaseDigest = Cue(phrase(
+        """پیشنهاد(?: ?های)? (?:خرید|فروش|تخفیف)|(?:پیشنهاد|محصول|کالا)(?: ?های)? (?:جدید|تازه|منتخب)(?: برای شما)?|""" +
+            """تخفیف(?: ?های)? (?:اختصاصی|منتخب|مخصوص شما)""",
+    ), 4)
+    private val digestInvitation = Cue(phrase(
+        """چک (?:کنید|کنین)|(?:همه|تمام) (?:مدل|کالا|پیشنهاد)|(?:لینک|برای) مشاهده|""" +
+            """مشاهده *(?=[:：]|$LINK)|اکنون (?:ببینید|بخرید)|به ویترین سر بزنید""",
+    ), 3)
+    private val orderChannels = Cue(phrase(
+        """سفارش تلفنی|(?:سفارش|خرید) از طریق تماس|تماس بگیرید و|(?:تلفن|تماس) *(?=[:：])""",
+    ), 4)
+    private val onlineOrder = Cue(phrase(
+        """(?:انلاین|به صورت انلاین) سفارش (?:بدهید|دهید|کنید)|(?:از|در) سایت [^.!؟؛;\n]{0,40} سفارش (?:بدهید|دهید|کنید)|""" +
+            """ثبت (?:انلاین )?سفارش *(?=[:：]|$LINK)""",
+    ), 3)
     private val availableReward = Cue(phrase(
         """(?:هدیه(?: ی)?|پاداش|اعتبار خرید)(?: شما| اختصاصی)? (?:اماده(?: ?ست| است)?|منتظر(?:ته|تونه| شماست)?)|""" +
             """$VALUE (?:هدیه|اعتبار خرید|پاداش) (?:برای |ویژه )?(?:شما|تو)|""" +
@@ -226,7 +241,9 @@ internal object StorefrontCampaigns {
         evidence.matches(availableReward, rewardRedemption, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(curated, shop, shoppingPressure, WEB) ||
-            evidence.matches(curated, selectionView, shoppingPressure, WEB) ->
+            evidence.matches(curated, selectionView, shoppingPressure, WEB) ||
+            evidence.matches(purchaseDigest, digestInvitation, route = WEB) ||
+            evidence.matches(orderChannels, onlineOrder, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(opening, localOutlet, openingOffer) ||
             evidence.matches(opening, openingOffer, RetailVocabulary.venue) ||

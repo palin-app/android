@@ -87,6 +87,18 @@ internal object TradingOutreach {
         """(?:اپلیکیشن|سکو|صندوق) [«"]?[\p{L}]{2,20}|تا تکمیل ظرفیت|شروع سرمایه گذاری|ثبتنام سرمایه گذاری|""" +
             """پروژه جدید|مبلغ هدف|ظرفیت سرمایه گذاری""",
     ), 2)
+    private val autoInvestment = Cue(phrase(
+        """سرمایه گذاری (?:خودکار|اتوماتیک)|خرید (?:خودکار|دوره ?ای) صندوق|""" +
+            """(?:سود|موجودی) (?:به صورت )?(?:خودکار|ماهانه) (?:سرمایه گذاری|وارد صندوق)""",
+    ), 3)
+    private val investmentSignup = Cue(phrase(
+        """(?:برای|لینک) (?:فعالسازی|مشاوره|ورود به صندوق)|فعالسازی *(?=[:：]|${ClassificationText.LINK})|""" +
+            """مشاوره رایگان|طرح را فعال کنید|(?:ثبتنام|شروع) سرمایه گذاری""",
+    ), 3)
+    private val fundBenefit = Cue(phrase(
+        """(?:اولین|جدیدترین) صندوق|بدون ریسک|ریسک پایین|بازدهی (?:مورد انتظار|دوره ?ای)|""" +
+            """(?:سود|بازدهی) [0-9]{1,3}(?:[.٫][0-9]{1,2})? درصد|نقدشوندگی (?:بالا|فوری)""",
+    ), 3)
     private val completedCredit = phrase(
         """(?:به $DESTINATION$GAP $COMPLETED)|(?:$COMPLETED به $DESTINATION)""",
     )
@@ -201,6 +213,8 @@ internal object TradingOutreach {
             evidence.matches(marketReturn, marketRank, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(investment, yield, route = WEB) || evidence.matches(investment, yield, invite) ||
+            evidence.matches(investment, autoInvestment, investmentSignup, WEB) ||
+            evidence.matches(investment, fundBenefit, route = WEB) ||
             evidence.matches(investment, invite, route = WEB) || evidence.matches(yield, invite, invitationContext, WEB) ||
             evidence.matches(projectTerms, investment, projectParticipation) ->
             ContextualPromotions.Match(ClassificationReason.INVESTMENT_OFFER, ClassificationReason.COMMERCIAL_TERMS)

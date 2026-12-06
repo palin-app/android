@@ -111,12 +111,16 @@ internal object InstitutionalCampaigns {
     ), 3)
     private val publicImplementation = Cue(phrase(
         """هوشمند ?سازی|هوشمند|تامین برخط|به صورت برخط|وضعیت برخط|هوش مصنوعی|""" +
-            """اجرای (?:این |طرح )?قانون|اجرای طرح ملی|با (?:استفاده|بهره ?گیری) از ظرفیت""",
+            """اجرای (?:این |طرح )?قانون|اجرای طرح ملی|با (?:استفاده|بهره ?گیری) از ظرفیت|""" +
+            """توسعه (?:سامانه|سرویس|زیرساخت)|اموزش (?:همگانی|عمومی)|رسیدگی (?:غیرحضوری|الکترونیکی)|""" +
+            """دادرسی (?:الکترونیکی|برخط)|اطلاع رسانی (?:عمومی|همگانی)""",
     ), 2)
     private val publicBenefit = Cue(phrase(
         """ارتقای شفافیت|تقویت اعتماد عمومی|کاهش (?:نیاز به )?مراجعات|تسهیل (?:فرایند(?:های)? قضایی|دادرسی|دسترسی)|""" +
             """تسریع در فرایند ازادی|حذف مداخلات سلیقه ?ای|معیارهای عادلانه|شفافیت مالکیت|صیانت از حقوق|""" +
-            """افزایش امنیت معاملات|دسترسی (?:اسان|سریع) ?تر مردم|کاهش زمینه(?: های)? (?:جعل|کلاهبرداری)""",
+            """افزایش امنیت معاملات|دسترسی (?:اسان|سریع) ?تر مردم|کاهش زمینه(?: های)? (?:جعل|کلاهبرداری)|""" +
+            """افزایش (?:اگاهی|شفافیت|دقت)|کاهش (?:هزینه|اختلاف|خطا)|ارتقای (?:کیفیت|سرعت)|""" +
+            """پیشگیری از (?:بروز|وقوع) (?:اختلاف|جرم|تخلف)""",
     ), 2)
     private val publicPortal = Cue(phrase(
         """سامانه (?:رسمی|ملی) (?:کالا ?برگ|یارانه|خدمت(?: دولتی)?|پیگیری درخواست)|درگاه یکپارچه خدمت""",
@@ -201,11 +205,21 @@ internal object InstitutionalCampaigns {
         """مشارکت (?:کنید|نمایید|فرمایید)|(?:به|برای) (?:بخش|صفحه|کانال) (?:باشگاه|طرح|پویش)|""" +
             """مراجعه (?:کنید|نمایید|فرمایید|به)|برای (?:ثبتنام|مشارکت|اهدا)|ارسال (?:کد|عدد) *[0-9]{1,5}""",
     ), 2)
+    private val awarenessTopic = Cue(phrase(
+        """(?:نکات|توصیه) (?:حقوقی|پیشگیرانه|عمومی)|(?:اطلاع|اگاهی) از (?:قانون|حقوق شهروندی|حقوق مصرف کننده)|""" +
+            """اموزش (?:حقوقی|همگانی)|مصرف (?:بهینه|مسوولانه)|(?:طرح|پویش) صرفه ?جویی""",
+    ), 3)
+    private val awarenessMaterial = Cue(phrase(
+        """(?:دنبال|مشاهده) کنید|دریافت (?:راهنما|محتوای اموزشی)|(?:کانال|بستر) (?:اطلاع رسانی|اموزشی)|""" +
+            """راهنمای (?:مردمی|عمومی|شهروندان)|توصیه به (?:همشهریان|شهروندان|مصرف کنندگان)""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
             evidence.matches(generalAdvice, publicSafetyTopic, advisorySignoff) ||
             evidence.matches(publicImplementation, judiciarySubject, publicBenefit) ||
+            evidence.matches(awarenessTopic, awarenessMaterial, advisorySignoff) ||
+            evidence.matches(awarenessTopic, awarenessMaterial, organization, WEB) ||
             evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
         !personalRecipient.containsMatchIn(evidence.text) && evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||

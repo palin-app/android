@@ -176,6 +176,19 @@ internal object OperatorCampaigns {
             """(?:فعالسازی|دریافت) *(?=[:：\n]|$LINK)|""" +
             """(?:ارسال|بفرستید) (?:عدد|کد) *[0-9]{1,5}|کد دستوری(?= *[:：]?\s*$USSD)""",
     ), 3)
+    private val prepaidService = Cue(phrase(
+        """(?:اینترنت|مکالمه) (?:نامحدود|هدیه|اختصاصی|ویژه|به صرفه)|اعتبار (?:مکالمه|تماس)|""" +
+            """(?:بسته|سرویس) (?:اینترنتی|ویژه سفر|رومینگ|تمدید اینترنت)|شارژ (?:هدیه|رایگان)""",
+    ), 3)
+    private val prepaidIncentive = Cue(phrase(
+        """(?:با|به ازای) (?:هر |اولین )?(?:پرداخت|خرید|شارژ) $VALUE|(?:فقط|تنها) $VALUE|""" +
+            """$VALUE (?:بیشتر|هدیه|تخفیف)|(?:در|با) هزینه کمتر|بسته (?:ارزان|پیشنهادی)|""" +
+            """(?:بسته|اینترنت|مکالمه) (?:با|همراه) تخفیف|[0-9]{1,3} *درصد (?:ارزان تر|تخفیف)""",
+    ), 2)
+    private val prepaidEnrollment = Cue(phrase(
+        """(?:در|از طریق|با) کد(?: دستوری)?|(?:برای|لینک) (?:فعالسازی|خرید بسته|خرید شارژ)|""" +
+            """(?:پرداخت و )?فعالسازی *(?=[:：]|$LINK)|(?:اینترنت|اعتبار|شارژ) (?:هدیه )?بگیرید""",
+    ), 2)
     private val incrementalMinutes = Cue(phrase("""(?:با|به ازای) هر [0-9]{1,3} *دقیقه (?:مکالمه|تماس)"""), 4)
     private val extraMinutes = Cue(phrase(
         """[0-9]{1,3} *دقیقه بعدی(?:[^.!؟؛;\n]{0,32})? مهمان|دقیقه (?:اضافه|بیشتر) (?:هدیه|رایگان)""",
@@ -249,7 +262,8 @@ internal object OperatorCampaigns {
             evidence.matches(phoneTopUp, callForTopUp, shortPhoneRoute) ||
             evidence.matches(networkCoverage, deviceUpgrade) ||
             evidence.matches(planPrice, publishedPlan, planEnrollment, PURCHASE) ||
-            evidence.matches(freeBundle, freeBundleEnrollment, route = PURCHASE)
+            evidence.matches(freeBundle, freeBundleEnrollment, route = PURCHASE) ||
+            evidence.matches(prepaidService, prepaidIncentive, prepaidEnrollment, PURCHASE)
         ) return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         if (message.hasUnsubscribe && evidence.matches(premiumNumber, numberListing, route = WEB)) {
             return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.LINKED_OFFER)
