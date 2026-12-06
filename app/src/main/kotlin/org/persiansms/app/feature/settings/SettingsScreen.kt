@@ -62,7 +62,6 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
     Access(R.string.sms_access_title, R.drawable.ic_lock),
     About(R.string.about_title, R.drawable.ic_settings),
     Diagnostics(R.string.diagnostics_title, R.drawable.ic_flag),
-    Performance(R.string.perf_title, R.drawable.ic_flag),
 }
 
 @Composable

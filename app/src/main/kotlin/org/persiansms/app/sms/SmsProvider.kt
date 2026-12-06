@@ -1,7 +1,5 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.diagnostics.performance.perfAsync
-
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
@@ -354,7 +352,7 @@ internal class SmsProvider(context: Context) {
         uri: Uri = Sms.CONTENT_URI,
         ordered: (List<T>) -> Boolean = { true },
         read: (Cursor) -> T,
-    ): List<T> = perfAsync("telephony.query_window", { it.size }) { readWindow(columns, selection, arguments, order, limit, uri, ordered, read) }
+    ): List<T> = readWindow(columns, selection, arguments, order, limit, uri, ordered, read)
 
     private suspend fun <T> readWindow(
         columns: Array<String>, selection: String?, arguments: List<String>, order: String,

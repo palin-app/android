@@ -17,8 +17,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.MaterialTheme
 import org.persiansms.app.design.vazirmatn
-import org.persiansms.app.diagnostics.performance.Perf
-import org.persiansms.app.diagnostics.performance.perfOperation
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.SmsWebLink
 import org.persiansms.app.sms.prepareSmsBody
@@ -68,10 +66,7 @@ internal class SmsTextCache {
     fun preview(body: String): String {
         val source = body.take(1024)
         val cached = previews[source]
-        if (Perf.isEnabled()) Perf.event("preview.cache", source.length, if (cached == null) "miss" else "hit")
-        return cached ?: perfOperation("preview.normalize") {
-            normalizeSmsPreview(source).also { previews.put(source, it) }
-        }
+        return cached ?: normalizeSmsPreview(source).also { previews.put(source, it) }
     }
 
     fun annotatedPreview(body: String): AnnotatedString? =
@@ -88,31 +83,28 @@ internal class SmsTextCache {
 
     private fun annotated(key: SmsTextKey): AnnotatedString? {
         val cached = annotated[key]
-        if (Perf.isEnabled()) Perf.event("text.cache", key.body.length, if (cached == null) "miss" else "hit")
         if (cached != null) return cached.text
-        return perfOperation("text.prepare") {
-            val arabic = key.arabicRuns
-            val first = if (arabic == null) persianMessageRun.find(key.body) else null
-            val text = if (arabic == null && first == null) null else buildAnnotatedString {
-                append(key.body)
-                if (arabic == null) {
-                    var match = first
-                    while (match != null) {
-                        addStyle(persianMessageStyle, match.range.first, match.range.last + 1)
-                        match = match.next()
-                    }
-                } else for (range in arabic) {
-                    addStyle(persianMessageStyle, range.first, range.last + 1)
+        val arabic = key.arabicRuns
+        val first = if (arabic == null) persianMessageRun.find(key.body) else null
+        val text = if (arabic == null && first == null) null else buildAnnotatedString {
+            append(key.body)
+            if (arabic == null) {
+                var match = first
+                while (match != null) {
+                    addStyle(persianMessageStyle, match.range.first, match.range.last + 1)
+                    match = match.next()
                 }
-                key.numericLines.forEach { addStyle(numericLineStyle, it.first, it.last + 1) }
-                if (key.links.isNotEmpty()) {
-                    val styles = TextLinkStyles(style = SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline))
-                    for (link in key.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
-                }
+            } else for (range in arabic) {
+                addStyle(persianMessageStyle, range.first, range.last + 1)
             }
-            annotated.put(key, CachedText(text))
-            text
+            key.numericLines.forEach { addStyle(numericLineStyle, it.first, it.last + 1) }
+            if (key.links.isNotEmpty()) {
+                val styles = TextLinkStyles(style = SpanStyle(color = key.linkColor, textDecoration = TextDecoration.Underline))
+                for (link in key.links) addLink(LinkAnnotation.Url(link.url, styles), link.start, link.end)
+            }
         }
+        annotated.put(key, CachedText(text))
+        return text
     }
 }
 

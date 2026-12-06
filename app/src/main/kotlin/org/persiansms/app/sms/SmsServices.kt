@@ -64,7 +64,6 @@ import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SpamSender
 import org.persiansms.app.data.sms.seekPages
-import org.persiansms.app.diagnostics.performance.Perf
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
@@ -396,7 +395,7 @@ internal class SmsServices private constructor(context: Context) {
         limit: Int,
         threads: Collection<Long> = emptyList(),
         excluded: Collection<Long> = emptyList(),
-    ): Pair<List<SmsMessageRow>, List<SmsMessageRow>> = classificationLock.withTimedRoutingLock {
+    ): Pair<List<SmsMessageRow>, List<SmsMessageRow>> = classificationLock.withLock {
         val rows = provider.messageWindow(
             cursor, newer, inclusive, limit, threadIds = threads, excludedThreads = excluded, incomingDates = day.start..<day.end,
         )
@@ -405,11 +404,11 @@ internal class SmsServices private constructor(context: Context) {
     }
 
     suspend fun dailyConversationRepresentative(row: SmsMessageRow, spam: Boolean, day: InboxDay): SmsMessageRow? =
-        classificationLock.withTimedRoutingLock {
-            if (!access.snapshot().read || inboxDays.value != day || row.date !in day.start..<day.end) return@withTimedRoutingLock null
-            val latest = provider.messagesByIds(listOf(row.id))[row.id] ?: return@withTimedRoutingLock null
+        classificationLock.withLock {
+            if (!access.snapshot().read || inboxDays.value != day || row.date !in day.start..<day.end) return@withLock null
+            val latest = provider.messagesByIds(listOf(row.id))[row.id] ?: return@withLock null
             if (latest.threadId != row.threadId || latest.date != row.date || latest.delivery != SmsDelivery.Received) {
-                return@withTimedRoutingLock null
+                return@withLock null
             }
             val archived = dailyArchivedIds(listOf(ArchivedPosition(latest.id, latest.date))).isNotEmpty()
             latest.takeIf { archived == spam }
@@ -493,7 +492,7 @@ internal class SmsServices private constructor(context: Context) {
             .filter { it.smsDate == null || it.smsDate == dates[it.smsId] }.mapTo(HashSet(), ArchivedMessage::smsId)
     }
 
-    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withTimedRoutingLock {
+    suspend fun threadReplyContext(threadId: Long): SmsReplyContext? = classificationLock.withLock {
         provider.threadReplyContext(threadId, metadata::archivedIds)
     }
 
@@ -613,7 +612,7 @@ internal class SmsServices private constructor(context: Context) {
             val read = LinkedHashSet<SmsKey>()
             val unavailable = LinkedHashSet<SmsKey>()
             for (batch in keys.chunked(100)) {
-                classificationLock.withTimedRoutingLock {
+                classificationLock.withLock {
                     access.requireSmsWrite()
                     val states = provider.readStates(threadId, batch)
                     val archived = metadata.archivedIds(batch.map(SmsKey::id)).toHashSet()
@@ -630,7 +629,7 @@ internal class SmsServices private constructor(context: Context) {
                             else -> true
                         }
                     }
-                    if (unread.isEmpty()) return@withTimedRoutingLock
+                    if (unread.isEmpty()) return@withLock
                     val writes = provider.markReadIdentities(unread.map { UnreadSms(it.id, threadId, it.date) })
                     mutations.add(writes, unread.map(SmsKey::id), listOf(threadId))
                     if (writes == unread.size) {
@@ -654,7 +653,7 @@ internal class SmsServices private constructor(context: Context) {
             val read = LinkedHashSet<SmsKey>()
             val unavailable = LinkedHashSet<SmsKey>()
             for (batch in tracked.chunked(100)) {
-                classificationLock.withTimedRoutingLock {
+                classificationLock.withLock {
                     access.requireSmsWrite()
                     val states = provider.readStates(threadId, batch)
                     val archived = metadata.archivedIds(batch.map(SmsKey::id)).toHashSet()
@@ -675,7 +674,7 @@ internal class SmsServices private constructor(context: Context) {
             var unreadRemaining = false
             while (after < through) {
                 currentCoroutineContext().ensureActive()
-                val rows = classificationLock.withTimedRoutingLock {
+                val rows = classificationLock.withLock {
                     access.requireSmsWrite()
                     val batch = provider.unreadWindow(
                         null, null, after, 100, through, includeOutgoing = true, includeDate = true, includeUnassigned = true,
@@ -707,7 +706,7 @@ internal class SmsServices private constructor(context: Context) {
         for (threadsBatch in threads.chunked(100)) {
             var after = 0L
             while (after < through) {
-                val batch = classificationLock.withTimedRoutingLock {
+                val batch = classificationLock.withLock {
                     access.requireSmsWrite()
                     val rows = provider.unreadWindow(threadsBatch, null, after, 100, through, includeOutgoing = true, includeDate = true)
                     if (rows.isNotEmpty()) {
@@ -736,7 +735,7 @@ internal class SmsServices private constructor(context: Context) {
     suspend fun markInboxMessagesUnread(targets: List<UnreadSms>) = collectReadMutations(readValue = false) { mutations ->
         access.requireSmsWrite()
         for (batch in targets.chunked(100)) {
-            classificationLock.withTimedRoutingLock {
+            classificationLock.withLock {
                 val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
                 for (target in batch) {
                     val thread = target.threadId ?: continue
@@ -754,7 +753,6 @@ internal class SmsServices private constructor(context: Context) {
             return write(mutations)
         } finally {
             if (mutations.count > 0) {
-                Perf.counter("sms.read_mutations", mutations.count)
                 invalidateCounts(readOnly = true)
                 val change = mutations.change(readValue)
                 if (!appReadChanges.tryEmit(change)) withContext(NonCancellable) { appReadChanges.emit(change) }

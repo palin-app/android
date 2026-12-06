@@ -41,7 +41,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
-import org.persiansms.app.BuildConfig
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppPanel
@@ -66,7 +65,7 @@ import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DiagnosticsSettings(openPerformance: () -> Unit) {
+internal fun DiagnosticsSettings() {
     val context = LocalContext.current
     val store = remember(context) { Diagnostics.get(context) }
     val enabled by store.enabled.collectAsStateWithLifecycle()
@@ -134,9 +133,6 @@ internal fun DiagnosticsSettings(openPerformance: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-        if (BuildConfig.DEBUG) {
-            SettingsRow(R.string.perf_title, R.drawable.ic_flag, onClick = openPerformance)
-        }
         AppPanel {
             Row(
                 Modifier.fillMaxWidth().toggleable(recording, enabled = !busy, role = Role.Switch) { next ->

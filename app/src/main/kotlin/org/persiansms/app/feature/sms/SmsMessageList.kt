@@ -66,10 +66,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.R
-import org.persiansms.app.BuildConfig
-import org.persiansms.app.diagnostics.performance.PerfList
-import org.persiansms.app.diagnostics.performance.perfRecordingEnabled
-import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
@@ -164,13 +160,6 @@ internal fun MessageList(
     val refresh = messages.loadState.refresh
     val openingMessage = state.openingMessage?.takeIf { it.threadId == thread.id && state.threadQuery.isBlank() }
     val preview = openingMessage?.takeIf { messageCount == 0 && refresh !is LoadState.NotLoading }
-    if (BuildConfig.DEBUG && perfRecordingEnabled()) {
-        val name = if (thread.spam) "archive_thread" else "thread"
-        PerfList(
-            if (state.threadQuery.isBlank()) name else name + "_search", listState, messages,
-            refresh is LoadState.NotLoading, SmsMessageRow::id,
-        )
-    }
     val canReplyToAddress = remember(thread.address) { thread.address.isBlank() || smsDestination(thread.address) != null }
     val showComposer = !thread.spam && state.access.canSend && !state.threadSelectionMode &&
         state.threadReplyAllowed != false && canReplyToAddress
@@ -447,7 +436,7 @@ private fun MessageBubble(
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
     Row(
-        Modifier.perfUi("message_bubble", message.body.length).fillMaxWidth().then(selection),
+        Modifier.fillMaxWidth().then(selection),
         horizontalArrangement = Arrangement.spacedBy(Space.tiny, if (alignToStart) Alignment.Start else Alignment.End),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -563,7 +552,7 @@ internal fun SmsBubbleText(
     } else {
         Text(
             message.body,
-            modifier = modifier.perfUi("message_text", message.body.length),
+            modifier = modifier,
             style = smsBubbleTextStyle(textScale),
             textAlign = TextAlign.Start,
         )
@@ -580,7 +569,7 @@ private fun smsBubbleTextStyle(textScale: Float): androidx.compose.ui.text.TextS
 internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
     Text(
         body,
-        modifier = modifier.perfUi("message_text", body.length),
+        modifier = modifier,
         style = smsBubbleTextStyle(textScale),
         textAlign = TextAlign.Start,
     )

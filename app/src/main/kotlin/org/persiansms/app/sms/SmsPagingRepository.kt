@@ -27,7 +27,6 @@ import org.persiansms.app.data.InboxOrder
 import org.persiansms.app.data.InboxReadFilter
 import org.persiansms.app.text.PersianSearch
 import org.persiansms.app.data.sms.ArchivedPosition
-import org.persiansms.app.data.sms.PagingLoadPause
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SmsMetadataDao
@@ -36,9 +35,6 @@ import org.persiansms.app.data.sms.smsPagingConfig
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.Diagnostics
-import org.persiansms.app.diagnostics.performance.Perf
-import org.persiansms.app.diagnostics.performance.perfAsync
-import org.persiansms.app.diagnostics.performance.perfDispatch
 
 internal class SmsPagingRepository(
     private val provider: SmsProvider,
@@ -70,11 +66,8 @@ internal class SmsPagingRepository(
         ) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key, awaitReady = { visibility.await() }) { boundary, newer, inclusive, limit ->
-                perfDispatch("repository.thread_dispatch_wait", Dispatchers.IO) {
-                    val pause = if (Perf.isEnabled()) currentCoroutineContext()[PagingLoadPause] else null
-                    val rows = perfAsync("repository.thread_window", { it.size }, { if (pause?.paused == true) "paused" else "ok" }) {
-                        threadWindow(search, boundary, newer, inclusive, limit, id, spam, visibility)
-                    }
+                withContext(Dispatchers.IO) {
+                    val rows = threadWindow(search, boundary, newer, inclusive, limit, id, spam, visibility)
                     provider.rememberThreads(rows)
                     SeekWindow(rows.map { row ->
                         currentCoroutineContext().ensureActive()
@@ -226,7 +219,7 @@ internal class SmsPagingRepository(
     }
 
     private suspend fun hasUndatedArchive(): Boolean? = readArchive {
-        perfAsync("room.undated_archive", { it.size }) { metadata.undatedArchive(1) }.isNotEmpty()
+        metadata.undatedArchive(1).isNotEmpty()
     }
 
     private suspend fun spamBatch(
@@ -242,18 +235,14 @@ internal class SmsPagingRepository(
             indexLegacyArchive()
             return messageBatch(boundary, newer, inclusive, limit, true, excludedThreads = excludedThreads, sim = sim)
         }
-        val (positions, messages) = classificationLock.withTimedRoutingLock {
+        val (positions, messages) = classificationLock.withLock {
             val positions = readArchive {
                 if (newer) {
                     val cursor = boundary ?: SmsKey(Long.MIN_VALUE, Long.MIN_VALUE)
-                    perfAsync("room.newer_archive", { it.size }) {
-                        metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
-                    }
+                    metadata.newerArchive(cursor.date, cursor.id, inclusive, limit)
                 } else {
                     val cursor = boundary ?: SmsKey(Long.MAX_VALUE, Long.MAX_VALUE)
-                    perfAsync("room.older_archive", { it.size }) {
-                        metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
-                    }
+                    metadata.olderArchive(cursor.date, cursor.id, inclusive, limit)
                 }
             }
             if (positions.isNullOrEmpty()) return emptyList<SmsKey>() to emptyList()
@@ -275,7 +264,7 @@ internal class SmsPagingRepository(
         excludedThreads: Collection<Long> = emptyList(),
         sim: Int? = null,
     ): Pair<List<SmsKey>, List<SmsMessageRow>> {
-        val (rows, archived) = classificationLock.withTimedRoutingLock {
+        val (rows, archived) = classificationLock.withLock {
             val rows = provider.messageWindow(boundary, newer, inclusive, limit, threadIds, excludedThreads, sim)
             rows to archivedIds(rows.map(SmsMessageRow::id))
         }
@@ -286,7 +275,7 @@ internal class SmsPagingRepository(
     private suspend fun scopedMessages(rows: List<SmsMessageRow>, spam: Boolean): List<SmsMessageRow> {
         if (rows.isEmpty()) return emptyList()
         val ids = rows.map(SmsMessageRow::id)
-        val archived = classificationLock.withTimedRoutingLock { archivedIds(ids) }
+        val archived = classificationLock.withLock { archivedIds(ids) }
         provider.rememberThreads(rows)
         return rows.filter { (it.id in archived) == spam }
     }
@@ -294,7 +283,7 @@ internal class SmsPagingRepository(
     private suspend fun archivedIds(ids: List<Long>): Set<Long> {
         if (ids.isEmpty()) return emptySet()
         return readArchive {
-            perfAsync("room.archived_ids", { it.size }) { metadata.archivedIds(ids) }.toHashSet()
+            metadata.archivedIds(ids).toHashSet()
         }.orEmpty()
     }
 
@@ -503,7 +492,7 @@ internal class SmsPagingRepository(
         val counts = HashMap<Long, Int>()
         while (true) {
             visibility.await(closeOnPause)
-            val (rows, archived) = classificationLock.withTimedRoutingLock {
+            val (rows, archived) = classificationLock.withLock {
                 val batch = provider.unreadWindow(pending, sim, after, PROVIDER_BATCH, includeOutgoing = true)
                 batch to archivedIds(batch.map(UnreadSms::id))
             }
@@ -535,11 +524,9 @@ internal class SmsPagingRepository(
         suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
             if (search.isEmpty || rows.isEmpty()) return rows
             val caller = currentCoroutineContext()
-            return perfAsync("search.filter_rows", { it.size }) {
-                rows.filter { row ->
-                    caller.ensureActive()
-                    matches(row.address, row.body)
-                }
+            return rows.filter { row ->
+                caller.ensureActive()
+                matches(row.address, row.body)
             }
         }
 
@@ -623,27 +610,9 @@ internal class PagingVisibility(private val active: StateFlow<Boolean>) {
         if (active.value && ready.value) return
         closeOnPause?.invoke()
         val context = currentCoroutineContext()
-        context[PagingLoadPause]?.paused = true
         do {
             combine(active, ready) { visible, released -> visible && released }.first { it }
             context.ensureActive()
         } while (!active.value || !ready.value)
-    }
-}
-
-internal suspend inline fun <T> Mutex.withTimedRoutingLock(action: () -> T): T {
-    val waitingSince = if (Perf.isEnabled()) System.nanoTime() else 0L
-    try {
-        lock()
-    } catch (cancelled: CancellationException) {
-        if (waitingSince != 0L) Perf.duration("routing.lock_wait", System.nanoTime() - waitingSince, "cancelled")
-        throw cancelled
-    }
-    val waited = if (waitingSince != 0L) System.nanoTime() - waitingSince else 0L
-    try {
-        return action()
-    } finally {
-        unlock()
-        if (waitingSince != 0L) Perf.duration("routing.lock_wait", waited)
     }
 }

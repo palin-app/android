@@ -144,10 +144,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
-import org.persiansms.app.BuildConfig
-import org.persiansms.app.diagnostics.performance.PerfList
-import org.persiansms.app.diagnostics.performance.perfRecordingEnabled
-import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.AdaptiveSpamState
@@ -596,13 +592,6 @@ private fun ConversationList(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var spamToolsPage by rememberSaveable { mutableStateOf<SpamToolsPage?>(null) }
     val searching = searchOpen || query.isNotEmpty()
-    if (active && BuildConfig.DEBUG && perfRecordingEnabled()) {
-        val name = if (spam) "archive" else "inbox"
-        PerfList(
-            if (query.isBlank()) name else name + "_search", listState, conversations,
-            rows.read && !waitingForSearch && !conversations.isLoadingFirstPage(), SmsConversation::listId,
-        )
-    }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeSearch = {
         keyboard?.hide()
@@ -1130,7 +1119,7 @@ private fun InboxToolbar(
     }
     val sizeMotion = remember { Modifier.animateContentSize(tween(AppMotion.layoutMillis, easing = AppMotion.standard)) }
     Column(
-        Modifier.perfUi("sticky_controls").fillMaxWidth().then(toolbarBackground)
+        Modifier.fillMaxWidth().then(toolbarBackground)
             .then(if (spam) Modifier.background(colors.background) else sizeMotion)
             .padding(top = if (spam) 0.dp else Space.medium, bottom = Space.small),
         verticalArrangement = Arrangement.spacedBy(if (spam) 0.dp else Space.small),
@@ -1436,7 +1425,7 @@ private fun SpamMessageListRow(
     val colors = MaterialTheme.colorScheme
     var menuOpen by remember(message.id) { mutableStateOf<Boolean?>(null) }
     Row(
-        Modifier.perfUi("archive_message").fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
+        Modifier.fillMaxWidth().padding(bottom = Space.medium).clip(MaterialTheme.shapes.large)
             .combinedClickable(
                 onClickLabel = stringResource(R.string.sms_spam_open_conversation),
                 onLongClickLabel = stringResource(R.string.sms_message_actions),
@@ -1595,7 +1584,7 @@ private fun ConversationRow(
     val dividerColor = colors.outlineVariant
     val dividerThickness = DividerDefaults.Thickness
     Layout(
-        modifier = modifier.perfUi("conversation_row").fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .padding(top = if (sectionGap && !spam) Space.medium else 0.dp, bottom = if (spam) Space.small else 0.dp)
             .clip(shape)
             .drawWithCache {
@@ -1802,14 +1791,13 @@ private fun ConversationPreview(
     rtl: Boolean,
     modifier: Modifier,
 ) {
-    val textModifier = modifier.perfUi("conversation_preview", row.body.length)
     val alignment = if (rtl) TextAlign.Right else TextAlign.Left
     val preview = preparedPreview ?: remember(textCache, row.body) { textCache.preview(row.body) }
     val annotated = if (baseUsesVazirmatn) null else smsPreviewText(preview, textCache)
     if (annotated == null) {
-        Text(preview, textModifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(preview, modifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
     } else {
-        Text(annotated, textModifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(annotated, modifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

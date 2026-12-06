@@ -1,8 +1,5 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.diagnostics.performance.Perf
-import org.persiansms.app.diagnostics.performance.perfAsync
-
 import android.os.SystemClock
 import android.os.Trace
 import androidx.room.withTransaction
@@ -118,10 +115,9 @@ internal class ClassificationRepository(
                     provider.incomingScanPage(scan.lastId, scan.upperId, limit)
                 }
                 val page = ScanPage(scan.lastId, historyPageEnd(rows.lastOrNull()?.id, scan.upperId), limit, rows)
-                val batch = perfAsync("scanner.prepare", { it.results.size }) { prepare(page, adaptiveSpam.scanSalt()) }
+                val batch = prepare(page, adaptiveSpam.scanSalt())
                 telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
-                scan = perfAsync("scanner.persist_batch") { persistBatch(scan, batch, started, initial.elapsedMillis, telemetry) }
-                Perf.event("scanner.progress", scan.processed, scan.status.name)
+                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry)
                 telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
                 if (scan.status == ScanStatus.RUNNING) yield()
             } while (scan.status == ScanStatus.RUNNING)
@@ -244,20 +240,18 @@ internal class ClassificationRepository(
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
                     traceSmsWork("PersianSMS.historyPersist") {
-                        perfAsync("room.scan_transaction") {
-                            database.withTransaction {
-                                if (ids.isNotEmpty()) {
-                                    val dates = current.associate { it.id to it.date }
-                                    val metadata = database.metadata()
-                                    val routing = perfAsync("room.dated_routing", { it.size }) { metadata.datedRouting(ids) }
-                                    val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }
-                                    if (stale.isNotEmpty()) perfAsync("room.clear_reused_routing") {
-                                        metadata.clearReusedMessageRouting(stale)
-                                    }
+                        database.withTransaction {
+                            if (ids.isNotEmpty()) {
+                                val dates = current.associate { it.id to it.date }
+                                val metadata = database.metadata()
+                                val routing = metadata.datedRouting(ids)
+                                val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }
+                                if (stale.isNotEmpty()) {
+                                    metadata.clearReusedMessageRouting(stale)
                                 }
-                                perfAsync("room.save_scan_batch") { dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions) }
-                                archivePromotions(ids, batch.results, routingContacts)
                             }
+                            dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions)
+                            archivePromotions(ids, batch.results, routingContacts)
                         }
                     }
                     telemetry?.checkpoint(

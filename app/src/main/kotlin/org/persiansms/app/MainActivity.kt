@@ -33,8 +33,6 @@ import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
-import org.persiansms.app.diagnostics.performance.Perf
-import org.persiansms.app.diagnostics.performance.PerfContent
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsRoute
@@ -93,7 +91,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Perf.attach(this)
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
         initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
         enableEdgeToEdge()
@@ -110,40 +107,38 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(state.settings.notifications, state.language, state.loading) {
                 if (!state.loading) refreshNotifications()
             }
-            PerfContent {
-                PersianTheme(state.settings) { dark ->
-                    val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
-                        smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
-                    } else dark
-                    LaunchedEffect(chromeDark) {
-                        val bars = if (chromeDark) {
-                            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                        } else {
-                            SystemBarStyle.light(
-                                android.graphics.Color.TRANSPARENT,
-                                android.graphics.Color.BLACK,
-                            )
-                        }
-                        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            PersianTheme(state.settings) { dark ->
+                val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
+                    smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
+                } else dark
+                LaunchedEffect(chromeDark) {
+                    val bars = if (chromeDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.BLACK,
+                        )
                     }
-
-                    PersianSmsApp(
-                        state = state,
-                        onAction = model::onAction,
-                        smsState = smsState,
-                        inboxPages = sms.conversations,
-                        dailyInboxRequest = sms.dailyInboxRequest,
-                        dailyInboxMessages = sms.dailyInboxMessages,
-                        folderPickerPages = sms.folderPickerPages,
-                        threadPages = sms.messages,
-                        spamPages = sms.spamConversations,
-                        spamThreadPages = sms.spamMessages,
-                        spamScan = sms.spamScan,
-                        adaptiveSpam = sms.adaptiveSpam,
-                        onSmsAction = ::onSmsAction,
-                        contacts = sms.contacts,
-                    )
+                    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
+
+                PersianSmsApp(
+                    state = state,
+                    onAction = model::onAction,
+                    smsState = smsState,
+                    inboxPages = sms.conversations,
+                    dailyInboxRequest = sms.dailyInboxRequest,
+                    dailyInboxMessages = sms.dailyInboxMessages,
+                    folderPickerPages = sms.folderPickerPages,
+                    threadPages = sms.messages,
+                    spamPages = sms.spamConversations,
+                    spamThreadPages = sms.spamMessages,
+                    spamScan = sms.spamScan,
+                    adaptiveSpam = sms.adaptiveSpam,
+                    onSmsAction = ::onSmsAction,
+                    contacts = sms.contacts,
+                )
             }
         }
     }
@@ -160,21 +155,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        Perf.input()
         services.historyScanScheduler.onUserInteraction()
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP) {
-            Perf.input()
             services.historyScanScheduler.onUserInteraction()
         }
         return super.dispatchTouchEvent(event)
-    }
-
-    override fun onDestroy() {
-        Perf.detach(this)
-        super.onDestroy()
     }
 
     override fun onResume() {

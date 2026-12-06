@@ -1,10 +1,5 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.diagnostics.performance.Perf
-import org.persiansms.app.diagnostics.performance.perfAsync
-import org.persiansms.app.diagnostics.performance.perfDispatch
-import org.persiansms.app.diagnostics.performance.perfOperation
-
 import android.Manifest
 import android.content.ContentResolver
 import android.content.ContentUris
@@ -130,7 +125,6 @@ internal class SmsContacts(private val context: Context) {
         val version = revision.value
         val key = lookupKey(address) ?: return null
         val cached = cachedLookup(key, version)
-        recordCacheHit(cached != Lookup.NotCached)
         val result = if (cached == Lookup.NotCached) lookup(key, version) else cached
         return (result as? Lookup.Found)?.details?.name
             ?.takeIf { version == revision.value && canReadContacts() }
@@ -186,7 +180,6 @@ internal class SmsContacts(private val context: Context) {
     fun cached(key: String, pixels: Int, version: Long): SmsContactResult? {
         if (version != revision.value || permission == false) return null
         val entry = cachedLookup(key, version)
-        recordCacheHit(entry != Lookup.NotCached)
         val result = when (entry) {
             Lookup.NotCached -> null
             Lookup.NotFound -> absent
@@ -204,11 +197,9 @@ internal class SmsContacts(private val context: Context) {
         return loadUncached(key, pixels, version)
     }
 
-    suspend fun loadUncached(key: String, pixels: Int, version: Long): SmsContact? {
-        return perfAsync("contacts.load", { if (it == null) 0 else 1 }) {
-            perfDispatch("contacts.dispatch_wait", avatarReads) { loadContact(key, pixels, version) }
-        }.takeIf { version == revision.value && canReadContacts() }
-    }
+    suspend fun loadUncached(key: String, pixels: Int, version: Long): SmsContact? =
+        withContext(avatarReads) { loadContact(key, pixels, version) }
+            .takeIf { version == revision.value && canReadContacts() }
 
     private fun canReadContacts(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -240,7 +231,7 @@ internal class SmsContacts(private val context: Context) {
                 ?: readPhoto { loadPhoto(entry.photoUri?.takeIf { it != entry.thumbnailUri }, pixels) }
                 ?: entry.lookupUri?.let { uri ->
                     readPhoto {
-                        perfOperation("avatar.decode") { decodeAvatar(pixels) { Contacts.openContactPhotoInputStream(resolver, uri, true) } }
+                        decodeAvatar(pixels) { Contacts.openContactPhotoInputStream(resolver, uri, true) }
                     }
                 }
             val result = if (photo == null) entry.identity.copy(complete = true) else
@@ -257,9 +248,7 @@ internal class SmsContacts(private val context: Context) {
     private fun loadPhoto(value: String?, pixels: Int): Bitmap? {
         val uri = value?.let(Uri::parse)?.takeIf { it.scheme == "content" && it.authority == ContactsContract.AUTHORITY }
             ?: return null
-        return perfOperation("avatar.decode", { if (it == null) 0 else 1 }) {
-            decodeAvatar(pixels) { context.contentResolver.openInputStream(uri) }
-        }
+        return decodeAvatar(pixels) { context.contentResolver.openInputStream(uri) }
     }
 
     private fun decodeAvatar(pixels: Int, open: () -> InputStream?): Bitmap? {
@@ -301,10 +290,6 @@ internal class SmsContacts(private val context: Context) {
         return avatar
     }
 
-    private fun recordCacheHit(hit: Boolean) {
-        if (Perf.isEnabled()) Perf.event("contacts.cache", status = if (hit) "hit" else "miss")
-    }
-
     private fun cachedLookup(key: String, version: Long): Lookup {
         val entry = if (version == revision.value && permission != false) details[key] else null
         return if (version == revision.value) entry ?: Lookup.NotCached else Lookup.NotCached
@@ -318,7 +303,7 @@ internal class SmsContacts(private val context: Context) {
             if (version != revision.value) return Lookup.NotCached
             details[key]?.let { return it }
             val contact = try {
-                queryContact(key)?.let { Lookup.Found(it) } ?: Lookup.NotFound
+                readContact(key)?.let { Lookup.Found(it) } ?: Lookup.NotFound
             } catch (_: IOException) {
                 return Lookup.NotCached
             } catch (_: SecurityException) {
@@ -340,9 +325,6 @@ internal class SmsContacts(private val context: Context) {
         }
     }
 
-    private suspend fun queryContact(number: String): ContactDetails? =
-        perfAsync("contacts.query", { if (it == null) 0 else 1 }) { readContact(number) }
-
     private suspend fun readContact(number: String): ContactDetails? {
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
         val resolver = context.contentResolver
@@ -353,7 +335,6 @@ internal class SmsContacts(private val context: Context) {
                 resolver.query(uri, contactColumns(column), null, null, null, signal)
             } catch (error: IllegalArgumentException) {
                 if (column == PhoneLookup._ID) throw error
-                Perf.counter("contacts.lookup_fallback")
                 resolver.query(uri, contactColumns(PhoneLookup._ID), null, null, null, signal)
                     ?.also { lookupIdColumn = PhoneLookup._ID }
             }

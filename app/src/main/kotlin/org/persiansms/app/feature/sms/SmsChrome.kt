@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
-import org.persiansms.app.diagnostics.performance.perfUi
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.LocalAppDarkTheme
@@ -101,7 +100,7 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
         Image(
             remember(photo) { photo.asImageBitmap() },
             contentDescription = null,
-            modifier = Modifier.perfUi("avatar_photo").size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape),
             contentScale = ContentScale.Crop,
         )
     } else {
@@ -109,7 +108,7 @@ internal fun SmsAvatar(contact: SmsContact?, name: String = contact?.name.orEmpt
         val dark = LocalAppDarkTheme.current
         val fill = if (dark) colors.secondaryContainer else colors.surfaceContainerHigh
         Box(
-            Modifier.perfUi("avatar_placeholder").size(size).background(fill, CircleShape).clip(CircleShape),
+            Modifier.size(size).background(fill, CircleShape).clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val initial = remember(name) { name.firstOrNull(Char::isLetter)?.uppercase() }
