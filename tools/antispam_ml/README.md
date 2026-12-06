@@ -30,3 +30,12 @@ Run the synthetic preprocessing tests from this directory.
 - The SHA-256 manifest covers local output artifacts. Models, private features, exports, and source messages remain outside Git.
 
 The [PSSC release](https://zenodo.org/records/7832188) is open to view. Version 0.3 contains 4,324 records, with 2,193 ham and 2,131 spam labels. Its database has no exact-text duplicates, blank records, or exact bodies with conflicting labels. The repository metadata provides no explicit usage license. The experiment excludes its data from training and scoring.
+
+## Phase 2
+
+Run from the repository root with a local device snapshot and a separate output directory.
+
+    python -B tools/antispam_ml/run_phase2.py --live PRIVATE_DEVICE_EXPORT.zip --v1 PRIVATE_V1_DIRECTORY/persiansms-lite-v1.json.gz --out NEW_PRIVATE_V2_DIRECTORY
+    python -B tools/antispam_ml/compare_semantic_quantization.py --v1 PRIVATE_V1_DIRECTORY --report PRIVATE_V2_DIRECTORY/semantic-quantization-report.json
+
+The device snapshot uses the existing JSON export fields. The optional `manual_spam` Boolean is accepted for an incoming record whose provider identity also matches the historical snapshot. Archive membership is not a label. Candidate ham from two-way conversation evidence or structured notice evidence stays Silver and can enter only the training split. The latest user-confirmed cumulative spam file is allowlisted and takes precedence over earlier conflicting reviews. The runner freezes families before model selection and reserves the remaining confirmed critical examples. It applies a 0.1% false-positive budget to validation. A snapshot with no new messages cannot provide an out-of-time test, and the historical comparison with V1 may overlap V1 training. Quantization comparisons reuse the V1 historical benchmark. Model vocabularies remain private unless cleared for sharing.

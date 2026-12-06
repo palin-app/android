@@ -6,6 +6,7 @@ from scipy.sparse import hstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
+from dataset import sanitize
 from evaluation import benchmark, calibrated, outcomes, report, save, threshold
 from lite_inference import LiteModel
 
@@ -25,7 +26,7 @@ def variant(name):
             for p in (("word", "char") if name == "combined" else (name,))]
 
 
-def run(messages, corpus, out, guards, benchmark_samples):
+def run(messages, corpus, out, guards, benchmark_samples, version=1, max_fpr=0.1):
     texts = [m.text for m in messages]
     y = np.array([m.label for m in messages])
     train = np.array([m.split == "train" for m in messages])
@@ -41,14 +42,14 @@ def run(messages, corpus, out, guards, benchmark_samples):
             lr.fit(matrix[train], y[train])
             raw = lr.decision_function(matrix)
             p, calibrator = calibrated(raw, y, val)
-            level = threshold(p[val], y[val], guards[val])
+            level = threshold(p[val], y[val], guards[val], max_fpr)
             validation = outcomes(y[val], (p[val] >= level) & ~guards[val])
             configs.append((validation["tp"], -validation["fp"], -c, name, vec, lr, p, calibrator, level))
     winner = max(configs, key=lambda x: x[:4])
     results = {}
     for name in ("word", "char", "combined"):
         _, _, c, _, _, _, p, cal, _ = max((x for x in configs if x[3] == name), key=lambda x: x[:3])
-        level = threshold(p[val], y[val], np.zeros(int(sum(val)), dtype=bool))
+        level = threshold(p[val], y[val], np.zeros(int(sum(val)), dtype=bool), max_fpr)
         low = min(level, 0.2)
         results[name] = {"c": -c, "threshold": level, "calibration": cal,
                          "metrics": report(messages, p >= level, p, level, low)}
@@ -59,7 +60,7 @@ def run(messages, corpus, out, guards, benchmark_samples):
                "parts": [vectors(v) for v in vec], "calibration": cal,
                "spam_threshold": level, "ham_threshold": low,
                "formula": "l2-normalize each TF-IDF block; concatenate; logistic on calibrated linear score"}
-    model_path = out / "persiansms-lite-v1.json.gz"
+    model_path = out / f"persiansms-lite-v{version}.json.gz"
     staging = model_path.with_suffix(".tmp")
     with gzip.open(staging, "wt", encoding="utf-8") as file:
         json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
@@ -69,14 +70,20 @@ def run(messages, corpus, out, guards, benchmark_samples):
         return lr.decision_function(hstack([v.transform(values) for v in vec], format="csr"))
 
     model = LiteModel(model_path)
-    sample = ["خرید کتاب با تخفیف ویژه", "بسته اینترنت شما فعال شد. شماره پیگیری PRIVATE_CODE", "سلام، خوبی؟"]
+    fixtures = ["خرید کتاب با تخفیف ویژه", "بسته اینترنت شما فعال شد. شماره پیگیری: ABC9831", "سلام، خوبی؟"]
+    if version >= 2:
+        fixtures += ["", "واژگان‌ساختگی نامتعارف", "مي‌خرم، باشه؟", "قیمت ٢٣٤ تومان\n تماس بگیرید",
+                     "سلام!\nامروز ۱۲:۳۰ بیام؟", "کد ورود: ۱۲۳۴۵۶", "پیام آزمایشی بلند " * 512,
+                     "Wi-Fi رو روشن كن 🙂", "شماره حساب: ۱۱۱۱۱۱۱۱۱۱"]
+    sample = [sanitize(fixture) for fixture in fixtures]
     expected = predict(sample)
     observed = [model.score(value) for value in sample]
     if not np.allclose(expected, observed, atol=1e-10):
         raise ValueError("Portable Lite inference does not match the trainer")
     save(out / "lite-golden-vectors.json", [
-        {"fixture": value, "logit": score, "probability": model.predict(value)[0], "decision": model.predict(value)[1]}
-        for value, score in zip(sample, observed)
+        {"fixture": fixture, "normalized": value, "logit": score,
+         "probability": model.predict(value)[0], "decision": model.predict(value)[1]}
+        for fixture, value, score in zip(fixtures, sample, observed)
     ])
     timings = benchmark(predict, benchmark_samples, corpus)
     return results, p, (p >= level) & ~guards, level, timings, name

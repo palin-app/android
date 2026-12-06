@@ -1,5 +1,6 @@
 import collections
 import dataclasses
+import datetime
 import hashlib
 import json
 import re
@@ -82,17 +83,7 @@ def exports(folder):
     for path in sorted(folder.glob("PersianSMS-*.zip")):
         if not any(marker in path.name for marker in ("conversations", "-spam-")):
             continue
-        rows = {}
-        with zipfile.ZipFile(path) as archive:
-            for entry in archive.namelist():
-                if not entry.endswith(".json"):
-                    continue
-                block = json.loads(archive.read(entry))
-                for row in block.get("messages", []):
-                    if "body" in row and "sms_id" in row:
-                        if row["sms_id"] in rows and identity(rows[row["sms_id"]]) != identity(row):
-                            raise ValueError("Conflicting identities inside export")
-                        rows[row["sms_id"]] = row
+        rows = read_snapshot(path)
         if rows:
             snapshots[path.name] = rows
             manifest.append({"file": path.name, "records": len(rows),
@@ -101,8 +92,52 @@ def exports(folder):
     return snapshots, manifest
 
 
+def read_snapshot(path):
+    rows = {}
+    with zipfile.ZipFile(path) as archive:
+        for entry in archive.namelist():
+            if not entry.endswith(".json"):
+                continue
+            block = json.loads(archive.read(entry))
+            for row in block.get("messages", []):
+                if "body" in row and "sms_id" in row:
+                    if row["sms_id"] in rows and identity(rows[row["sms_id"]]) != identity(row):
+                        raise ValueError("Conflicting identities inside export")
+                    rows[row["sms_id"]] = row
+    return rows
+
+
 def identity(row):
-    return (row.get("sms_type"), row.get("message_at"), row.get("address", row.get("sender")), row["body"])
+    timestamp = row.get("message_at")
+    if isinstance(timestamp, str):
+        timestamp = round(datetime.datetime.fromisoformat(timestamp).timestamp() * 1000)
+    return (row.get("sms_type"), timestamp, row.get("address", row.get("sender")), row["body"])
+
+
+CONFIRMED_SPAM_FILE = "PersianSMS-manual-review-part-14-spam-cumulative (1).json"
+REVIEWED_SPAM_FILES = tuple(f"PersianSMS-manual-review-part-{part:02}-spam.json" for part in range(1, 14)) + (
+    "PersianSMS-manual-review-part-13-spam-cumulative.json",
+    "PersianSMS-manual-review-part-14-new-spam.json",
+    "PersianSMS-inbox-spam-candidates.json",
+    CONFIRMED_SPAM_FILE,
+)
+
+
+def reviewed_spam(folder, include_latest=True):
+    for name in REVIEWED_SPAM_FILES:
+        if name == CONFIRMED_SPAM_FILE and not include_latest:
+            continue
+        path = folder / name
+        if not path.is_file():
+            continue
+        document = json_file(path)
+        rows = document.get("messages")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError(f"Invalid reviewed spam schema in {name}")
+        valid = [row for row in rows if type(row.get("sms_id")) is int
+                 and row.get("sms_type") == 1 and isinstance(row.get("body"), str)
+                 and row.get("review_status") == "recommended_spam"]
+        yield name, valid, len(rows) - len(valid)
 
 
 def group(messages):
@@ -142,7 +177,7 @@ def group(messages):
         m.family = root(i)
 
 
-def prepare(folder):
+def reviewed_records(folder, include_latest=True):
     snapshots, sources = exports(folder)
     audit_path = folder / "PersianSMS-v57-independent-core-audit.json"
     audit = json_file(audit_path)
@@ -151,29 +186,43 @@ def prepare(folder):
     chosen = {}
     stats = collections.Counter()
 
-    def mark(i, body, label, category, tier, rank, critical=False):
+    provenance = {}
+    conflicts = collections.Counter()
+
+    def mark(i, body, label, category, tier, rank, critical=False, source="audit"):
         if i not in primary or primary[i].get("sms_type") != 1 or body != primary[i]["body"]:
             stats["identity_mismatch"] += 1
             return
+        if i in chosen and chosen[i][1].label != label:
+            previous = provenance[i]
+            if chosen[i][0] > rank:
+                conflicts[(previous, source, "higher_rank_existing")] += 1
+            else:
+                conflicts[(source, previous, "replacement_priority")] += 1
+                stats["overridden_labels"] += 1
         if i in chosen and chosen[i][0] > rank:
             return
-        if i in chosen and chosen[i][1].label != label:
-            stats["overridden_labels"] += 1
-        critical = critical or (i in chosen and chosen[i][1].critical)
+        critical = critical or (label == 0 and i in chosen and chosen[i][1].critical)
         chosen[i] = (rank, Message(body, sanitize(body), label, category, tier, critical))
+        provenance[i] = source
 
-    approved = [(p, 1, 10) for p in sorted(folder.glob("PersianSMS-manual-review-part-*.json"))]
-    approved += [(folder / "PersianSMS-inbox-spam-candidates.json", 1, 8),
-                 (folder / "PersianSMS-important-archive-review.json", 0, 20)]
-    for path, label, rank in approved:
-        if not path.exists():
-            continue
-        entries = json_file(path).get("messages", [])
-        sources.append({"file": path.name, "review_rows": len(entries)})
+    for name, entries, excluded in reviewed_spam(folder, include_latest):
+        rank = 50 if name == CONFIRMED_SPAM_FILE else 8 if name.endswith("candidates.json") else 10
+        sources.append({"file": name, "review_rows": len(entries), "excluded_rows": excluded})
         for row in entries:
-            mark(row["sms_id"], row["body"], label,
+            if row["sms_id"] not in primary or identity(row) != identity(primary[row["sms_id"]]):
+                stats["identity_mismatch"] += 1
+                continue
+            mark(row["sms_id"], row["body"], 1,
                  row.get("user_policy_category_fa") or row.get("review_category") or "unspecified",
-                 "GOLD", rank)
+                 "GOLD", rank, source=name)
+
+    important = folder / "PersianSMS-important-archive-review.json"
+    if important.is_file():
+        entries = json_file(important).get("messages", [])
+        sources.append({"file": important.name, "review_rows": len(entries)})
+        for row in entries:
+            mark(row["sms_id"], row["body"], 0, "reviewed_service", "GOLD", 20, source=important.name)
 
     for name in ("PersianSMS-non-spam-reviewed-120.json", "PersianSMS-important-from-268.json"):
         path = folder / name
@@ -183,7 +232,7 @@ def prepare(folder):
         sources.append({"file": path.name, "review_rows": len(entries)})
         for row in entries:
             if row.get("classification") == "non_spam" or row.get("manual_decision_preserve") is True:
-                mark(row["sms_id"], row["body"], 0, "reviewed_service", "REVIEWED", 25)
+                mark(row["sms_id"], row["body"], 0, "reviewed_service", "REVIEWED", 25, source=name)
             else:
                 stats["uncertain_review_rows"] += 1
 
@@ -196,10 +245,17 @@ def prepare(folder):
         mark(i, primary[i]["body"], 0, r.get("specific_service_case") or "reviewed_service",
              "REVIEWED", 30, critical)
     corrected = audit["label_correction"]["removed_spam_label"]
-    mark(corrected, primary[corrected]["body"], 0, "posted_credit", "GOLD", 40)
+    mark(corrected, primary[corrected]["body"], 0, "posted_credit", "GOLD", 40, source="audit_label_correction")
     sources.append({"file": audit_path.name, "positive": len(audit["reference_positives"]),
                     "negative": len(audit["reviewed_negatives"]), "snapshot": source_name})
-    raw_messages = [m for _, m in chosen.values() if m.text]
+    conflicts = [{"selected": winner, "rejected": loser, "reason": reason, "count": count}
+                 for (winner, loser, reason), count in sorted(conflicts.items())]
+    return {i: m for i, (_, m) in chosen.items() if m.text}, primary, source_name, sources, stats, conflicts
+
+
+def prepare(folder, include_latest=True):
+    chosen, primary, source_name, sources, stats, conflicts = reviewed_records(folder, include_latest)
+    raw_messages = list(chosen.values())
     group(raw_messages)
 
     duplicates = collections.defaultdict(list)
@@ -232,6 +288,7 @@ def prepare(folder):
     if any(len(s) != 1 for s in grouped.values()):
         raise ValueError("Family split overlap")
     manifest = {"sources": sources, "current_snapshot": source_name, "reviewed_records": len(chosen),
+                "label_conflicts": conflicts,
                 "unlabeled_received": sum(r.get("sms_type") == 1 for r in primary.values()) - len(chosen),
                 "filters": dict(stats), "tiers": dict(collections.Counter(m.tier for m in messages)),
                 "families": len(grouped), "critical_rows": sum(m.critical for m in messages),

@@ -39,15 +39,18 @@ def calibrated(scores, labels, validation):
     }
 
 
-def threshold(prob, labels, guards):
-    points = np.r_[np.unique(prob)[::-1], 1.0]
-    best = (-1, -1, -1, 1.0)
-    for level in points:
-        m = outcomes(labels, (prob >= level) & ~guards)
-        if m["fp"] > max(0, int(sum(labels == 0) * 0.10)):
-            continue
-        candidate = (m["tp"], -m["fp"], m["precision"] or 0, float(level))
-        best = max(best, candidate)
+def threshold(prob, labels, guards, max_fpr=0.1):
+    order = np.argsort(prob)[::-1]
+    scores, y, eligible = prob[order], labels[order], ~guards[order]
+    positives = np.cumsum((y == 1) & eligible)
+    negatives = np.cumsum((y == 0) & eligible)
+    ends = np.flatnonzero(np.r_[scores[:-1] != scores[1:], True]) if len(scores) else []
+    budget = int(sum(labels == 0) * max_fpr)
+    best = (0, 0, float(np.nextafter(1.0, 2.0)))
+    for i in ends:
+        if negatives[i] > budget:
+            break
+        best = max(best, (int(positives[i]), -int(negatives[i]), float(scores[i])))
     return best[-1]
 
 
@@ -91,7 +94,7 @@ def benchmark(predict, samples, corpus=None):
     return result
 
 
-def kotlin(texts):
+def kotlin(texts, detailed=False):
     classes = Path("app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes").resolve()
     cache = Path.home() / ".gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib"
     jar = next(cache.glob("2.4.21/*/kotlin-stdlib-2.4.21.jar"))
@@ -112,9 +115,28 @@ class Reference {
                     || decision.getProtection().contains(ProtectionSignal.SECURITY)
                     || (!decision.getProtection().isEmpty() && text.length() <= 16384
                         && EssentialDetector.INSTANCE.isRestorableNotice(new ClassificationText(text)));
-                System.out.printf("%d %d %d%n", decision.getArchive() ? 1 : 0, strong ? 1 : 0,
-                    decision.getClassification() == Classification.UNKNOWN ? 1 : 0);
-            } catch (RuntimeException | StackOverflowError e) { System.out.println("0 1 1"); }
+                if (args.length == 0) {
+                    System.out.printf("%d %d %d%n", decision.getArchive() ? 1 : 0, strong ? 1 : 0,
+                        decision.getClassification() == Classification.UNKNOWN ? 1 : 0);
+                } else {
+                    long started = System.nanoTime();
+                    boolean valid = !text.isBlank() && text.length() <= 16384;
+                    var matching = valid ? new ClassificationText(text) : null;
+                    var auth = valid ? AuthenticationDetector.INSTANCE.detect(matching) : null;
+                    var notice = valid && auth == null ? EssentialDetector.INSTANCE.detect(matching) : null;
+                    var dedicated = auth != null && auth.getCode() != null || notice != null && notice.getConfirmed()
+                        && notice.getSignal() != ProtectionSignal.PERSONAL;
+                    var nanos = System.nanoTime() - started;
+                    var restorable = notice != null && dedicated && EssentialDetector.INSTANCE.isRestorableNotice(matching);
+                    var reason = auth != null && auth.getCode() != null ? auth.getReason() :
+                         restorable ? notice.getReason() : ClassificationReason.INSUFFICIENT_EVIDENCE;
+                    System.out.printf("%d %d %d %d %s %d%n", decision.getArchive() ? 1 : 0,
+                        strong ? 1 : 0, decision.getClassification() == Classification.UNKNOWN ? 1 : 0,
+                        dedicated ? 1 : 0, reason.name(), nanos);
+                }
+            } catch (RuntimeException | StackOverflowError e) {
+                System.out.println(args.length == 0 ? "0 1 1" : "0 1 1 1 INSUFFICIENT_EVIDENCE 0");
+            }
         }
     }
 }
@@ -122,7 +144,8 @@ class Reference {
     with tempfile.TemporaryDirectory() as work:
         source = Path(work) / "Reference.java"
         source.write_text(java, encoding="utf-8")
-        res = subprocess.run(["java", "-cp", os.pathsep.join(map(str, (classes, jar))), str(source)],
+        res = subprocess.run(["java", "-cp", os.pathsep.join(map(str, (classes, jar))), str(source)]
+                             + (["details"] if detailed else []),
                              input=b"\n".join(b64encode(s.encode()) for s in texts) + b"\n",
                              capture_output=True, timeout=360)
     if res.returncode:
@@ -130,5 +153,8 @@ class Reference {
     lines = res.stdout.decode("ascii").splitlines()
     if len(lines) != len(texts):
         raise RuntimeError("Unexpected number of version 58 decisions")
+    if detailed:
+        return [(bool(int(a)), bool(int(b)), bool(int(d)), reason, int(ns))
+                for a, b, _, d, reason, ns in map(str.split, lines)]
     values = np.asarray([[int(x) for x in line.split()] for line in lines], dtype=bool)
     return values[:, 0], values[:, 1], values[:, 2]

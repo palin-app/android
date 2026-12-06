@@ -14,7 +14,7 @@ def line(text):
     return re.sub(r"\s+", " ", text).replace("__label__", "LABEL_LITERAL").strip()
 
 
-def train(messages, out):
+def train(messages, out, version=1, max_fpr=0.1):
     y = np.array([m.label for m in messages])
     val = np.array([m.split == "validation" for m in messages])
     with tempfile.TemporaryDirectory(prefix="persiansms-fasttext-") as work:
@@ -33,9 +33,9 @@ def train(messages, out):
         return np.log(p / (1 - p))
 
     p, params = calibrated(score([m.text for m in messages]), y, val)
-    high = threshold(p[val], y[val], np.zeros(int(sum(val)), dtype=bool))
+    high = threshold(p[val], y[val], np.zeros(int(sum(val)), dtype=bool), max_fpr)
     result = report(messages, p >= high, p, high, min(high, 0.2))
-    path = out / "persiansms-fasttext-v1.bin"
+    path = out / f"persiansms-fasttext-v{version}.bin"
     model.save_model(str(path))
     timing = benchmark(score, [m.text for m in messages if m.split == "test"][:48])
     save(out / "fasttext-evaluation.json", {"metrics": result, "calibration": params, "spam_threshold": high,
