@@ -114,20 +114,38 @@ def identity(row):
     return (row.get("sms_type"), timestamp, row.get("address", row.get("sender")), row["body"])
 
 
-CONFIRMED_SPAM_FILE = "PersianSMS-manual-review-part-14-spam-cumulative (1).json"
+CONFIRMED_SPAM_FILE = "PersianSMS-manual-review-part-14-spam-cumulative.json"
 REVIEWED_SPAM_FILES = tuple(f"PersianSMS-manual-review-part-{part:02}-spam.json" for part in range(1, 14)) + (
     "PersianSMS-manual-review-part-13-spam-cumulative.json",
     "PersianSMS-manual-review-part-14-new-spam.json",
     "PersianSMS-inbox-spam-candidates.json",
-    CONFIRMED_SPAM_FILE,
 )
 
 
+def is_cumulative_spam(name):
+    return re.fullmatch(r"PersianSMS-manual-review-part-14-spam-cumulative(?: \(\d+\))?\.json", name) is not None
+
+
 def reviewed_spam(folder, include_latest=True):
-    for name in REVIEWED_SPAM_FILES:
-        if name == CONFIRMED_SPAM_FILE and not include_latest:
-            continue
-        path = folder / name
+    paths = [folder / name for name in REVIEWED_SPAM_FILES]
+    if include_latest:
+        cumulative = sorted(path for path in folder.glob("PersianSMS-manual-review-part-14-spam-cumulative*.json")
+                            if is_cumulative_spam(path.name))
+        verified = []
+        for path in cumulative:
+            document = json_file(path)
+            source_name = document.get("source_file", "")
+            source = folder / Path(source_name).name
+            if (source_name and source_name == source.name and source.is_file()
+                    and hashlib.sha256(source.read_bytes()).hexdigest() == document.get("source_sha256")
+                    and document.get("selection") == "recommended_spam"
+                    and document.get("selection_scope") == "stages_01_to_14"):
+                verified.append(path)
+        if len({hashlib.sha256(path.read_bytes()).digest() for path in verified}) > 1:
+            raise ValueError("Multiple distinct cumulative review files need an explicit source selection")
+        paths.extend(verified[:1])
+    for path in paths:
+        name = path.name
         if not path.is_file():
             continue
         document = json_file(path)
@@ -207,7 +225,7 @@ def reviewed_records(folder, include_latest=True):
         provenance[i] = source
 
     for name, entries, excluded in reviewed_spam(folder, include_latest):
-        rank = 50 if name == CONFIRMED_SPAM_FILE else 8 if name.endswith("candidates.json") else 10
+        rank = 50 if is_cumulative_spam(name) else 8 if name.endswith("candidates.json") else 10
         sources.append({"file": name, "review_rows": len(entries), "excluded_rows": excluded})
         for row in entries:
             if row["sms_id"] not in primary or identity(row) != identity(primary[row["sms_id"]]):

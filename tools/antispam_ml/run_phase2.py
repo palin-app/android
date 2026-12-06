@@ -13,7 +13,7 @@ for setting in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_HUB_DISABLE_TELEME
 import numpy as np
 from sklearn.model_selection import StratifiedGroupKFold
 
-from dataset import (CONFIRMED_SPAM_FILE, NORMALIZATION, Message, digest, group, identity,
+from dataset import (NORMALIZATION, Message, digest, group, identity, is_cumulative_spam,
                      read_snapshot, reviewed_records, reviewed_spam, sanitize, signature)
 from evaluation import kotlin, outcomes, report, save, threshold
 from lite_inference import LiteModel
@@ -142,7 +142,7 @@ def main():
     replay_seconds = perf_counter() - start
     print(f"Replayed the fresh device snapshot: {len(incoming)} received rows", flush=True)
     confirmed_spam = {r["sms_id"] for name, entries, _ in reviewed_spam(args.downloads)
-                      if name == CONFIRMED_SPAM_FILE for r in entries
+                      if is_cumulative_spam(name) for r in entries
                       if r["sms_id"] in live and identity(r) == identity(live[r["sms_id"]])}
     records, notes = build_records(live, previous, reviewed, evidence.values(), confirmed_spam)
     samples, splits, dedup = freeze(records)

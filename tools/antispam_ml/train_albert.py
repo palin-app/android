@@ -67,7 +67,7 @@ def canonicalize_shared_weights(path):
     onnx.save(model, path)
 
 
-def export(encoder, lr, out, tokenizer):
+def export(encoder, lr, out, tokenizer, version=1, ops=("MatMul", "Gather")):
     head = torch.nn.Linear(lr.coef_.shape[1], 1)
     with torch.no_grad():
         head.weight.copy_(torch.from_numpy(lr.coef_).float())
@@ -83,7 +83,7 @@ def export(encoder, lr, out, tokenizer):
             return self.head(self.encoder(input_ids, attention_mask)).squeeze(-1)
 
     initial = inputs(tokenizer, ["آزمایش", "ثبت سفارش نمونه"], 64)
-    fp32 = out / "persiansms-semantic-v1-fp32.onnx"
+    fp32 = out / f"persiansms-semantic-v{version}-fp32.onnx"
     torch.onnx.export(Model().eval(), tuple(torch.from_numpy(initial[k]) for k in ("input_ids", "attention_mask")),
                       fp32, input_names=["input_ids", "attention_mask"], output_names=["spam_logit"],
                       dynamic_axes={"input_ids": {0: "batch", 1: "sequence"},
@@ -91,9 +91,9 @@ def export(encoder, lr, out, tokenizer):
                                     "spam_logit": {0: "batch"}}, opset_version=17, dynamo=False)
     onnx.checker.check_model(str(fp32))
     canonicalize_shared_weights(fp32)
-    int8 = out / "persiansms-semantic-v1-int8.onnx"
+    int8 = out / f"persiansms-semantic-v{version}-int8.onnx"
     quantize_dynamic(str(fp32), str(int8), weight_type=QuantType.QInt8,
-                     op_types_to_quantize=["MatMul", "Gather"], per_channel=True)
+                     op_types_to_quantize=list(ops), per_channel=True)
     onnx.checker.check_model(str(int8))
     return fp32, int8
 

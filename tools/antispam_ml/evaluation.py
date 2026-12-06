@@ -54,10 +54,11 @@ def threshold(prob, labels, guards, max_fpr=0.1):
     return best[-1]
 
 
-def report(messages, decision, probabilities=None, high=None, low=None):
+def report(messages, decision, probabilities=None, high=None, low=None,
+           splits=("train", "validation", "test", "critical")):
     labels = np.asarray([m.label for m in messages])
     result = {}
-    for split in ("train", "validation", "test", "critical"):
+    for split in splits:
         mask = np.array([m.split == split for m in messages])
         notes = outcomes(labels[mask], decision[mask])
         if probabilities is not None and mask.any():
@@ -94,7 +95,7 @@ def benchmark(predict, samples, corpus=None):
     return result
 
 
-def kotlin(texts, detailed=False):
+def kotlin(texts, detailed=False, diagnostics=False):
     classes = Path("app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes").resolve()
     cache = Path.home() / ".gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib"
     jar = next(cache.glob("2.4.21/*/kotlin-stdlib-2.4.21.jar"))
@@ -103,12 +104,44 @@ import java.io.*;
 import java.util.Base64;
 import org.persiansms.app.sms.classification.*;
 class Reference {
+    static void diagnostic(String text) {
+        int archive = 0, full = 1, dedicated = 1, fullError = 0, dedicatedError = 0;
+        long start = System.nanoTime();
+        try {
+            var decision = OfflineMessageClassifier.INSTANCE.classify(text, "");
+            archive = decision.getArchive() ? 1 : 0;
+            full = decision.getClassification() == Classification.AUTHENTICATION
+                || decision.getProtection().contains(ProtectionSignal.SECURITY)
+                || (!decision.getProtection().isEmpty() && text.length() <= 16384
+                    && EssentialDetector.INSTANCE.isRestorableNotice(new ClassificationText(text))) ? 1 : 0;
+        } catch (RuntimeException | StackOverflowError e) { fullError = 1; }
+        long fullNanos = System.nanoTime() - start;
+        start = System.nanoTime();
+        String reason = "INSUFFICIENT_EVIDENCE";
+        try {
+            boolean valid = !text.isBlank() && text.length() <= 16384;
+            var msg = valid ? new ClassificationText(text) : null;
+            var auth = valid ? AuthenticationDetector.INSTANCE.detect(msg) : null;
+            var notice = valid && auth == null ? EssentialDetector.INSTANCE.detect(msg) : null;
+            boolean confirmedAuth = auth != null && auth.getCode() != null;
+            boolean confirmedNotice = notice != null && notice.getConfirmed() && notice.getSignal() != ProtectionSignal.PERSONAL;
+            dedicated = confirmedAuth || confirmedNotice ? 1 : 0;
+            long nanos = System.nanoTime() - start;
+            if (confirmedAuth) reason = auth.getReason().name();
+            else if (confirmedNotice && EssentialDetector.INSTANCE.isRestorableNotice(msg)) reason = notice.getReason().name();
+            System.out.printf("%d %d %d %s %d %d %d %d%n", archive, full, dedicated, reason, nanos, fullNanos, fullError, dedicatedError);
+        } catch (RuntimeException | StackOverflowError e) {
+            dedicatedError = 1;
+            System.out.printf("%d %d 1 %s %d %d %d %d%n", archive, full, "INSUFFICIENT_EVIDENCE", System.nanoTime() - start, fullNanos, fullError, dedicatedError);
+        }
+    }
     public static void main(String[] args) throws Exception {
         if (OfflineMessageClassifier.class.getField("VERSION").getInt(null) != 58) throw new IllegalStateException();
         var input = new BufferedReader(new InputStreamReader(System.in));
         for (String line; (line = input.readLine()) != null;) {
             try {
                 var text = new String(Base64.getDecoder().decode(line), java.nio.charset.StandardCharsets.UTF_8);
+                if (args.length > 0 && args[0].equals("diagnostics")) { diagnostic(text); continue; }
                 var classifier = OfflineMessageClassifier.INSTANCE;
                 var decision = classifier.classify(text, "");
                 var strong = decision.getClassification() == Classification.AUTHENTICATION
@@ -145,7 +178,7 @@ class Reference {
         source = Path(work) / "Reference.java"
         source.write_text(java, encoding="utf-8")
         res = subprocess.run(["java", "-cp", os.pathsep.join(map(str, (classes, jar))), str(source)]
-                             + (["details"] if detailed else []),
+                             + (["diagnostics"] if diagnostics else ["details"] if detailed else []),
                              input=b"\n".join(b64encode(s.encode()) for s in texts) + b"\n",
                              capture_output=True, timeout=360)
     if res.returncode:
@@ -153,6 +186,9 @@ class Reference {
     lines = res.stdout.decode("ascii").splitlines()
     if len(lines) != len(texts):
         raise RuntimeError("Unexpected number of version 58 decisions")
+    if diagnostics:
+        return [(bool(int(a)), bool(int(b)), bool(int(d)), reason, int(ns), int(full_ns), int(full_error), int(dedicated_error))
+                for a, b, d, reason, ns, full_ns, full_error, dedicated_error in map(str.split, lines)]
     if detailed:
         return [(bool(int(a)), bool(int(b)), bool(int(d)), reason, int(ns))
                 for a, b, _, d, reason, ns in map(str.split, lines)]
