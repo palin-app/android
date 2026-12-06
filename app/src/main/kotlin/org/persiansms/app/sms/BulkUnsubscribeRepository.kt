@@ -1,15 +1,7 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.diagnostics.DiagnosticComponent
-import org.persiansms.app.diagnostics.DiagnosticKind
-import org.persiansms.app.diagnostics.DiagnosticResult
-import org.persiansms.app.diagnostics.DiagnosticStage
-import org.persiansms.app.diagnostics.Diagnostics
-
-import android.app.Activity
 import android.content.Context
 import android.os.SystemClock
-import android.telephony.SmsManager
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -23,59 +15,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.persiansms.app.data.sms.BulkUnsubscribeDao
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.UnsubscribeAttempt
 import org.persiansms.app.data.sms.UnsubscribeBatch
-import org.persiansms.app.data.sms.UnsubscribeCandidate
 import org.persiansms.app.data.sms.UnsubscribeMatch
 import org.persiansms.app.data.sms.UnsubscribeRecipient
-import org.persiansms.app.data.sms.UnsubscribeSelection
-import org.persiansms.app.data.sms.UnsubscribeScanInstruction
 import org.persiansms.app.data.sms.UnsubscribeScanRow
 import org.persiansms.app.data.sms.UnsubscribeScanState
 import org.persiansms.app.data.sms.UnsubscribeSource
-import org.persiansms.app.sms.classification.Classification
+import org.persiansms.app.diagnostics.DiagnosticComponent
+import org.persiansms.app.diagnostics.DiagnosticKind
+import org.persiansms.app.diagnostics.DiagnosticResult
+import org.persiansms.app.diagnostics.DiagnosticStage
+import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.classifyOrNull
-import java.util.UUID
 import java.security.MessageDigest
-
-internal const val BULK_UNSUBSCRIBE_PREFIX = "unsubscribe-"
-internal const val BULK_UNSUBSCRIBE_PAGE = 30
-
-internal enum class UnsubscribeControl { Pause, Resume, Cancel }
-
-internal data class UnsubscribeScanSummary(val scanned: Int, val matching: Int, val rawSenders: Int)
-
-internal data class UnsubscribeMessage(
-    val id: Long,
-    val date: Long,
-    val body: String,
-    val instruction: IntRange,
-) {
-    fun preview(): UnsubscribeMessage {
-        var start = (instruction.first - 36).coerceAtLeast(0)
-        var end = (start + 200).coerceAtMost(body.length)
-        if (body[start].isLowSurrogate()) start--
-        if (end < body.length && body[end].isLowSurrogate()) end++
-        val prefix = if (start > 0) "…" else ""
-        val text = body.substring(start, end).replace('\n', ' ').replace('\r', ' ')
-        val suffix = if (end < body.length) "…" else ""
-        return copy(
-            body = prefix + text + suffix,
-            instruction = (instruction.first - start + prefix.length)..(minOf(instruction.last, end - 1) - start + prefix.length),
-        )
-    }
-}
-
-internal data class UnsubscribeMessagePage(val messages: List<UnsubscribeMessage>, val next: SmsKey?)
-
-internal data class UnsubscribeDestination(val sim: Int, val recipient: String)
-
-internal data class UnsubscribeApproval(val selection: UnsubscribeSelection, val sim: SmsSimIdentity) {
-    val destination: UnsubscribeDestination get() = UnsubscribeDestination(sim.id, selection.destinationKey)
-}
+import java.util.UUID
 
 internal class BulkUnsubscribeRepository(
     private val context: Context,
@@ -359,12 +315,6 @@ internal class BulkUnsubscribeRepository(
         }
     }
 
-    private data class IndexedMessage(
-        val row: UnsubscribeScanRow,
-        val instructions: List<UnsubscribeScanInstruction>,
-        val confirmation: Boolean,
-    )
-
     private suspend fun updateScanRows(page: List<UnsubscribeProviderRow>, cached: List<UnsubscribeScanRow>, salt: String) {
         if (page.isEmpty() && cached.isEmpty()) return
         val byId = cached.associateBy(UnsubscribeScanRow::id)
@@ -373,9 +323,9 @@ internal class BulkUnsubscribeRepository(
                 async {
                     val digest = MessageDigest.getInstance("SHA-256")
                     chunk.mapNotNull { item ->
-                        val fingerprint = fingerprint(item, salt, digest)
+                        val fingerprint = unsubscribeFingerprint(item, salt, digest)
                         if (byId[item.message.id]?.fingerprint == fingerprint) null
-                        else indexMessage(item, fingerprint, salt, digest)
+                        else indexUnsubscribeMessage(item, fingerprint, salt, digest)
                     }
                 }
             }.awaitAll().flatten()
@@ -386,16 +336,17 @@ internal class BulkUnsubscribeRepository(
         val affectedIds = (changedIds + old.map(UnsubscribeScanRow::id)).toList()
         if (affectedIds.isEmpty()) return
         database.withTransaction {
-            val instructions = changed.flatMap(IndexedMessage::instructions)
+            val instructions = changed.flatMap(IndexedUnsubscribeMessage::instructions)
             val candidateKeys = dao.instructionKeys(affectedIds) +
                 instructions.map { UnsubscribeSource(it.candidate.sim, it.candidate.recipient) }
             dao.deleteInstructions(affectedIds)
             dao.deleteScanRows(affectedIds)
-            if (changed.isNotEmpty()) dao.saveScanRows(changed.map(IndexedMessage::row))
+            if (changed.isNotEmpty()) dao.saveScanRows(changed.map(IndexedUnsubscribeMessage::row))
             if (instructions.isNotEmpty()) dao.saveInstructions(instructions)
 
-            val affected = old + changed.map(IndexedMessage::row)
-            for ((sim, rows) in affected.filter { !it.outgoing && it.recipient.isNotEmpty() }.groupBy(UnsubscribeScanRow::sim)) {
+            val affected = old + changed.map(IndexedUnsubscribeMessage::row)
+            val affectedIncoming = affected.filter { !it.outgoing && it.recipient.isNotEmpty() }.groupBy(UnsubscribeScanRow::sim)
+            for ((sim, rows) in affectedIncoming) {
                 val keys = rows.mapTo(hashSetOf(), UnsubscribeScanRow::recipient)
                 dao.deleteEvidence(sim, keys)
                 dao.rebuildEvidence(sim, keys)
@@ -410,7 +361,7 @@ internal class BulkUnsubscribeRepository(
                 dao.deleteCandidates(sim, keys)
                 dao.rebuildCandidates(sim, keys)
             }
-            for ((sim, rows) in affected.filter { !it.outgoing && it.recipient.isNotEmpty() }.groupBy(UnsubscribeScanRow::sim)) {
+            for ((sim, rows) in affectedIncoming) {
                 dao.refreshRecommendations(sim, rows.mapTo(hashSetOf(), UnsubscribeScanRow::recipient))
             }
             for (item in changed) {
@@ -420,76 +371,6 @@ internal class BulkUnsubscribeRepository(
                 }
             }
         }
-    }
-
-    private fun indexMessage(item: UnsubscribeProviderRow, fingerprint: String, salt: String, digest: MessageDigest): IndexedMessage {
-        val message = item.message
-        val sim = message.sim ?: -1
-        val recipient = if (item.outgoing) {
-            unsubscribeAddress(message.address)?.let(::unsubscribeRecipient).orEmpty()
-        } else {
-            unsubscribeSenderKey(message.address).orEmpty()
-        }
-        if (item.outgoing) {
-            val row = UnsubscribeScanRow(message.id, fingerprint, sim, recipient, maxOf(message.date, item.sentAt), true,
-                promotional = false, standalonePromotion = false, other = false, matching = false, rawSenderHash = null)
-            return IndexedMessage(row, emptyList(), false)
-        }
-        val analysis = analyzeUnsubscribe(message.body, message.address)
-        val decision = if (!analysis.confirmation && recipient.isNotEmpty()) {
-            OfflineMessageClassifier.classifyOrNull(message.body, message.address)
-        } else null
-        val promotion = decision?.archive == true
-        val matching = analysis.instructions.any { it.command == "11" }
-        val row = UnsubscribeScanRow(
-            message.id, fingerprint, sim, recipient, message.date, false,
-            promotional = promotion || decision?.classification == Classification.MIXED_SERVICE_PROMOTION,
-            standalonePromotion = promotion,
-            other = !analysis.confirmation && !promotion && recipient.isNotEmpty(),
-            matching = matching,
-            rawSenderHash = message.address.takeIf { matching && it.isNotBlank() }?.let { digestHash(digest, salt, it) },
-        )
-        return IndexedMessage(
-            row,
-            analysis.instructions.map { candidate(message, sim, recipient, it) }.distinctBy(UnsubscribeCandidate::recipient)
-                .map(::UnsubscribeScanInstruction),
-            analysis.confirmation && unsubscribeAddress(message.address) != null,
-        )
-    }
-
-    private fun fingerprint(item: UnsubscribeProviderRow, salt: String, digest: MessageDigest): String {
-        val row = item.message
-        val sentAt = if (item.outgoing) item.sentAt else 0L
-        return digestHash(digest, salt, "${row.sim}|${row.date}|$sentAt|${item.outgoing}|${row.address.length}|${row.address}${row.body}")
-    }
-
-    private fun digestHash(digest: MessageDigest, salt: String, value: String): String {
-        digest.update(salt.toByteArray())
-        return android.util.Base64.encodeToString(digest.digest(value.toByteArray()), android.util.Base64.NO_WRAP)
-    }
-
-    private fun candidate(row: ScanSms, sim: Int, source: String, result: UnsubscribeInstruction): UnsubscribeCandidate {
-        val kind = when (result.eligibility) {
-            UnsubscribeEligibility.Bulk -> "bulk"
-            UnsubscribeEligibility.Individual -> "individual"
-            UnsubscribeEligibility.Review -> when (result.issue) {
-                UnsubscribeIssue.UrlSuffix, UnsubscribeIssue.Conflicting -> "ambiguous"
-                UnsubscribeIssue.NoReply -> "no_reply"
-                UnsubscribeIssue.Alternative -> "alternative"
-                else -> "invalid"
-            }
-        }
-        val destination = result.destination?.let(::unsubscribeRecipient)
-        val key = when (kind) {
-            "bulk" -> checkNotNull(destination)
-            "individual" -> "individual|${checkNotNull(destination)}|$source"
-            else -> "review|$source|${row.id}|$kind"
-        }
-        return UnsubscribeCandidate(
-            sim, key, result.destination.takeIf { result.eligibility != UnsubscribeEligibility.Review } ?: row.address, 1,
-            destination.takeIf { result.eligibility != UnsubscribeEligibility.Review },
-            source, row.address, row.id, row.date, result.span.first, result.span.last + 1, kind,
-        )
     }
 
     private suspend fun runBatch(token: String, operation: Long) {
@@ -705,33 +586,4 @@ internal class BulkUnsubscribeRepository(
         const val SENT_TIMEOUT = 120_000L
         val openStates = setOf("running", "paused", "stopped")
     }
-}
-
-internal suspend fun BulkUnsubscribeDao.recordUnsubscribeSent(key: String, result: Int) {
-    val reason = when (result) {
-        Activity.RESULT_OK,
-        SmsManager.RESULT_ERROR_NULL_PDU, SmsManager.RESULT_INVALID_ARGUMENTS, SmsManager.RESULT_RIL_INVALID_ARGUMENTS,
-        SmsManager.RESULT_INVALID_SMS_FORMAT, SmsManager.RESULT_RIL_INVALID_SMS_FORMAT,
-        SmsManager.RESULT_ENCODING_ERROR, SmsManager.RESULT_RIL_ENCODING_ERR -> null
-
-        SmsManager.RESULT_ERROR_LIMIT_EXCEEDED, SmsManager.RESULT_RIL_REQUEST_RATE_LIMITED -> "rate"
-        SmsManager.RESULT_ERROR_SHORT_CODE_NOT_ALLOWED, SmsManager.RESULT_ERROR_SHORT_CODE_NEVER_ALLOWED -> "premium"
-
-        SmsManager.RESULT_NETWORK_REJECT, SmsManager.RESULT_RIL_NETWORK_REJECT, SmsManager.RESULT_NETWORK_ERROR,
-        SmsManager.RESULT_RIL_NETWORK_ERR, SmsManager.RESULT_RIL_NETWORK_NOT_READY, SmsManager.RESULT_RIL_ACCESS_BARRED,
-        SmsManager.RESULT_ERROR_NO_SERVICE, SmsManager.RESULT_ERROR_RADIO_OFF, SmsManager.RESULT_RADIO_NOT_AVAILABLE,
-        SmsManager.RESULT_RIL_RADIO_NOT_AVAILABLE, SmsManager.RESULT_RIL_NO_NETWORK_FOUND -> "network"
-
-        SmsManager.RESULT_ERROR_FDN_CHECK_FAILURE, SmsManager.RESULT_OPERATION_NOT_ALLOWED,
-        SmsManager.RESULT_RIL_OPERATION_NOT_ALLOWED, SmsManager.RESULT_NO_DEFAULT_SMS_APP,
-        SmsManager.RESULT_USER_NOT_ALLOWED -> "access"
-
-        else -> "uncertain"
-    }
-    val state = when {
-        result == Activity.RESULT_OK -> "sent"
-        reason == "uncertain" -> "uncertain"
-        else -> "failed"
-    }
-    recordSent(key, state, result, reason)
 }

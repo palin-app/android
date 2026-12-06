@@ -105,7 +105,7 @@ internal class SmsBackup(
             val encryption = SmsBackupEncryption.create(password)
             ensureActive()
             val through = provider.latestSmsId()
-            val total = provider.countBackupRows(through).toLong()
+            val total = provider.backup.countBackupRows(through).toLong()
             var scanned = 0L
             onProgress(0)
             checkNotNull(resolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
@@ -114,7 +114,7 @@ internal class SmsBackup(
                 while (after < through) {
                     ensureActive()
                     val rows = classificationLock.withLock {
-                        val page = provider.backupRows(after, through, PAGE_SIZE)
+                        val page = provider.backup.backupRows(after, through, PAGE_SIZE)
                         if (page.isEmpty()) return@withLock emptyList()
                         val archived = metadata.archivedIds(page.map { it.first }).toHashSet()
                         page.map { (id, message) -> id to message.copy(spam = id in archived) }
@@ -158,7 +158,7 @@ internal class SmsBackup(
             val saved = contacts.savedNumbers() ?: throw TrainingContactsUnavailable()
             checkTrainingAccess(contactRevision)
             val through = provider.latestSmsId()
-            val total = provider.countBackupRows(through, includeAllTypes = true)
+            val total = provider.backup.countBackupRows(through, includeAllTypes = true)
             val incoming = HashSet<String>()
             val sent = HashSet<String>()
             fun progress(phase: Int, scanned: Int) =
@@ -198,7 +198,7 @@ internal class SmsBackup(
                     if (eligible.isNotEmpty()) {
                         val ids = eligible.map(TrainingBackupRow::id)
                         val (messages, archivedIds) = classificationLock.withLock {
-                            provider.trainingBackupMessages(ids) to metadata.archivedIds(ids).toHashSet()
+                            provider.backup.trainingBackupMessages(ids) to metadata.archivedIds(ids).toHashSet()
                         }
                         check(messages.size == eligible.size)
                         for ((index, entry) in messages.withIndex()) {
@@ -271,7 +271,7 @@ internal class SmsBackup(
         var scanned = 0
         while (after < through) {
             checkTrainingAccess(contactRevision)
-            val rows = provider.trainingBackupRows(after, through, PAGE_SIZE)
+            val rows = provider.backup.trainingBackupRows(after, through, PAGE_SIZE)
             if (rows.isEmpty()) break
             for (row in rows) {
                 val address = row.address.toByteArray(Charsets.UTF_8)
@@ -375,7 +375,7 @@ internal class SmsBackup(
         classificationLock.withLock {
             access.requireSmsWrite()
             val candidates = messages.mapTo(HashSet(), SmsBackupMessage::identity)
-            val seen = provider.existingBackupMessages(candidates)
+            val seen = provider.backup.existingBackupMessages(candidates)
             val senderRules = HashMap<String, Boolean>()
             for (message in messages) {
                 currentCoroutineContext().ensureActive()
@@ -389,7 +389,7 @@ internal class SmsBackup(
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                     access.requireSmsWrite()
-                    val id = provider.insertBackedUpSms(message)
+                    val id = provider.backup.insertBackedUpSms(message)
                     if (metadata.hasRouting(id)) metadata.clearReusedMessageRouting(id)
                     if (message.spam || senderRule) {
                         val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.icu.text.DateFormat
+import android.icu.text.DateFormat as LocalizedDateFormat
+import android.icu.text.SimpleDateFormat
 import android.icu.util.Calendar
 import android.icu.util.TimeZone
 import android.util.LruCache
@@ -21,6 +23,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.persiansms.app.design.LocalAppDateLocale
+import org.persiansms.app.design.LocalAppLocale
+import java.text.NumberFormat
+import java.util.Date
 
 internal data class SmsDateContext(val zone: TimeZone, val today: Int)
 
@@ -95,5 +100,76 @@ internal fun rememberSmsDayLabels(date: SmsDateContext, detailed: Boolean = fals
     else rememberSmsDateFormatter("yMMMd", zone = date.zone)
     return remember(locale, date, short, full) {
         SmsDayLabels(Calendar.getInstance(date.zone, locale), date.today, short, full)
+    }
+}
+
+@Composable
+internal fun localizedNumber(number: Int): String {
+    val locale = LocalAppLocale.current
+    return remember(number, locale) { NumberFormat.getIntegerInstance(locale).format(number) }
+}
+
+@Composable
+internal fun rememberSmsDateFormatter(
+    skeleton: String,
+    persianPattern: String? = null,
+    zone: TimeZone? = null,
+): LocalizedDateFormat {
+    val locale = LocalAppDateLocale.current
+    return remember(skeleton, locale, persianPattern, zone) {
+        val pattern = when {
+            locale.hasEnglishPersianDates() -> when (skeleton) {
+                "MMMd" -> "d MMM"
+                "yMMMd" -> "d MMM y"
+                "yMMMMd" -> "d MMMM y"
+                "MMMMEEEEd" -> "EEEE, d MMMM"
+                "yMMMMEEEEd" -> "EEEE, d MMMM y"
+                "yMMMdHm" -> "d MMM y, HH:mm"
+                "yMMMdhm" -> "d MMM y, h:mm a"
+                else -> null
+            }
+            locale.language == "fa" -> persianPattern
+            else -> null
+        }
+        val formatter = if (pattern == null) LocalizedDateFormat.getInstanceForSkeleton(skeleton, locale)
+        else SimpleDateFormat(pattern, locale)
+        if (zone != null) formatter.timeZone = zone
+        formatter
+    }
+}
+
+private fun java.util.Locale.hasEnglishPersianDates(): Boolean =
+    language == "en" && getUnicodeLocaleType("ca") == "persian"
+
+@Composable
+internal fun rememberMessageClock(zone: TimeZone? = null): LocalizedDateFormat {
+    val context = LocalContext.current
+    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    return rememberSmsDateFormatter(clock, zone = zone)
+}
+
+@Composable
+internal fun rememberMessageTimeLabel(zone: TimeZone? = null): (Long) -> String {
+    val clock = rememberMessageClock(zone)
+    return remember(clock) {
+        val labels = LruCache<Long, String>(96)
+        val format: (Long) -> String = { timestamp: Long ->
+            labels[timestamp] ?: clock.format(Date(timestamp)).also { labels.put(timestamp, it) }
+        }
+        format
+    }
+}
+
+@Composable
+internal fun smsTime(timestamp: Long): String {
+    val locale = LocalAppDateLocale.current
+    if (locale.hasEnglishPersianDates()) {
+        val skeleton = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "yMMMdHm" else "yMMMdhm"
+        val formatter = rememberSmsDateFormatter(skeleton)
+        return remember(timestamp, formatter) { formatter.format(Date(timestamp)) }
+    }
+    return remember(timestamp, locale) {
+        LocalizedDateFormat.getDateTimeInstance(LocalizedDateFormat.SHORT, LocalizedDateFormat.SHORT, locale)
+            .format(Date(timestamp))
     }
 }

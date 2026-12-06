@@ -35,13 +35,11 @@ import org.persiansms.app.R
 import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.InlineLoadingProgress
-import org.persiansms.app.design.InputKind
 import org.persiansms.app.design.LoadingListPlaceholder
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.primaryButtonColors
-import org.persiansms.app.design.UnicodeTextField
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 
@@ -83,12 +81,10 @@ internal fun FolderConversationPicker(
                 onClose = { dismissThen {} },
                 enabled = enabled,
             )
-            UnicodeTextField(
-                value = picker.query,
-                onValueChange = { onAction(SmsAction.SearchFolderPicker(it)) },
-                label = stringResource(R.string.sms_search),
+            MessageSearchField(
+                query = picker.query,
+                onQueryChange = { onAction(SmsAction.SearchFolderPicker(it)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.medium),
-                kind = InputKind.Search,
                 enabled = enabled,
             )
             LazyColumn(

@@ -80,7 +80,7 @@ internal class SmsPlatformRegression(private val context: Context) {
                     backup.copy(type = 2).identity,
                     backup.copy(body = "Different synthetic message").identity,
                 )
-                check(provider.existingBackupMessages(candidates) == setOf(backup.identity))
+                check(provider.backup.existingBackupMessages(candidates) == setOf(backup.identity))
                 checkNotification(incoming, notifications, settings)
                 checkOutgoingCallbacks(transport, sim)
                 check(submissions == listOf(outgoingBody))

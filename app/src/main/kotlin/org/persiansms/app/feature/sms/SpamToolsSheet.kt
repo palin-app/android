@@ -39,6 +39,7 @@ import org.persiansms.app.design.AppPanel
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
+import org.persiansms.app.feature.sms.unsubscribe.BulkUnsubscribePanel
 
 internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToolsPage? = null) {
     Menu(R.string.sms_spam_tools),

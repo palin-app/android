@@ -21,10 +21,11 @@ import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
 import org.persiansms.app.sms.key
 import java.util.UUID
+import org.persiansms.app.feature.sms.unsubscribe.BulkUnsubscribeUiState
 
 internal enum class SmsSurface { Inbox, Spam, Other }
 internal enum class DailyInboxSection { Inbox, Spam }
-internal data class DailyInboxRequest(val section: DailyInboxSection, val day: InboxDay, val accessGeneration: Long)
+internal data class DailyInboxRequest(val section: DailyInboxSection, val day: InboxDay, val accessGeneration: Long) : SmsPagingRequest
 internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {

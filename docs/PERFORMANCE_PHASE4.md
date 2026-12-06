@@ -27,7 +27,7 @@ The inbox replay also recorded 37.3 ms of nested `SmsAvatar` composition, while 
 
 ## Retained preview change
 
-[SmsScreens.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsScreens.kt) and [SmsText.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsText.kt) now use plain text layout for inbox and archive conversation previews when the base type style already uses Vazirmatn. The previous font spans duplicated the base font in that case. The same background whitespace normalization, preview bounds, weight, text direction, two-line cap, and ellipsis apply. When the base style uses another family, Arabic-script runs still receive Vazirmatn spans. Full message content keeps its existing styled path.
+[ConversationList.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/inbox/ConversationList.kt) and [SmsText.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/SmsText.kt) now use plain text layout for inbox and archive conversation previews when the base type style already uses Vazirmatn. The previous font spans duplicated the base font in that case. The same background whitespace normalization, preview bounds, weight, text direction, two-line cap, and ellipsis apply. When the base style uses another family, Arabic-script runs still receive Vazirmatn spans. Full message content keeps its existing styled path.
 
 For the comparison, both APKs were uninstrumented Debug builds installed in place. Each surface had one warm-up and four measured swipe windows per build. The baseline ran first. All four groups started at a battery temperature of 35.0 °C and Android thermal status 0. The rectangles of the visible inbox and archive rows were identical in the after-run accessibility snapshots.
 
