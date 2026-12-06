@@ -213,6 +213,17 @@ internal object InstitutionalCampaigns {
         """(?:دنبال|مشاهده) کنید|دریافت (?:راهنما|محتوای اموزشی)|(?:کانال|بستر) (?:اطلاع رسانی|اموزشی)|""" +
             """راهنمای (?:مردمی|عمومی|شهروندان)|توصیه به (?:همشهریان|شهروندان|مصرف کنندگان)""",
     ), 2)
+    private val economicAwareness = Cue(phrase(
+        """امنیت اقتصادی (?:کشور|جامعه|بازار|شهروندان)|پلیس امنیت اقتصادی|ستاد مبارزه با قاچاق""",
+    ), 3)
+    private val economicAppeal = Cue(phrase(
+        """احتکار|قاچاق (?:کالا|ارز)|گران ?فروشی|تخلفات اقتصادی|اخلال در بازار|""" +
+            """همکاری (?:مردمی|شهروندان|شما)|مشارکت مردمی|(?:اخبار و اطلاعات|اطلاعات و اخبار)""",
+    ), 2)
+    private val economicTipLine = Cue(phrase(
+        """(?:شماره(?: تلفن| تماس)?|سامانه (?:تلفنی|پیامکی)) *[:：]? *[0-9]{3,8}|""" +
+            """از طریق (?:شماره|سامانه)|(?:تماس|ارتباط) با (?:پلیس|سامانه)|اطلاع (?:بدهید|دهید)""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
@@ -220,6 +231,7 @@ internal object InstitutionalCampaigns {
             evidence.matches(publicImplementation, judiciarySubject, publicBenefit) ||
             evidence.matches(awarenessTopic, awarenessMaterial, advisorySignoff) ||
             evidence.matches(awarenessTopic, awarenessMaterial, organization, WEB) ||
+            evidence.matches(economicAwareness, economicAppeal, economicTipLine) ||
             evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
         !personalRecipient.containsMatchIn(evidence.text) && evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||

@@ -50,7 +50,7 @@ internal object EssentialDetector {
                         (it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message)) &&
                             !ServiceMarketing.isSalesRhetoric(message, clause, it.value)
                     } &&
-                        !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
+                        !(BroadcastCampaigns.isCatalogTitle(clause) && message.isRingbackCatalog)
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&

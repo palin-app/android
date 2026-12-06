@@ -7,6 +7,8 @@ internal object BroadcastCampaigns {
     private const val NEAR = """[^.!؟؛;\n]{0,54}?"""
     private const val LINK = ClassificationText.LINK
     private const val POINTER = CommercialTerms.LINK_POINTER
+    private const val CATALOG_WINDOW = 2200
+    private const val MIN_CATALOG_OPTIONS = 4
     private const val SOCIAL = """(?:اینستاگرام|تلگرام|شبکه ?های اجتماعی|کانال (?:رسمی|تلگرامی))"""
     private const val TRACK = """(?:اوا|نوا|اهنگ)(?:ی| ?های(?:ی)?)?"""
     private val ringback = phrase(
@@ -20,8 +22,15 @@ internal object BroadcastCampaigns {
             """(?:برای |جهت )?فعال ?سازی$NEAR[ :：،]*(?:ارسال|پیامک) (?:عدد|کد|شماره)|""" +
             """(?:کد|شماره) (?:دلخواه|مورد نظر) (?:را|رو) (?:بفرست(?:ید)?|پیامک کن(?:ید)?|ارسال کن(?:ید)?)""",
     )
-    val numberedTitle = Regex("""(?m)^[ \p{S}•]{0,8}[0-9]{1,5}[ .،,:\-)]{0,6}(?=[\p{sc=Arabic}])""")
+    private val numberedTitle = Regex("""(?m)^[ \p{S}•]{0,8}[0-9]{1,5}[ .،,:\-)]{0,6}(?=[\p{sc=Arabic}])""")
     private val titleNumber = Regex("""(?m)^[^\n]{2,45}(?:[:=]|کد(?: اوا)?) *[0-9]{1,5} *$""")
+    private val trailingTitleCode = Regex(
+        """(?m)^[ \p{S}•]{0,8}[\p{L}\p{M}][^\n0-9]{1,70}[،,] *([0-9]{2,5}) *$""",
+    )
+    private val catalogActivation = Regex(
+        """(?m)^[ \p{S}•]{0,8}فعال ?سازی *[:：-]? *(?:ارسال|پیامک) """ +
+            """[^\n0-9]{0,55}?(?:[0-9]{3,8}|شماره)[ .،!]*$""",
+    )
     private val salesHeading = phrase(
         """(?:برترین|محبوب ?ترین|پرطرفدارترین|پیشنهادی(?: ما)?|گلچین|جدیدترین) $TRACK|""" +
             """$TRACK (?:پر ?طرفدار|محبوب|برتر|پیشنهادی|منتخب|جدید)(?:ترین)?""",
@@ -125,12 +134,26 @@ internal object BroadcastCampaigns {
     private val anniversaryDiscount = phrase("""تخفیف(?: ?ها(?:ی)?)?|حراج|فروش ویژه""")
 
     fun isRingbackCatalog(text: String): Boolean {
+        if (hasTextActivationCatalog(text)) return true
         val named = ringback.containsMatchIn(text)
         val heading = salesHeading.containsMatchIn(text)
         if ((!named && !heading) || !selectTrack.containsMatchIn(text)) return false
         val catalog = numberedTitle.findAll(text).take(2).count() == 2 || titleNumber.findAll(text).take(2).count() == 2
         if (named) return catalog || heading || trackSubscription.containsMatchIn(text)
         return catalog && (trackSubscription.containsMatchIn(text) || trackPreview.containsMatchIn(text))
+    }
+
+    fun isCatalogTitle(clause: String): Boolean =
+        numberedTitle.containsMatchIn(clause) || trailingTitleCode.matches(clause)
+
+    private fun hasTextActivationCatalog(text: String): Boolean {
+        if ("فعال" !in text) return false
+        return catalogActivation.findAll(text).take(PromotionRules.MATCH_LIMIT).any { activation ->
+            val start = (activation.range.first - CATALOG_WINDOW).coerceAtLeast(0)
+            val catalog = text.substring(start, activation.range.first)
+            trailingTitleCode.findAll(catalog).take(PromotionRules.MATCH_LIMIT).map { it.groupValues[1] }.distinct()
+                .take(MIN_CATALOG_OPTIONS).count() == MIN_CATALOG_OPTIONS
+        }
     }
 
     private fun isDataPlanCatalog(text: String): Boolean =

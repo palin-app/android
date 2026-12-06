@@ -339,3 +339,7 @@ Retail rules recognize linked discounts with redemption codes, trade-in offers, 
 ## Built-in rule version 49
 
 Linked campaign rules recognize colloquial viewing invitations with separate release or access cues, booking invitations with distinct price or availability terms, and mobile bundle offers that pair acquisition with month-end repayment. Bill financing and investment rules combine an action with independent commercial terms. Recorded account credits, existing debts, posted payments, and manual decisions retain priority.
+
+## Built-in rule version 50
+
+Catalogs can match through several distinct coded titles followed by an explicit SMS activation instruction. Linked viewing and booking invitations use separate reward or availability cues. Public economic-awareness campaigns require an institutional or civic topic, an appeal, and a public reporting instruction. Authentication and confirmed account and service events retain priority.

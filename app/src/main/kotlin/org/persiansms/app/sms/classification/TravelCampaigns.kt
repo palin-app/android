@@ -68,6 +68,10 @@ internal object TravelCampaigns {
             """(?:با|همراه) تخفیف|تا [0-9]{1,3} *درصد تخفیف|رزرو قسطی|پایین ?ترین نرخ|""" +
             """قبل از (?:تکمیل ظرفیت|پر شدن)|(?:اتاق|اقامتگاه)(?: ?ها)? (?:هنوز )?جای خالی دار(?:د|ند)""",
     ), 3)
+    private val bookingNudge = Cue(phrase(
+        """هنوز (?:دیر نشده|فرصت (?:هست|دارید))|بهترین زمان (?:سفر|رزرو)|""" +
+            """ظرفیت (?:محدود|رو به اتمام)|قبل از (?:تکمیل ظرفیت|پر شدن)""",
+    ), 2)
     private val travelCredit = Cue(phrase(
         """$STAY_VALUE اعتبار|(?:اعتبار|تخفیف) (?:ویژه|تا) $STAY_VALUE|(?:دریافت|درخواست) اعتبار(?= *[:：]|[ \n]{1,8}$LINK)""",
     ), 2)
@@ -149,7 +153,8 @@ internal object TravelCampaigns {
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(reservationPitch, bookingValue, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.COMMERCIAL_TERMS)
-        evidence.matches(accommodation, booking, stayOffer, WEB) ->
+        evidence.matches(accommodation, booking, stayOffer, WEB) ||
+            evidence.matches(travelProduct, bookOrComplete, bookingNudge, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(tour, bookOrComplete, stayOffer) ||
             evidence.matches(accommodation, bookOrComplete, stayOffer) ->

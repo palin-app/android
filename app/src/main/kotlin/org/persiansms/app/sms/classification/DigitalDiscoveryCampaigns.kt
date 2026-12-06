@@ -182,7 +182,8 @@ internal object DigitalDiscoveryCampaigns {
         """برای تماشا|تماشا ?(?:کن(?:ید|ین)?|بفرمایید)|تماشا(?:ی)?(?= (?:قسمت|در|$LINK))|""" +
             """(?:در سینمای انلاین|اکران انلاین)|(?:در|تو) [\p{L}]{2,22} رایگان تماشا|""" +
             """(?:رایگان|همین حالا|هم ?اکنون) $WATCH|بزنی (?:رو|روی) لینک|""" +
-            """قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)""",
+            """قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)|""" +
+            """(?:(?<=فیلم )|(?<=سریال ))ببین(?:ید|ین)?""",
     ), 3)
     private val releaseFrame = Cue(phrase(
         """اکنون در|پرفروش ?ترین|پخش اختصاصی|تماشا بدون اشتراک|دسترسی رایگان برای مشترکین|""" +
@@ -194,6 +195,10 @@ internal object DigitalDiscoveryCampaigns {
             """$WATCH *(?=[!؟.:：]?[ \n]{0,8}$LINK)|""" +
             """(?:از|در) (?:این لینک|طریق لینک|اپلیکیشن|پلتفرم) [^.!؟؛;\n]{0,24}?$WATCH""",
     ), 3)
+    private val viewingReward = Cue(phrase(
+        """(?:شانس|فرصت) (?:دریافت|بردن) (?:جایزه|هدیه)|(?:جایزه|هدیه|پاداش) (?:ببر(?:ید|ین)?|بگیر(?:ید|ین)?)|""" +
+            """(?:امتیاز|اعتبار) (?:بگیر(?:ید|ین)?|جمع کن(?:ید|ین)?)|با ترافیک (?:رایگان|نیمبها)""",
+    ), 2)
     private val liveEntertainment = Cue(phrase(
         """کنسرت(?: ?نمایش|ی)?|نمایش موزیکال|(?:فیلم|کمدی) جدید سینما|اجرای زنده|نمایش صحنه ?ای""",
     ), 4)
@@ -299,6 +304,7 @@ internal object DigitalDiscoveryCampaigns {
             evidence.matches(releaseMedia, streamInvitation, releaseFrame, WEB) ||
             evidence.matches(releaseMedia, linkedViewing, releaseFrame, WEB) ||
             evidence.matches(releaseMedia, linkedViewing, mediaAccess, WEB) ||
+            evidence.matches(releaseMedia, streamInvitation, viewingReward, WEB) ||
             evidence.matches(entertainmentRelease, releaseTeaser, route = WEB) ||
             evidence.matches(timedProgram, publicViewing, route = WEB) ||
             message.hasUnsubscribe && evidence.matches(openViewing, publicViewing, route = WEB) ->
