@@ -412,3 +412,34 @@ A local replay invoked the production Kotlin base classifier on 1,924 labeled pr
 | Protected among labeled promotions | 58 | 43 | 4 | 4 |
 
 Version 57 protects all 37 newly audited service messages and both earlier mixed-service cases in replay. It classifies 134 of the 1,587 unprotected unknown audit entries and 15 previously protected audit promotions as spam. Across the 251 user-labeled public-policy examples, built-in detection increased from 84 to 145. The replay measures the base classifier independently of learned rules, archive metadata, contact status, and device routing.
+
+## Built-in rule version 58
+
+The base engine reuses the normalized matching text and tokenizes it into clauses. A shared lexicon assigns semantic roles to spans. A decision requires separate spans for the relevant roles, such as a product, price or benefit, and acquisition instruction. Role groups apply to offers, surveys, media, courses, employment, financial and telecom proposals, and general advisories. Compact voucher codes are tied to the nearby code label. A link or unsubscribe instruction supplies no commercial intent on its own. Each search bounds cue counts, clause distance, and word distance.
+
+Completed operations and requests use different evidence. Recorded subscription allowances and enrollment receipts remain protected when another clause contains an offer. A loosely phrased hosting status or transfer claim can yield to independently corroborated sales or referral evidence. Authentication retains priority for a bound credential or structured transfer challenge. The commercial case requires independent acquisition or consultation wording.
+
+The version 57 audit identified 1,453 unprotected unknown messages and 43 protected messages among the 1,496 misses. Structural review found omitted action wording, short sales without recognized product names, cross-clause surveys and media invitations, undercovered public advisories, and generic protective cues covering solicitations. Some sparse messages provide only a link or omit the recipient context needed to distinguish a mass invitation from a requested service. Bounded phrase and role matching cannot infer the content of an external link, a recipient's prior request, or an offer implied solely by unfamiliar wording. These cases limit recall even when false archives carry a higher cost than retaining ambiguous messages.
+
+The replay used the same 1,924 labeled promotions, 177 difficult reviewed negatives, and 1,442 family groups used for version 57. The holdout contained 406 promotions and 18 reviewed negatives. All runs used the Kotlin base decision. The separate audit set of 130 reviewed negatives includes additional records beyond the comparison set.
+
+| Evaluation stage | True positives | False positives | Precision | Recall |
+|---|---:|---:|---:|---:|
+| Version 57 | 428 | 58 | 88.07% | 22.25% |
+| Clause roles | 597 | 59 | 91.01% | 31.03% |
+| Protection arbitration and additional roles | 630 | 62 | 91.04% | 32.74% |
+| Version 58 after tightening | 596 | 58 | 91.13% | 30.98% |
+
+| Metric | All v57 | All v58 | Holdout v57 | Holdout v58 |
+|---|---:|---:|---:|---:|
+| True positives | 428 | 596 | 101 | 118 |
+| True negatives | 119 | 119 | 9 | 9 |
+| False positives | 58 | 58 | 9 | 9 |
+| False negatives | 1,496 | 1,328 | 305 | 288 |
+| Precision | 88.07% | 91.13% | 91.82% | 92.91% |
+| Recall | 22.25% | 30.98% | 24.88% | 29.06% |
+| F1 | 35.52% | 46.24% | 39.15% | 44.28% |
+| Unknown among labeled promotions | 1,461 | 1,296 | 301 | 284 |
+| Protected among labeled promotions | 43 | 40 | 4 | 4 |
+
+The 39 confirmed service cases remain protected. The final replay agrees with all 50 synthetic audit probes, which were used for development checks. In the separate 130-message audit negative set, false positives increased from one to two. The remaining cases concern a previously allocated data reward and an approval with a session invitation. Public policy detection increased from 145 to 178 of 251. Coverage remains incomplete, including public healthcare, general health advice, and website-access announcements. A full export replay during development processed 36,812 received messages without classifier errors. Its archive counts do not measure semantic accuracy. No device scan or device performance comparison was performed.

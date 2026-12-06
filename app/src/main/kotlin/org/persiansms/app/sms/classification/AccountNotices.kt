@@ -37,6 +37,14 @@ internal object AccountNotices {
     private val packageDetail = phrase(
         """[0-9]{1,5} *(?:گیگ(?:ابایت)?|مگابایت|دقیقه|gb|mb)|$MONEY|(?:بسته|طرح) (?:اینترنت|مکالمه) $PERSONAL""",
     )
+    private val postedAllowance = phrase(
+        """(?:[0-9]{1,5}(?:[.٫][0-9]{1,3})?|یک|دو|سه|چهار|پنج|نیم) *(?:گیگ(?:ابایت)?|مگابایت|دقیقه) (?:اینترنت |مکالمه )?(?:هدیه|اضافی)""" +
+            """$LOCAL به (?:سیم ?کارت|خط|حساب|بسته) $PERSONAL$LOCAL(?:تعلق گرفت|اضافه $COMPLETE|اختصاص (?:یافت|داده $COMPLETE))""",
+    )
+    private val retrospectiveAllowance = phrase(
+        """(?:در|طی) (?:هفته|ماه|دوره) (?:قبل|گذشته)[ ،:]*(?:مبلغ )?[0-9]{1,5} *(?:گیگ(?:ابایت)?|مگابایت|دقیقه) """ +
+            """(?:اینترنت |مکالمه )?هدیه به (?:شما|خط(?:تان)?|سیم ?کارت(?:تان)?) (?:تعلق گرفت|اضافه $COMPLETE|اختصاص یافت)""",
+    )
     private val convertedSim = phrase(
         """(?:سیم ?کارت|خط)(?: اعتباری)? $PERSONAL$LOCAL(?:با موفقیت )?(?:دایمی|دائمی) $COMPLETE|""" +
             """(?:سیم ?کارت|خط) $PERSONAL$LOCAL به (?:سیم ?کارت |خط )?(?:دایمی|دائمی)$LOCAL(?:تبدیل|منتقل) $COMPLETE|""" +
@@ -89,6 +97,29 @@ internal object AccountNotices {
         """عضویت $PERSONAL در (?:سرویس |خدمات )?(?:اهنگ )?(?:پیشواز|اوای (?:انتظار|تماس))""" +
             """$LOCAL با موفقیت (?:انجام|ثبت|فعال) $COMPLETE""",
     )
+    private val registeredEnrollment = phrase(
+        """(?:ثبت ?نام|نام ?نویسی) $PERSONAL در (?:برنامه|دوره|ازمون|طرح|کارگاه|وبینار|سهام|همایش) $LOCAL""" +
+            """با موفقیت (?:انجام|ثبت|تایید) $COMPLETE""",
+    )
+    private val enrollmentRecord = phrase(
+        """(?:فاکتور|صورت ?حساب|کد پیگیری|شناسه ثبت ?نام|کد داوطلبی)|$DATE|(?:مشاهده|دریافت) رسید""",
+    )
+    private val scheduledApproval = phrase(
+        """(?:درخواست|ثبت ?نام|نام ?نویسی|عضویت|پذیرش|احراز هویت|مدارک|پرونده|صلاحیت|اطلاعات) """ +
+            """$PERSONAL (?:برای|در) $LOCAL (?:تایید|تصویب|پذیرفته) $COMPLETE""",
+    )
+    private val sessionDelivery = phrase(
+        """جلسه (?:در|انلاین|توجیهی)|(?:زمان|تاریخ) برگزاری|لینک(?: [\p{L}]{1,15}){0,3} اختصاصی برای شما|""" +
+            """(?:روز|تاریخ) $DATE|ساعت [0-9]{1,2}:[0-9]{2}""",
+    )
+    private val lineReassignment = phrase(
+        """(?:تخلیه|سلب امتیاز|واگذاری) (?:شماره|خط|سیم ?کارت|تلفن (?:همراه|ثابت))|""" +
+            """(?:شماره|خط|سیم ?کارت|تلفن (?:همراه|ثابت))$LOCAL(?:تخلیه|سلب امتیاز)""",
+    )
+    private val accountRegistration = phrase(
+        """شماره (?:همراه|موبایل|تلفن همراه)(?: فعال)?$LOCAL شماره (?:حساب|شبا)|""" +
+            """شماره (?:حساب|شبا)$LOCAL شماره (?:همراه|موبایل|تلفن همراه)""",
+    )
 
     fun detect(message: ClassificationText): ClassificationReason? {
         val text = message.lines
@@ -99,7 +130,11 @@ internal object AccountNotices {
             "اینترنت" in text && personalLine.containsMatchIn(text) &&
                 depleting.containsMatchIn(text) && serviceCutoff.containsMatchIn(text) ->
                 ClassificationReason.MOBILE_SERVICE
-            "بسته" in text && datedPackage.containsMatchIn(text) && packageDetail.containsMatchIn(text) ->
+            "بسته" in text && datedPackage.containsMatchIn(text) && packageDetail.containsMatchIn(text) ||
+                "هدیه" in text && message.clauses.any {
+                    !EssentialRules.conditions.containsMatchIn(it) &&
+                        (postedAllowance.containsMatchIn(it) || retrospectiveAllowance.containsMatchIn(it))
+                } ->
                 ClassificationReason.MOBILE_SERVICE
             ("دایم" in text || "دائم" in text) && convertedSim.containsMatchIn(text) ->
                 ClassificationReason.MOBILE_SERVICE
@@ -123,6 +158,13 @@ internal object AccountNotices {
         "پرداخت امن" in text && explicitPaymentRequest.containsMatchIn(text) ->
             ClassificationReason.BILLING_UPDATE
         "عضویت" in text && ringbackMembership.containsMatchIn(text) ->
+            ClassificationReason.ACCOUNT_STATUS
+        registeredEnrollment.containsMatchIn(text) && enrollmentRecord.containsMatchIn(text) ||
+            scheduledApproval.containsMatchIn(text) && sessionDelivery.containsMatchIn(text) ->
+            ClassificationReason.EDUCATION_UPDATE
+        "بدهی" in text && lineReassignment.containsMatchIn(text) && debtCollection.containsMatchIn(text) ->
+            ClassificationReason.MOBILE_SERVICE
+        "بیمه" in text && accountRegistration.containsMatchIn(text) && "ثبت اطلاعات" in text ->
             ClassificationReason.ACCOUNT_STATUS
         else -> null
     }

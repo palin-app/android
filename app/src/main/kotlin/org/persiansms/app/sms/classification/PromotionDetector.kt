@@ -71,7 +71,7 @@ internal object PromotionDetector {
                 return archived(if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
             }
         }
-        message.contextualPromotion?.let { match ->
+        (message.contextualPromotion ?: message.framedPromotion)?.let { match ->
             return archived(footer + match.reason + match.support + ClassificationReason.CONTEXTUAL_PROMOTION)
         }
         return Evidence(false, offers.mapTo(footer.toMutableSet()) { it.rule.reason })

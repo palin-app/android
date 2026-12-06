@@ -43,6 +43,8 @@ internal class ClassificationText(body: String) {
     val hasReferralPitch by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.referralPitch(campaignEvidence) }
     val hasHostingSale by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.hostingSale(campaignEvidence) }
     val linguisticOffer by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.match(campaignEvidence) }
+    val messageIntent by lazy(LazyThreadSafetyMode.NONE) { MessageIntent(campaignText) }
+    val framedPromotion by lazy(LazyThreadSafetyMode.NONE) { messageIntent.promotion() }
     val hasPublicFraudAdvisory by lazy(LazyThreadSafetyMode.NONE) {
         InstitutionalCampaigns.hasPublicFraudAdvisory(campaignEvidence)
     }

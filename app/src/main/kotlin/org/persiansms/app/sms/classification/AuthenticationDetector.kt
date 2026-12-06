@@ -81,6 +81,7 @@ internal object AuthenticationDetector {
                 productDescriptions.any { label.range.first >= it.first && label.range.last <= it.last }
             }
             if (commercialDescription && message.advertisesAuthentication) return null
+            if (message.messageIntent.sellsAuthentication()) return null
             if (message.hasPublicFraudAdvisory) return null
             return unresolved(true)
         }
@@ -167,7 +168,8 @@ internal object AuthenticationDetector {
     private fun isLinkedVoucher(message: ClassificationText, text: String, number: MatchResult): Boolean {
         val start = (number.range.first - MAX_OFFER_CODE_GAP).coerceAtLeast(0)
         val end = (number.range.last + MAX_OFFER_CODE_GAP + 1).coerceAtMost(text.length)
-        return voucherUse.containsMatchIn(text.substring(start, end)) && message.linguisticOffer != null
+        return voucherUse.containsMatchIn(text.substring(start, end)) &&
+            (message.linguisticOffer != null || message.framedPromotion?.reason == ClassificationReason.DISCOUNT)
     }
 
     private fun isCodeLine(text: String, number: MatchResult): Boolean =

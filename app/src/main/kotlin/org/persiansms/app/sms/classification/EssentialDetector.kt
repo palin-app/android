@@ -67,7 +67,8 @@ internal object EssentialDetector {
                         !message.isRingbackCatalog &&
                         !(rhetoricalPersonal.containsMatchIn(clause) &&
                             (message.linguisticOffer?.reason == ClassificationReason.MEDIA_PROMOTION ||
-                                message.linguisticOffer?.reason == ClassificationReason.REGISTRATION_OFFER))
+                                message.linguisticOffer?.reason == ClassificationReason.REGISTRATION_OFFER ||
+                                message.framedPromotion?.reason in personalPitchReasons))
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
@@ -382,11 +383,13 @@ internal object EssentialDetector {
         val before = clause.substring(start, evidence.range.first)
         !personalHosting.containsMatchIn(evidence.value) &&
             (hostingRenewal.containsMatchIn(evidence.value) && campaignSubject.containsMatchIn(before) ||
-                newHostingAvailability.containsMatchIn(evidence.value) && message.hasHostingSale)
+                newHostingAvailability.containsMatchIn(evidence.value) &&
+                    (message.hasHostingSale || message.messageIntent.sellsHosting()))
     }
 
     private fun isAdvertisedTransfer(message: ClassificationText, value: String): Boolean =
-        weakCreditClaim.containsMatchIn(value) && !message.hasBankingReference && message.hasReferralPitch &&
+        weakCreditClaim.containsMatchIn(value) && !message.hasBankingReference &&
+            (message.hasReferralPitch || message.messageIntent.advertisesReferral()) &&
             !EssentialRules.walletBalance.containsMatchIn(message.lines)
 
     private fun hasSolicitation(message: ClassificationText): Boolean =
