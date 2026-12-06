@@ -60,6 +60,7 @@ internal data class SmsScan(
     val elapsedMillis: Long = 0,
     val lastCompletedAt: Long? = null,
     val ruleUpdateFrom: Int? = null,
+    val addedToSpam: Int? = null,
 )
 
 internal const val CLASSIFICATION_REVIEW_QUERY =
@@ -147,8 +148,13 @@ internal abstract class ClassificationDao {
 
     @Transaction
     open suspend fun saveBatch(scan: SmsScan, previousId: Long, present: List<Long>, batch: List<SmsClassification>) {
-        if (present.size.toLong() != scan.lastId - previousId) {
-            prunePredictions(previousId, scan.lastId, present.ifEmpty { listOf(0L) })
+        saveHistoryPredictions(scan.lastId, previousId, present, batch)
+        saveScan(scan)
+    }
+
+    suspend fun saveHistoryPredictions(lastId: Long, previousId: Long, present: List<Long>, batch: List<SmsClassification>) {
+        if (present.size.toLong() != lastId - previousId) {
+            prunePredictions(previousId, lastId, present.ifEmpty { listOf(0L) })
         }
         if (batch.isNotEmpty()) {
             val ids = if (batch.size == present.size) present else batch.map(SmsClassification::smsId)
@@ -156,6 +162,5 @@ internal abstract class ClassificationDao {
             val changed = batch.filter { stored[it.smsId] != it }
             if (changed.isNotEmpty()) savePredictions(changed)
         }
-        saveScan(scan)
     }
 }

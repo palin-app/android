@@ -37,6 +37,7 @@ internal fun SpamHistoryScanCard(
     state: SmsUiState,
     onAction: (SmsAction) -> Unit,
     @StringRes startLabel: Int = R.string.sms_scan_apply,
+    showSummary: Boolean = false,
 ) {
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
@@ -71,6 +72,20 @@ internal fun SpamHistoryScanCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
+                }
+                if (showSummary && scan.status == ScanStatus.COMPLETE) {
+                    val added = scan.addedToSpam
+                    Text(
+                        if (added == null) stringResource(R.string.sms_scan_added_unavailable) else
+                            pluralStringResource(R.plurals.sms_scan_added, added, localizedNumber(added)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    state.spamArchiveCount?.let { count ->
+                        Text(
+                            stringResource(R.string.sms_scan_archive_total, localizedNumber(count)),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
         }
@@ -118,7 +133,7 @@ internal fun SpamHistoryPanel(scanUpdates: Flow<SmsScan?>, state: SmsUiState, on
         contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
         verticalArrangement = Arrangement.spacedBy(Space.medium),
     ) {
-        item("scan") { SpamHistoryScanCard(scan.value, state, onAction) }
+        item("scan") { SpamHistoryScanCard(scan.value, state, onAction, showSummary = true) }
         item("restore") {
             SpamToolCard {
                 Text(

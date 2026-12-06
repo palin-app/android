@@ -111,6 +111,7 @@ internal data class SmsUiState(
     val adaptiveSpamActionFailed: Boolean = false,
     val unsubscribe: BulkUnsubscribeUiState = BulkUnsubscribeUiState(),
     val spamScanUpdating: Boolean = false,
+    val spamArchiveCount: Int? = null,
     val spamScanCommandFailed: Boolean = false,
     val restoringSpamNotices: Boolean = false,
     val restoreSpamNoticesFailed: Boolean = false,

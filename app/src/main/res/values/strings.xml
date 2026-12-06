@@ -196,6 +196,12 @@
         <item quantity="one">%1$s message checked</item>
         <item quantity="other">%1$s messages checked</item>
     </plurals>
+    <plurals name="sms_scan_added">
+        <item quantity="one">%1$s message moved to Spam in this scan</item>
+        <item quantity="other">%1$s messages moved to Spam in this scan</item>
+    </plurals>
+    <string name="sms_scan_added_unavailable">New spam count was unavailable for this scan</string>
+    <string name="sms_scan_archive_total">%1$s total messages in Spam now</string>
     <string name="settings_title">Settings</string>
     <string name="language_title">App language</string>
     <string name="calendar_title">Calendar</string>

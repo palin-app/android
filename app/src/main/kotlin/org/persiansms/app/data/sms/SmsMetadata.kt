@@ -88,6 +88,9 @@ internal abstract class SmsMetadataDao {
     @Query("SELECT smsId FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun archivedIds(ids: List<Long>): List<Long>
 
+    @Query("SELECT COUNT(*) FROM archive")
+    abstract fun observeArchiveCount(): Flow<Int>
+
     @Query("SELECT smsId FROM archive WHERE smsId > :after AND archivedAt < :before ORDER BY smsId LIMIT :limit")
     abstract suspend fun archiveIdsForReview(after: Long, before: Long, limit: Int): List<Long>
 
@@ -318,7 +321,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 19,
+    version = 20,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -333,7 +336,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
-                .addMigrations(MIGRATION_18_19)
+                .addMigrations(MIGRATION_18_19, MIGRATION_19_20)
                 .build()
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -585,6 +588,12 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
         private val MIGRATION_18_19 = object : Migration(18, 19) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX index_archive_archivedAt_smsId ON archive (archivedAt, smsId)")
+            }
+        }
+
+        private val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sms_scan ADD COLUMN addedToSpam INTEGER")
             }
         }
 

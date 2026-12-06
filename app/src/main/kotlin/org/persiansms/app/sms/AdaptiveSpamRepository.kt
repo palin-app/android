@@ -239,19 +239,22 @@ internal class AdaptiveSpamRepository(
 
     suspend fun scanSalt(): String? = dao.historyScanSalt(AdaptiveTemplate.VERSION)
 
-    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): Set<Long> {
+    data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val added: Int = 0)
+
+    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): ScanRouting {
         val candidates = results.mapNotNull { it.pattern?.candidate(it.row.id) }
-        if (candidates.isEmpty()) return emptySet()
+        if (candidates.isEmpty()) return ScanRouting()
         indexCandidates(candidates)
         val matches = matchingBatch(candidates)
         val matching = results.filter { it.row.id in matches }
-        if (matching.isNotEmpty()) {
+        val added = if (matching.isNotEmpty()) {
             val ids = matching.map { it.row.id }
             val reviewed = dao.manuallyReviewed(ids).toHashSet()
-            persistReconsidered(matching.filterNot { it.row.id in reviewed }, saved, matches)
+            val count = persistReconsidered(matching.filterNot { it.row.id in reviewed }, saved, matches)
             dao.complete(ids)
-        }
-        return matches.filterValues { rules -> rules.any { it.protects } }.keys
+            count
+        } else 0
+        return ScanRouting(matches.filterValues { rules -> rules.any { it.protects } }.keys, added)
     }
 
     private suspend fun reclassifyHistory() {
@@ -400,8 +403,8 @@ internal class AdaptiveSpamRepository(
         results: List<HistoryResult>,
         contacts: Set<String>,
         matches: Map<Long, List<AdaptiveRuleSummary>>,
-    ) {
-        if (results.isEmpty()) return
+    ): Int {
+        if (results.isEmpty()) return 0
         val ids = results.map { it.row.id }
         val archives = dao.archives(ids).associateBy(ArchivedMessage::smsId)
         val overrides = metadata.autoArchiveExcludedIds(ids).toHashSet()
@@ -429,6 +432,7 @@ internal class AdaptiveSpamRepository(
         if (removed.isNotEmpty()) metadata.unarchive(removed)
         if (builtIn.isNotEmpty()) dao.updateOrigins(builtIn, ArchivedMessage.BUILT_IN)
         if (learned.isNotEmpty()) dao.updateOrigins(learned, ArchivedMessage.LEARNED)
+        return added.size
     }
 
     private fun AdaptiveTemplate.candidate(id: Long): AdaptiveCandidate =

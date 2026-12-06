@@ -58,6 +58,8 @@ internal class ClassificationRepository(
     private var scanner: Job? = null
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)
 
+    fun observeArchiveCount() = database.metadata().observeArchiveCount().distinctUntilChanged()
+
     fun observeScan() = combine(dao.observeScan(), scanFailure) { scan, failure ->
         val current = scan?.takeIf { it.version == VERSION }
         if (current != null && failure != null && current.status == ScanStatus.RUNNING) {
@@ -81,7 +83,7 @@ internal class ClassificationRepository(
                 val upper = classificationLock.withLock {
                     maxOf(provider.latestIncomingId(), dao.latestPredictionId() ?: 0)
                 }
-                SmsScan(version = VERSION, upperId = upper, lastCompletedAt = previous?.lastCompletedAt)
+                SmsScan(version = VERSION, upperId = upper, lastCompletedAt = previous?.lastCompletedAt, addedToSpam = 0)
             }
             dao.saveScan(scan)
             scanFailure.value = null
@@ -251,7 +253,7 @@ internal class ClassificationRepository(
                         lastCompletedAt = if (complete) System.currentTimeMillis() else scan.lastCompletedAt,
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
-                    traceSmsWork("PersianSMS.historyPersist") {
+                    val committed = traceSmsWork("PersianSMS.historyPersist") {
                         database.withTransaction {
                             if (ids.isNotEmpty()) {
                                 val dates = current.associate { it.id to it.date }
@@ -262,15 +264,16 @@ internal class ClassificationRepository(
                                     metadata.clearReusedMessageRouting(stale)
                                 }
                             }
-                            dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions)
-                            archivePromotions(ids, batch.results, routingContacts)
+                            dao.saveHistoryPredictions(page.through, scan.lastId, ids, batch.predictions)
+                            val added = archivePromotions(ids, batch.results, routingContacts)
+                            checkpoint.copy(addedToSpam = scan.addedToSpam?.plus(added)).also { dao.saveScan(it) }
                         }
                     }
                     telemetry?.checkpoint(
                         ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,
                         waitedForIncoming || batch.throttled,
                     )
-                    return checkpoint
+                    return committed
                 }
                 current to currentSalt
             } ?: continue
@@ -331,18 +334,18 @@ internal class ClassificationRepository(
 
     private suspend fun archivePromotions(
         ids: List<Long>, results: List<AdaptiveSpamRepository.HistoryResult>, saved: Set<String>?,
-    ) {
-        if (ids.isEmpty()) return
+    ): Int {
+        if (ids.isEmpty()) return 0
         val metadata = database.metadata()
         val protected = dao.protectedAutomaticArchives(ids, VERSION)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
-        val blocked = if (saved == null) emptySet() else adaptiveSpam.processRequestedScan(results, saved)
+        val routing = saved?.let { adaptiveSpam.processRequestedScan(results, it) }
         val keywordCandidates = if (saved == null) emptyList() else results.mapNotNull { (row, decision) ->
             row.id.takeIf { decision.keywordFiltered && !saved.containsContact(row.address) }
         }
         val withoutReply = provider.incomingIdsWithoutSentReply(keywordCandidates)
         val (eligible, keepVisible) = results.partition { (row, decision) ->
-            decision.archive && row.id !in blocked &&
+            decision.archive && (routing == null || row.id !in routing.protectedIds) &&
                 (!decision.keywordFiltered || row.id in withoutReply) &&
                 (saved == null || !saved.containsContact(row.address) || decision.archiveFromSavedContact)
         }
@@ -351,13 +354,15 @@ internal class ClassificationRepository(
             val unsupported = dao.builtInArchivesForReclassification(restoreIds)
             if (unsupported.isNotEmpty()) metadata.unarchive(unsupported)
         }
-        if (saved == null || eligible.isEmpty()) return
+        val added = routing?.added ?: 0
+        if (saved == null || eligible.isEmpty()) return added
         val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, VERSION).toHashSet()
         val now = System.currentTimeMillis()
         val archive = eligible.mapNotNull { (row) ->
             if (row.id in candidates) ArchivedMessage(row.id, now, row.date, ArchivedMessage.BUILT_IN) else null
         }
         if (archive.isNotEmpty()) metadata.archiveAll(archive)
+        return added + archive.size
     }
 
     suspend fun restoreSavedContacts(saved: Set<String>) {

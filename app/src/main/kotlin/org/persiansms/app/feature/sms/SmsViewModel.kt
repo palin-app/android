@@ -78,6 +78,7 @@ import org.persiansms.app.feature.sms.unsubscribe.BulkUnsubscribeUiModel
 
 internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var reportJob: Job? = null
+    private var spamArchiveCountJob: Job? = null
     private var reportSource: SmsMessageRow? = null
     private var dailyOpen: PendingDailyOpen? = null
     private val mutableState = MutableStateFlow(SmsUiState())
@@ -604,7 +605,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
             SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
-            is SmsAction.SetSpamHistoryVisible -> services.historyScanScheduler.setHistoryReviewVisible(action.visible)
+            is SmsAction.SetSpamHistoryVisible -> setSpamHistoryVisible(action.visible)
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
             is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
@@ -812,6 +813,25 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     alert(R.string.settings_read_error)
                 }
             }
+        }
+    }
+
+    private fun setSpamHistoryVisible(visible: Boolean) {
+        services.historyScanScheduler.setHistoryReviewVisible(visible)
+        spamArchiveCountJob?.cancel()
+        spamArchiveCountJob = if (visible) viewModelScope.launch {
+            spamScan.map { it?.status == ScanStatus.COMPLETE }.distinctUntilChanged().collectLatest { completed ->
+                if (completed) {
+                    services.classification.observeArchiveCount()
+                        .catch { if (it is CancellationException) throw it }
+                        .collect { count -> mutableState.update { it.copy(spamArchiveCount = count) } }
+                } else {
+                    mutableState.update { it.copy(spamArchiveCount = null) }
+                }
+            }
+        } else {
+            mutableState.update { it.copy(spamArchiveCount = null) }
+            null
         }
     }
 

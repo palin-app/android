@@ -196,6 +196,12 @@
         <item quantity="one">%1$s پیامک بررسی شد</item>
         <item quantity="other">%1$s پیامک بررسی شد</item>
     </plurals>
+    <plurals name="sms_scan_added">
+        <item quantity="one">%1$s پیامک در این بررسی به هرزنامه منتقل شد</item>
+        <item quantity="other">%1$s پیامک در این بررسی به هرزنامه منتقل شد</item>
+    </plurals>
+    <string name="sms_scan_added_unavailable">تعداد هرزنامه‌های اضافه‌شده در این بررسی ثبت نشده است</string>
+    <string name="sms_scan_archive_total">در حال حاضر %1$s پیامک در هرزنامه است</string>
     <string name="settings_title">تنظیمات</string>
     <string name="language_title">زبان برنامه</string>
     <string name="calendar_title">تقویم</string>
