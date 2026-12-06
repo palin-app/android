@@ -13,12 +13,15 @@ object DeviceClassifierBaseline {
         val parity = args.contentEquals(arrayOf("promotion-parity"))
         val engineParity = args.contentEquals(arrayOf("engine-parity"))
         val authenticationParity = args.contentEquals(arrayOf("authentication-parity"))
+        val protectionParity = args.contentEquals(arrayOf("protection-parity"))
+        val campaignParity = args.contentEquals(arrayOf("campaign-parity"))
         val expectedNative = when (args.singleOrNull()) {
             "speed-kotlin" -> false
             "speed-rust" -> true
             else -> null
         }
-        check((args.isEmpty() || parity || engineParity || authenticationParity || expectedNative != null) && Process.myUid() == 2000)
+        check((args.isEmpty() || parity || engineParity || authenticationParity || protectionParity || campaignParity || expectedNative != null) &&
+            Process.myUid() == 2000)
         if (expectedNative != null) {
             val nativeLoaded = NativePromotionScorer.available
             check(nativeLoaded == expectedNative) { "Unexpected promotion scorer" }
@@ -65,6 +68,18 @@ object DeviceClassifierBaseline {
         if (authenticationParity) {
             val mismatches = rows.count { !AuthenticationMigrationOracle.matches(it) }
             println("authentication_mismatches=$mismatches")
+            check(mismatches == 0)
+            return
+        }
+        if (protectionParity) {
+            val mismatches = rows.count { !EssentialMigrationOracle.matches(it) }
+            println("protection_mismatches=$mismatches")
+            check(mismatches == 0)
+            return
+        }
+        if (campaignParity) {
+            val mismatches = rows.count { !CampaignMigrationOracle.matches(it) }
+            println("campaign_mismatches=$mismatches")
             check(mismatches == 0)
             return
         }
