@@ -327,3 +327,7 @@ A numbered subscriber notice that states the current internet tariff in the pres
 ## Built-in rule version 46
 
 The rules recognize app redesign campaigns, linked customer surveys, purchase digests, alternative sales channels, prepaid deals, automated investment offers, open enrollment, entertainment releases, sports prediction prizes, and public awareness broadcasts. Each added pattern combines independent evidence of the subject and the offer or participation. Authentication and recorded account, payment, and service events keep priority over contextual campaign rules.
+
+## Built-in rule version 47
+
+A numbered subscriber notice with a nearby monetary amount and completed posting to the subscriber's credit account receives financial protection. The amount may be recorded alongside the posting or in a separate field. The same evidence supports restoration of automatic archive entries, including notices that also describe a purchase or activation option.

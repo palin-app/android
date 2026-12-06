@@ -280,8 +280,9 @@ internal object EssentialDetector {
     }
 
     private fun hasPostedWalletCredit(message: ClassificationText): Boolean = with(EssentialRules) {
-        val clauses = message.clauses
         if ("کیف" !in message.lines && "حساب اعتباری" !in message.lines && "حساب کاربری" !in message.lines) return false
+        val clauses = message.clauses
+        if ("حساب اعتباری" in message.lines && hasRecordedSubscriberCredit(clauses)) return true
         clauses.indices.any { index ->
             val clause = clauses[index]
             val afterClause = clauses.getOrNull(index + 1)
@@ -303,6 +304,18 @@ internal object EssentialDetector {
                 walletRecord || (walletEvent && (balance != null || postedWalletAmount.containsMatchIn(event.value) ||
                     directWalletPosting.matches(event.value)))
             }
+        }
+    }
+
+    private fun hasRecordedSubscriberCredit(clauses: List<String>): Boolean = with(EssentialRules) {
+        clauses.indices.any { index ->
+            if (!numberedSubscriber.matches(clauses[index])) return@any false
+            val before = clauses.getOrNull(index - 1).orEmpty()
+            val after = clauses.getOrNull(index + 1).orEmpty()
+            subscriberCreditWithAmount.matches(after) || subscriberCreditWithAmount.matches(before) ||
+                (subscriberCreditAmount.matches(before) && subscriberCreditPosting.matches(after)) ||
+                (subscriberCreditPosting.matches(after) &&
+                    clauses.getOrNull(index + 2)?.let(subscriberCreditAmount::matches) == true)
         }
     }
 

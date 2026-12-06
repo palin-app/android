@@ -27,6 +27,8 @@ internal object EssentialRules {
     private const val WALLET = """کیف ?پول(?: دیجیتال| الکترونیکی)?"""
     private const val WALLET_SUBJECT = """(?:اعتبار|مبلغ|وجه|موجودی)"""
     private const val CREDIT_POSTED = """(?:(?:واریز|اضافه|افزوده|شارژ) (?:شد(?:ه است)?|گردید|شده)|افزایش یافت|بالا رفت)"""
+    private const val PERSONAL_CREDIT_ACCOUNT = """حساب اعتباری(?: [\p{L}]{1,18}){0,4}$PERSONAL"""
+    private const val RECORDED_CREDIT_AMOUNT = """$AMOUNT *(?:(?:هزار|میلیون|میلیارد) +)?(?:ریال|تومان)"""
     private const val CREDIT_GAP = """[^.!؟؛;،,\n]{0,40}?"""
     private const val CALLER = """از (?:شماره )?\+?[0-9]{9,15}(?![0-9])"""
     private const val MISSED_CALL = """تماس (?:بی ?پاسخ|از ?دست ?رفته) $CALLER"""
@@ -141,10 +143,15 @@ internal object EssentialRules {
             """ *[:=] *$AMOUNT(?: *(?:هزار|میلیون|میلیارد))?(?: *(?:ریال|تومان))?""",
     )
     val walletContext = phrase(WALLET)
-    val postedWalletAmount = phrase("""$AMOUNT *(?:(?:هزار|میلیون|میلیارد) +)?(?:ریال|تومان)""")
+    val postedWalletAmount = phrase(RECORDED_CREDIT_AMOUNT)
     val directWalletPosting = phrase("""$WALLET_SUBJECT$CREDIT_GAP به $WALLET$PERSONAL $CREDIT_POSTED""")
     val postedAccountCredit = phrase(
         """(?:به|در) (?:حساب|$WALLET)(?: [\p{L}]{2,18}){0,5}$PERSONAL $CREDIT_POSTED""",
+    )
+    val subscriberCreditAmount = Regex("""(?:مبلغ (?:واریز|شارژ)|واریز|اعتبار واریزی)$FIELD$RECORDED_CREDIT_AMOUNT""")
+    val subscriberCreditPosting = Regex("""$PERSONAL_CREDIT_ACCOUNT $CREDIT_POSTED""")
+    val subscriberCreditWithAmount = Regex(
+        """(?:مبلغ$FIELD)?$RECORDED_CREDIT_AMOUNT (?:به|در) $PERSONAL_CREDIT_ACCOUNT $CREDIT_POSTED""",
     )
     val currentCreditBalance = Regex(
         """(?:مانده|باقی ?مانده|موجودی) (?:فعلی |جدید |قابل برداشت |قابل استفاده |اعتبار ){0,2}""" +
