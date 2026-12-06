@@ -495,7 +495,7 @@ internal class SmsPagingRepository(
         while (true) {
             visibility.await()
             val (rows, positions) = classificationLock.withLock {
-                val batch = provider.messageWindow(after, false, false, PROVIDER_BATCH, threadIds = threads, sim = sim)
+                val batch = provider.messageWindow(after, false, false, PROVIDER_BATCH, threadIds = threads, subscriptionId = sim)
                 val archive = if (batch.isEmpty()) emptyList() else readArchive {
                     metadata.archiveListPositions(batch.map(SmsMessageRow::id))
                 }.orEmpty()
