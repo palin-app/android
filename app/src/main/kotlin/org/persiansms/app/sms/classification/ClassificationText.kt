@@ -92,6 +92,7 @@ internal class ClassificationText(body: String) {
             ?: InstitutionalCampaigns.match(campaignEvidence)
             ?: OfferMechanics.match(campaignEvidence)
             ?: serviceCampaign
+            ?: TradeAndTrainingCampaigns.match(campaignEvidence)
             ?: OperatorCampaigns.match(this, campaignEvidence)
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }

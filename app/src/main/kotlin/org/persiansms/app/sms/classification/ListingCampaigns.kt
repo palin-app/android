@@ -23,14 +23,18 @@ internal object ListingCampaigns {
         """حراج|اخرین فرصت(?:ه|ته|تان)?|با(?:زم|ز هم) تخفیف|قیمت (?:همکاری|عمده|تولیدی|ویژه|پارسال)|کمترین قیمت|""" +
             """(?:این|همین) قیمت(?: ?های)?[^.!؟؛;\n]{0,20}(?:تکرار ?نمی ?شود|تکرار ?نمی ?شه)|دیگه تکرار ?نمی ?شه|""" +
             """(?:فقط|تنها) *[0-9]{1,2} *روز ?وقت دار(?:ی|ید)|زنگ مدرسه|بازار ?(?:را|رو) به ?هم ریختیم|""" +
-            """قبل (?:از )?(?:گرانی|گرونی)|این هفته (?=$RETAIL_ITEM)|روز(?:های)? پایانی (?:فروش|حراج)""",
+            """قبل (?:از )?(?:گرانی|گرونی)|این هفته (?=$RETAIL_ITEM)|روز(?:های)? پایانی (?:فروش|حراج)|""" +
+            """فروش (?:ویژه|قسطی|عمده|کارخانه)|جشنواره (?:خرید|فروش)|تخلیه انبار|پیشفروش|فروش فوق ?العاده""",
     ), 4)
     private val saleItem = Cue(phrase(
         """$RETAIL_ITEM(?: [\p{L}\p{M}]{1,14}){0,2} *$LISTED_PRICE""",
     ), 3)
-    private val retailItem = Cue(phrase(RETAIL_ITEM), 2)
     private val compactPrice = Cue(phrase(
         """(?:فقط|تنها|شد(?:ه)?|قیمت|بگیرید|بخرید) *[:=：]? *$LISTED_PRICE|(?:[0-9]{1,3} *درصد|$VALUE) کمتر""",
+    ), 3)
+    private val postedTerms = Cue(phrase(
+        """$VALUE|[0-9]{1,3} *درصد تخفیف|(?:ماهی|ماهانه) *$LISTED_PRICE|""" +
+            """[0-9]{1,2} *قسط(?:ه)?|بدون (?:چک|ضامن|پیش ?پرداخت)|(?:هدیه|اشانتیون) (?:با|برای) خرید""",
     ), 3)
     private val retailer = Cue(phrase(
         """(?:هایپر|سوپر)(?: ?[\p{L}]{2,20})|فروشگاه [\p{L}]{2,20}|کالای (?:حراجی|تخفیف ?دار)""",
@@ -84,10 +88,11 @@ internal object ListingCampaigns {
         ) return ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.COMMERCIAL_TERMS)
 
         if (evidence.matches(saleFrame, saleItem, route = CONTACT) ||
-            evidence.matches(saleFrame, retailItem, compactPrice, CONTACT) ||
-            evidence.matches(tradeIn, retailItem, tradeInTerms, CONTACT) ||
+            evidence.matches(saleFrame, compactPrice, RetailVocabulary.goods, CONTACT) ||
+            evidence.matches(saleFrame, postedTerms, RetailVocabulary.goods, CONTACT) ||
+            evidence.matches(tradeIn, tradeInTerms, RetailVocabulary.goods, CONTACT) ||
             evidence.matches(saleFrame, retailer, compactPrice, CONTACT) ||
-            evidence.matches(retailer, retailItem, compactPrice, CONTACT) ||
+            evidence.matches(retailer, compactPrice, RetailVocabulary.goods, CONTACT) ||
             evidence.matches(saleFrame, rate, route = CONTACT) && priceRows(text, 3) ||
             marketCatalog(evidence) ||
             productLine.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 &&
@@ -98,7 +103,10 @@ internal object ListingCampaigns {
 
     private fun marketCatalog(evidence: CampaignEvidence): Boolean {
         val text = evidence.text
-        if (!market.containsMatchIn(text) || receiptFrame.containsMatchIn(text)) return false
+        val knownMarketFrame = market.containsMatchIn(text)
+        val broaderSaleFrame = !knownMarketFrame && saleFrame.pattern.containsMatchIn(text) &&
+            (RetailVocabulary.shop.pattern.containsMatchIn(text) || RetailVocabulary.venue.pattern.containsMatchIn(text))
+        if ((!knownMarketFrame && !broaderSaleFrame) || receiptFrame.containsMatchIn(text)) return false
         val pricedRows = lineWithValue.findAll(text).map { it.value.trim() }.distinct().take(3).count()
         return pricedRows == 3 ||
             saleDays.containsMatchIn(text) && (pricedRows >= 2 || priceRows(text, 2)) ||

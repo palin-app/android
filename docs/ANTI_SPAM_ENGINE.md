@@ -283,3 +283,9 @@ The messaging-service outreach rule accepts the normalized form of the service-l
 Review of the on-device received history and recurring Spam folder templates identified missing operator offers, retail and booking pitches, software and media introductions, training and service listings, financing and investment offers, and public participation campaigns. The rules require corroborating signals such as a separate benefit, acquisition instruction, or participation route. Close matches in the Spam folder inform the review. Moving a message still requires rule evidence for that message.
 
 Authentication, transactions, confirmed service events, and manual decisions retain priority. The existing versioned history scan and adaptive safeguards apply on upgrade.
+
+## Built-in rule version 39
+
+The campaign matcher expands Persian vocabulary for occupations, personal and professional services, retail merchandise and venues, travel and immigration, supplier catalogs, vocational training, and property. It also recognizes compact formats and combines terms with commercial or participation cues. Storefront and destination patterns can recognize names outside their vocabulary when the surrounding message supplies the evidence.
+
+An offer still requires independent message-level evidence such as submission, booking, enrollment, contact, pricing, or a sales incentive. Authentication, completed transactions, appointment and booking notices, explicit message decisions, and saved-contact safeguards retain priority. When the stored history scan is paused during a rule upgrade, the next full scan waits for a user request.

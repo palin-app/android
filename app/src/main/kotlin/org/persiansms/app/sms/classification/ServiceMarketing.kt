@@ -148,7 +148,10 @@ internal object ServiceMarketing {
         """فقط با (?:یه|یک) کلیک|خدمت جدید|در هر ساعت از شبانه ?روز|اکنون از|بدون معطلی|""" +
             """(?<=پذیرش )بگیرید|(?<=نوبت )بگیرید|به اشتراک (?:بگذار(?:ید|ین)|بذار(?:ید|ین))|انتخاب (?:پزشک|دکتر)""",
     ), 3)
-    private val localHiring = Cue(phrase("""فرصت استخدام|استخدام(?: (?:در|نیروی))?|جذب نیرو|دعوت به همکاری"""), 4)
+    private val localHiring = Cue(phrase(
+        """فرصت (?:استخدام|شغلی)|اگهی استخدام|استخدام(?: (?:در|نیروی))?|جذب (?:نیرو|همکار)|دعوت به همکاری|""" +
+            """تکمیل کادر|به همکار نیاز داریم|نیازمندیم|همکار می ?پذیریم|کارجوی(?:ان)?""",
+    ), 4)
     private val jobTerms = Cue(phrase(
         """مزایا *[:：]|درامد *[:：]|دارای (?:خودرو(?:ی)? شخصی|وسیله نقلیه|گواهی ?نامه)|""" +
             """بیمه[ ،,؛]+اموزش رایگان|به عنوان (?:سرویس ?کار|تعمیرکار|تکنسین|فروشنده|کارشناس)""",
@@ -257,6 +260,38 @@ internal object ServiceMarketing {
         """با ما در ارتباط باشید|اطلاعات بیشتر|(?:برای |جهت )?مشاوره(?: رایگان)?|تماس بگیرید|""" +
             """(?:تماس|تلفن) *(?=[:：])|ثبت درخواست|امتحان کنید|درخواست دمو|دیتابیس رایگان""",
     ), 2)
+    private val localTrade = Cue(phrase(ServiceVocabulary.LOCAL_SERVICE), 3)
+    private val tradeTerms = Cue(phrase(
+        """(?:قیمت|تعرفه) (?:ویژه|اقتصادی|همکاری|تضمینی|مصوب)|(?:شرایط|پیشنهاد) ویژه|قسطی|بدون پیش ?پرداخت|""" +
+            """(?:پکیج|بسته) (?:ویژه|اقتصادی|ترکیبی)|تخفیف (?:ویژه|اولین|نقدی|انلاین)|""" +
+            """(?:تخفیف|اف) *(?:تا )?[0-9]{1,3} *درصد|[0-9]{1,3} *درصد تخفیف|""" +
+            """(?:مشاوره|بازدید|ویزیت|ایاب و ذهاب|نصب|ایاب ?وذهاب|عیب ?یابی|براورد|استعلام) رایگان|""" +
+            """(?:ضمانت|گارانتی) (?:کتبی|انجام کار|خدمت|اصالت)|ظرفیت محدود""",
+    ), 2)
+    private val tradeRate = Cue(phrase(
+        """(?:از|فقط|تنها|هر|جلسه ?ای|نفری|متری|ساعتی|واحدی|شروع از) *$SERVICE_VALUE|""" +
+            """(?:هزینه|قیمت|تعرفه) *[:=：]? *$SERVICE_VALUE|""" +
+            """[0-9]{1,3} *درصد تخفیف|تخفیف *(?:تا )?[0-9]{1,3} *درصد|""" +
+            """(?:طرح|جشنواره) (?:تخفیف|ویژه فروش)|پرداخت (?:در )?[0-9]{1,3} *قسط""",
+    ), 4)
+    private val tradeAction = Cue(phrase(
+        """(?:برای|جهت) (?:مشاوره|رزرو|نوبت ?گیری|دریافت نوبت|گرفتن نوبت|هماهنگی|ثبت سفارش|بازدید|استعلام|درخواست)|""" +
+            """(?:نوبت|وقت|مشاوره|پیش ?فاکتور) بگیرید|تماس (?:بگیرید|حاصل فرمایید)|""" +
+            """(?:رزرو|درخواست|ثبت سفارش|سفارش) (?:کنید|بدهید|بفرمایید|نمایید)|""" +
+            """(?:تماس|مشاوره|سفارش|استعلام|رزرو) *(?=[:：]|$LINK)|فقط با یک تماس""",
+    ), 2)
+    private val occupation = Cue(phrase(ServiceVocabulary.OCCUPATION), 2)
+    private val applicationAction = Cue(phrase(
+        """(?:ارسال|ثبت) رزومه|(?:رزومه|سوابق کاری)(?: خود(?:تان)?|تان)? (?:را |رو )?(?:بفرستید|ارسال کنید)|""" +
+            """(?:ثبت|تکمیل) (?:فرم|درخواست) (?:همکاری|استخدام)|(?:برای|جهت) (?:همکاری|استخدام|ثبتنام)|""" +
+            """(?:متقاضیان|داوطلبان|واجدین شرایط) (?:تماس بگیرید|تماس بگیرند|مراجعه کنید|مراجعه کنند)|""" +
+            """مشاهده اگهی(?: ?های شغلی)?|(?:راه ارتباط|تماس) *(?=[:：]|$LINK)|واتساپ *(?=[:：]|$LINK)""",
+    ), 2)
+    private val jobBenefit = Cue(phrase(
+        """حقوق (?:ثابت|توافقی|ماهانه|قانون کار)|پایه حقوق|بیمه تامین اجتماعی|بیمه و مزایا|""" +
+            """پورسانت|پاره ?وقت|تمام ?وقت|دورکاری|شیفت (?:صبح|عصر|شب|چرخشی)|بدون سابقه کار|""" +
+            """(?:اموزش|اسکان) رایگان|سرویس رفت و امد|نیرو(?:ی)? (?:اموزش پذیر|خانم|اقا)|همراه با بیمه""",
+    ), 2)
     private val rhetoricalLocation = phrase("""معلومه(?: [\p{L}]{1,16}){0,2} کجایی""")
     private val rhetoricalHealth = phrase("""اخرین بار کی (?:به )?سلامت(?:یت|یتان|ت)? رسیدی""")
 
@@ -314,6 +349,15 @@ internal object ServiceMarketing {
             evidence.matches(viewerOrdinal, giveawayResult, route = WEB) ||
             evidence.matches(dealRound, winnerCount, route = WEB) || evidence.matches(ringbackDraw, ringbackAction) ->
             ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.QUALIFYING_PURCHASE)
+        evidence.matches(tradeTerms, tradeAction, localTrade, CONTACT) ||
+            message.hasUnsubscribe && (
+                evidence.matches(tradeRate, localTrade, route = CONTACT) ||
+                    evidence.matches(tradeTerms, replyOffer, localTrade)
+                ) ->
+            ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(localHiring, applicationAction, occupation, CONTACT) ||
+            message.hasUnsubscribe && evidence.matches(localHiring, jobBenefit, occupation, CONTACT) ->
+            ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.PURCHASE_ACTION)
         else -> null
     }
 }

@@ -29,7 +29,8 @@ internal object StorefrontCampaigns {
     ), 3)
     private val sales = Cue(phrase(
         """فروش (?:ویژه|قسطی|عمده|مستقیم)|(?:پیشنهاد|قیمت) مخصوص|پیشنهاد ویژه|خرید قسطی|""" +
-            """فقط با $VALUE|بدون پیش ?پرداخت|خرید بدون واسطه|قیمت (?:همکاری|عمده|تولیدی)""",
+            """فقط با $VALUE|بدون پیش ?پرداخت|خرید بدون واسطه|قیمت (?:همکاری|عمده|تولیدی)|""" +
+            """خرید (?:اعتباری|نقد و قسطی)|پیشفروش|فروش (?:فوق ?العاده|کارخانه)|تخلیه انبار""",
     ), 3)
     private val limitedStock = Cue(phrase("""(?:محدود(?: بودن)? موجودی|موجودی محدود|تا اتمام موجودی)"""), 3)
     private val merchandise = Cue(phrase(
@@ -196,6 +197,11 @@ internal object StorefrontCampaigns {
     private val channelOffer = Cue(phrase(
         """خرید (?:با )?(?:اقساط|قسطی|اعتباری)|تخفیف ویژه|کد تخفیف|پیشنهاد(?: ?های)? (?:خرید|فروش)""",
     ), 3)
+    private val shopVisit = Cue(phrase(
+        """به فروشگاه سر بزنید|خرید حضوری|(?:برای|جهت) خرید مراجعه کنید|(?:به|از) """ +
+            """(?:شعبه|غرفه|فروشگاه)(?: [\p{L}]{1,16}){0,3} (?:سر بزنید|دیدن کنید)|""" +
+            """(?:نشانی|ادرس) (?:غرفه|فروشگاه|شعبه)|(?:طبقه|غرفه|واحد|پلاک|فاز) *[0-9]{1,4}""",
+    ), 3)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(returnCue, nextPurchase, returnIncentive) ||
@@ -208,7 +214,9 @@ internal object StorefrontCampaigns {
         evidence.matches(curated, shop, shoppingPressure, WEB) ||
             evidence.matches(curated, selectionView, shoppingPressure, WEB) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(opening, localOutlet, openingOffer) ->
+        evidence.matches(opening, localOutlet, openingOffer) ||
+            evidence.matches(opening, openingOffer, RetailVocabulary.venue) ||
+            evidence.matches(opening, openingOffer, RetailVocabulary.shop) ->
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(discount, orderMinimum, annotatedCode, WEB) ||
             evidence.matches(advertisedDiscount, orderMinimum, annotatedCode, WEB) ||
@@ -223,7 +231,8 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(retailDelivery, shippedMerchandise, timedShipping, WEB) ->
             ContextualPromotions.Match(ClassificationReason.DELIVERY_OFFER, ClassificationReason.LIMITED_TIME)
-        evidence.matches(discount, saleCountdown, route = CONTACT) ->
+        evidence.matches(discount, saleCountdown, route = CONTACT) ||
+            evidence.matches(discount, saleCountdown, RetailVocabulary.venue) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.LIMITED_TIME)
         evidence.matches(subsidizedShopping, browseOffers, route = WEB) ||
             evidence.matches(catalog, creditOrShipping, route = WEB) ->
@@ -242,7 +251,8 @@ internal object StorefrontCampaigns {
                 evidence.matches(advertisedDiscount, annotatedCode, shoppingAmount, WEB)
             ) ->
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
-        evidence.matches(shortSale, outletMarker, mallOutlet, CONTACT) ->
+        evidence.matches(shortSale, outletMarker, mallOutlet, CONTACT) ||
+            evidence.matches(shortSale, shopVisit, RetailVocabulary.venue) ->
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(advertisingEvent, eventTerms, route = WEB) ||
             evidence.matches(advertisingEvent, eventLaunch, route = WEB) ||
@@ -252,7 +262,9 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(catalog, storefrontLink, route = WEB) ||
             evidence.matches(financedBasket, creditOrShipping, route = WEB) ||
-            evidence.matches(sales, merchandise, eventDeadline, CONTACT) ->
+            evidence.matches(sales, merchandise, eventDeadline, CONTACT) ||
+            evidence.matches(sales, eventDeadline, RetailVocabulary.goods, CONTACT) ||
+            evidence.matches(sales, shopVisit, RetailVocabulary.goods, CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         message.hasUnsubscribe && evidence.matches(discount, redemptionCode) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)
@@ -260,6 +272,9 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(catalog, shop, storefront, WEB) ||
             evidence.matches(sales, shop, merchandise, WEB) ||
+            evidence.matches(sales, shop, RetailVocabulary.goods, WEB) ||
+            evidence.matches(catalog, shop, RetailVocabulary.goods, WEB) ||
+            evidence.matches(discount, shop, RetailVocabulary.venue, WEB) ||
             evidence.matches(limitedStock, shop, storefront, WEB) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         else -> null
