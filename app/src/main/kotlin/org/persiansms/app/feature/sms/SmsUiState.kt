@@ -236,6 +236,7 @@ internal sealed interface SmsAction {
     data class ThreadHistoryLoaded(val openingMessageId: Long) : SmsAction
     data class ChangeMessageSpam(val threadId: Long, val id: Long? = null) : SmsAction
     data object ScanSpamHistory : SmsAction
+    data class SetSpamHistoryVisible(val visible: Boolean) : SmsAction
     data object RestoreSpamNotices : SmsAction
     sealed interface Adaptive : SmsAction {
         data class Learning(val enabled: Boolean) : Adaptive

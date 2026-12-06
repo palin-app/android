@@ -53,7 +53,7 @@ internal class ClassificationRepository(
 ) {
     private val dao = database.classifications()
     private val maintenance = Dispatchers.IO.limitedParallelism(1)
-    private val classificationWorkers = Dispatchers.Default.limitedParallelism(4)
+    private val classificationWorkers = Dispatchers.Default.limitedParallelism(scanScheduler.workerLimit)
     private val commands = Mutex()
     private var scanner: Job? = null
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)

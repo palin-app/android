@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -69,6 +71,13 @@ internal fun SpamToolsSheet(
     onAction: (SmsAction) -> Unit,
 ) {
     val pageState = rememberSaveableStateHolder()
+    if (page == SpamToolsPage.History) {
+        val dispatch = rememberUpdatedState(onAction)
+        LifecycleResumeEffect(Unit) {
+            dispatch.value(SmsAction.SetSpamHistoryVisible(true))
+            onPauseOrDispose { dispatch.value(SmsAction.SetSpamHistoryVisible(false)) }
+        }
+    }
     LaunchedEffect(unsubscribeFromTools) {
         if (unsubscribeFromTools) onAction(SmsAction.Unsubscribe.Open)
     }

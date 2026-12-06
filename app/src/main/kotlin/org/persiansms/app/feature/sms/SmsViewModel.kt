@@ -604,6 +604,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             is SmsAction.ChangeMessageSpam -> changeMessageSpam(action)
             SmsAction.ScanSpamHistory -> changeSpamScan(pause = false)
+            is SmsAction.SetSpamHistoryVisible -> services.historyScanScheduler.setHistoryReviewVisible(action.visible)
             SmsAction.RestoreSpamNotices -> restoreSpamNotices()
             is SmsAction.Adaptive -> changeAdaptiveSpam(action)
             SmsAction.PauseSpamHistory -> changeSpamScan(pause = true)
