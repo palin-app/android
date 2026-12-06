@@ -103,6 +103,10 @@ internal object OutboundCampaigns {
         """(?:خرید|تمدید) (?:هاست|میزبانی|سرور)$NEAR(?:مبلغ|هزینه) [0-9]{1,2} ماه """ +
             """(?:را|رو) (?:بپرداز(?:ند|ید|ن|ی)|پرداخت کن(?:ند|ید)?)""",
     )
+    private val hostingPurchaseMenu = phrase(
+        """برای خرید[ ،,/] *(?:و )?تمدید(?:[ ،,/] *(?:و )?ارتقا)?$NEAR اقدام کن(?:ید)?""",
+    )
+    private val hostingProduct = phrase("""هاست|میزبانی وب|سرور(?: مجازی)?|خرید دامنه""")
     private val limitedBuyers = phrase("""(?:فقط|تنها) [0-9]{1,4} *نفر|ظرفیت محدود""")
     private val introductoryCloud = phrase(
         """[0-9]{1,4} *گیگ(?:ا ?بایت)? *(?:(?:فضای|حافظه) (?:ابری?|ذخیره ?سازی) رایگان|""" +
@@ -249,6 +253,8 @@ internal object OutboundCampaigns {
                     (footer && contactAction.containsMatchIn(text))) -> ClassificationReason.COMMERCIAL_LISTING
             link && introductoryCloud.containsMatchIn(text) -> ClassificationReason.PRODUCT_ANNOUNCEMENT
             link && hostingGift.containsMatchIn(text) -> ClassificationReason.PURCHASE_INCENTIVE
+            link && hostingProduct.containsMatchIn(text) && hostingPurchaseMenu.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
             footer && link && hostingSale.containsMatchIn(text) && limitedBuyers.containsMatchIn(text) ->
                 ClassificationReason.DISCOUNT
             link && subscriptionPlan.containsMatchIn(text) &&

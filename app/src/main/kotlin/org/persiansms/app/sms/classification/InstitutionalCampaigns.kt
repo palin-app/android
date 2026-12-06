@@ -224,9 +224,70 @@ internal object InstitutionalCampaigns {
         """(?:شماره(?: تلفن| تماس)?|سامانه (?:تلفنی|پیامکی)) *[:：]? *[0-9]{3,8}|""" +
             """از طریق (?:شماره|سامانه)|(?:تماس|ارتباط) با (?:پلیس|سامانه)|اطلاع (?:بدهید|دهید)""",
     ), 2)
+    private val fraudRisk = Cue(phrase(
+        """کلاهبرداری|فیشینگ|بدافزار|الوده ?شدن (?:گوشی|تلفن همراه)|""" +
+            """سرقت (?:از |موجودی |اطلاعات )?(?:حساب|کارت)|سرقت (?:اطلاعات|هویت)|سوء ?استفاده از (?:اطلاعات|حساب|شماره)|""" +
+            """(?:پیامک|لینک|پیوند|درگاه|اپلیکیشن|برنامه) (?:جعلی|مشکوک)""",
+    ), 4)
+    private val preventiveAdvice = Cue(phrase(
+        """(?:کلیک|اعتماد|دانلود|نصب|باز) نکن(?:ید|ی)|مراقب باشید|""" +
+            """از [^.!؟؛;\n]{1,44} خودداری کن(?:ید)?|در اختیار [^.!؟؛;\n]{1,28} قرار نده(?:ید)?|""" +
+            """(?:برای|جهت) (?:پیشگیری|جلوگیری)(?= از)|(?:موارد|پیام|لینک)(?: ?های)? مشکوک را گزارش (?:دهید|کنید)""",
+    ), 3)
+    private val riskyAction = Cue(phrase(
+        """(?:کلیک (?:بر|روی)|باز ?کردن) (?:روی )?(?:لینک|پیوند|پیام)(?: ?های)?|""" +
+            """(?:دریافت|ارسال) (?:پیامک|پیام)(?: ?های)? از (?:طریق )?(?:شماره شخصی|افراد ناشناس)|""" +
+            """(?:نصب|دانلود) (?:برنامه|اپلیکیشن)(?: ?های)? از|درج اطلاعات بانکی""",
+    ), 2)
+    private val generalWarning = Cue(phrase(
+        """هم ?وطن(?:ان)?(?: عزیز| گرامی)?|شهروندان|پلیس (?:فتا|امنیت اقتصادی)|""" +
+            """(?:ممکن است|می ?تواند) (?:منجر|باعث|موجب)|(?:سبب|باعث|موجب|منجر به) (?=سرقت|نفوذ|الودگی|کلاهبرداری)""",
+    ), 2)
+    private val recordedSecurityEvent = phrase(
+        """ورود (?:جدید|مشکوک|غیر ?مجاز) به حساب(?: شما| ?تان)?|رمز(?: عبور)?(?: شما| ?تان) (?:تغییر کرد|بازنشانی شد)|""" +
+            """(?:برداشت|واریز|انتقال|خرید) (?:از|به|با) (?:حساب|کارت)(?: شما| ?تان)[^.!؟؛;\n]{0,40} (?:انجام|ثبت|شناسایی) شد|""" +
+            """(?:تراکنش|برداشت|ورود) (?:مشکوک|غیر ?مجاز)[^.!؟؛;\n]{0,48} (?:ثبت|مشاهده|شناسایی) شد|""" +
+            """از (?:حساب|کارت)(?: شما| ?تان)[^.!؟؛;\n]{0,28} برداشت شد|""" +
+            """(?:حساب|کارت)(?: شما| ?تان) (?:مسدود|محدود|تعلیق) (?:شد|گردید)|اگر (?:این ورود|این تراکنش|شما وارد نشده اید)""",
+    )
+    private val legalAuthority = Cue(phrase(
+        """دادگستری|قوه قضاییه|معاونت(?: [\p{L}]{1,14}){0,4} پیشگیری از وقوع جرم""",
+    ), 3)
+    private val legalEducation = Cue(phrase(
+        """مطابق (?:قانون|ماده)|طبق (?:قانون|ماده)|قانون مجازات|قانون الزام به ثبت رسمی|حقوق شهروندی|""" +
+            """نگهداری و مصرف|در صورت ارتکاب""",
+    ), 2)
+    private val legalConsequence = Cue(phrase(
+        """مجازات(?: قانونی)?|محکوم به|حبس|جریمه نقدی|مسوولیت (?:مدنی|کیفری)|""" +
+            """(?:جرم|تخلف) محسوب می ?شود|جرم است|مشمول تعقیب|ثبت رسمی (?:سند|معامله) الزامی است""",
+    ), 2)
+    private val healthGuidance = Cue(phrase(
+        """(?:بهداشت|سلامت) (?:عمومی|کودکان|خانواده)|(?:پیشگیری از|علایم) (?:بیماری|گرمازدگی|گزش)|""" +
+            """(?:توصیه|نکات) (?:بهداشتی|پزشکی)|(?:استفاده|قرار گرفتن) [^.!؟؛;\n]{0,24} تلفن همراه""",
+    ), 4)
+    private val healthPrecaution = Cue(phrase(
+        """تا حد امکان|خودداری کن(?:ید)?|از دسترس کودکان دور نگه دارید|(?:به صورت|به طور) منظم|""" +
+            """(?:نزدیک|در کنار) (?:محل خواب|کودکان)|استفاده ن?کن(?:ید)?|مراقبت کن(?:ید)?""",
+    ), 3)
+    private val publicNews = Cue(phrase(
+        """(?:اطلاعیه|اخبار|خبر) (?:صدا و سیما|صداوسیما|رسانه ملی|شبکه خبر)|خبرگزاری صدا و سیما""",
+    ), 4)
+    private val publicNewsAccess = Cue(phrase(
+        """(?:متن|جزئیات|جزییات) (?:اطلاعیه|خبر)|(?:مشاهده|مطالعه) (?:خبر|اطلاعیه)|از طریق (?:لینک|نشانی) زیر""",
+    ), 3)
 
-    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
+    fun hasPublicFraudAdvisory(evidence: CampaignEvidence): Boolean =
+        !recordedSecurityEvent.containsMatchIn(evidence.text) && (
+            evidence.matches(fraudRisk, preventiveAdvice) ||
+                evidence.matches(fraudRisk, riskyAction, generalWarning)
+            )
+
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        message.hasPublicFraudAdvisory ||
+            evidence.matches(legalAuthority, legalEducation, legalConsequence) ||
+            evidence.matches(healthGuidance, healthPrecaution) ||
+            evidence.matches(publicNews, publicNewsAccess, route = WEB) ||
+            evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
             evidence.matches(generalAdvice, publicSafetyTopic, advisorySignoff) ||
             evidence.matches(publicImplementation, judiciarySubject, publicBenefit) ||
             evidence.matches(awarenessTopic, awarenessMaterial, advisorySignoff) ||

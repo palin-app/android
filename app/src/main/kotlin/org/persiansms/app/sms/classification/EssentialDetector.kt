@@ -30,7 +30,9 @@ internal object EssentialDetector {
         if (hasConfirmedFinancialNotice(message, clauses)) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
         }
-        if (EssentialRules.publicFraud.containsMatchIn(message.lines) && EssentialRules.fraudPrevention.containsMatchIn(message.lines)) {
+        if (EssentialRules.publicFraud.containsMatchIn(message.lines) &&
+            EssentialRules.fraudPrevention.containsMatchIn(message.lines) && !message.hasPublicFraudAdvisory
+        ) {
             return Evidence(ClassificationReason.ACCOUNT_SECURITY_EVENT, ProtectionSignal.SECURITY, true)
         }
         if (("بدهی" in message.lines || "قسط" in message.lines) && hasExistingDebt(clauses)) {

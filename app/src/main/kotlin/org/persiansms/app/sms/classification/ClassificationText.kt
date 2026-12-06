@@ -37,6 +37,9 @@ internal class ClassificationText(body: String) {
         }
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
+    val hasPublicFraudAdvisory by lazy(LazyThreadSafetyMode.NONE) {
+        InstitutionalCampaigns.hasPublicFraudAdvisory(campaignEvidence)
+    }
     val hasPaymentFeatureOffer by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && "رمز" in lines && FinancialCampaigns.hasPaymentFeatureOffer(campaignEvidence)
     }
@@ -92,7 +95,7 @@ internal class ClassificationText(body: String) {
             ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD,
         )
         else -> TradingOutreach.match(campaignEvidence)
-            ?: InstitutionalCampaigns.match(campaignEvidence)
+            ?: InstitutionalCampaigns.match(this, campaignEvidence)
             ?: OfferMechanics.match(campaignEvidence)
             ?: serviceCampaign
             ?: TradeAndTrainingCampaigns.match(campaignEvidence)

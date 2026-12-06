@@ -355,3 +355,7 @@ Referral campaigns match invitations that offer participation in a prize draw. V
 ## Built-in rule version 53
 
 The engine recognizes linked project and job digests, market briefings, reminders to finish an unsubmitted checkout, and webinar announcements with an entry invitation. Payment feature campaigns can describe access to a secondary password or payment without it. Actual password fields, transfer verification, and confirmed commerce and registration events retain priority.
+
+## Built-in rule version 54
+
+Generic fraud-prevention broadcasts use independent evidence of a risk and preventive advice or general risk framing. Individual security incidents, authentication, and emergency alerts keep their protection. Public legal, health, news, and site-access notices and offers for SIM upgrades, downloads, hosting, and birthday rewards use separate topic and action cues.

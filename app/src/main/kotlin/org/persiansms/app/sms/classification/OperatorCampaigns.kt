@@ -106,6 +106,22 @@ internal object OperatorCampaigns {
         """$SIM_PRODUCT(?: ?(?:خودت|خود|ت|تون|تان|شما))?(?: را| رو)? (?:به )?(?:خط )?دایمی (?:کنید|کنین|کن)|""" +
             """از اعتباری به دایمی (?:تبدیل|مهاجرت) کنید""",
     ), 4)
+    private val simUpgrade = Cue(phrase(
+        """$SIM_PRODUCT(?: (?:خود|شما|تان|فعلی))? (?:را|رو) (?:به [^.!؟؛;\n]{1,28} )?""" +
+            """(?:ارتقا(?:ی)? (?:دهید|بدهید)|تعویض کن(?:ید)?|به ?روز کن(?:ید)?)|""" +
+            """(?:برای|جهت|امکان) (?:ارتقا(?:ی)?|تعویض) $SIM_PRODUCT""",
+    ), 4)
+    private val upgradeInstructions = Cue(phrase(
+        """شمارهگیری|کد دستوری|(?:با|از طریق) کد|ثبت درخواست تعویض|(?:به|از طریق) (?:دفتر|نمایندگی) مراجعه کنید""",
+    ), 3)
+    private val networkInformation = Cue(phrase(
+        """(?:اینترنت|شبکه) نسل (?:چهارم|پنجم)|پوشش اینترنت پرسرعت|(?:قابلیت|امکان) اتصال به شبکه|""" +
+            """راهنمای (?:خدمات|سرویس|تعرفه) رومینگ""",
+    ), 4)
+    private val networkGuide = Cue(phrase(
+        """(?:برای|جهت) کسب اطلاعات(?: بیشتر)?|لینک راهنما|(?:برنامه|اپلیکیشن)(?: خود)? را به نسخه جدید ارتقا دهید|""" +
+            """پیش از سفر|قبل از سفر|راهنمای استفاده از رومینگ""",
+    ), 3)
     private val conversionBenefit = Cue(phrase(
         """(?:اینترنت|مکالمه|شارژ|بسته) (?:رایگان|هدیه|ارزان تر)|(?:هدیه|جایزه) (?:اینترنت|مکالمه|شارژ)|""" +
             """[0-9]{1,5} *(?:روز|ماه|گیگ(?:ابایت)?|مگ(?:ابایت)?|دقیقه) (?:اینترنت |مکالمه )?(?:هدیه|رایگان)|""" +
@@ -275,7 +291,9 @@ internal object OperatorCampaigns {
             return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         }
         if (planStatus.containsMatchIn(evidence.text)) return null
-        if (evidence.matches(mobileClub, clubBundle, clubBundleOptIn, PURCHASE) ||
+        if (evidence.matches(simUpgrade, upgradeInstructions, route = PURCHASE) ||
+            evidence.matches(networkInformation, networkGuide, route = WEB) ||
+            evidence.matches(mobileClub, clubBundle, clubBundleOptIn, PURCHASE) ||
             evidence.matches(emergencyTopUp, newActivation, route = PURCHASE) ||
             evidence.matches(incrementalMinutes, extraMinutes, route = PURCHASE) ||
             evidence.matches(hourlyCalls, packageSavings, route = PURCHASE) ||

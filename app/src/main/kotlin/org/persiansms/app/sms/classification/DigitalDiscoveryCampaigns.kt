@@ -81,6 +81,10 @@ internal object DigitalDiscoveryCampaigns {
             """از (?:کافه ?بازار|مایکت|گوگل ?پلی|اپ ?استور) (?:دانلود|دریافت|نصب)|""" +
             """برای (?:نصب|دانلود)|(?:download|install|try) (?:now|for free)""",
     ), 3)
+    private val appDownload = Cue(phrase(
+        """(?:برای|جهت|لینک) (?:دانلود|نصب)(?= (?:اپ(?:لیکیشن)?|برنامه|نرم ?افزار))|""" +
+            """(?:دانلود|نصب) *(?=[:：][ \n]{0,8}$LINK|[ \n]{1,8}$LINK)""",
+    ), 4)
     private val softwarePitch = Cue(phrase(
         """(?:قابلیت(?: ?های)?|امکان(?: ?های)?|امکانات) (?:تازه|جدید)|رونمایی از|(?:افتتاح|معرفی) (?:پلتفرم|سرویس)|""" +
             """(?:نسخه|پلن|اشتراک) (?:ازمایشی|رایگان)|بدون هزینه امتحان|امکانات بیشتر|اولین نصب|""" +
@@ -355,7 +359,8 @@ internal object DigitalDiscoveryCampaigns {
         evidence.matches(episodeRelease, viewing, streamBenefit, WEB) ||
             evidence.matches(episodeRelease, serviceTrial, discoveryQuestion, WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ||
+        evidence.matches(software, appDownload, route = WEB) ||
+            evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ||
             evidence.matches(software, softwareAcquisition, appLaunch, WEB) ||
             evidence.matches(software, appRedesign, appDistribution, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.PURCHASE_ACTION)

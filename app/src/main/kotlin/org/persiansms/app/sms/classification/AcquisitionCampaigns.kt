@@ -47,6 +47,11 @@ internal object AcquisitionCampaigns {
     private val prize = Cue(phrase(
         """فقط (?:برای|تا|امروز|امشب)|[0-9]{1,6} *امتیاز|هدیه|تخفیف|قرعهکشی|رایگان|گردونه شانس""",
     ), 2)
+    private val birthday = Cue(phrase("""به مناسبت (?:زادروز|تولد)|(?:تولد|زادروز)(?:ت|تان| شما)? (?:مبارک|خجسته)"""), 3)
+    private val birthdayGift = Cue(phrase("""هدیه (?:اینترنت|مکالمه|شارژ|تولد)|(?:اینترنت|مکالمه|شارژ) هدیه|بسته هدیه"""), 2)
+    private val claimBirthdayGift = Cue(phrase(
+        """(?:برای|جهت|روش) دریافت (?:این )?هدیه|دریافت از (?:طریق |لینک )?(?:اپلیکیشن|لینک|برنامه)""",
+    ), 2)
     private val invitation = Cue(phrase(
         """(?:دعوت|معرفی) (?:از )?دوست(?:ان|تون|تان|ت)?|(?:دوست|رفیق)(?:ت|تان|تون)? (?:را|رو) دعوت|کد معرفی|کد دعوت|""" +
             """(?:کمپین|جشنواره) (?:برگشت|بازگشت)|مدتی (?:غیرفعال|بدون بسته) بود(?:ی|ید)|بسته ای نداشت(?:ی|ید)""",
@@ -222,7 +227,8 @@ internal object AcquisitionCampaigns {
             ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD)
         evidence.matches(pricedDiscount, saleAction, saleWindow, WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(club, redeem, prize, PURCHASE) ->
+        evidence.matches(club, redeem, prize, PURCHASE) ||
+            evidence.matches(birthday, birthdayGift, claimBirthdayGift, PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.LOYALTY_REWARD, ClassificationReason.PURCHASE_INCENTIVE)
         evidence.matches(invitation, destination, incentive, WEB) ||
             evidence.matches(referralInvitation, referralRewardClaim) ||

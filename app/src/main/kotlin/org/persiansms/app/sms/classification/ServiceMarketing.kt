@@ -231,6 +231,13 @@ internal object ServiceMarketing {
     private val siteAccess = Cue(phrase("""برای دسترسی به (?:سایت|وبسایت|وب ?سایت|سامانه)|نشانی (?:عمومی|رسمی) سایت"""), 3)
     private val accessRoute = Cue(phrase("""از (?:لینک|نشانی) زیر استفاده کنید|از طریق لینک زیر وارد شوید"""), 2)
     private val supportChannel = Cue(phrase("""(?:تلفن |شماره |راه ارتباط با )?پشتیبانی(?= *[:：])"""), 2)
+    private val publicSiteAvailability = Cue(phrase(
+        """(?:سایت|وب ?سایت|سامانه|درگاه)(?: و اپلیکیشن)? (?:در دسترس است|در دسترس قرار گرفت)|""" +
+            """(?:امکان|نحوه) دسترسی به (?:سایت|سامانه|خدمات غیرحضوری)""",
+    ), 4)
+    private val publicSiteRoute = Cue(phrase(
+        """از طریق (?:نشانی|ادرس|لینک)(?: زیر)?|(?:به|از) (?:نشانی|ادرس|لینک) زیر (?:مراجعه|استفاده) کنید""",
+    ), 3)
     private val reviewScope = Cue(phrase(
         """(?:در ?مورد|درباره|در خصوص) (?:سفارش|خرید|اقامتگاه|سفر|خدمت|تجربه)|تجربه (?:خرید|سفارش|اقامت)""",
     ), 4)
@@ -363,6 +370,7 @@ internal object ServiceMarketing {
             message.hasUnsubscribe && evidence.matches(trainingTopic, trainingPitch, route = CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(siteAccess, accessRoute, supportChannel, WEB) ||
+            evidence.matches(publicSiteAvailability, publicSiteRoute, route = WEB) ||
             message.hasUnsubscribe && (
                 evidence.matches(publicWallet, walletGuide, walletAccess, WEB) ||
                     evidence.matches(marketingAdvice, tutorialAction, route = WEB) ||
