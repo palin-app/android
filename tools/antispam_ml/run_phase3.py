@@ -275,17 +275,10 @@ def main():
 
 
 def supplemental(args, out, examples, evidence):
-    from train_fasttext import train as train_fasttext
-
     messages = [m for _,m in examples]
-    labels = np.array([m.label for m in messages])
-    val = np.array([m.split == "validation" for m in messages])
     guards = {"standalone": np.zeros(len(messages), bool),
               "dedicated": np.array([evidence[i][2] for i,_ in examples]),
               "full": np.array([evidence[i][1] for i,_ in examples])}
-    scores = train_fasttext(messages, out, 3, MAX_FPR, SPLITS, lambda m: m.tier != "LEGACY_SILVER")
-    save(out / "fasttext-hybrid.json", {k:describe(messages, scores, labels, val, mask)[1] for k,mask in guards.items()})
-    print("FastText V3 comparison finished", flush=True)
     if args.pretrained:
         from train_phase3_semantic import train
 

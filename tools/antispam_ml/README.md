@@ -1,8 +1,18 @@
 # Offline Lite V2 development
 
-Lite V2 Recalibrated is the only active training baseline. V58 remains the operational Android classifier and provides the experimental essential guards. The previous research scripts, models, and reports are archived in place. The old command-line entry points exit before training, quantization, or downloading. The archived environment lock records the historical dependencies. The active requirements list contains only the Lite development dependencies.
+Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
-## Run the active experiment
+## Phase 5 content training
+
+Run `python -B tools/antispam_ml/run_phase5.py --help` from the repository root. Supply the cumulative ChatGPT content review, its source archive, and the same locally verified inputs used in Phase 4. Supply `--v4` for the immutable baseline and earlier exposure manifest. Use an empty private output directory.
+
+The loader verifies the source archive, record identity, and body digest. The new label provenance is `CHATGPT_CONTENT_REVIEW`. Null labels stay outside binary fitting and scoring. Explicit earlier decisions and audit corrections take precedence. Disagreements with unresolved device feedback remain outside binary fitting and scoring. Existing reviewed data and guarded heuristic data are tracked separately. Phase 5 uses the earlier complete Checkpoint to validate provenance and keeps unreviewed recommendations out of the verified labels.
+
+The loader reconstructs the earlier splits using their recorded hashes and reserves prior training, calibration, evaluation, and model-selection families from the independent content test. A hash-derived family partition fixes the Phase 5 splits before calibration or training. The test families are independent of prior model exposure. The labels come from ChatGPT content review and require independent human verification to support a production accuracy claim. The 39 existing essential regression cases and the expanded content-based service set are scored separately.
+
+The active recipe compares older labels alone, uniform and confidence-weighted content review, and a Silver-assisted control. TF-IDF and logistic regression trials have no vocabulary size cap. Candidate training includes direct updates centered on the original V2 weights. Model selection uses validation, with calibration fitted on a separate family split. The run benchmarks only the baseline and selected Lite model, compares both requested fixed thresholds plus an equal-budget control, verifies the serialized scorer, and writes aggregate error analysis for every evaluated false positive and false negative.
+
+## Phase 4 reproduction
 
 From the repository root, use the existing isolated Python environment and run `python -B tools/antispam_ml/run_phase4.py --help`. Supply the local checkpoint, cumulative and retained reviews, audit, two-tab snapshot, previous device snapshot, cached V58 diagnostic replay, and private V1–V3 experiment directories. Supply a new private output directory. The old V1 directory supplies grouping and split provenance. The experiment opens only Lite V2 weights.
 

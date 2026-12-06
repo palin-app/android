@@ -32,7 +32,7 @@ class Trial:
     word: tuple = (1,2)
     char: tuple = (2,5)
     min_df: int = 3
-    features: int = 18000
+    features: int | None = 18000
     c: float = 2.
     class_weight: str | None = "balanced"
     char_weight: float = 1.

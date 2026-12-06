@@ -17,7 +17,6 @@ from dataset import (NORMALIZATION, Message, digest, group, identity, is_cumulat
                      read_snapshot, reviewed_records, reviewed_spam, sanitize, signature)
 from evaluation import kotlin, outcomes, report, save, threshold
 from lite_inference import LiteModel
-from train_fasttext import train as train_fasttext
 from train_lite import run as train_lite
 
 MAX_FPR = 0.001
@@ -168,7 +167,6 @@ def main():
     corpus = [sanitize(row["body"]) for row in incoming.values()]
     benchmark_samples = random.Random(5821).sample(corpus, min(48, len(corpus)))
     variants, p, protected, level, timings, name = train_lite(messages, corpus, out, essential, benchmark_samples, 2, MAX_FPR)
-    train_fasttext(messages, out, 2, MAX_FPR)
     v1 = LiteModel(args.v1)
     probabilities_v1 = np.array([v1.predict(m.text)[0] for m in messages])
     v1_decision = probabilities_v1 >= v1.config["spam_threshold"]
