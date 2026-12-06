@@ -51,4 +51,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Archived model downloader. Active Lite training uses local dependencies only.")

@@ -1,3 +1,6 @@
+if __name__ == "__main__":
+    raise SystemExit("Archived quantization experiment. The active entry point is run_phase4.py.")
+
 import argparse
 import os
 import tempfile
@@ -73,7 +76,7 @@ def compare(downloads, v1, threads):
     return {"scope": "V1 historical benchmark, no V2 training", "models": measurements}
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     parser.add_argument("--v1", type=Path, required=True)

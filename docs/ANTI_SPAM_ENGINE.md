@@ -1,6 +1,6 @@
 # Anti-spam engine
 
-The [offline ML experiment](../tools/antispam_ml/README.md) runs separately from Android. It compares local models against the operational rules without changing routing.
+The [offline Lite V2 experiment](../tools/antispam_ml/README.md) runs separately from Android. Lite V2 Recalibrated is the only active training baseline. V58 supplies the essential guards and remains the operational engine.
 
 The engine in `sms/classification` accepts a single body and sender and returns a deterministic decision with reason codes. It has no Android framework, storage, network, or UI dependency.
 

@@ -85,4 +85,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Archived experiment. The active entry point is run_phase4.py.")

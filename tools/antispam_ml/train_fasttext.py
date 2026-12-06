@@ -1,3 +1,6 @@
+if __name__ == "__main__":
+    raise SystemExit("Archived FastText experiment. The active entry point is run_phase4.py.")
+
 import argparse
 import re
 import tempfile
@@ -44,7 +47,7 @@ def train(messages, out, version=1, max_fpr=0.1,
     return p
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     parser.add_argument("--out", type=Path, required=True)

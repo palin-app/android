@@ -107,7 +107,7 @@ def load(args, out):
     return records, evidence, p2_records, p2_samples, exposed_body, unresolved
 
 
-def partition(records, p2, previous_samples, exposed_body, unresolved):
+def partition(records, p2, previous_samples, exposed_body, unresolved, unlabelled=None):
     groups = collections.defaultdict(list)
     families(list(records.values()))
     for i, msg in records.items():
@@ -155,6 +155,8 @@ def partition(records, p2, previous_samples, exposed_body, unresolved):
                 result.append((i, dataclasses.replace(msg, split=split)))
             else:
                 totals["frozen_independent_unlabelled"] += 1
+                if unlabelled is not None:
+                    unlabelled.append(i)
             continue
         stage = "validation" if family_pick >= .80 else "train"
         for i in sorted(usable):
@@ -291,4 +293,4 @@ def supplemental(args, out, examples, evidence):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Archived experiment. The active entry point is run_phase4.py.")
