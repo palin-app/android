@@ -231,6 +231,7 @@
     <string name="about_contribute_description">با گزارش باگ، پیشنهاد قابلیت تازه یا مشارکت در کد و ترجمه، به بهتر شدن این پروژه متن‌باز کمک کنید.</string>
     <string name="about_github_error">گیت‌هاب روی این دستگاه باز نشد.</string>
     <string name="about_version">نسخه %1$s</string>
+    <string name="about_spam_filter_version">نسخه ضدهرزنامه %1$s</string>
     <string name="offline_title">کارکرد آفلاین</string>
     <string name="offline_description">داده‌ها روی همین دستگاه می‌مانند.</string>
     <string name="onboarding_review_title">همه‌چی روی گوشی خودته</string>

@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.persiansms.app.AppAction
 import org.persiansms.app.R
@@ -50,6 +51,7 @@ import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.sms.SmsAccess
+import org.persiansms.app.sms.classification.OfflineMessageClassifier
 
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
@@ -167,10 +169,24 @@ internal fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(Space.compact),
                     ) {
                         BrandLockup(Modifier.weight(1f))
-                        Text(
-                            stringResource(R.string.about_version, localizedAppVersion()),
-                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                stringResource(R.string.about_version, localizedAppVersion()),
+                                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                            )
+                            Text(
+                                stringResource(
+                                    R.string.about_spam_filter_version,
+                                    localizedNumber(OfflineMessageClassifier.VERSION),
+                                ),
+                                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                         SettingsArrow()
                     }
                 }
