@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,7 @@ import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.copySensitive
+import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
@@ -91,10 +94,22 @@ import org.persiansms.app.sms.key as smsKey
 import org.persiansms.app.sms.smsDestination
 import java.util.Date
 
+private data class ThreadContent(
+    val access: SmsAccess,
+    val threadQuery: String,
+    val openingMessage: SmsMessageRow?,
+    val threadReplyAllowed: Boolean?,
+    val threadSelectionMode: Boolean,
+    val selectedMessageIds: Set<Long>,
+    val threadActionRunning: Boolean,
+    val threadReadMetadata: ThreadReadMetadata?,
+)
+
 @Composable
 internal fun MessageList(
-    state: SmsUiState,
+    current: State<SmsUiState>,
     thread: SmsRoute.Thread,
+    request: ThreadOptions?,
     messages: LazyPagingItems<SmsMessageRow>,
     listState: LazyListState,
     contacts: SmsContacts?,
@@ -104,8 +119,15 @@ internal fun MessageList(
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
 ) {
-    val contact = contactFor(thread.address, contacts, state.access.contacts, state.contactRevision)
-    val request = state.threadPagingRequest(thread.spam)
+    val state by remember(current) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val value = current.value
+            ThreadContent(
+                value.access, value.threadQuery, value.openingMessage, value.threadReplyAllowed,
+                value.threadSelectionMode, value.selectedMessageIds, value.threadActionRunning, value.threadReadMetadata,
+            )
+        }
+    }
     val target = thread.searchMatch?.takeIf { request?.query?.isBlank() == true }
     val positionRequest = thread.positionRequest.takeIf { target != null }
     var completedPosition by rememberSaveable { mutableStateOf<String?>(null) }
@@ -170,11 +192,11 @@ internal fun MessageList(
         Column(Modifier.fillMaxWidth()) {
             AnimatedPage(state.threadSelectionMode, Modifier.fillMaxWidth()) { selecting ->
                 if (selecting) {
-                    ThreadSelectionBar(state, thread, onAction)
+                    ThreadSelectionBar(current, thread, onAction)
                 } else {
                     ConversationHeaderColor(visual.header) {
                         ThreadHeader(
-                            thread, contact, state, searching,
+                            thread, contacts, current, searching,
                             { if (searching) closeSearch() else showSearch = true }, onAction,
                         )
                     }
@@ -242,7 +264,7 @@ internal fun MessageList(
         }
         if (showComposer) {
             ComposeControls(
-                state, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true,
+                current, onAction, editRecipient = false, sendAllowed = state.threadReplyAllowed == true,
                 customColor = visual.composer?.let(::Color),
             )
         }

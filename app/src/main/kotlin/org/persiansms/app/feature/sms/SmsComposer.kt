@@ -29,12 +29,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +78,7 @@ internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
         Spacer(Modifier.weight(1f))
         if (state.access.canSend) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ComposeControls(state, onAction, editRecipient = true)
+                ComposeControls(rememberUpdatedState(state), onAction, editRecipient = true)
             }
         } else {
             SmsAccessPanel(state.access, onAction)
@@ -82,14 +86,28 @@ internal fun Composer(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     }
 }
 
+private data class ComposerContent(
+    val draft: SmsDraft,
+    val sending: Boolean,
+    val canEditWhileSending: Boolean,
+    val simAccess: Boolean,
+    val sendSimOptions: List<SmsSim>,
+)
+
 @Composable
 internal fun ComposeControls(
-    state: SmsUiState,
+    current: State<SmsUiState>,
     onAction: (SmsAction) -> Unit,
     editRecipient: Boolean,
     sendAllowed: Boolean = true,
     customColor: Color? = null,
 ) {
+    val state by remember(current) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val value = current.value
+            ComposerContent(value.draft, value.sending, value.canEditWhileSending, value.access.sims, value.sendSimOptions)
+        }
+    }
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
     val customInk = customColor?.let { readableColor(it) }
@@ -163,7 +181,7 @@ internal fun ComposeControls(
             val label = stringResource(if (busy) R.string.sms_sending else R.string.sms_send)
             FilledIconButton(
                 onClick = {
-                    if (state.access.sims) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
+                    if (state.simAccess) onAction(SmsAction.Send) else onAction(SmsAction.RequestPermission(SmsPermission.Sim))
                 },
                 enabled = enabled,
                 modifier = Modifier.width(Space.touch).fillMaxHeight().semantics { contentDescription = label },
@@ -202,7 +220,7 @@ internal fun ComposeControls(
                 },
             )
         }
-        if (!state.access.sims) {
+        if (!state.simAccess) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { onAction(SmsAction.RequestPermission(SmsPermission.Sim)) }) {
                     Text(stringResource(R.string.sms_sim_access_request))

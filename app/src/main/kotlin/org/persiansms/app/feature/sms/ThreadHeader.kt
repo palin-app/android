@@ -17,11 +17,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,21 +46,48 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.chatPalette
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.chevronMotion
-import org.persiansms.app.sms.SmsContact
+import org.persiansms.app.sms.SmsContacts
+import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.smsDestination
 import org.persiansms.app.sms.spamSenderKey
+
+private data class ThreadHeaderContent(
+    val read: Boolean,
+    val held: Boolean,
+    val contacts: Boolean,
+    val contactRevision: Long,
+    val senderRule: Boolean,
+    val updatingSpamSender: Boolean,
+    val threadPreferencesReady: Boolean,
+    val incomingSim: SmsSim?,
+    val threadMuted: Boolean?,
+    val threadBlocked: Boolean?,
+    val threadBlockUpdating: Boolean,
+)
 
 @Composable
 internal fun ThreadHeader(
     thread: SmsRoute.Thread,
-    contact: SmsContact?,
-    state: SmsUiState,
+    contacts: SmsContacts?,
+    current: State<SmsUiState>,
     searching: Boolean,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     val sender = remember(thread.address) { spamSenderKey(thread.address) }
-    val senderRule = sender != null && sender in state.spamSenders
+    val state by remember(current, sender) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val value = current.value
+            ThreadHeaderContent(
+                value.access.read, value.access.held, value.access.contacts, value.contactRevision,
+                sender != null && sender in value.spamSenders, value.updatingSpamSender, value.threadPreferencesReady,
+                value.sims.firstOrNull { it.id == value.threadIncomingSubscriptionId && it.slot >= 0 },
+                value.threadMuted, value.threadBlocked, value.threadBlockUpdating,
+            )
+        }
+    }
+    val contact = contactFor(thread.address, contacts, state.contacts, state.contactRevision)
+    val senderRule = state.senderRule
     val senderLabel = if (senderRule) R.string.sms_spam_sender_remove else R.string.sms_spam_sender_add
     var confirmSender by rememberSaveable(thread.id) { mutableStateOf(false) }
     if (confirmSender && sender != null) {
@@ -78,7 +108,7 @@ internal fun ThreadHeader(
             SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
             SmsAvatar(contact)
             SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, style = titleStyle)
-            if (state.access.read) {
+            if (state.read) {
                 SmsMenu(
                     listOfNotNull(
                         SmsMenuItem(
@@ -108,11 +138,11 @@ internal fun ThreadHeader(
         return
     }
     val number = remember(thread.address) { smsDestination(thread.address) }
-    val incomingSim = state.sims.firstOrNull { it.id == state.threadIncomingSubscriptionId && it.slot >= 0 }
+    val incomingSim = state.incomingSim
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
     var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
-    LaunchedEffect(expanded, number, state.access.held) {
-        if (expanded && number != null && state.access.held) onAction(SmsAction.ShowThreadDetails)
+    LaunchedEffect(expanded, number, state.held) {
+        if (expanded && number != null && state.held) onAction(SmsAction.ShowThreadDetails)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
@@ -201,7 +231,7 @@ internal fun ThreadHeader(
                         },
                     )
                 }
-                if (state.access.read && sender != null) {
+                if (state.read && sender != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(senderLabel)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_spam), contentDescription = null) },
@@ -227,8 +257,8 @@ internal fun ThreadHeader(
                 }
             }
         }
-        if (state.access.read) {
-            ThreadOptionsButton(thread.id, state, searching, onSearch, onAction)
+        if (state.read) {
+            ThreadOptionsButton(thread.id, current, searching, onSearch, onAction)
         }
     }
     if (confirmBlock && number != null && state.threadBlocked == false) {

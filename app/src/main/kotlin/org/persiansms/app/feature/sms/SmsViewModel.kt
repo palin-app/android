@@ -171,9 +171,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             sendRefreshes = threadSendRefresh.filter { it == options.id && !spam }.map {
                 SmsChange(SmsChangeOrigin.App, SmsChangeType.Sent, threadIds = setOf(it))
             },
-            active = state.combine(foreground) { snapshot, foreground ->
+            active = state.combine(foregroundSurface) { snapshot, surface ->
                 val opened = snapshot.route.parentThread
-                foreground && snapshot.access.read && opened?.id == options.id && opened.spam == spam
+                surface == smsSurface(spam) && snapshot.access.read && opened?.id == options.id && opened.spam == spam
             }.distinctUntilChanged(),
         )
     }
@@ -1500,9 +1500,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun watchOpenedThread() = viewModelScope.launch {
-        state.combine(foreground) { snapshot, active ->
+        state.combine(foregroundSurface) { snapshot, surface ->
             val thread = snapshot.route as? SmsRoute.Thread
-            if (active && snapshot.access.held && snapshot.access.read && thread != null) ReadScope(thread.id, thread.spam) else null
+            if (thread != null && surface == smsSurface(thread.spam) && snapshot.access.held && snapshot.access.read) {
+                ReadScope(thread.id, thread.spam)
+            } else null
         }.distinctUntilChanged().collect { scope ->
             if (scope != null) {
                 syncReadContext()
@@ -1517,7 +1519,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun markVisible(action: SmsAction.MessagesVisible) {
         syncReadContext()
         val context = readContext ?: return
-        if (!foreground.value || context.options != action.scope || action.unread.isEmpty()) return
+        if (foregroundSurface.value != smsSurface(context.options.spam) || context.options != action.scope || action.unread.isEmpty()) return
         val pending = readQueue.getOrPut(ReadScope(context.options.id, context.options.spam), ::PendingReads)
         if (pending.context != context) {
             pending.keys.clear()
@@ -1704,6 +1706,8 @@ internal fun SmsUiState.folderPagingRequest(): FolderPickerOptions? {
         preferences.threadsByFolder[picker.folder].orEmpty(),
     )
 }
+
+private fun smsSurface(spam: Boolean): SmsSurface = if (spam) SmsSurface.Spam else SmsSurface.Inbox
 
 private val SmsRoute.parentThread: SmsRoute.Thread?
     get() = when (this) {

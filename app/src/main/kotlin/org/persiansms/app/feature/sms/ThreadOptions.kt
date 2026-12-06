@@ -34,10 +34,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,19 +68,13 @@ private enum class ThreadPanel { Menu, Category, Sim }
 @Composable
 internal fun ThreadOptionsButton(
     threadId: Long,
-    state: SmsUiState,
+    current: State<SmsUiState>,
     searching: Boolean,
     onSearch: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
     var panel by rememberSaveable(threadId) { mutableStateOf<ThreadPanel?>(null) }
     val close = { panel = null }
-    val profile = state.threadPreferences
-    val inbox = state.inboxPreferences
-    val category = inbox?.categories?.get(threadId)
-    val muted = threadId in inbox?.muted.orEmpty()
-    val pinned = threadId in inbox?.pinned.orEmpty()
-    val soundTitle = stringResource(R.string.sms_thread_sound)
     val ringtone = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
@@ -87,6 +85,14 @@ internal fun ThreadOptionsButton(
     }
 
     SmsIconButton(R.drawable.ic_more, R.string.sms_thread_options, { panel = ThreadPanel.Menu })
+    if (panel == null) return
+    val state = current.value
+    val profile = state.threadPreferences
+    val inbox = state.inboxPreferences
+    val category = inbox?.categories?.get(threadId)
+    val muted = threadId in inbox?.muted.orEmpty()
+    val pinned = threadId in inbox?.pinned.orEmpty()
+    val soundTitle = stringResource(R.string.sms_thread_sound)
     when (panel) {
         ThreadPanel.Menu -> ActionSheet(R.string.sms_thread_options, close, maxWidth = 480.dp, showDragHandle = true) { enabled, dismissThen ->
             val sim = state.sims.firstOrNull { it.id == profile.sendingSim } ?: state.sims.singleOrNull()
@@ -273,12 +279,22 @@ private fun ThreadChoice(label: String, checked: Boolean, onClick: () -> Unit) {
     }
 }
 
+private data class ThreadSelectionControls(val count: Int, val running: Boolean, val canDelete: Boolean, val confirmDelete: Boolean)
+
 @Composable
-internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAction: (SmsAction) -> Unit) {
-    val count = state.selectedMessageIds.size
+internal fun ThreadSelectionBar(current: State<SmsUiState>, thread: SmsRoute.Thread, onAction: (SmsAction) -> Unit) {
+    val controls by remember(current, thread.spam) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val state = current.value
+            ThreadSelectionControls(
+                state.selectedMessageIds.size, state.threadActionRunning, !thread.spam && state.access.held, state.threadDeleteConfirm,
+            )
+        }
+    }
+    val count = controls.count
     SelectionToolbarSurface {
         Row(Modifier.fillMaxWidth().padding(end = Space.tiny), verticalAlignment = Alignment.CenterVertically) {
-            SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ExitThreadSelection) }, !state.threadActionRunning)
+            SmsIconButton(R.drawable.ic_close, R.string.sms_inbox_clear_selection, { onAction(SmsAction.ExitThreadSelection) }, !controls.running)
             Text(
                 if (count == 0) stringResource(R.string.sms_thread_select_messages)
                 else pluralStringResource(R.plurals.sms_thread_selected_messages, count, localizedNumber(count)),
@@ -288,17 +304,17 @@ internal fun ThreadSelectionBar(state: SmsUiState, thread: SmsRoute.Thread, onAc
             SmsIconButton(
                 if (thread.spam) R.drawable.ic_inbox else R.drawable.ic_spam,
                 if (thread.spam) R.string.sms_restore_selected else R.string.sms_move_selected_to_spam,
-                { onAction(SmsAction.ChangeMessageSpam(thread.id)) }, count > 0 && !state.threadActionRunning,
+                { onAction(SmsAction.ChangeMessageSpam(thread.id)) }, count > 0 && !controls.running,
             )
-            if (!thread.spam && state.access.held) {
+            if (controls.canDelete) {
                 SmsIconButton(
                     R.drawable.ic_delete, R.string.sms_thread_delete_messages,
-                    { onAction(SmsAction.RequestThreadDelete) }, count > 0 && !state.threadActionRunning,
+                    { onAction(SmsAction.RequestThreadDelete) }, count > 0 && !controls.running,
                 )
             }
         }
     }
-    if (state.threadDeleteConfirm) {
+    if (controls.confirmDelete) {
         AppAlertDialog(
             onDismissRequest = { onAction(SmsAction.DismissThreadDelete) },
             properties = ExplicitDismissDialogProperties,

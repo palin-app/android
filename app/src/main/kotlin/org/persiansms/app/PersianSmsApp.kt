@@ -281,7 +281,7 @@ private fun AppShell(
     var selected by rememberSaveable { mutableStateOf(Destination.Inbox) }
     var opened by rememberSaveable { mutableStateOf(0L) }
     val scrollStates = rememberSaveableStateHolder()
-    val smsTextCache = remember(smsState.access.read) { SmsTextCache() }
+    val smsTextCache = remember(smsState.readAccessGeneration) { SmsTextCache() }
     val openingInbox = smsState.openInbox != 0L && opened != smsState.openInbox
     val visibleDestination = if (openingInbox) Destination.Inbox else selected
     var lastSmsDestination by rememberSaveable { mutableStateOf(Destination.Inbox) }
@@ -292,8 +292,9 @@ private fun AppShell(
     SideEffect { if (lastSmsDestination != smsDestination) lastSmsDestination = smsDestination }
     val archive = smsDestination == Destination.Spam
     val inboxItems = (if (archive) spamPages else inboxPages).collectSmsPages(smsState.inboxPagingRequest(archive), smsState.readAccessGeneration)
+    val threadRequest = smsState.threadPagingRequest(archive)
     val threadItems = (if (archive) spamThreadPages else threadPages).collectSmsPages(
-        smsState.threadPagingRequest(archive), smsState.readAccessGeneration, retainInactive = true,
+        threadRequest, smsState.readAccessGeneration, retainInactive = true,
     )
     val folderItems = folderPickerPages.collectSmsPages(smsState.folderPagingRequest(), smsState.readAccessGeneration)
     fun goBack() {
@@ -341,10 +342,10 @@ private fun AppShell(
             selected = Destination.Spam
         }
     }
-    LaunchedEffect(selected) {
+    LaunchedEffect(visibleDestination) {
         Diagnostics.record(
             DiagnosticKind.NAVIGATION, DiagnosticComponent.APP,
-            stage = when (selected) {
+            stage = when (visibleDestination) {
                 Destination.Inbox -> DiagnosticStage.INBOX
                 Destination.Spam -> DiagnosticStage.SPAM
                 else -> DiagnosticStage.SETTINGS
@@ -352,7 +353,7 @@ private fun AppShell(
         )
         onSmsAction(
             SmsAction.SurfaceShown(
-                when (selected) {
+                when (visibleDestination) {
                     Destination.Inbox -> SmsSurface.Inbox
                     Destination.Spam -> SmsSurface.Spam
                     else -> SmsSurface.Other
@@ -379,9 +380,10 @@ private fun AppShell(
         val showHomeNavigation = primary || visibleDestination == Destination.Spam && smsState.route == SmsRoute.Inbox
         val showBottomNavigation = !wide && showHomeNavigation
         val navigationHeight = remember(density) { mutableStateOf(84.dp) }
-        val bottomOverlay = if (showBottomNavigation) remember(navigationHeight, bottomPadding) {
+        val navigationOverlay = remember(navigationHeight, bottomPadding) {
             { navigationHeight.value + bottomPadding.calculateBottomPadding() + Space.small }
-        } else null
+        }
+        val bottomOverlay = navigationOverlay.takeUnless { wide }
         Box(Modifier.fillMaxSize().imePadding()) {
             Row(Modifier.fillMaxSize().then(if (showBottomNavigation) Modifier else Modifier.padding(bottomPadding))) {
                 if (wide && showHomeNavigation) {
@@ -389,83 +391,87 @@ private fun AppShell(
                 }
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                    AnimatedPage(
-                        page = visibleDestination,
-                        modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
-                        direction = { from, to -> to.depth.compareTo(from.depth) },
-                    ) { destination ->
-                        val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
-                        val pagePadding = Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
-                            .padding(
-                                top = if (inboxList) 0.dp else Space.small,
-                                bottom = if (showBottomNavigation) 0.dp else Space.small,
-                            )
-                        if (destination == Destination.ConversationAppearance) {
-                            Box(pagePadding) {
-                                ThreadCustomizationScreen(
-                                    title = destination.title,
-                                    savedStyle = settings.conversationStyle,
-                                    globalStyle = null,
-                                    defaultScale = settings.messageTextScale,
-                                    saving = state.conversationStyleSaving,
-                                    saveFailed = state.conversationStyleSaveFailed,
-                                    onSave = { if (it != null) onAction(AppAction.SaveConversationStyle(it)) },
-                                    onClose = {
-                                        onAction(AppAction.CloseConversationStyle(it))
-                                        goBack()
-                                    },
-                                    active = destination == visibleDestination,
+                    SmsInboxScreen(
+                        state = smsState,
+                        contacts = contacts,
+                        textCache = smsTextCache,
+                        conversations = inboxItems,
+                        folderPickerItems = folderItems,
+                        messages = threadItems,
+                        threadRequest = threadRequest,
+                        spamScan = spamScan,
+                        adaptiveSpam = adaptiveSpam,
+                        onOpenSettings = openSettings,
+                        defaultTextScale = settings.messageTextScale,
+                        globalStyle = settings.conversationStyle,
+                        onAction = onSmsAction,
+                        spam = archive,
+                        bottomOverlay = bottomOverlay,
+                        active = visibleDestination == smsDestination,
+                    ) { smsContent ->
+                        AnimatedPage(
+                            page = visibleDestination,
+                            modifier = Modifier.widthIn(max = Space.contentWidth).fillMaxSize(),
+                            direction = { from, to -> to.depth.compareTo(from.depth) },
+                        ) { destination ->
+                            val inboxList = destination == Destination.Inbox && smsState.route == SmsRoute.Inbox
+                            val pagePadding = Modifier.fillMaxSize().padding(horizontal = if (wide) Space.medium else 10.dp)
+                                .padding(
+                                    top = if (inboxList) 0.dp else Space.small,
+                                    bottom = if (showBottomNavigation) 0.dp else Space.small,
                                 )
-                            }
-                        } else scrollStates.SaveableStateProvider(destination.name) {
-                            val scrollable = destination == Destination.Settings || destination.settingsPage != null
-                            Column(pagePadding) {
-                                val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
-                                if (scrollable || destination == Destination.Spam && !spamThread) {
-                                    PageToolbar(destination.title, onBack = ::goBack)
-                                }
-                                when (destination) {
-                                    Destination.Inbox, Destination.Spam -> SmsInboxScreen(
-                                        state = smsState,
-                                        contacts = contacts,
-                                        textCache = smsTextCache,
-                                        conversations = inboxItems,
-                                        folderPickerItems = folderItems,
-                                        messages = threadItems,
-                                        spamScan = spamScan,
-                                        adaptiveSpam = adaptiveSpam,
-                                        onOpenSettings = openSettings,
-                                        defaultTextScale = settings.messageTextScale,
-                                        globalStyle = settings.conversationStyle,
-                                        onAction = onSmsAction,
-                                        spam = destination == Destination.Spam,
-                                        bottomOverlay = bottomOverlay,
+                            if (destination == Destination.ConversationAppearance) {
+                                Box(pagePadding) {
+                                    ThreadCustomizationScreen(
+                                        title = destination.title,
+                                        savedStyle = settings.conversationStyle,
+                                        globalStyle = null,
+                                        defaultScale = settings.messageTextScale,
+                                        saving = state.conversationStyleSaving,
+                                        saveFailed = state.conversationStyleSaveFailed,
+                                        onSave = { if (it != null) onAction(AppAction.SaveConversationStyle(it)) },
+                                        onClose = {
+                                            onAction(AppAction.CloseConversationStyle(it))
+                                            goBack()
+                                        },
+                                        active = destination == visibleDestination,
                                     )
-                                    Destination.Settings -> SettingsScreen(
-                                        settings, state.language, smsState.access, smsState.notificationsEnabled, smsState.spamSenders.size,
-                                        Modifier.weight(1f),
-                                    ) { page ->
-                                        selected = Destination.entries.first { it.settingsPage == page }
+                                }
+                            } else scrollStates.SaveableStateProvider(destination.name) {
+                                val scrollable = destination == Destination.Settings || destination.settingsPage != null
+                                Column(pagePadding) {
+                                    val spamThread = (smsState.route as? SmsRoute.Thread)?.spam == true
+                                    if (scrollable || destination == Destination.Spam && !spamThread) {
+                                        PageToolbar(destination.title, onBack = ::goBack)
                                     }
-                                    else -> Column(
-                                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                            .padding(horizontal = Space.small, vertical = Space.medium),
-                                    ) {
-                                        when (destination.settingsPage) {
-                                            null -> Unit
-                                            SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
-                                            SettingsPage.ConversationAppearance -> Unit
-                                            SettingsPage.Language -> LanguageSettings(state.language, onAction)
-                                            SettingsPage.Calendar -> CalendarSettings(settings.calendar, onAction)
-                                            SettingsPage.Notifications -> NotificationSettingsScreen(
-                                                settings.notifications, smsState, onAction, onSmsAction,
-                                            )
-                                            SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
-                                            SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
-                                            SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
-                                            SettingsPage.About -> AboutSettings()
-                                            SettingsPage.Diagnostics -> DiagnosticsSettings { selected = Destination.Performance }
-                                            SettingsPage.Performance -> PerformanceSettings()
+                                    when (destination) {
+                                        Destination.Inbox, Destination.Spam -> smsContent()
+                                        Destination.Settings -> SettingsScreen(
+                                            settings, state.language, smsState.access, smsState.notificationsEnabled, smsState.spamSenders.size,
+                                            Modifier.weight(1f),
+                                        ) { page ->
+                                            selected = Destination.entries.first { it.settingsPage == page }
+                                        }
+                                        else -> Column(
+                                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                                                .padding(horizontal = Space.small, vertical = Space.medium),
+                                        ) {
+                                            when (destination.settingsPage) {
+                                                null -> Unit
+                                                SettingsPage.Appearance -> AppearanceSettings(settings.theme, onAction)
+                                                SettingsPage.ConversationAppearance -> Unit
+                                                SettingsPage.Language -> LanguageSettings(state.language, onAction)
+                                                SettingsPage.Calendar -> CalendarSettings(settings.calendar, onAction)
+                                                SettingsPage.Notifications -> NotificationSettingsScreen(
+                                                    settings.notifications, smsState, onAction, onSmsAction,
+                                                )
+                                                SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
+                                                SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
+                                                SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
+                                                SettingsPage.About -> AboutSettings()
+                                                SettingsPage.Diagnostics -> DiagnosticsSettings { selected = Destination.Performance }
+                                                SettingsPage.Performance -> PerformanceSettings()
+                                            }
                                         }
                                     }
                                 }
