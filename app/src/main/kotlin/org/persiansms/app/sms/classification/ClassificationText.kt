@@ -52,7 +52,7 @@ internal class ClassificationText(body: String) {
         "هدیه" in lines && OperatorCampaigns.hasGiftCampaign(campaignEvidence)
     }
     val hasDirectOperatorOffer by lazy(LazyThreadSafetyMode.NONE) {
-        OperatorCampaigns.hasDirectOffer(campaignEvidence) && !EssentialRules.currentMobileTariff.containsMatchIn(lines)
+        OperatorCampaigns.hasDirectOffer(campaignEvidence, EssentialRules.currentMobileTariff.containsMatchIn(lines))
     }
     val hasBalanceGrowthOffer by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
@@ -70,7 +70,7 @@ internal class ClassificationText(body: String) {
             ?: AcquisitionCampaigns.match(this, campaignEvidence)
             ?: storefrontCampaign
             ?: ListingCampaigns.match(this, campaignEvidence)
-            ?: TravelCampaigns.match(campaignEvidence)
+            ?: TravelCampaigns.match(this, campaignEvidence)
             ?: when {
                 hasRenewalOffer -> ContextualPromotions.Match(
                     ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_INCENTIVE,

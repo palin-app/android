@@ -162,6 +162,14 @@ internal object AcquisitionCampaigns {
         """برنده[^.!؟؛;\n]{0,48} (?:بشی|شوید|بشوید)|شانس (?:بیشتر|اضافه|برنده شدن)|""" +
             """(?:یک|[0-9]{1,3}) شانس بیشتر|در قرعهکشی شرکت کنید|جایزه (?:ببرید|بگیرید)""",
     ), 3)
+    private val rewardUnits = Cue(phrase(
+        """(?:دریافت|بگیرید|جمع کنید) *[0-9]{1,6} *(?:سکه|امتیاز|شانس)|""" +
+            """[0-9]{1,6} *(?:سکه|امتیاز|شانس) (?:هدیه|اضافه|بیشتر)|(?:سکه|امتیاز) (?:هدیه|تشویقی)""",
+    ), 3)
+    private val challengeEntry = Cue(phrase(
+        """(?:برای )?شرکت در (?:جشنواره|قرعهکشی|گردونه|چالش)|به (?:جشنواره|چالش) بپیوندید|""" +
+            """با امتیاز(?:ات)?(?: خود|تان)? (?:در |وارد )?(?:جشنواره|قرعهکشی) شرکت کنید""",
+    ), 4)
     private val ringbackPrizeEntry = Cue(phrase(
         """(?:با|به ازای|برای) (?:فعالسازی|خرید) (?:سرویس |اهنگ )?(?:پیشواز|اوای انتظار)""",
     ), 3)
@@ -193,6 +201,7 @@ internal object AcquisitionCampaigns {
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ||
             evidence.matches(contestEntry, contestPayoff, route = WEB) ||
+            evidence.matches(challengeEntry, rewardUnits, route = PURCHASE) ||
             evidence.matches(minimumPurchase, prizeOpportunity, route = WEB) ||
             evidence.matches(ringbackPrizeEntry, prizeParticipation, merchandiseDraw) ->
             ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD)

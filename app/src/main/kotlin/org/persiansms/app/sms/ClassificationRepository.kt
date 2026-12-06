@@ -72,12 +72,7 @@ internal class ClassificationRepository(
         commands.withLock {
             if (scanner?.isActive == true || !access.canReadSms()) return@withLock
             val previous = dao.scan()
-            if (recoverOnly) {
-                val interrupted = previous?.version == VERSION && previous.status == ScanStatus.RUNNING
-                val upgrade = access.canReadContacts() && previous != null && previous.version < VERSION &&
-                    (previous.status == ScanStatus.COMPLETE || previous.status == ScanStatus.RUNNING)
-                if (!interrupted && !upgrade) return@withLock
-            }
+            if (recoverOnly && !(previous?.version == VERSION && previous.status == ScanStatus.RUNNING)) return@withLock
             val scan = if (previous != null && previous.version == VERSION && previous.status in resumable) {
                 previous.copy(status = ScanStatus.RUNNING)
             } else {

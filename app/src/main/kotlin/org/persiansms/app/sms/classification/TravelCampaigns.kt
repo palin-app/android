@@ -59,10 +59,12 @@ internal object TravelCampaigns {
         """$STAY_VALUE (?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو|(?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو""",
     ), 4)
     private val reservationPitch = Cue(phrase(
-        """رزرو (?:زودتر|روزهای اخر|از همین امروز|تعطیلات)|(?:اقامتگاه|ویلا|اتاق)(?: را| رو)? بگیرید""",
+        """رزرو (?:زودتر|روزهای اخر|از همین امروز|تعطیلات)|(?:اقامتگاه|ویلا|اتاق)(?: را| رو)? بگیرید|""" +
+            """(?:اکنون|زودتر) رزرو کنید|(?:تخفیف|پیشنهاد) رزرو(?= (?:اقامت|تعطیلات|زودهنگام))""",
     ), 4)
     private val bookingValue = Cue(phrase(
-        """قیمت بهتر|تنوع (?:بیشتر|و قیمت)|نظرات مثبت و منفی|مقایسه قیمت|بدون معطلی""",
+        """قیمت بهتر|تنوع (?:بیشتر|و قیمت)|نظرات مثبت و منفی|مقایسه قیمت|بدون معطلی|""" +
+            """(?:با|همراه) تخفیف|تا [0-9]{1,3} *درصد تخفیف|رزرو قسطی""",
     ), 3)
     private val travelCredit = Cue(phrase(
         """$STAY_VALUE اعتبار|(?:اعتبار|تخفیف) (?:ویژه|تا) $STAY_VALUE|(?:دریافت|درخواست) اعتبار(?= *[:：]|[ \n]{1,8}$LINK)""",
@@ -128,6 +130,9 @@ internal object TravelCampaigns {
             """اخذ (?:ویزا|اقامت) (?:در کمترین زمان|با هزینه کمتر)|(?:پرونده|ویزای?) فوری|""" +
             """$STAY_VALUE|[0-9]{1,6} *(?:دلار|یورو|درهم|لیر)|free (?:consultation|assessment)""",
     ), 2)
+    private val immigrationReply = Cue(phrase(
+        """(?:ارسال|پیامک) (?:عدد |کد )?[0-9]{1,4}|(?:عدد|کد) *[0-9]{1,4} (?:را )?(?:ارسال کنید|بفرستید)""",
+    ), 2)
     private val consularStatus = phrase(
         """(?:پرونده|درخواست|نوبت|وقت|گذرنامه|پاسپورت|روادید|ویزا)(?: (?:سفارت|کنسولگری|شما|تان|شماره)){0,2}""" +
             """[^.!؟؛;\n]{0,46}(?:ثبت شد|تایید شد|لغو شد|صادر شد|تحویل داده شد|اماده تحویل|در حال بررسی است)|""" +
@@ -136,7 +141,7 @@ internal object TravelCampaigns {
             """(?:انگشت ?نگاری|احراز هویت|بیومتریک) (?:شما|تان) (?:ثبت|انجام|تایید) شد""",
     )
 
-    fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+    fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(firstStay, firstStayCredit, route = WEB) ||
             evidence.matches(firstStay, travelCredit, travelInstallments, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
@@ -151,7 +156,8 @@ internal object TravelCampaigns {
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.PURCHASE_INCENTIVE)
         evidence.matches(ride, rideRequest, rideBenefit, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.DISCOUNT)
-        evidence.matches(immigration, immigrationAction, immigrationTerms, CONTACT) &&
+        (evidence.matches(immigration, immigrationAction, immigrationTerms, CONTACT) ||
+            message.hasUnsubscribe && evidence.matches(immigration, immigrationReply, immigrationTerms)) &&
             !consularStatus.containsMatchIn(evidence.text) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         (evidence.matches(travelProduct, travelAction, travelTerms, CONTACT) ||

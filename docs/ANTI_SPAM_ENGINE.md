@@ -289,3 +289,9 @@ Authentication, transactions, confirmed service events, and manual decisions ret
 The campaign matcher expands Persian vocabulary for occupations, personal and professional services, retail merchandise and venues, travel and immigration, supplier catalogs, vocational training, and property. It also recognizes compact formats and combines terms with commercial or participation cues. Storefront and destination patterns can recognize names outside their vocabulary when the surrounding message supplies the evidence.
 
 An offer still requires independent message-level evidence such as submission, booking, enrollment, contact, pricing, or a sales incentive. Authentication, completed transactions, appointment and booking notices, explicit message decisions, and saved-contact safeguards retain priority. When the stored history scan is paused during a rule upgrade, the next full scan waits for a user request.
+
+## Built-in rule version 40
+
+The rules cover additional SIM conversion incentives, daily package catalogs, free-bundle enrollment, multi-employer job digests, free viewing and subscription giveaways, app launches, and club-funded contributions. Coupon, installment, rewards, booking, and immigration offers require independent offer and action cues. A tariff reference in a conversion pitch can coexist with a separately stated conversion reward. Concrete usage, transaction, account, and booking notices retain protection.
+
+A classifier upgrade waits for the user's request to review history with the new rules. Foreground recovery resumes only an interrupted scan for the current rule version.

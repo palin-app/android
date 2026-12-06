@@ -88,6 +88,20 @@ internal object StorefrontCampaigns {
     private val creditOrShipping = Cue(phrase(
         """(?:به صورت )?قسطی|(?:پرداخت|خرید) اعتباری|ارسال رایگان|پرداخت در [0-9]{1,2} قسط""",
     ), 3)
+    private val checkoutFinancing = Cue(phrase(
+        """(?:خرید|سفارش) (?:قسطی|اعتباری)|(?:خرید|سفارش) (?:را |رو )?(?:در [0-9]{1,2} قسط|قسطی انجام دهید)""",
+    ), 4)
+    private val waivedFinanceCosts = Cue(phrase(
+        """بدون (?:سود|کارمزد|بهره|پیش ?پرداخت)|(?:سود|کارمزد) صفر|[0-9]{1,2} *قسط بدون (?:سود|کارمزد)""",
+    ), 3)
+    private val couponBenefit = Cue(phrase(
+        """$VALUE تخفیف|[0-9]{1,3} *درصد تخفیف|تخفیف (?:ویژه|اختصاصی)|""" +
+            """(?:(?:هزینه|نرخ) )?(?:ارسال|تحویل) رایگان""",
+    ), 4)
+    private val couponRedemption = Cue(phrase(
+        """(?:دریافت|گرفتن|استفاده از) (?:کد )?تخفیف|با (?:این |همین )?کد (?:بخرید|سفارش دهید)|""" +
+            """(?:کد|کوپن)(?: تخفیف)? (?:را |رو )?وارد کنید|برای (?:خرید|سفارش) اقدام کنید""",
+    ), 3)
     private val shoppingAmount = Cue(phrase("""$VALUE"""), 2)
     private val curated = Cue(phrase(
         """(?:برای شما|برات(?:ون)?|واست(?:ون)?) انتخاب کردیم|(?:پیشنهاد|محصول|کالا) (?:منتخب|اختصاصی) (?:شما|برای شما)|""" +
@@ -220,10 +234,13 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(discount, orderMinimum, annotatedCode, WEB) ||
             evidence.matches(advertisedDiscount, orderMinimum, annotatedCode, WEB) ||
-            message.hasUnsubscribe && evidence.matches(advertisedDiscount, orderMinimum, retailCondition) ->
+            message.hasUnsubscribe && evidence.matches(advertisedDiscount, orderMinimum, retailCondition) ||
+            evidence.matches(couponBenefit, couponRedemption, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)
         evidence.matches(financedBasket, annotatedCode, shoppingAmount, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.VOUCHER_CODE)
+        evidence.matches(checkoutFinancing, waivedFinanceCosts, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(pricePitch, shop, route = WEB) ||
             evidence.matches(membershipOffer, memberShop, route = WEB) ||
             evidence.matches(merchandising, storefrontLink, route = WEB) ||

@@ -85,14 +85,22 @@ internal object DigitalDiscoveryCampaigns {
             """(?:نسخه|پلن|اشتراک) (?:ازمایشی|رایگان)|بدون هزینه امتحان|امکانات بیشتر|اولین نصب|""" +
             """(?:هدیه|پاداش) (?:برای |با )?نصب|(?:کد|تخفیف) اولین خرید|(?:فقط|تنها) در اپلیکیشن|free trial|new features?""",
     ), 2)
+    private val appLaunch = Cue(phrase(
+        """نسخه (?:جدید|تازه)|(?:جدید|تازه)(?= (?:را|رو) (?:اکنون )?(?:دانلود|نصب))|""" +
+            """(?:رونمایی|معرفی) نسخه|دسترسی به امکانات تازه""",
+    ), 2)
     private val jobDiscovery = Cue(phrase(
         """دسترسی به (?:جدیدترین|همه) (?:فرصت|موقعیت|اگهی)(?: ?های)? (?:شغلی|استخدامی)|""" +
             """(?:فرصت|موقعیت|اگهی)(?: ?های)? شغلی (?:به روز|جدید|منتخب)|هر روز فرصت(?: ?های)? تازه""",
     ), 4)
     private val jobDigest = Cue(phrase(
-        """در [0-9]{1,5} *شرکت|چندین شرکت|شرکت های مختلف|""" +
+        """در [0-9]{1,5} *(?:شرکت|مجموعه|کارفرما)|چند(?:ین)? (?:شرکت|مجموعه|کارفرما)|شرکت ?های مختلف|""" +
             """(?:مشاهده|بررسی) (?:همه|تمام) (?:فرصت|موقعیت|اگهی)|لیست (?:اگهی|فرصت|موقعیت)""",
     ), 3)
+    private val jobRoundup = Cue(phrase(
+        """(?:[0-9]{1,5}|ده ?ها|چند(?:ین)?) *(?:فرصت|موقعیت|اگهی)(?: ?های)? (?:شغلی|استخدامی) (?:تازه|جدید|منتخب)|""" +
+            """(?:جدیدترین|تازه ترین) (?:فرصت|موقعیت|اگهی)(?: ?های)? (?:شغلی|استخدامی)""",
+    ), 4)
     private val training = Cue(phrase(
         """وبینار|کارگاه (?:اموزشی|تخصصی|مهارتی)|دوره (?:اموزشی|انلاین|تخصصی|مهارتی|(?:رایگان )?اموزش)|بوت ?کمپ|مستر ?کلاس|""" +
             """(?:کلاس|اموزش) (?:مکالمه|کنکور|برنامه ?نویسی|زبان|طراحی|مهارت)|سمینار|جلسه معرفی دوره""",
@@ -103,7 +111,7 @@ internal object DigitalDiscoveryCampaigns {
     ), 3)
     private val courseTerms = Cue(phrase(
         """مهلت (?:ثبتنام|شرکت)|ظرفیت محدود|تا تکمیل ظرفیت|(?:مدرک|گواهی(?: ?نامه)?) معتبر|سرفصل(?: ?ها)?|""" +
-            """(?:شرکت|اموزش|ثبتنام) رایگان|تخفیف|هزینه (?:دوره|ثبتنام)|پیش ثبتنام|از صفر تا صد|""" +
+            """(?:شرکت|اموزش|ثبتنام|دسترسی) رایگان|تخفیف|هزینه (?:دوره|ثبتنام)|پیش ثبتنام|از صفر تا صد|""" +
             """(?:به صورت|برای اولین بار) رایگان|تخفیف (?:هنرجویان|دانشجویان)|از صفر تا|ورود به بازار کار|""" +
             """بدون پیش ?نیاز|منتور(?:شیپ)?|پروژه (?:تیمی|عملی)|پرداخت (?:در )?قسطی""",
     ), 2)
@@ -212,6 +220,29 @@ internal object DigitalDiscoveryCampaigns {
         """بدون (?:نیاز به )?(?:خرید )?اشتراک|(?:همه|تمام) قسمت|دسترسی ازاد|بدون هزینه اشتراک|ویژه (?:اسفند|تعطیلات)""",
     ), 4)
     private val platformEntertainment = Cue(phrase("""فیلم|سریال|سرگرمی|تماشای برنامه|پخش زنده|بازی انلاین"""), 2)
+    private val viewingPrice = Cue(phrase(
+        """رایگان|نیمبها|بدون هزینه (?:اینترنت|اشتراک)|بدون (?:نیاز به )?اشتراک""",
+    ), 2)
+    private val viewingInvitation = Cue(phrase(
+        """تماشا (?:کنید|بفرمایید)|ببینید|برای تماشا|لینک تماشا|اکران انلاین""",
+    ), 3)
+    private val premiereReward = Cue(phrase(
+        """برنده(?: جوایز?)? شوید|برنده جوایز?|شرکت در قرعهکشی|جایزه ببرید|جوایز (?:نقدی|ارزنده)""",
+    ), 2)
+    private val screeningDiscount = Cue(phrase(
+        """تخفیف(?: ویژه)? (?:برای |روی )?اشتراک|(?:خرید|تمدید) اشتراک با تخفیف|کد تخفیف اشتراک""",
+    ), 2)
+    private val introductoryAccess = Cue(phrase(
+        """(?:اشتراک|عضویت) (?:ازمایشی|رایگان)|(?:هفته|ماه) اول رایگان|""" +
+            """(?:هفته|ماه) (?:اشتراک )?رایگان|تمدید (?:با|همراه) تخفیف""",
+    ), 4)
+    private val accessInvitation = Cue(phrase(
+        """(?:امتحان|فعالسازی|تجربه) کنید|دسترسی بگیرید|(?:خرید|فعالسازی|تمدید)(?= اشتراک *(?:[:：]|$LINK))|""" +
+            """(?:برای|لینک) (?:فعال کردن|خرید|تمدید) (?:اشتراک|عضویت)|(?:برای|لینک) ثبتنام""",
+    ), 3)
+    private val openCourse = Cue(phrase(
+        """(?:دوره|کارگاه)(?: [\p{L}]{1,14}){0,3} رایگان شد|(?:شرکت|ثبتنام) رایگان در (?:دوره|کارگاه)""",
+    ), 4)
     private val platformCommunication = Cue(phrase(
         """پیام ?رسانی|تماس (?:صوتی|تصویری|با داخل و خارج)|گفت ?و ?گوی انلاین|اخبار روز|اشتراک گذاری""",
     ), 2)
@@ -248,10 +279,13 @@ internal object DigitalDiscoveryCampaigns {
             message.hasUnsubscribe && evidence.matches(lesson, instructor, route = WEB) ||
             evidence.matches(courseSale, courseSalePitch, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
-        evidence.matches(paidSubscription, startSubscription) ||
+        evidence.matches(introductoryAccess, accessInvitation, route = WEB) ||
+            evidence.matches(paidSubscription, startSubscription) ||
             evidence.matches(paidSubscription, subscriptionPurchaseRoute, route = PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.SUBSCRIPTION_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(media, viewing, mediaAccess, WEB) ||
+            evidence.matches(viewingInvitation, viewingPrice, platformEntertainment, WEB) ||
+            evidence.matches(screening, screeningDiscount, premiereReward, WEB) ||
             evidence.matches(screening, mediaAccess, subscriptionIncentive, WEB) ||
             evidence.matches(media, mediaAccess, subscriptionIncentive, WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.SUBSCRIPTION_OFFER)
@@ -263,12 +297,15 @@ internal object DigitalDiscoveryCampaigns {
         evidence.matches(episodeRelease, viewing, streamBenefit, WEB) ||
             evidence.matches(episodeRelease, serviceTrial, discoveryQuestion, WEB) ->
             ContextualPromotions.Match(ClassificationReason.MEDIA_PROMOTION, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ->
+        evidence.matches(software, softwareAcquisition, softwarePitch, WEB) ||
+            evidence.matches(software, softwareAcquisition, appLaunch, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(jobDiscovery, softwareAcquisition, route = WEB) ||
+            evidence.matches(jobRoundup, jobDigest, route = WEB) ||
             message.hasUnsubscribe && evidence.matches(jobDiscovery, jobDigest, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.PURCHASE_ACTION)
-        evidence.matches(training, enrollment, courseTerms, WEB) ||
+        evidence.matches(openCourse, accessInvitation, route = WEB) ||
+            evidence.matches(training, enrollment, courseTerms, WEB) ||
             message.hasUnsubscribe && evidence.matches(training, courseTerms, courseSalePitch, WEB) ||
             message.hasUnsubscribe && evidence.matches(training, instructor, courseTerms, WEB) ||
             evidence.matches(paidCourse, enrollment, courseAudience, WEB) ->

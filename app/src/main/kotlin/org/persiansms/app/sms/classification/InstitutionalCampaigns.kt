@@ -189,6 +189,18 @@ internal object InstitutionalCampaigns {
             """(?:کانال|ادرس) پویش|برای ما (?:بفرستید|ارسال کنید)|(?:با|از طریق) شمارهگیری|""" +
             """مصرف امتیاز باشگاه|امکان پرداخت نقدی""",
     ), 2)
+    private val publicContribution = Cue(phrase(
+        """اهدای امتیاز|اهدای کمک|(?:بخشیدن|مصرف|استفاده از) امتیاز(?:ات)?(?: باشگاه)?|""" +
+            """امتیاز(?:ات)? (?:باشگاه|خود)(?:تان)?|مشارکت نقدی""",
+    ), 2)
+    private val givingAppeal = Cue(phrase(
+        """(?m:^ *مشارکت در (?:پویش|طرح))|در (?:پویش|طرح) [^.!؟؛;\n]{1,32} مشارکت(?= (?:کنید|نمایید))|""" +
+            """برای کمک به|طرح (?:خیریه|همیاری|مردمی|حمایت)|اهدای (?:کمک|نذورات)""",
+    ), 3)
+    private val campaignEntry = Cue(phrase(
+        """مشارکت (?:کنید|نمایید|فرمایید)|(?:به|برای) (?:بخش|صفحه|کانال) (?:باشگاه|طرح|پویش)|""" +
+            """مراجعه (?:کنید|نمایید|فرمایید|به)|برای (?:ثبتنام|مشارکت|اهدا)|ارسال (?:کد|عدد) *[0-9]{1,5}""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
@@ -205,6 +217,8 @@ internal object InstitutionalCampaigns {
             evidence.matches(devotionalPractice, commemoration, devotionalGuide, WEB) ||
             evidence.matches(publicDonation, donationAction, route = WEB) ||
             evidence.matches(publicCampaign, communityPurpose, participationRoute, PURCHASE) ||
+            evidence.matches(givingAppeal, campaignEntry, publicContribution, PURCHASE) ||
+            evidence.matches(publicCampaign, participationRoute, publicSponsor, PURCHASE) ||
             evidence.matches(audienceSubmission, televisedProgram, replayProgram, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
         evidence.matches(occasion, greeting, organization) ||
