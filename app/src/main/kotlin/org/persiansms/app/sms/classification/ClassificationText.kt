@@ -40,6 +40,9 @@ internal class ClassificationText(body: String) {
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
     val hasComparativeOffer by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.comparisonOffer(campaignEvidence) }
     val advertisesAuthentication by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.advertisesAuthentication(campaignEvidence) }
+    val hasReferralPitch by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.referralPitch(campaignEvidence) }
+    val hasHostingSale by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.hostingSale(campaignEvidence) }
+    val linguisticOffer by lazy(LazyThreadSafetyMode.NONE) { SolicitationEvidence.match(campaignEvidence) }
     val hasPublicFraudAdvisory by lazy(LazyThreadSafetyMode.NONE) {
         InstitutionalCampaigns.hasPublicFraudAdvisory(campaignEvidence)
     }
@@ -91,7 +94,7 @@ internal class ClassificationText(body: String) {
             }
             ?: (if (hasDatedCallNotice) null else LifecycleOffers.match(campaignEvidence))
             ?: structuredCampaign()
-            ?: SolicitationEvidence.match(campaignEvidence)
+            ?: linguisticOffer
     }
 
     private fun structuredCampaign(): ContextualPromotions.Match? = when {

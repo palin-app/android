@@ -65,7 +65,13 @@ internal class CampaignEvidence(private val message: ClassificationText) {
     private val hasDial by lazy(LazyThreadSafetyMode.NONE) { dial.containsMatchIn(text) }
     private val hasPhone by lazy(LazyThreadSafetyMode.NONE) { phone.containsMatchIn(text) }
 
-    fun matches(anchor: Cue, action: Cue, terms: Cue? = null, route: Route = Route.NONE): Boolean {
+    fun matches(anchor: Cue, action: Cue, terms: Cue? = null, route: Route = Route.NONE): Boolean =
+        corroborates(anchor, action, terms, route, PromotionRules.CONTEXT_DISTANCE)
+
+    fun acrossClauses(anchor: Cue, action: Cue, qualifier: Cue, route: Route = Route.NONE): Boolean =
+        corroborates(anchor, action, qualifier, route, CLAUSE_DISTANCE)
+
+    private fun corroborates(anchor: Cue, action: Cue, terms: Cue?, route: Route, distance: Int): Boolean {
         if (anchor.weight + action.weight + (terms?.weight ?: 0) < PromotionRules.ARCHIVE_SCORE) return false
         if (route != Route.NONE && !message.hasLink && when (route) {
                 Route.PURCHASE -> !hasDial
@@ -74,8 +80,8 @@ internal class CampaignEvidence(private val message: ClassificationText) {
             }
         ) return false
         return anchor.pattern.findAll(text).take(PromotionRules.MATCH_LIMIT).any { subject ->
-            val start = (subject.range.first - PromotionRules.CONTEXT_DISTANCE).coerceAtLeast(0)
-            val end = (subject.range.last + PromotionRules.CONTEXT_DISTANCE + 1).coerceAtMost(text.length)
+            val start = (subject.range.first - distance).coerceAtLeast(0)
+            val end = (subject.range.last + distance + 1).coerceAtMost(text.length)
             val window = text.substring(start, end)
             val subjectStart = subject.range.first - start
             val subjectEnd = subject.range.last - start
@@ -87,7 +93,10 @@ internal class CampaignEvidence(private val message: ClassificationText) {
             }
             action.pattern.findAll(window).take(PromotionRules.MATCH_LIMIT).any { cta ->
                 (cta.range.last < subjectStart || cta.range.first > subjectEnd) &&
-                    (terms == null || termMatches.any { it.last < cta.range.first || it.first > cta.range.last })
+                    (terms == null || termMatches.any {
+                        val gap = maxOf(cta.range.first - it.last, it.first - cta.range.last)
+                        gap > 0 && (distance != CLAUSE_DISTANCE || gap <= distance)
+                    })
             }
         }
     }
@@ -100,6 +109,7 @@ internal class CampaignEvidence(private val message: ClassificationText) {
     }
 
     companion object {
+        private const val CLAUSE_DISTANCE = 320
         private val dial = ClassificationRules.ussd
         private val phone = Regex(
             """(?m)(?:^|(?:تلفن|تماس|مشاوره|اموزش|ثبتنام|سفارش) *[:=：]) *""" +

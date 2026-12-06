@@ -37,6 +37,14 @@ internal object BroadcastCampaigns {
     private val catalogSubmission = Regex(
         """(?m)^[ \p{S}•]{0,8}(?:ارسال|پیامک) *[:：-]? *کد[^\n0-9]{0,48}?[0-9]{3,8}[ .،!]*$""",
     )
+    private val catalogReply = Regex(
+        """(?m)^[ \p{S}•]{0,8}(?:فعال ?سازی[ :：-]{1,6})?(?:ارسال|پیامک) *[:：-]? *""" +
+            """(?:کد|شماره|عدد)[^\n0-9]{0,52}?[0-9]{3,8}(?=[ .،!\n]|$)""",
+    )
+    private val catalogNumberedOption = Regex(
+        """(?m)^[ \p{S}•]{0,8}([0-9]{2,5})[ .،,:\-)]{0,6}(?=[\p{sc=Arabic}])|""" +
+            """^[ \p{S}•]{0,8}[\p{L}\p{M}][^\n0-9]{1,64}?(?:[ |،,.：:=\-]+|کد) *([0-9]{2,5}) *$""",
+    )
     private val salesHeading = phrase(
         """(?:برترین|محبوب ?ترین|پرطرفدارترین|پیشنهادی(?: ما)?|گلچین|جدیدترین) $TRACK|""" +
             """$TRACK (?:پر ?طرفدار|محبوب|برتر|پیشنهادی|منتخب|جدید)(?:ترین)?""",
@@ -141,7 +149,8 @@ internal object BroadcastCampaigns {
 
     fun isRingbackCatalog(text: String): Boolean {
         if ('\n' in text && ("ارسال" in text || "پیامک" in text) &&
-            (hasTextCatalog(text, catalogActivation) || hasTextCatalog(text, catalogSubmission, catalogRecommendation))
+            (hasTextCatalog(text, catalogActivation) || hasTextCatalog(text, catalogSubmission, catalogRecommendation) ||
+                hasCodedOptions(text))
         ) return true
         val named = ringback.containsMatchIn(text)
         val heading = salesHeading.containsMatchIn(text)
@@ -150,9 +159,6 @@ internal object BroadcastCampaigns {
         if (named) return catalog || heading || trackSubscription.containsMatchIn(text)
         return catalog && (trackSubscription.containsMatchIn(text) || trackPreview.containsMatchIn(text))
     }
-
-    fun isCatalogTitle(clause: String): Boolean =
-        numberedTitle.containsMatchIn(clause) || trailingTitleCode.matches(clause)
 
     private fun hasTextCatalog(text: String, action: Regex, heading: Regex? = null): Boolean {
         return action.findAll(text).take(PromotionRules.MATCH_LIMIT).any { instruction ->
@@ -163,6 +169,14 @@ internal object BroadcastCampaigns {
                     .take(MIN_CATALOG_OPTIONS).count() == MIN_CATALOG_OPTIONS
         }
     }
+
+    private fun hasCodedOptions(text: String): Boolean =
+        catalogReply.findAll(text).take(PromotionRules.MATCH_LIMIT).any { instruction ->
+            val start = (instruction.range.first - CATALOG_WINDOW).coerceAtLeast(0)
+            catalogNumberedOption.findAll(text.substring(start, instruction.range.first)).take(PromotionRules.MATCH_LIMIT)
+                .map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.distinct()
+                .take(MIN_CATALOG_OPTIONS).count() == MIN_CATALOG_OPTIONS
+        }
 
     private fun isDataPlanCatalog(text: String): Boolean =
         packageHeading.containsMatchIn(text) && dataAllowance.findAll(text).take(2).count() == 2 &&

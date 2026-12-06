@@ -390,3 +390,25 @@ The local JVM replay used 1,924 user-labeled promotional examples and 138 review
 | Adaptive candidate coverage among missed promotions | 0.82% | 91.49% | 0.97% | 94.31% |
 
 Candidate coverage measures the ability to derive a template. Activation and live routing depend on explicit feedback, contact access, existing decisions, and the current history scan. A read-only device check before the upgrade found 187 of 227 reference promotions in the archive and found stored version 54 predictions for the 40 remaining messages.
+
+## Built-in rule version 57
+
+The shared campaign matcher links independent subjects, actions, and qualifiers across bounded clause windows. It uses those roles for conversational and compact offers, service introductions, retail listings, enrollment, recruiting, app distribution, public media, feedback invitations, rewards, and mobile or financial offers. Authentication, operational notices, and public appeals use different evidence. Claimed credits and product availability may occur in solicitations. Dated package activations, numbered subscriber credits, account access records, and transaction credentials take precedence over appended offers. Personal conversation cues retain protection when independent evidence of a solicitation is insufficient. No sender names, device identifiers, or per-message exceptions enter the rules.
+
+Operational checks recognize the audited installment, balance, application update, package, SIM transfer, messaging panel, insurance, account, and late-fee notices. They also recognize confirmed ringback membership and a secure payment request tied to a listing. Public safety advice uses audience, risk, reporting, or verification cues. A recorded account incident and an urgent emergency retain protection.
+
+A local replay invoked the production Kotlin base classifier on 1,924 labeled promotions and 177 reviewed negatives. It grouped normalized bodies into 1,442 families using masked digit and URL slots and overlapping word sequences. A deterministic split kept entire families together. The holdout contained 406 promotions and 18 reviewed negatives. The contradicted credit label follows the newer service ruling. The version 56 replay reproduced the audit's archive decisions. The reviewed negatives are enriched for difficult cases.
+
+| Metric | All v56 | All v57 | Holdout v56 | Holdout v57 |
+|---|---:|---:|---:|---:|
+| True positives | 279 | 428 | 78 | 101 |
+| True negatives | 79 | 119 | 6 | 9 |
+| False positives | 98 | 58 | 12 | 9 |
+| False negatives | 1,645 | 1,496 | 328 | 305 |
+| Precision | 74.01% | 88.07% | 86.67% | 91.82% |
+| Recall | 14.50% | 22.25% | 19.21% | 24.88% |
+| F1 | 24.25% | 35.52% | 31.45% | 39.15% |
+| Unknown among labeled promotions | 1,595 | 1,461 | 324 | 301 |
+| Protected among labeled promotions | 58 | 43 | 4 | 4 |
+
+Version 57 protects all 37 newly audited service messages and both earlier mixed-service cases in replay. It classifies 134 of the 1,587 unprotected unknown audit entries and 15 previously protected audit promotions as spam. Across the 251 user-labeled public-policy examples, built-in detection increased from 84 to 145. The replay measures the base classifier independently of learned rules, archive metadata, contact status, and device routing.

@@ -18,8 +18,15 @@ internal object AuthenticationDetector {
         """(?:بدون(?: نیاز به)?(?: وارد ?کردن)?|دسترسی(?: (?:اسان|امن|مستقیم))? به) رمز (?:دوم(?: پویا)?|پویا)""",
     )
     private val authenticationProduct = ClassificationRules.phrase(
-        """(?:سرویس|پنل|سامانه|راهکار|خدمات) (?:پیامکی )?(?:ارسال|تولید) (?:کد|رمز) (?:یک ?بار ?مصرف|تایید)|""" +
-            """(?:ارسال|تولید) (?:کد|رمز) (?:یک ?بار ?مصرف|تایید) (?:برای|به) (?:کاربران|مشتریان|کسب و کار)""",
+        """(?:سرویس|پنل|سامانه|راهکار|خدمات|خط) (?:پیامکی )?(?:ارسال|تولید) (?:کد|رمز) (?:یک ?بار ?مصرف|تایید)|""" +
+            """(?:ارسال|تولید) (?:خودکار )?(?:کد|رمز) (?:یک ?بار ?مصرف|تایید)""" +
+            """(?: (?:پیامکی|ورود))?(?: (?:برای|به) (?:کاربران|مشتریان|کسب و کار))?""",
+    )
+    private val voucherUse = ClassificationRules.phrase(
+        """(?:برای|جهت) (?:(?:استفاده از|دریافت|اعمال) )?(?:تخفیف|هدیه|پیشنهاد|اعتبار خرید)|""" +
+            """(?:را|رو) (?:هنگام|موقع|زمان) خرید (?:وارد|استفاده) کنید|""" +
+            """(?:کد|رمز)(?: زیر| بالا| زیر را| بالا را)? (?:در|برای|هنگام) (?:خرید|سفارش|سبد خرید)|""" +
+            """(?:کد|رمز) (?:را|رو) (?:موقع|هنگام|زمان) خرید (?:وارد|استفاده)""",
     )
 
     fun codeForCopy(body: String): String? {
@@ -57,7 +64,7 @@ internal object AuthenticationDetector {
         val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash || transferRequest
         if (!unclear && rawGenericLabels.isEmpty()) return null
         val numbers = rules.code.findAll(text).take(MAX_CODE_CANDIDATES + 1).toList()
-        if (numbers.size > MAX_CODE_CANDIDATES) return unresolved(true)
+        if (numbers.size > MAX_CODE_CANDIDATES) return unresolved(unclear)
         fun unresolvedContext(): Match? {
             if (!unclear) return null
             if (explicitLabels.isEmpty() || message.hasRetrieverPrefix || message.hasRetrieverHash || transferRequest) {
@@ -73,7 +80,9 @@ internal object AuthenticationDetector {
             val commercialDescription = explicitLabels.all { label ->
                 productDescriptions.any { label.range.first >= it.first && label.range.last <= it.last }
             }
-            return unresolved(!commercialDescription || !message.advertisesAuthentication)
+            if (commercialDescription && message.advertisesAuthentication) return null
+            if (message.hasPublicFraudAdvisory) return null
+            return unresolved(true)
         }
         if (numbers.isEmpty()) return unresolvedContext()
         val foreignLabels = rules.otherCodeLabel.findAll(text).toList()
@@ -102,6 +111,7 @@ internal object AuthenticationDetector {
         val genericLabels = rawGenericLabels.filter { label -> foreignLabels.none { it.overlaps(label) } }
         val genericCodes = candidates.filter { number ->
             genericLabels.any { linked(text, it, number) } && !hasCommercialPurpose(text, number) &&
+                !isLinkedVoucher(message, text, number) &&
                 !CompactCampaigns.isPurchaseVoucher(message, number)
         }
         if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
@@ -154,6 +164,12 @@ internal object AuthenticationDetector {
         return ClassificationRules.commercialCodePurpose.containsMatchIn(text.substring(start, end))
     }
 
+    private fun isLinkedVoucher(message: ClassificationText, text: String, number: MatchResult): Boolean {
+        val start = (number.range.first - MAX_OFFER_CODE_GAP).coerceAtLeast(0)
+        val end = (number.range.last + MAX_OFFER_CODE_GAP + 1).coerceAtMost(text.length)
+        return voucherUse.containsMatchIn(text.substring(start, end)) && message.linguisticOffer != null
+    }
+
     private fun isCodeLine(text: String, number: MatchResult): Boolean =
         text.substring(lineStart(text, number), lineEnd(text, number)).trim() == number.value
 
@@ -175,6 +191,7 @@ internal object AuthenticationDetector {
     internal class Match(val reason: ClassificationReason, val code: String? = null)
 
     private const val MAX_CODE_GAP = 48
+    private const val MAX_OFFER_CODE_GAP = 110
     private const val MAX_CODE_CANDIDATES = 32
 }
 

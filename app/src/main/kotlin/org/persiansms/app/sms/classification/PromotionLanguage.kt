@@ -47,9 +47,13 @@ internal object PromotionLanguage {
         aliases("بگیرید", "بگیر", "بگیرین", "begir", "begirid", "begirin")
         aliases("بفرستید", "بفرست", "بفرستین", "befrest", "befrestid", "befrestin")
         aliases("ببینید", "ببین", "ببینین", "bebin", "bebinid")
+        aliases("بخوانید", "بخون", "بخونید", "بخونین")
+        aliases("بشنوید", "بشنو", "بشنوین")
+        aliases("بدهید", "بده", "بدید", "بدین")
+        aliases("دهید", "دهین")
+        aliases("بپیوندید", "بپیوند", "بپیوندین")
         aliases("بزنید", "بزن", "بزنین", "bezan", "bezanid")
         aliases("بیایید", "بیاین", "بیاید", "بیا", "biain", "bia")
-        aliases("بپیوندید", "بپیوند", "بپیوندین")
     }
     private val emphaticWords = setOf("تخفیف", "هدیه", "جایزه", "رایگان", "ارزان", "ارزون", "حراج", "discount", "takhfif")
     private val compounds = listOf(

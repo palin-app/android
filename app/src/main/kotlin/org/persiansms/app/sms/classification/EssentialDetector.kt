@@ -17,12 +17,20 @@ internal object EssentialDetector {
 
     fun isRestorableNotice(message: ClassificationText): Boolean =
         transactionNotice(message) != null || StructuredServiceNotices.detect(message) != null ||
+            AccountNotices.detect(message) != null ||
             hasConfirmedFinancialNotice(message, message.clauses) || hasMobileFields(message) ||
             hasRingtoneStatus(message.clauses) || EssentialRules.transactionAlertDestination.containsMatchIn(message.lines)
 
     fun detect(message: ClassificationText): Evidence? {
         transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
         StructuredServiceNotices.detect(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
+        AccountNotices.detect(message)?.let {
+            val signal = when (it) {
+                ClassificationReason.FINANCIAL_TRANSACTION, ClassificationReason.INSTALLMENT_UPDATE -> ProtectionSignal.FINANCIAL
+                else -> ProtectionSignal.SERVICE
+            }
+            return Evidence(it, signal, true)
+        }
         if (TopicBroadcasts.isEmergency(message.lines)) {
             return Evidence(ClassificationReason.PUBLIC_SERVICE, ProtectionSignal.SERVICE, true)
         }
@@ -53,25 +61,31 @@ internal object EssentialDetector {
                 if (rule.signal == ProtectionSignal.PERSONAL) {
                     rule.confirmed.findAll(clause).any {
                         (it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message)) &&
-                            !(salesGreeting.matches(it.value) && message.hasComparativeOffer) &&
+                            !(salesGreeting.matches(it.value) && hasSolicitation(message)) &&
                             !ServiceMarketing.isSalesRhetoric(message, clause, it.value)
                     } &&
-                        !(BroadcastCampaigns.isCatalogTitle(clause) && message.isRingbackCatalog)
+                        !message.isRingbackCatalog &&
+                        !(rhetoricalPersonal.containsMatchIn(clause) &&
+                            (message.linguisticOffer?.reason == ClassificationReason.MEDIA_PROMOTION ||
+                                message.linguisticOffer?.reason == ClassificationReason.REGISTRATION_OFFER))
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
                             !(rule.signal == ProtectionSignal.FINANCIAL &&
                                 (conditionalCredit(message, clause, it) ||
-                                    conditionalAccountCredit(clause, it, clauses.getOrNull(index + 1)))) &&
+                                    conditionalAccountCredit(clause, it, clauses.getOrNull(index + 1)) ||
+                                    isAdvertisedTransfer(message, it.value))) &&
                             !(rule.reason == ClassificationReason.MOBILE_SERVICE &&
                                 OperatorCampaigns.isSalesOnlyStatus(clause, it) && message.hasDirectOperatorOffer) &&
                             !(rule.reason == ClassificationReason.MOBILE_SERVICE &&
                                 OperatorCampaigns.isUndatedGiftActivation(clause, it) && message.hasGiftCampaign &&
                                 !EssentialRules.mobileUsage.containsMatchIn(message.lines)) &&
-                            !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(clause, it)) &&
+                            !(rule.reason == ClassificationReason.HOSTING_UPDATE && isCampaignRenewal(message, clause, it)) &&
                             !(rule.reason == ClassificationReason.ACCOUNT_STATUS && isPromotionalRenewal(message, it)) &&
                             !(rule.reason == ClassificationReason.PUBLIC_SERVICE && advisoryCaseCue.containsMatchIn(it.value) &&
                                 message.hasPublicAdvisory && !caseReference.containsMatchIn(message.lines)) &&
+                            !(rule.signal == ProtectionSignal.SECURITY && generalSecurityAdvice.containsMatchIn(it.value) &&
+                                message.hasPublicFraudAdvisory) &&
                             !(rule.reason == ClassificationReason.BILLING_UPDATE &&
                                 CompactCampaigns.isBillTeaser(message, it.value))
                     }
@@ -84,7 +98,7 @@ internal object EssentialDetector {
                 cue.findAll(clause).any {
                     isActual(clause, it) &&
                         !(rule.reason == ClassificationReason.FINANCIAL_TRANSACTION &&
-                            (isFundingInvitation(message, clause, it) ||
+                            (isFundingInvitation(message, clause, it) || isAdvertisedTransfer(message, it.value) ||
                                 (EssentialRules.walletBalance.matches(clause) && message.hasExpiringPurchaseCredit)))
                 }
             }) {
@@ -94,7 +108,7 @@ internal object EssentialDetector {
         if (hasMobileFields(message)) {
             return Evidence(ClassificationReason.MOBILE_SERVICE, ProtectionSignal.SERVICE, true)
         }
-        if (TopicBroadcasts.isStandaloneGreeting(clauses) && !message.hasComparativeOffer) {
+        if (TopicBroadcasts.isStandaloneGreeting(clauses) && !hasSolicitation(message)) {
             return Evidence(ClassificationReason.PERSONAL_CONVERSATION, ProtectionSignal.PERSONAL, true)
         }
         if (uncertain == null && clauses.any { clause ->
@@ -105,7 +119,8 @@ internal object EssentialDetector {
                 !EssentialRules.conditions.containsMatchIn(context) &&
                     !(followingCondition.containsMatchIn(after) &&
                         message.financialCampaign?.reason == ClassificationReason.CASHBACK_OFFER) &&
-                    !(TradingOutreach.isTokenCredit(transfer.value) && message.hasConditionalTradingCredit)
+                    !(TradingOutreach.isTokenCredit(transfer.value) && message.hasConditionalTradingCredit) &&
+                    !isAdvertisedTransfer(message, transfer.value)
             }
         }) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, false)
@@ -362,12 +377,22 @@ internal object EssentialDetector {
             TradingOutreach.isClaimedCredit(message.campaignText, clause)
     }
 
-    private fun isCampaignRenewal(clause: String, evidence: MatchResult): Boolean = with(EssentialRules) {
+    private fun isCampaignRenewal(message: ClassificationText, clause: String, evidence: MatchResult): Boolean = with(EssentialRules) {
         val start = (evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0)
         val before = clause.substring(start, evidence.range.first)
-        hostingRenewal.containsMatchIn(evidence.value) && !personalHosting.containsMatchIn(evidence.value) &&
-            campaignSubject.containsMatchIn(before)
+        !personalHosting.containsMatchIn(evidence.value) &&
+            (hostingRenewal.containsMatchIn(evidence.value) && campaignSubject.containsMatchIn(before) ||
+                newHostingAvailability.containsMatchIn(evidence.value) && message.hasHostingSale)
     }
+
+    private fun isAdvertisedTransfer(message: ClassificationText, value: String): Boolean =
+        weakCreditClaim.containsMatchIn(value) && !message.hasBankingReference && message.hasReferralPitch &&
+            !EssentialRules.walletBalance.containsMatchIn(message.lines)
+
+    private fun hasSolicitation(message: ClassificationText): Boolean =
+        message.hasComparativeOffer || message.linguisticOffer?.let {
+            it.explicit || it.reason in personalPitchReasons
+        } == true
 
     private fun isFundingInvitation(message: ClassificationText, clause: String, evidence: MatchResult): Boolean {
         if (!balanceCue.matches(evidence.value)) return false
@@ -389,6 +414,18 @@ internal object EssentialDetector {
 
     private const val CONDITION_DISTANCE = 72
     private val salesGreeting = Regex("""(?:سلام|خوبی|چطوری|حالت چطوره|کجایی)""")
+    private val personalPitchReasons = setOf(
+        ClassificationReason.REGISTRATION_OFFER, ClassificationReason.MEDIA_PROMOTION,
+        ClassificationReason.SERVICE_SOLICITATION, ClassificationReason.COMPARATIVE_OFFER,
+    )
+    private val rhetoricalPersonal = ClassificationRules.phrase(
+        """(?:رسیدی|کجایی|بیا|بهت|برات|بگیری|بفرست)""",
+    )
+    private val generalSecurityAdvice = ClassificationRules.phrase("""(?:برای|جهت) حفظ امنیت|دسترسی غیر ?مجاز به حساب""")
+    private val newHostingAvailability = ClassificationRules.phrase("""(?:فعال|ارایه|معرفی) (?:شد|گردید|شده)""")
+    private val weakCreditClaim = ClassificationRules.phrase(
+        """(?:به حساب|موجودی حساب|مانده حساب|واریز|واریزی|اعتبار دعوت|پاداش)""",
+    )
     private val advisoryCaseCue = ClassificationRules.phrase("""پرونده قضایی|اظهارنامه(?: مالیاتی)?|دادخواست""")
     private val caseReference = ClassificationRules.phrase(
         """(?:شماره|کد|شناسه) (?:ابلاغیه|دادخواست|پرونده|پیگیری) *[:=：]? *[0-9]{5,24}|پرونده (?:شما|تان)""",
