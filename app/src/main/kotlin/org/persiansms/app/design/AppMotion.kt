@@ -25,8 +25,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.flow.first
 import org.persiansms.app.R
 import androidx.compose.animation.core.updateTransition
 
@@ -72,12 +76,22 @@ internal fun <T> AnimatedPage(
     direction: (T, T) -> Int = { _, _ -> 0 },
     animateSize: Boolean = false,
     clipBounds: Boolean = true,
+    onSettled: ((T) -> Unit)? = null,
     content: @Composable (T) -> Unit,
 ) {
     val forward = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val maxOffset = with(LocalDensity.current) { 28.dp.roundToPx() }
     val activeKey = contentKey(page)
     val transition = updateTransition(page, label = "page transition")
+    if (onSettled != null) {
+        val settled = rememberUpdatedState(onSettled)
+        LaunchedEffect(transition, page) {
+            snapshotFlow {
+                transition.currentState == page && transition.targetState == page && !transition.isRunning
+            }.first { it }
+            settled.value(page)
+        }
+    }
     transition.AnimatedContent(
         modifier = if (clipBounds) modifier.clipToBounds() else modifier,
         contentKey = contentKey,

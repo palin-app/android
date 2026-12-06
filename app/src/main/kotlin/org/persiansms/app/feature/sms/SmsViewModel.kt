@@ -113,6 +113,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
     private var surface = SmsSurface.Other
     private val foreground = MutableStateFlow(false)
+    private val conversationTransition = MutableStateFlow(false)
     private val readQueue = LinkedHashMap<ReadScope, PendingReads>()
     private var readContext: ReadContext? = null
     private var readEpoch = 0L
@@ -168,8 +169,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         query = InboxOptions::query,
         searchDelay = 60,
     ) { options ->
-        val active = state.combine(foregroundSurface) { snapshot, surface ->
-            snapshot.access.read && snapshot.route == SmsRoute.Inbox && surface == smsSurface(options.spam)
+        val active = combine(state, foregroundSurface, conversationTransition) { snapshot, surface, moving ->
+            snapshot.access.read && snapshot.route == SmsRoute.Inbox && surface == smsSurface(options.spam) && !moving
         }.stateIn(this, SharingStarted.Eagerly, false)
         if (options.individual) {
             services.paging.spamMessages(options.query, options.contactsRevision != null, options.filters, options.pinned, active)
@@ -429,6 +430,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     }
                 }
             }
+            is SmsAction.ConversationPageSettled -> {
+                if (state.value.route == action.route) finishConversationTransition()
+            }
             SmsAction.Back -> {
                 cancelDailyOpen()
                 val current = mutableState.value
@@ -453,6 +457,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     cancelDailyOpen()
                     surface = action.surface
                     foregroundSurface.value = if (foreground.value) surface else SmsSurface.Other
+                    if (surface == SmsSurface.Other) finishConversationTransition()
                     clearInboxSelection()
                     if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null, dailyInboxSection = null) }
                 }
@@ -800,6 +805,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
+    private fun finishConversationTransition() {
+        if (!conversationTransition.value) return
+        conversationTransition.value = false
+        readWork.trySend(Unit)
+    }
+
     private fun show(
         route: SmsRoute,
         draft: SmsDraft,
@@ -823,6 +834,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         pendingSmsRetry = null
         val saved = entering?.let { threadDrafts[it.id] }
         val restored = if (saved == null) draft else draft.copy(body = saved.body)
+        val crossesConversationBoundary = current.route == SmsRoute.Inbox && route is SmsRoute.Thread ||
+            current.route is SmsRoute.Thread && route == SmsRoute.Inbox
+        if (crossesConversationBoundary) conversationTransition.value = true
+        else if (current.route != route) finishConversationTransition()
         mutableState.update {
             val previousThread = (it.route as? SmsRoute.Thread) ?: (it.route as? SmsRoute.Composer)?.parent
             val nextThread = (route as? SmsRoute.Thread) ?: (route as? SmsRoute.Composer)?.parent
@@ -1646,7 +1661,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     readQueue.clear()
                     break
                 }
-                if (!foreground.value) break
+                if (!foreground.value || conversationTransition.value) break
                 val (scope, pending) = readQueue.entries.firstOrNull { (_, work) ->
                     work.openRequested || work.keys.values.any(ReadAttempt::ready)
                 } ?: break
@@ -1667,7 +1682,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
                 syncReadContext()
                 val context = pending.context
-                if (foreground.value && context != null && context == readContext) {
+                if (foreground.value && !conversationTransition.value && context != null && context == readContext) {
                     val keys = pending.keys.asSequence().filter { it.value.ready }.map { it.key }.take(100).toList()
                     if (keys.isNotEmpty()) {
                         val epoch = readEpoch

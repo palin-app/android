@@ -307,6 +307,7 @@ internal fun rememberSmsInboxPresentation(
                 modifier = Modifier.fillMaxSize(),
                 contentKey = { if (it is SmsRoute.Thread) it.id else it::class },
                 direction = { from, to -> to.motionDepth.compareTo(from.motionDepth) },
+                onSettled = { onAction(SmsAction.ConversationPageSettled(it)) },
             ) { visibleRoute ->
                 when (visibleRoute) {
                     SmsRoute.Inbox -> Box(Modifier.fillMaxSize()) {

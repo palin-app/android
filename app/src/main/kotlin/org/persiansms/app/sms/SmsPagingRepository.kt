@@ -66,14 +66,12 @@ internal class SmsPagingRepository(
         ) {
             val search = MessageSearch(query, showContacts)
             SeekPagingSource(keyOf = SmsMessageRow::key, awaitReady = { visibility.await() }) { boundary, newer, inclusive, limit ->
-                withContext(Dispatchers.IO) {
-                    val rows = threadWindow(search, boundary, newer, inclusive, limit, id, spam, visibility)
-                    provider.rememberThreads(rows)
-                    SeekWindow(rows.map { row ->
-                        currentCoroutineContext().ensureActive()
-                        row.prepareBody(withLinks = true, query = query)
-                    })
-                }
+                val rows = threadWindow(search, boundary, newer, inclusive, limit, id, spam, visibility)
+                provider.rememberThreads(rows)
+                SeekWindow(rows.map { row ->
+                    currentCoroutineContext().ensureActive()
+                    row.prepareBody(withLinks = true, query = query)
+                })
             }
         }
     }

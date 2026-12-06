@@ -161,6 +161,7 @@ internal sealed interface SmsAction {
     data class OpenContactPicker(val forNewMessage: Boolean) : SmsAction
     data class PickRecipient(val uri: Uri, val forNewMessage: Boolean) : SmsAction
     data object Back : SmsAction
+    data class ConversationPageSettled(val route: SmsRoute) : SmsAction
     data object Send : SmsAction
     data class SendUsingSim(val id: Int) : SmsAction
     data object CancelSendSim : SmsAction
