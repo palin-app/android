@@ -220,7 +220,7 @@ internal object EssentialRules {
     )
     val purchaseThanks = phrase(
         """از خرید (?:شما|تان)\s*[,،]?\s*(?:ممنونیم|متشکریم|سپاسگزاریم|سپاس گزاریم|سپاس)|""" +
-            """(?:ممنونیم|متشکریم|سپاسگزاریم) (?:از|بابت) خرید (?:شما|تان)|thank you for your (?:completed )?(?:purchase|order)""",
+            """(?:ممنونیم|متشکریم|سپاسگزاریم|با تشکر) (?:از|بابت) خرید (?:شما|تان)|thank you for your (?:completed )?(?:purchase|order)""",
     )
     val personalizedReferral = phrase(
         """کد (?:معرف(?:ی)?|دعوت|ارجاع)(?: اختصاصی)? (?:شما|تان)|your (?:personal |unique )?referral code""",
