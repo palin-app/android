@@ -18,7 +18,7 @@ internal object EssentialDetector {
     fun isRestorableNotice(message: ClassificationText): Boolean =
         transactionNotice(message) != null || StructuredServiceNotices.detect(message) != null ||
             hasConfirmedFinancialNotice(message, message.clauses) || hasMobileFields(message) ||
-            hasRingtoneStatus(message.clauses)
+            hasRingtoneStatus(message.clauses) || EssentialRules.transactionAlertDestination.containsMatchIn(message.lines)
 
     fun detect(message: ClassificationText): Evidence? {
         transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
@@ -29,6 +29,9 @@ internal object EssentialDetector {
         val clauses = message.clauses
         if (hasConfirmedFinancialNotice(message, clauses)) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
+        }
+        if (EssentialRules.transactionAlertDestination.containsMatchIn(message.lines)) {
+            return Evidence(ClassificationReason.ACCOUNT_SECURITY_EVENT, ProtectionSignal.SECURITY, true)
         }
         if (EssentialRules.publicFraud.containsMatchIn(message.lines) &&
             EssentialRules.fraudPrevention.containsMatchIn(message.lines) && !message.hasPublicFraudAdvisory
@@ -282,9 +285,11 @@ internal object EssentialDetector {
     }
 
     private fun hasPostedWalletCredit(message: ClassificationText): Boolean = with(EssentialRules) {
-        if ("کیف" !in message.lines && "حساب اعتباری" !in message.lines && "حساب کاربری" !in message.lines) return false
         val clauses = message.clauses
-        if ("حساب اعتباری" in message.lines && hasRecordedSubscriberCredit(clauses)) return true
+        if (("حساب اعتباری" in message.lines || "اعتبار حساب" in message.lines) &&
+            hasRecordedSubscriberCredit(clauses)
+        ) return true
+        if ("کیف" !in message.lines && "حساب اعتباری" !in message.lines && "حساب کاربری" !in message.lines) return false
         clauses.indices.any { index ->
             val clause = clauses[index]
             val afterClause = clauses.getOrNull(index + 1)
@@ -311,10 +316,15 @@ internal object EssentialDetector {
 
     private fun hasRecordedSubscriberCredit(clauses: List<String>): Boolean = with(EssentialRules) {
         clauses.indices.any { index ->
-            if (!numberedSubscriber.matches(clauses[index])) return@any false
+            val clause = clauses[index]
+            val subscriber = numberedSubscriber.find(clause) ?: return@any false
+            val posting = clause.substring(subscriber.range.last + 1).trimStart(' ', '،', ',', ':', '：')
+            if (posting.isNotEmpty()) return@any subscriberCreditWithAmount.matches(posting)
             val before = clauses.getOrNull(index - 1).orEmpty()
             val after = clauses.getOrNull(index + 1).orEmpty()
             subscriberCreditWithAmount.matches(after) || subscriberCreditWithAmount.matches(before) ||
+                (purchaseThanks.containsMatchIn(after) &&
+                    clauses.getOrNull(index + 2)?.let(subscriberCreditWithAmount::matches) == true) ||
                 (subscriberCreditAmount.matches(before) && subscriberCreditPosting.matches(after)) ||
                 (subscriberCreditPosting.matches(after) &&
                     clauses.getOrNull(index + 2)?.let(subscriberCreditAmount::matches) == true)

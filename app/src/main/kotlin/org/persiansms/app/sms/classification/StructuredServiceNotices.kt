@@ -69,6 +69,16 @@ internal object StructuredServiceNotices {
             """(?:خرید|رزرو|سفارش) (?:شما )?(?:با موفقیت )?انجام (?:شد|گردید)|ادرس تحویل سفارش (?:شما|تان)""",
     )
 
+    private val subscriptionTermActivated = Regex(
+        """(?m)^ *(?:اشتراک |عضویت )?(?:[0-9]{1,3}|یک|دو|سه|شش|دوازده) *(?:روزه|ماهه|ساله)""" +
+            """(?: شما| ?تان) (?:با موفقیت )?فعال (?:شد(?:ه است)?|گردید)[ .!،]*$""",
+    )
+    private val requestedServiceDate = phrase(
+        """(?:درخواست|ثبت درخواست) (?:امدادگر|امداد خودرو|اعزام کارشناس|سرویس|تعمیرات) """ +
+            """(?:توسط|از سوی) شما (?:در تاریخ|مورخ) [0-9]{2,4}[/.-][0-9]{1,2}[/.-][0-9]{1,2}""",
+    )
+    private val serviceFeedback = phrase("""نظرسنجی|نظر ?سنجی|ثبت نظر|ارزیابی خدمات""")
+
     fun detect(message: ClassificationText): ClassificationReason? {
         val text = message.lines
         return when {
@@ -80,6 +90,8 @@ internal object StructuredServiceNotices {
             serviceEstimate.containsMatchIn(text) && workOrder.containsMatchIn(text) &&
                 dispatchDetails.containsMatchIn(text) && text.lineSequence().any { EssentialRules.receiptDate.matches(it.trim()) } ->
                 ClassificationReason.SUPPORT_UPDATE
+            requestedServiceDate.containsMatchIn(text) && serviceFeedback.containsMatchIn(text) ->
+                ClassificationReason.SUPPORT_UPDATE
             invoiceIdentity.containsMatchIn(text) && invoicePaymentId.containsMatchIn(text) && invoiceDue.containsMatchIn(text) ->
                 ClassificationReason.BILLING_UPDATE
             insuranceSubject.containsMatchIn(text) && insuranceRecord.containsMatchIn(text) && insuranceEvent.containsMatchIn(text) ->
@@ -88,7 +100,7 @@ internal object StructuredServiceNotices {
                 ClassificationReason.EDUCATION_UPDATE
             orderRecord.containsMatchIn(text) && orderEvent.containsMatchIn(text) ->
                 ClassificationReason.ORDER_UPDATE
-            accountServiceEvent.containsMatchIn(text) ->
+            accountServiceEvent.containsMatchIn(text) || subscriptionTermActivated.containsMatchIn(text) ->
                 ClassificationReason.ACCOUNT_STATUS
             else -> null
         }

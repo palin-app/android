@@ -151,7 +151,13 @@ internal object EssentialRules {
     val subscriberCreditAmount = Regex("""(?:مبلغ (?:واریز|شارژ)|واریز|اعتبار واریزی)$FIELD$RECORDED_CREDIT_AMOUNT""")
     val subscriberCreditPosting = Regex("""$PERSONAL_CREDIT_ACCOUNT $CREDIT_POSTED""")
     val subscriberCreditWithAmount = Regex(
-        """(?:مبلغ$FIELD)?$RECORDED_CREDIT_AMOUNT (?:به|در) $PERSONAL_CREDIT_ACCOUNT $CREDIT_POSTED""",
+        """(?:مبلغ$FIELD)?$RECORDED_CREDIT_AMOUNT (?:به|در) (?:$PERSONAL_CREDIT_ACCOUNT|اعتبار حساب (?:اصلی|فعلی)$PERSONAL) $CREDIT_POSTED|""" +
+            """$PERSONAL_CREDIT_ACCOUNT (?:به )?(?:مبلغ$FIELD)?$RECORDED_CREDIT_AMOUNT $CREDIT_POSTED""",
+    )
+    val transactionAlertDestination = phrase(
+        """(?:از این پس|از امروز) پیامک(?: ?های)? تراکنش(?: ?های)? (?:شماره )?حساب$FIELD[0-9]{6,24}""" +
+            """[^!?؟؛;\n]{0,112} (?:برای|به) شماره (?:موبایل|تلفن همراه|همراه)$FIELD""" +
+            """(?:0|(?:\+|00)?98)?9[0-9]{9} (?:ارسال|فرستاده) (?:می ?شود|می ?گردد|خواهد شد)""",
     )
     val currentCreditBalance = Regex(
         """(?:مانده|باقی ?مانده|موجودی) (?:فعلی |جدید |قابل برداشت |قابل استفاده |اعتبار ){0,2}""" +

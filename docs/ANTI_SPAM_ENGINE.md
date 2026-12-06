@@ -359,3 +359,7 @@ The engine recognizes linked project and job digests, market briefings, reminder
 ## Built-in rule version 54
 
 Generic fraud-prevention broadcasts use independent evidence of a risk and preventive advice or general risk framing. Individual security incidents, authentication, and emergency alerts keep their protection. Public legal, health, news, and site-access notices and offers for SIM upgrades, downloads, hosting, and birthday rewards use separate topic and action cues.
+
+## Built-in rule version 55
+
+Completed subscription activations, numbered subscriber credit postings, bank transaction alert destination changes, and feedback tied to a dated service request are protected. The same records qualify for automatic archive recovery.
