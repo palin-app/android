@@ -4,11 +4,13 @@ import android.os.Process
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.PromotionDetector
 
 object DeviceClassifierBaseline {
     @JvmStatic
     fun main(args: Array<String>) {
-        check(args.isEmpty() && Process.myUid() == 2000)
+        val parity = args.contentEquals(arrayOf("promotion-parity"))
+        check((args.isEmpty() || parity) && Process.myUid() == 2000)
         val rows = ArrayList<String>()
         val providerRow = Regex("""Row: \d+ _id=(\d+), hex\(body\)=([0-9A-Fa-f]*)""")
         val digest = MessageDigest.getInstance("SHA-256")
@@ -47,6 +49,12 @@ object DeviceClassifierBaseline {
         println("incoming=${rows.size}")
         println("highest_incoming_id=$previousId")
         println("snapshot_and_hash_wall_ns=${System.nanoTime() - readStarted}")
+        if (parity) {
+            val mismatches = rows.count { !PromotionDetector.nativeScoringMatches(it) }
+            println("promotion_scoring_mismatches=$mismatches")
+            check(mismatches == 0)
+            return
+        }
         val warmupStride = (rows.size / 1500).coerceAtLeast(1)
         for (index in rows.indices step warmupStride) OfflineMessageClassifier.classifyHistory(rows[index], null)
         println("pass\tmessages\twall_ns\tthread_cpu_ns\tarchived\tfail_open\tclasses")

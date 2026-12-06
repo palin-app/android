@@ -1,6 +1,7 @@
 # Development
 
 - Install the Android SDK with Android Platform 37.2 and the current platform-tools for your device. Configure `ANDROID_HOME` or a local, ignored `local.properties`.
+- Install Rust through rustup. The classifier crate pins its Rust toolchain and Android targets in `app/src/main/rust/rust-toolchain.toml`. Gradle uses the NDK version pinned in the version catalog and builds the native library for Android API 24 and later.
 - Use JDK 17 for app compilation. Gradle's separate daemon JVM version is declared in `gradle/gradle-daemon-jvm.properties`. Configure a compatible JDK 25 installation or allow Gradle to obtain the pinned daemon toolchain.
 - Install a Node.js version supported by the pnpm release pinned in `package.json` and make pnpm available on PATH. The `dev`, `install`, and `screenshot` commands also use the Android CLI. The `logs` command uses `adb`.
 - Run `pnpm install --frozen-lockfile` for the JavaScript tools. Gradle resolves Android dependencies from Google Maven, Maven Central, and the Gradle Plugin Portal using the committed version catalog and lockfiles.
