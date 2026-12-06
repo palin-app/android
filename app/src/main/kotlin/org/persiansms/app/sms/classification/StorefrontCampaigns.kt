@@ -176,6 +176,26 @@ internal object StorefrontCampaigns {
             """(?:برای )?(?:سفارش|خرید) انلاین|روی لینک (?:بزنید|کلیک کنید)|""" +
             """(?:مشاهده|دیدن) منو|منو *(?=[:：]|$LINK)|سفارش *(?=[:：]|$LINK)""",
     ), 3)
+    private val retailDelivery = Cue(phrase(
+        """(?:ارسال|تحویل) (?:کاملا )?رایگان|(?:ارسال|تحویل) (?:فوری|همان روز)""",
+    ), 3)
+    private val shippedMerchandise = Cue(phrase(
+        """محصول (?:داروخانه ?ای|بهداشتی|مراقبتی|خوراکی|تازه)|(?:محصول|کالا) (?:منتخب|فروشگاه)|""" +
+            """سوپر ?مارکت|فروشگاه (?:انلاین|محلی)|داروخانه|لوازم (?:خانگی|ارایشی|بهداشتی)""",
+    ), 2)
+    private val timedShipping = Cue(phrase(
+        """(?:فقط|تنها) (?:برای |تا )?(?:امروز|امشب|فردا)|خرید انلاین|برای سفارش|ویژه (?:اولین|این) خرید""",
+    ), 2)
+    private val saleCountdown = Cue(phrase(
+        """(?:(?:فقط|تنها) )?(?:[0-9]{1,2}|یک|دو|سه|چهار|پنج) *روز(?:های)? *(?:پایانی|نهایی|مانده)|""" +
+            """پایان (?:این |همین )?هفته|اخرین روز(?:های)? (?:تخفیف|حراج)""",
+    ), 3)
+    private val merchantChannel = Cue(phrase(
+        """(?:عضویت|عضو شوید) در کانال|به کانال [^.!؟؛;\n]{1,28} بپیوندید|کانال (?:فروشگاه|خرید)""",
+    ), 4)
+    private val channelOffer = Cue(phrase(
+        """خرید (?:با )?(?:اقساط|قسطی|اعتباری)|تخفیف ویژه|کد تخفیف|پیشنهاد(?: ?های)? (?:خرید|فروش)""",
+    ), 3)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(returnCue, nextPurchase, returnIncentive) ||
@@ -198,8 +218,13 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.VOUCHER_CODE)
         evidence.matches(pricePitch, shop, route = WEB) ||
             evidence.matches(membershipOffer, memberShop, route = WEB) ||
-            evidence.matches(merchandising, storefrontLink, route = WEB) ->
+            evidence.matches(merchandising, storefrontLink, route = WEB) ||
+            message.hasUnsubscribe && evidence.matches(merchantChannel, channelOffer, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(retailDelivery, shippedMerchandise, timedShipping, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.DELIVERY_OFFER, ClassificationReason.LIMITED_TIME)
+        evidence.matches(discount, saleCountdown, route = CONTACT) ->
+            ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.LIMITED_TIME)
         evidence.matches(subsidizedShopping, browseOffers, route = WEB) ||
             evidence.matches(catalog, creditOrShipping, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)

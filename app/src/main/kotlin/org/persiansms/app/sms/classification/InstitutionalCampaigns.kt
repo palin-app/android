@@ -1,6 +1,7 @@
 package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.CampaignEvidence.Cue
+import org.persiansms.app.sms.classification.CampaignEvidence.Route.PURCHASE
 import org.persiansms.app.sms.classification.CampaignEvidence.Route.WEB
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
@@ -176,6 +177,18 @@ internal object InstitutionalCampaigns {
         """شبکه (?:یک|دو|سه|چهار|پنج|مستند|سیما)|سریال|برنامه تلویزیونی|صدا و سیما""",
     ), 2)
     private val replayProgram = Cue(phrase("""تماشا(?:ی)?|مشاهده قسمت|برنامه پخش|ساعت *[0-9]{1,2}:[0-9]{2}"""), 2)
+    private val publicCampaign = Cue(phrase(
+        """پویش|فراخوان عمومی|همدلی (?=مردم|سراسری)|بازسازی مدارس|ختم دسته ?جمعی|زیارت جمعی""",
+    ), 3)
+    private val communityPurpose = Cue(phrase(
+        """همدلی|کار (?:خیر|داوطلبانه)|بازسازی مدارس|مدارس اسیب ?دیده|کمک به (?:نیازمندان|اسیب دیدگان)|""" +
+            """ختم (?:قران|دعا|ذکر)|ذکر|دعای جمعی|حمایت (?:مردمی|جمعی)|از داوطلبان|حمایت از کودکان""",
+    ), 2)
+    private val participationRoute = Cue(phrase(
+        """(?:مشارکت|ثبتنام|کمک|عضویت در پویش) *(?=[:：]|از طریق)|برای (?:مشارکت|حضور|شرکت)|""" +
+            """(?:کانال|ادرس) پویش|برای ما (?:بفرستید|ارسال کنید)|(?:با|از طریق) شمارهگیری|""" +
+            """مصرف امتیاز باشگاه|امکان پرداخت نقدی""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
@@ -191,6 +204,7 @@ internal object InstitutionalCampaigns {
                 evidence.matches(commemoration, publicMemorial, schedule) ||
             evidence.matches(devotionalPractice, commemoration, devotionalGuide, WEB) ||
             evidence.matches(publicDonation, donationAction, route = WEB) ||
+            evidence.matches(publicCampaign, communityPurpose, participationRoute, PURCHASE) ||
             evidence.matches(audienceSubmission, televisedProgram, replayProgram, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
         evidence.matches(occasion, greeting, organization) ||

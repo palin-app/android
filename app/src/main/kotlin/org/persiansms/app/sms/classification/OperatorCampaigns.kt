@@ -83,10 +83,11 @@ internal object OperatorCampaigns {
             """(?:جشنواره|طرح|پیشنهاد) (?:مکالمه|اینترنت|شارژ)""",
     ), 3)
     private const val SIM_PRODUCT = """(?:سیم ?کارت|خط)(?: اعتباری)?"""
-    private const val CONVERSION = """(?:تبدیل|ارتقا(?:ی)?|مهاجرت|دایمی کردن)"""
+    private const val CONVERSION = """(?:تبدیل|ارتقا(?:ی)?|مهاجرت|دایمی ?کردن)"""
     private val conversionInvitation = Cue(phrase(
-        """(?:با|برای|جهت|بعد از|پس از) $CONVERSION (?:$SIM_PRODUCT(?: (?:خود|فعلی|شما|اعتباری)){0,2}|""" +
-            """از اعتباری به دایمی)|(?:تبدیل|ارتقا) $SIM_PRODUCT (?:به |از اعتباری به )?(?:خط )?دایمی""",
+        """(?:با|برای|جهت|در صورت|بعد از|پس از) $CONVERSION (?:$SIM_PRODUCT(?: (?:خود|فعلی|شما|اعتباری)){0,2}|""" +
+            """از اعتباری به دایمی)|(?:تبدیل|ارتقا) $SIM_PRODUCT(?: (?:خود|فعلی|شما|اعتباری)){0,2} """ +
+            """(?:به |از اعتباری به )?(?:خط )?دایمی|دایمی ?کردن $SIM_PRODUCT""",
     ), 4)
     private val conversionImperative = Cue(phrase(
         """$SIM_PRODUCT(?: ?(?:خودت|خود|ت|تون|تان|شما))?(?: را| رو)? (?:به )?(?:خط )?دایمی (?:کنید|کنین|کن)|""" +
@@ -103,6 +104,10 @@ internal object OperatorCampaigns {
     private val conversionPrizeDraw = Cue(phrase(
         """قرعهکشی[^.!؟؛;\n]{0,42}? (?:[0-9]{1,6} *(?:نفر(?: برنده)?|برنده)|نفر برنده|برنده (?:شوید|می ?شوید))""" +
             """(?! (?:برنده )?(?:شدند|شدید|شده اند|معرفی شدند|اعلام شدند|مشخص شدند))""",
+    ), 3)
+    private val conversionTerms = Cue(phrase(
+        """رایگان|بدون (?:هیچ )?(?:هزینه(?: ای)?|تغییر (?:شماره|سیمکارت))|""" +
+            """(?:مهلت|فرصت)[^.!؟؛;\n]{0,20} تمدید نمی ?ش(?:ود|ه)|تبدیل رایگان""",
     ), 3)
     private const val PACKAGE_PITCH = """(?:ویژه|مخصوص|اختصاصی|پیشنهادی|منتخب|اقتصادی|تخفیف ?دار)"""
     private val catalogHeading = Cue(phrase(
@@ -156,7 +161,7 @@ internal object OperatorCampaigns {
     ), 3)
     private val emergencyTopUp = Cue(phrase("""شارژ (?:اضطراری|قرضی) خودکار|شارژ خودکار در مواقع ضروری"""), 4)
     private val newActivation = Cue(phrase(
-        """(?:مشاهده و )?فعالسازی(?: رایگان)? *(?=[:：]| با شمارهگیری| با ارسال)|""" +
+        """(?:مشاهده و )?فعالسازی(?: رایگان)? *(?=[:：]| با شمارهگیری| با ارسال| از طریق)|""" +
             """فقط با یک ?بار فعال ?کردن|بسته مکالمه(?: خودت)? (?:را|رو) فعال کنید""",
     ), 3)
     private val incrementalMinutes = Cue(phrase("""(?:با|به ازای) هر [0-9]{1,3} *دقیقه (?:مکالمه|تماس)"""), 4)
@@ -167,6 +172,18 @@ internal object OperatorCampaigns {
     private val packageSavings = Cue(phrase("""هزینه کمتر(?:ی)?|تماس بیشتر|قیمت پایین تر"""), 3)
     private val planCatalog = Cue(phrase(
         """بازه مصرف *[:：]|اینترنت (?:صبحانه|صبحانت)|چند بسته اینترنت|انتخاب از میان بسته""",
+    ), 2)
+    private val publishedPlan = Cue(phrase(
+        """بسته(?: ?های)? (?:امروز|پیشنهادی|منتخب|اقتصادی)|(?:طرح|بسته) (?:ویژه|مخصوص|اختصاصی) (?:مصرف|[ \p{sc=Arabic}]{2,20})|""" +
+            """(?:هر شب|شبانه|ساعتی|هفتگی)(?= [^.!؟؛;\n]{0,54} (?:مکالمه|تماس))|""" +
+            """مکالمه (?:نامحدود|شبانه)|(?:نامحدود|شبانه) مکالمه""",
+    ), 3)
+    private val planPrice = Cue(phrase(
+        """(?:فقط|تنها) *(?:با )?$VALUE|(?:روزانه|هفتگی|ماهانه) *[:：]? *(?:فقط )?$VALUE|(?:به ?صرفه|ارزان)""",
+    ), 2)
+    private val planEnrollment = Cue(phrase(
+        """(?:مشاهده (?:و |یا )?)?(?:فعالسازی|خرید)(?: انلاین)?(?= *[:：\n]| از طریق| با شمارهگیری)|""" +
+            """شمارهگیری(?: (?:کد|کد دستوری))?|فعال (?:کنید|کنی)|برای (?:خرید|فعالسازی)""",
     ), 2)
     private val businessMobile = Cue(phrase("""سرویس موبایل سازمانی|سیمکارت سازمانی|تلفن همراه سازمانی"""), 3)
     private val corporateBenefit = Cue(phrase("""مکالمه رایگان و نامحدود|مکالمه بین کارکنان|مکالمه درون ?سازمانی"""), 2)
@@ -198,6 +215,7 @@ internal object OperatorCampaigns {
 
     fun hasDirectOffer(evidence: CampaignEvidence): Boolean =
         evidence.matches(conversionInvitation, conversionBenefit, route = PURCHASE) ||
+            evidence.matches(conversionInvitation, conversionTerms, route = PURCHASE) ||
             evidence.matches(conversionImperative, conversionBenefit) ||
             evidence.matches(planSubject, planDiscount, route = PURCHASE) ||
             evidence.matches(planSubject, pricedAllowance, route = PURCHASE) ||
@@ -215,7 +233,8 @@ internal object OperatorCampaigns {
             evidence.matches(sizedBundle, newActivation, planCatalog, PURCHASE) ||
             evidence.matches(businessMobile, corporateBenefit, businessRequest, WEB) ||
             evidence.matches(phoneTopUp, callForTopUp, shortPhoneRoute) ||
-            evidence.matches(networkCoverage, deviceUpgrade)
+            evidence.matches(networkCoverage, deviceUpgrade) ||
+            evidence.matches(planPrice, publishedPlan, planEnrollment, PURCHASE)
         ) return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         if (message.hasUnsubscribe && evidence.matches(premiumNumber, numberListing, route = WEB)) {
             return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.LINKED_OFFER)

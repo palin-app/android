@@ -277,3 +277,9 @@ The device review identified missed signed public advisories, civic memorial ann
 ## Built-in rule version 37
 
 The messaging-service outreach rule accepts the normalized form of the service-line term. It requires separate offer and benefit cues, a contact route, and an opt-out footer.
+
+## Built-in rule version 38
+
+Review of the on-device received history and recurring Spam folder templates identified missing operator offers, retail and booking pitches, software and media introductions, training and service listings, financing and investment offers, and public participation campaigns. The rules require corroborating signals such as a separate benefit, acquisition instruction, or participation route. Close matches in the Spam folder inform the review. Moving a message still requires rule evidence for that message.
+
+Authentication, transactions, confirmed service events, and manual decisions retain priority. The existing versioned history scan and adaptive safeguards apply on upgrade.

@@ -236,6 +236,27 @@ internal object ServiceMarketing {
         """ثبت درخواست فروش(?: فوری)?|درخواست (?:کارشناسی|ارزیابی) رایگان|ارسال درخواست فروش|""" +
             """ثبت درخواست *(?=[:：]|[ \n]{1,8}$LINK)""",
     ), 3)
+    private const val SERVICE_VALUE = CommercialTerms.VALUE
+    private val careOffer = Cue(phrase(
+        """ایمپلنت|ارتودنسی|بوتاکس|دندان ?پزشکی|تزریق (?:ژل|چربی)|لیزر (?:پوست|مو)|""" +
+            """(?:فرم ?دهی|پیکر ?تراشی)|عمل زیبایی|خدمت دندان""",
+    ), 3)
+    private val careMenu = Cue(phrase(
+        """بیمه تکمیلی|(?:ایمپلنت|بوتاکس|ژل|لیزر) *(?:از |هر )?$SERVICE_VALUE|""" +
+            """مشاوره رایگان|قسطی|قبل (?:از )?(?:گرانی|گرونی)|متخصص (?:اطفال|ارتودنسی)|اندو|فرم ?دهی""",
+    ), 4)
+    private val websiteService = Cue(phrase(
+        """طراحی (?:سایت|وبسایت|فروشگاه انلاین)|(?:ساخت|راه ?اندازی) (?:سایت|فروشگاه انلاین)|""" +
+            """پنل پیامک|سامانه ارسال (?:انبوه |منطقه ?ای )?پیامک""",
+    ), 3)
+    private val customerBenefit = Cue(phrase(
+        """(?:جذب|حفظ|بازگرداندن) مشتری|رشد فروش|توسعه حضور انلاین|بیشتر بفروشید|پیامک هدیه|پیامک رایگان|""" +
+            """ارسال منطقه ?ای|(?:افزایش|دو برابر شدن) فروش|مدیریت قیمت(?: محصول)?""",
+    ), 2)
+    private val businessContact = Cue(phrase(
+        """با ما در ارتباط باشید|اطلاعات بیشتر|(?:برای |جهت )?مشاوره(?: رایگان)?|تماس بگیرید|""" +
+            """(?:تماس|تلفن) *(?=[:：])|ثبت درخواست|امتحان کنید|درخواست دمو|دیتابیس رایگان""",
+    ), 2)
     private val rhetoricalLocation = phrase("""معلومه(?: [\p{L}]{1,16}){0,2} کجایی""")
     private val rhetoricalHealth = phrase("""اخرین بار کی (?:به )?سلامت(?:یت|یتان|ت)? رسیدی""")
 
@@ -254,6 +275,7 @@ internal object ServiceMarketing {
                 evidence.matches(propertyMarket, propertyPitch, route = CONTACT) ||
                     evidence.matches(quickVehicleSale, sellerLead, route = WEB) ||
                     evidence.matches(fitnessProgram, weightBenefit, replyOffer) ||
+                    evidence.matches(careOffer, careMenu, route = CONTACT) ||
                     evidence.matches(vehicleWork, vehicleIntake, route = CONTACT) ||
                     evidence.matches(advisoryOffer, advisoryPitch, replyOffer) ||
                     evidence.matches(productTopic, productRelease, route = CONTACT)
@@ -271,6 +293,7 @@ internal object ServiceMarketing {
                     evidence.matches(marketingAdvice, tutorialAction, route = WEB) ||
                     evidence.matches(businessLine, publicFeature, publicLineBenefit, CONTACT) ||
                     evidence.matches(businessLine, lineAcquisition, publicLineBenefit, CONTACT) ||
+                    evidence.matches(websiteService, customerBenefit, businessContact, CONTACT) ||
                     evidence.matches(broadcastDomain, domainDetails, route = WEB) ||
                     evidence.matches(vendorService, vendorPitch, route = WEB)
                 ) ->

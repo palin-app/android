@@ -147,6 +147,21 @@ internal object AcquisitionCampaigns {
         """(?:جایزه|پاداش|جوایز) (?:نقدی|ارزنده|ویژه|میلیونی)|برنده (?:شوید|می ?شوید)|""" +
             """(?:جایزه|پاداش|هدیه) (?:بگیرید|دریافت کنید)|شانس (?:برنده شدن|برد)""",
     ), 2)
+    private val contestEntry = Cue(phrase(
+        """پیش ?بینی(?:ت|تان|تون)? (?:را|رو) (?:ثبت|عوض|تغییر) ک(?:نید|نی)|""" +
+            """(?:ثبت|تغییر) پیش ?بینی|در (?:مسابقه|رقابت|لیگ پیش ?بینی) شرکت کنید|شرکت در لیگ پیش ?بینی""",
+    ), 4)
+    private val contestPayoff = Cue(phrase(
+        """(?:لیگ|مسابقه) پیش ?بینی|جایزه (?:لیگ|مسابقه)|(?:هر روز|هر هفته) (?:یک|[0-9]{1,6}) .{0,24} """ +
+            """(?:برنده|جایزه|بدون قرعهکشی)|(?:برنده|جایزه) [0-9]{1,7} *نفر|[0-9]{1,4} *شانس بیشتر""",
+    ), 3)
+    private val minimumPurchase = Cue(phrase(
+        """(?:با|به ازای) (?:خرید|پرداخت|سفارش) حداقل|(?:با|به ازای) هر [0-9]{1,7} *(?:گرم|میلی ?گرم|سوت|تومان|تومن|ریال|عدد)""",
+    ), 4)
+    private val prizeOpportunity = Cue(phrase(
+        """برنده[^.!؟؛;\n]{0,48} (?:بشی|شوید|بشوید)|شانس (?:بیشتر|اضافه|برنده شدن)|""" +
+            """(?:یک|[0-9]{1,3}) شانس بیشتر|در قرعهکشی شرکت کنید|جایزه (?:ببرید|بگیرید)""",
+    ), 3)
     private val ringbackPrizeEntry = Cue(phrase(
         """(?:با|به ازای|برای) (?:فعالسازی|خرید) (?:سرویس |اهنگ )?(?:پیشواز|اوای انتظار)""",
     ), 3)
@@ -177,6 +192,8 @@ internal object AcquisitionCampaigns {
             evidence.matches(installationPoints, prizeEvent, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ||
+            evidence.matches(contestEntry, contestPayoff, route = WEB) ||
+            evidence.matches(minimumPurchase, prizeOpportunity, route = WEB) ||
             evidence.matches(ringbackPrizeEntry, prizeParticipation, merchandiseDraw) ->
             ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD)
         evidence.matches(pricedDiscount, saleAction, saleWindow, WEB) ->

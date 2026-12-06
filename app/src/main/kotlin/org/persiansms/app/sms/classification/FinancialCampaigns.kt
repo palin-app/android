@@ -214,7 +214,9 @@ internal object FinancialCampaigns {
     private val paymentCategory = Cue(phrase(
         """(?:قبض|قبوض|خلافی|عوارض)(?:ت|تان|تون)?|جریمه خودرو""",
     ), 2)
-    private val financedPayment = Cue(phrase("""اعتباری پرداخت کنید|پرداخت (?:انلاین )?اعتباری"""), 3)
+    private val financedPayment = Cue(phrase(
+        """اعتباری(?: (?:از طریق|با) [\p{sc=Arabic}a-z0-9 ]{2,24})? پرداخت کنید|پرداخت (?:انلاین )?اعتباری""",
+    ), 3)
     private val paymentReward = Cue(phrase(
         """با هر پرداخت[^.!؟؛;\n]{0,45} اعتبار بیشتر|شانس دریافت[^.!؟؛;\n]{0,45} اعتبار|""" +
             """اعتبار بیشتر (?:دریافت کنید|بگیرید)""",
@@ -242,14 +244,24 @@ internal object FinancialCampaigns {
         """$CASH اعتبار|فروش قسطی|(?:بدون چک )?قسطی|قسطی بگیرید|بخرید""",
     ), 2)
     private val retailInsurance = Cue(phrase(
-        """بیمه (?:سرقت|ثالث|بدنه|گوشی|موبایل)|(?:گوشی|موبایل)(?:ت|تان)? (?:را|رو) بیمه کنید|""" +
+        """بیمه(?: ?نامه)? (?:سرقت|(?:شخص )?ثالث|بدنه|گوشی|موبایل|خودرو|ماشین)|""" +
+            """بیمه(?= [^.!؟؛;\n]{0,56} (?:ماشین|خودرو)(?:ت|تان|تون)?)|""" +
+            """(?:گوشی|موبایل)(?:ت|تان)? (?:را|رو) بیمه کنید|""" +
             """از روی (?:قبض|شارژ) (?:بیمه|پرداخت)|پرداخت بیمه""",
     ), 3)
     private val insurancePitch = Cue(phrase(
-        """به مدت محدود|قسطی|ماهی(?:انه)? $CASH|پرداخت در [0-9]{1,3} *قسط|روی قبض یا شارژ""",
+        """به مدت محدود|فرصت محدود|قسطی|قسطه|ماهی(?:انه)? $CASH|پرداخت در [0-9]{1,3} *قسط|روی قبض یا شارژ|""" +
+            """بدون (?:سود|بهره|پیش ?پرداخت)|تخفیف (?:تمدید|بیمه)""",
     ), 2)
     private val insuranceAction = Cue(phrase(
         """ارسال عدد *[0-9]{1,3} به (?:سرشماره *)?[0-9]{3,8}|تمدید کنید|(?:خرید|فعالسازی) بیمه""",
+    ), 2)
+    private val vehiclePolicy = Cue(phrase(
+        """بیمه(?: ?نامه)?(?: (?:شخص )?ثالث| بدنه| خودرو| ماشین)|(?:ماشین|خودرو)(?:ت|تان|تون)? (?:رو|را)(?= [^\n.!؟]{0,36} تمدید کنید)""",
+    ), 3)
+    private val insuranceRenewal = Cue(phrase("""تمدید کنید|(?:برای|لینک) تمدید|(?:خرید|تمدید) بیمه *(?=[:：]|$LINK)"""), 2)
+    private val insuranceIncentive = Cue(phrase(
+        """بدون (?:سود|بهره|پیش ?پرداخت)|قسطی|با تخفیف|فرصت محدود(?: برای تمدید)?|شرایط ویژه(?: تمدید)?""",
     ), 2)
     private val loyaltyGift = Cue(phrase(
         """به پاس (?:همراهی|وفاداری)|(?:هدیه|پاداش) (?:همراهی|وفاداری|باشگاه مشتری)|به عنوان هدیه""",
@@ -309,6 +321,7 @@ internal object FinancialCampaigns {
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(paymentCategory, automaticPayment, paymentAdvantage, WEB) ||
             evidence.matches(paymentCategory, financedPayment, paymentAdvantage, WEB) ||
+            evidence.matches(vehiclePolicy, insuranceRenewal, insuranceIncentive, WEB) ||
             evidence.matches(metalInstallments, purchaseAvailability, route = WEB) ||
             evidence.matches(lendingLaunch, statedLoan, lendingOnline, WEB) ||
             message.hasUnsubscribe && evidence.matches(pledgedLoan, quickLoanPitch, route = CONTACT) ->

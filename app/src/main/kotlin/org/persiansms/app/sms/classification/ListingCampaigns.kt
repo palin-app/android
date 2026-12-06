@@ -8,7 +8,7 @@ import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 internal object ListingCampaigns {
     private const val LISTED_PRICE = """(?:$VALUE|[0-9]{1,3} *درصد|[1-9][0-9]{1,7})"""
     private const val RETAIL_ITEM =
-        """(?:کوله(?: پشتی)?|کیف|کفش|صندل|کتانی|کتونی|پوشاک|لباس|لوازم خانگی|کولر ?گازی)"""
+        """(?:کوله(?: پشتی)?|کیف|کفش|صندل|کتانی|کتونی|پوشاک|لباس|لوازم خانگی|کولر ?گازی|تشک|سرویس خواب|فرش|مبلمان)"""
     private const val DESTINATION =
         """(?:کیش|قشم|مشهد|شیراز|اصفهان|استانبول|انکارا|کوشاداسی|انتالیا|دبی|ارمنستان|گرجستان|ترکیه|تایلند|روسیه|باکو|مسقط)"""
     private val priceRow = Regex(
@@ -22,13 +22,16 @@ internal object ListingCampaigns {
     private val saleFrame = Cue(phrase(
         """حراج|اخرین فرصت(?:ه|ته|تان)?|با(?:زم|ز هم) تخفیف|قیمت (?:همکاری|عمده|تولیدی|ویژه|پارسال)|کمترین قیمت|""" +
             """(?:این|همین) قیمت(?: ?های)?[^.!؟؛;\n]{0,20}(?:تکرار ?نمی ?شود|تکرار ?نمی ?شه)|دیگه تکرار ?نمی ?شه|""" +
-            """(?:فقط|تنها) *[0-9]{1,2} *روز ?وقت دار(?:ی|ید)|زنگ مدرسه|بازار ?(?:را|رو) به ?هم ریختیم""",
+            """(?:فقط|تنها) *[0-9]{1,2} *روز ?وقت دار(?:ی|ید)|زنگ مدرسه|بازار ?(?:را|رو) به ?هم ریختیم|""" +
+            """قبل (?:از )?(?:گرانی|گرونی)|این هفته (?=$RETAIL_ITEM)|روز(?:های)? پایانی (?:فروش|حراج)""",
     ), 4)
     private val saleItem = Cue(phrase(
-        """$RETAIL_ITEM(?: [\p{L}\p{M}]{1,14}){0,2}[ \t]+$LISTED_PRICE""",
+        """$RETAIL_ITEM(?: [\p{L}\p{M}]{1,14}){0,2} *$LISTED_PRICE""",
     ), 3)
     private val retailItem = Cue(phrase(RETAIL_ITEM), 2)
-    private val compactPrice = Cue(phrase("""(?:فقط|تنها|شد(?:ه)?|قیمت) *[:=：]? *$LISTED_PRICE"""), 3)
+    private val compactPrice = Cue(phrase(
+        """(?:فقط|تنها|شد(?:ه)?|قیمت|بگیرید|بخرید) *[:=：]? *$LISTED_PRICE|(?:[0-9]{1,3} *درصد|$VALUE) کمتر""",
+    ), 3)
     private val retailer = Cue(phrase(
         """(?:هایپر|سوپر)(?: ?[\p{L}]{2,20})|فروشگاه [\p{L}]{2,20}|کالای (?:حراجی|تخفیف ?دار)""",
     ), 2)
@@ -65,6 +68,10 @@ internal object ListingCampaigns {
         """فروش (?:انواع )?(?:عایق|پشم سنگ|تجهیزات|قطعات|لوازم|مصالح|ابزار|پارچه|پوشاک|کالا|محصول)""",
     ), 4)
     private val supplierTerms = Cue(phrase("""قیمت (?:همکاری|عمده|تولیدی)|تحویل عمده|قیمت همکار|فروش (?:فله|کیلویی)"""), 3)
+    private val tradeIn = Cue(phrase(
+        """طرح تعویض|(?:تعویض|جایگزینی) نو ?با ?کهنه|نو ?به ?جای ?کهنه|تعویض (?:کالای|محصول) قدیمی""",
+    ), 3)
+    private val tradeInTerms = Cue(phrase("""قسطی|اقساط|بدون پیش ?پرداخت|ارسال رایگان|قیمت قبلی|کارشناسی رایگان"""), 2)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
         val text = evidence.text
@@ -78,6 +85,7 @@ internal object ListingCampaigns {
 
         if (evidence.matches(saleFrame, saleItem, route = CONTACT) ||
             evidence.matches(saleFrame, retailItem, compactPrice, CONTACT) ||
+            evidence.matches(tradeIn, retailItem, tradeInTerms, CONTACT) ||
             evidence.matches(saleFrame, retailer, compactPrice, CONTACT) ||
             evidence.matches(retailer, retailItem, compactPrice, CONTACT) ||
             evidence.matches(saleFrame, rate, route = CONTACT) && priceRows(text, 3) ||
