@@ -84,7 +84,7 @@ internal class ClassificationRepository(
                 val upper = classificationLock.withLock {
                     maxOf(provider.latestIncomingId(), dao.latestPredictionId() ?: 0)
                 }
-                SmsScan(version = VERSION, upperId = upper)
+                SmsScan(version = VERSION, upperId = upper, lastCompletedAt = previous?.lastCompletedAt)
             }
             dao.saveScan(scan)
             scanFailure.value = null
@@ -232,11 +232,13 @@ internal class ClassificationRepository(
                     if (saved != null && contactRevision != contacts.revision.value) return@withLock null
                     val routingContacts = saved?.takeIf { access.canReadContacts() }
                     val ids = current.map(ScanSms::id)
+                    val complete = page.through == scan.upperId
                     val checkpoint = scan.copy(
                         lastId = page.through,
-                        status = if (page.through == scan.upperId) ScanStatus.COMPLETE else ScanStatus.RUNNING,
+                        status = if (complete) ScanStatus.COMPLETE else ScanStatus.RUNNING,
                         processed = scan.processed + ids.size,
                         elapsedMillis = elapsed + SystemClock.elapsedRealtime() - started,
+                        lastCompletedAt = if (complete) System.currentTimeMillis() else scan.lastCompletedAt,
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
                     traceSmsWork("PersianSMS.historyPersist") {

@@ -185,6 +185,11 @@
     <string name="sms_scan_paused">بررسی موقتا متوقف شد</string>
     <string name="sms_scan_cancelled">بررسی لغو شد</string>
     <string name="sms_scan_complete">بررسی تمام شد</string>
+    <string name="sms_scan_last_today">آخرین بررسی امروز ساعت %1$s</string>
+    <plurals name="sms_scan_last_days_ago">
+        <item quantity="one">آخرین بررسی %1$s روز پیش</item>
+        <item quantity="other">آخرین بررسی %1$s روز پیش</item>
+    </plurals>
     <string name="sms_scan_failed">بررسی کامل نشد.</string>
     <string name="sms_scan_command_failed">تغییر وضعیت بررسی انجام نشد. دوباره تلاش کنید.</string>
     <plurals name="sms_scan_checked">

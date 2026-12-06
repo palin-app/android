@@ -58,6 +58,7 @@ internal data class SmsScan(
     val lastId: Long = 0,
     val processed: Int = 0,
     val elapsedMillis: Long = 0,
+    val lastCompletedAt: Long? = null,
 )
 
 internal const val CLASSIFICATION_REVIEW_QUERY =

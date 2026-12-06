@@ -185,6 +185,11 @@
     <string name="sms_scan_paused">Scan paused</string>
     <string name="sms_scan_cancelled">Scan cancelled</string>
     <string name="sms_scan_complete">Scan complete</string>
+    <string name="sms_scan_last_today">Last scanned today at %1$s</string>
+    <plurals name="sms_scan_last_days_ago">
+        <item quantity="one">Last scanned %1$s day ago</item>
+        <item quantity="other">Last scanned %1$s days ago</item>
+    </plurals>
     <string name="sms_scan_failed">Could not complete the scan.</string>
     <string name="sms_scan_command_failed">Could not change the scan state. Try again.</string>
     <plurals name="sms_scan_checked">

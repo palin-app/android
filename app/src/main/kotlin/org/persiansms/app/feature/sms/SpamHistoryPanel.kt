@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.sms
 
+import android.icu.util.Calendar
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import org.persiansms.app.data.sms.SmsScan
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.primaryButtonColors
+import java.util.Date
 
 @Composable
 internal fun SpamHistoryScanCard(
@@ -63,6 +65,13 @@ internal fun SpamHistoryScanCard(
                     pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                scan.lastCompletedAt?.let { completedAt ->
+                    Text(
+                        lastScanLabel(completedAt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
         InlineLoadingProgress(running || state.spamScanUpdating, label = R.string.sms_scan_running)
@@ -81,6 +90,22 @@ internal fun SpamHistoryScanCard(
             onClick = { onAction(if (running) SmsAction.PauseSpamHistory else SmsAction.ScanSpamHistory) },
         ) { Text(stringResource(control)) }
     }
+}
+
+@Composable
+private fun lastScanLabel(completedAt: Long): String {
+    val date = rememberSmsDateContext()
+    val daysAgo = remember(completedAt, date) {
+        val completionDay = Calendar.getInstance(date.zone).apply { timeInMillis = completedAt }
+            .get(Calendar.JULIAN_DAY)
+        (date.today - completionDay).coerceAtLeast(0)
+    }
+    if (daysAgo > 0) {
+        return pluralStringResource(R.plurals.sms_scan_last_days_ago, daysAgo, localizedNumber(daysAgo))
+    }
+    val clock = rememberMessageClock(date.zone)
+    val time = remember(completedAt, clock) { clock.format(Date(completedAt)) }
+    return stringResource(R.string.sms_scan_last_today, time)
 }
 
 @Composable
