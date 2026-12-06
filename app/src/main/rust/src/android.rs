@@ -1,11 +1,54 @@
+use crate::persian;
 use crate::promotion::{self, Cue, Evidence, Part, Rule};
 use jni::JNIEnv;
-use jni::objects::{JClass, JIntArray};
-use jni::sys::{jboolean, jintArray};
+use jni::objects::{JByteArray, JCharArray, JClass, JIntArray};
+use jni::sys::{jboolean, jcharArray, jintArray};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::OnceLock;
 
 const CUE_WIDTH: usize = 7;
+static PERSIAN_CLASSES: OnceLock<Box<[u8; 65536]>> = OnceLock::new();
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_persiansms_app_sms_classification_NativeClassifierText_initialize(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    classes: JByteArray<'_>,
+) -> jboolean {
+    let Ok(values) = env.convert_byte_array(&classes) else {
+        return 0;
+    };
+    let Ok(table) = values.into_boxed_slice().try_into() else {
+        return 0;
+    };
+    PERSIAN_CLASSES.get_or_init(|| table);
+    1
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_persiansms_app_sms_classification_NativeClassifierText_fold(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    input: JCharArray<'_>,
+    line_ends: JIntArray<'_>,
+) -> jcharArray {
+    let fold = || {
+        let classes = PERSIAN_CLASSES.get()?;
+        let mut text = vec![0; usize::try_from(env.get_array_length(&input).ok()?).ok()?];
+        let mut ends = vec![0; usize::try_from(env.get_array_length(&line_ends).ok()?).ok()?];
+        env.get_char_array_region(&input, 0, &mut text).ok()?;
+        env.get_int_array_region(&line_ends, 0, &mut ends).ok()?;
+        let text = persian::fold_lines(&text, &ends, classes)?;
+        let result = env.new_char_array(i32::try_from(text.len()).ok()?).ok()?;
+        env.set_char_array_region(&result, 0, &text).ok()?;
+        Some(result.into_raw())
+    };
+    catch_unwind(AssertUnwindSafe(fold))
+        .ok()
+        .flatten()
+        .unwrap_or(ptr::null_mut())
+}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_persiansms_app_sms_classification_NativePromotionScorer_evaluate(

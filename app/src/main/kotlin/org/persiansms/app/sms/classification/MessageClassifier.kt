@@ -147,22 +147,22 @@ internal object OfflineMessageClassifier : MessageClassifier {
 
     override fun analyze(body: String, sender: String): MessageAnalysis = analyze(body)
 
-    private fun analyze(body: String): MessageAnalysis {
-        val text = matchingText(body)
+    private fun analyze(body: String, useNative: Boolean = NativePromotionScorer.available): MessageAnalysis {
+        val text = matchingText(body, useNative)
         return MessageAnalysis(body, classify(text), text)
     }
 
-    fun classifyHistory(body: String, salt: String?): HistoryDecision? {
+    fun classifyHistory(body: String, salt: String?, useNative: Boolean = NativePromotionScorer.available): HistoryDecision? {
         if (salt == null) {
-            val decision = classificationOrNull { classify(matchingText(body)) } ?: return null
+            val decision = classificationOrNull { classify(matchingText(body, useNative)) } ?: return null
             return HistoryDecision(decision, null)
         }
-        val analysis = classificationOrNull { analyze(body) } ?: return null
+        val analysis = classificationOrNull { analyze(body, useNative) } ?: return null
         return HistoryDecision(analysis.decision, analysis.template(salt))
     }
 
-    private fun matchingText(body: String): ClassificationText? =
-        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body)
+    private fun matchingText(body: String, useNative: Boolean = NativePromotionScorer.available): ClassificationText? =
+        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body, useNative)
 
     private fun classify(message: ClassificationText?): ClassificationDecision {
         if (message == null) return ClassificationDecision(Classification.UNKNOWN)

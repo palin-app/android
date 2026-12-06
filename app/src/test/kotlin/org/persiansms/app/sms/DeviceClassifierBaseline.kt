@@ -11,12 +11,13 @@ object DeviceClassifierBaseline {
     @JvmStatic
     fun main(args: Array<String>) {
         val parity = args.contentEquals(arrayOf("promotion-parity"))
+        val engineParity = args.contentEquals(arrayOf("engine-parity"))
         val expectedNative = when (args.singleOrNull()) {
             "speed-kotlin" -> false
             "speed-rust" -> true
             else -> null
         }
-        check((args.isEmpty() || parity || expectedNative != null) && Process.myUid() == 2000)
+        check((args.isEmpty() || parity || engineParity || expectedNative != null) && Process.myUid() == 2000)
         if (expectedNative != null) {
             val nativeLoaded = NativePromotionScorer.available
             check(nativeLoaded == expectedNative) { "Unexpected promotion scorer" }
@@ -60,6 +61,10 @@ object DeviceClassifierBaseline {
         println("incoming=${rows.size}")
         println("highest_incoming_id=$previousId")
         println("snapshot_and_hash_wall_ns=${System.nanoTime() - readStarted}")
+        if (engineParity) {
+            compareEngines(rows)
+            return
+        }
         if (parity) {
             val mismatches = rows.count { !PromotionDetector.nativeScoringMatches(it) }
             println("promotion_scoring_mismatches=$mismatches")
@@ -88,5 +93,35 @@ object DeviceClassifierBaseline {
             val cpu = android.os.Debug.threadCpuTimeNanos() - cpuStart
             println("${pass + 1}\t${rows.size}\t${System.nanoTime() - wallStart}\t$cpu\t$archived\t$failed\t$counts")
         }
+    }
+
+    private fun compareEngines(rows: List<String>) {
+        check(NativePromotionScorer.available)
+        val salt = "persiansms-corpus-parity-v1"
+        val stride = (rows.size / 1500).coerceAtLeast(1)
+        val modes = listOf(false, true)
+        for (index in rows.indices step stride) {
+            for (native in modes) OfflineMessageClassifier.classifyHistory(rows[index], salt, useNative = native)
+        }
+        val results = modes.map { native ->
+            val wallStart = System.nanoTime()
+            val cpuStart = android.os.Debug.threadCpuTimeNanos()
+            val result = rows.map { OfflineMessageClassifier.classifyHistory(it, salt, useNative = native) }
+            val cpu = android.os.Debug.threadCpuTimeNanos() - cpuStart
+            println("path=${if (native) "hybrid" else "kotlin"} wall_ns=${System.nanoTime() - wallStart} cpu_ns=$cpu")
+            result
+        }
+        val (reference, candidate) = results
+        val differences = reference.indices.count { index ->
+            val expected = reference[index]
+            val actual = candidate[index]
+            expected != actual || expected?.decision?.reasons?.toList() != actual?.decision?.reasons?.toList()
+        }
+        println("compared=${rows.size}")
+        println("matching_adaptive_templates=${reference.indices.count { reference[it]?.pattern != null && reference[it]?.pattern == candidate[it]?.pattern }}")
+        println("reference_fail_open=${reference.count { it == null }}")
+        println("candidate_fail_open=${candidate.count { it == null }}")
+        println("engine_mismatches=$differences")
+        check(differences == 0)
     }
 }

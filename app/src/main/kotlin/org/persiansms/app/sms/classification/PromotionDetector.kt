@@ -38,7 +38,7 @@ internal object PromotionDetector {
         }
         val evidence = message.scoredPromotion
         if (evidence.offers.isNotEmpty()) {
-            val score = if (NativePromotionScorer.available) {
+            val score = if (message.useNative) {
                 NativePromotionScorer.score(text, evidence, message.hasUnsubscribe)
             } else {
                 scoreKotlin(text, evidence, message.hasUnsubscribe, footer)
@@ -134,7 +134,7 @@ internal object PromotionDetector {
     fun adaptiveOffer(message: ClassificationText): ClassificationReason? {
         val evidence = message.scoredPromotion
         if (evidence.offers.isEmpty()) return null
-        return if (NativePromotionScorer.available) NativePromotionScorer.adaptiveOffer(evidence)
+        return if (message.useNative) NativePromotionScorer.adaptiveOffer(evidence)
         else adaptiveOfferKotlin(evidence)
     }
 
