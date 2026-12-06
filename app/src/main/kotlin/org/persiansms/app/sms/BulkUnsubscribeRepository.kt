@@ -164,13 +164,13 @@ internal class BulkUnsubscribeRepository(
                 val source = sources[match.sourceId]?.takeIf { it.date == match.sourceDate && (it.sim ?: -1) == match.sim } ?: continue
                 val metadata = indexed[match]?.candidate
                 val span = if (metadata != null && state != null &&
-                    cached[source.id]?.fingerprint == fingerprint(UnsubscribeProviderRow(source, false, 0), state.salt, digest)
+                    cached[source.id]?.fingerprint == unsubscribeFingerprint(UnsubscribeProviderRow(source, false, 0), state.salt, digest)
                 ) {
                     metadata.spanStart until metadata.spanEnd
                 } else {
                     val sender = unsubscribeSenderKey(source.address).orEmpty()
                     unsubscribeInstructions(source.body, source.address).firstOrNull {
-                        candidate(source, match.sim, sender, it).recipient == match.recipient
+                        unsubscribeCandidate(source, match.sim, sender, it).recipient == match.recipient
                     }?.span ?: continue
                 }
                 put(match, UnsubscribeMessage(source.id, source.date, source.body, span))
@@ -522,7 +522,7 @@ internal class BulkUnsubscribeRepository(
                 val digest = MessageDigest.getInstance("SHA-256")
                 if (matching.any { row ->
                         val indexed = cached[row.id]
-                        if (state != null && indexed?.fingerprint == fingerprint(UnsubscribeProviderRow(row, false, 0), state.salt, digest)) {
+                        if (state != null && indexed?.fingerprint == unsubscribeFingerprint(UnsubscribeProviderRow(row, false, 0), state.salt, digest)) {
                             indexed.standalonePromotion
                         } else {
                             !confirmsUnsubscribe(row.body) && OfflineMessageClassifier.classifyOrNull(row.body, row.address)?.archive == true

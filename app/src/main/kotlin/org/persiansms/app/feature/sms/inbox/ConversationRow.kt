@@ -80,7 +80,7 @@ import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
 
-private data class ConversationRowStyles(val title: TextStyle, val phone: TextStyle, val date: TextStyle, val preview: TextStyle)
+internal data class ConversationRowStyles(val title: TextStyle, val phone: TextStyle, val date: TextStyle, val preview: TextStyle)
 
 @Composable
 internal fun conversationRowStyles(spam: Boolean): ConversationRowStyles {

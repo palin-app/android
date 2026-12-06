@@ -44,7 +44,7 @@ internal fun indexUnsubscribeMessage(item: UnsubscribeProviderRow, fingerprint: 
     )
     return IndexedUnsubscribeMessage(
         row,
-        analysis.instructions.map { candidate(message, sim, recipient, it) }.distinctBy(UnsubscribeCandidate::recipient)
+        analysis.instructions.map { unsubscribeCandidate(message, sim, recipient, it) }.distinctBy(UnsubscribeCandidate::recipient)
             .map(::UnsubscribeScanInstruction),
         analysis.confirmation && unsubscribeAddress(message.address) != null,
     )
@@ -61,7 +61,7 @@ private fun digestHash(digest: MessageDigest, salt: String, value: String): Stri
     return android.util.Base64.encodeToString(digest.digest(value.toByteArray()), android.util.Base64.NO_WRAP)
 }
 
-private fun candidate(row: ScanSms, sim: Int, source: String, result: UnsubscribeInstruction): UnsubscribeCandidate {
+internal fun unsubscribeCandidate(row: ScanSms, sim: Int, source: String, result: UnsubscribeInstruction): UnsubscribeCandidate {
     val kind = when (result.eligibility) {
         UnsubscribeEligibility.Bulk -> "bulk"
         UnsubscribeEligibility.Individual -> "individual"
