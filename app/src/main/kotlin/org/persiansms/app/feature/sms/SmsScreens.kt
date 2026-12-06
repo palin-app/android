@@ -272,6 +272,15 @@ internal fun rememberSmsInboxPresentation(
     }
     var hasShownList by remember(spam, state.readAccessGeneration) { mutableStateOf(false) }
     if (inboxVisible && !hasShownList) SideEffect { hasShownList = true }
+    LaunchedEffect(active) {
+        if (!active && hasShownList) {
+            returnPosition = null
+            inboxScroll.requestScrollToItem(0)
+            if (conversations.itemCount > 0 && !conversations.loadState.prepend.endOfPaginationReached) {
+                onAction(SmsAction.JumpToConversationStart(spam))
+            }
+        }
+    }
     val content: @Composable () -> Unit = {
         if (active) destinationState.SaveableStateProvider(if (spam) "archive-page" else "inbox-page") {
             val threadId = when (route) {
