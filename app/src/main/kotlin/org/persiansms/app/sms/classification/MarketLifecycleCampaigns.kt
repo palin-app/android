@@ -29,6 +29,16 @@ internal object MarketLifecycleCampaigns {
         """(?:برگشت|بازگشت|ورود) به فروشگاه|(?:برای|لینک) (?:ادامه خرید|مشاهده سبدخرید)|""" +
             """(?:از|در) فروشگاه (?:انلاین|اینترنتی)""",
     ), 2)
+    private val unsubmittedCheckout = Cue(phrase(
+        """سبدخرید(?: شما|ت|تون|تان)? (?:هنوز )?پرداخت نشده|""" +
+            """(?:سفارش|خرید|سبدخرید)(?:ت|تان|تون| شما)?(?: در [^.!؟؛;\n]{1,28}?)? """ +
+            """(?:هنوز )?(?:نهایی|تکمیل) نشده|(?:کالا|محصول)(?: ?های)? در سبدخرید(?:ت|تان| شما)? باقی مانده""",
+    ), 4)
+    private val checkoutCompletion = Cue(phrase(
+        """(?:سفارش|خرید|سبدخرید)(?:ت|تان|تون| شما| خود)? (?:را|رو) (?:نهایی|تکمیل|پرداخت) کن(?:ید|ین)?|""" +
+            """(?:برای|لینک) (?:نهایی ?کردن|تکمیل|ادامه) (?:سفارش|خرید|سبدخرید)|""" +
+            """(?:تکمیل|نهایی ?کردن) (?:خرید|سفارش|سبدخرید) *(?=[:：]|[ \n]{0,8}${ClassificationText.LINK})""",
+    ), 3)
     private val recommendationSource = Cue(phrase(
         """(?:بر اساس|با توجه به|بنا به) (?:بازدید(?:های)?|خرید(?:های)?|جستجو(?:های)?) (?:اخیر|قبلی)(?: شما|تان)?|""" +
             """(?:بر اساس|با توجه به) (?:محصول|کالا)(?:اتی|هایی|ی)? که (?:قبلا |اخیرا )?(?:مشاهده کردید|دیدید|خریدید)|""" +
@@ -170,7 +180,8 @@ internal object MarketLifecycleCampaigns {
     ), 3)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(browsing, followUp, cartIncentive) || evidence.matches(browsing, followUp, storefrontRoute, WEB) ->
+        evidence.matches(browsing, followUp, cartIncentive) || evidence.matches(browsing, followUp, storefrontRoute, WEB) ||
+            evidence.matches(unsubmittedCheckout, checkoutCompletion, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.CHECKOUT_REMINDER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(recommendationSource, recommendation, discovery) ||
             evidence.matches(recommendationSource, recommendation, action) ->

@@ -341,12 +341,29 @@ internal object FinancialCampaigns {
             """حساب وکالتی(?: شما|تان)? (?:با موفقیت )?(?:ثبت|فعال|تایید) (?:شد|گردید)|""" +
             """(?:مسدودی|رفع مسدودی) (?:وجه|مبلغ) (?:انجام|ثبت|تایید) شد|وجه [^.!؟؛;\n]{0,28} مسدود شد""",
     )
+    private val paymentFeature = Cue(phrase(
+        """(?:ثبت|مدیریت|افزودن) کارت(?: بانکی)?|درگاه(?: ?های)? (?:پرداخت|بانکی)|""" +
+            """پرداخت (?:درون ?برنامه ?ای|با اپلیکیشن)|رمزساز (?:بانکی|دیجیتال)""",
+    ), 3)
+    private val paymentFeatureBenefit = Cue(phrase(
+        """بدون(?: نیاز به)?(?: وارد ?کردن)? رمز (?:پویا|دوم(?: پویا)?)|""" +
+            """دسترسی (?:اسان|سریع|امن) به (?:اپ(?:لیکیشن)?|بانک|درگاه)|پرداخت با یک کلیک""",
+    ), 2)
+    private val paymentFeatureActivation = Cue(phrase(
+        """(?:برای|جهت) (?:نصب|دانلود|فعالسازی)|(?:نصب|دانلود) (?:اپ(?:لیکیشن)?|برنامه)|""" +
+            """(?:نصب|دانلود|فعالسازی) *(?:[:：][ \n]{0,8})?(?=[ \n]{0,8}$LINK)""",
+    ), 2)
 
     fun hasExpiringPurchaseCredit(message: ClassificationText, evidence: CampaignEvidence): Boolean =
         message.hasLink && message.hasUnsubscribe && !message.hasBankingReference &&
             evidence.matches(walletPurchaseCredit, loyaltyGift, redemptionWindow, WEB)
 
+    fun hasPaymentFeatureOffer(evidence: CampaignEvidence): Boolean =
+        evidence.matches(paymentFeature, paymentFeatureBenefit, paymentFeatureActivation, WEB)
+
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        message.hasPaymentFeatureOffer ->
+            ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         evidence.matches(retailCard, cardCashback, cardRequest, WEB) ||
             evidence.matches(walletCashback, cardRequest, route = WEB) && message.hasUnsubscribe ||
             evidence.matches(paymentCategory, financedPayment, paymentReward, WEB) ||

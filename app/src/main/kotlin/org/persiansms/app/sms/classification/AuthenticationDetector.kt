@@ -14,6 +14,9 @@ internal object AuthenticationDetector {
     private val transferValidity = Regex(
         """(?m)^ *(?:مدت (?:زمان )?اعتبار|مهلت تایید|زمان اعتبار) (?:کد|تراکنش|درخواست) *[:=：] *[0-9]{1,3} *(?:ثانیه|دقیقه) *$""",
     )
+    private val paymentPasswordDescription = ClassificationRules.phrase(
+        """(?:بدون(?: نیاز به)?(?: وارد ?کردن)?|دسترسی(?: (?:اسان|امن|مستقیم))? به) رمز (?:دوم(?: پویا)?|پویا)""",
+    )
 
     fun codeForCopy(body: String): String? {
         if (body.length > ClassificationText.MAX_LENGTH) return null
@@ -43,13 +46,27 @@ internal object AuthenticationDetector {
             rules.activationCode.matches(it.value) && rules.dialingInstructions.matchAt(text, it.range.last + 1) != null
         }.toList()
         val rawGenericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text)).toList()
-        val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash ||
-            (transferCodeRequest.containsMatchIn(text) && transferDestination.containsMatchIn(text) &&
-                transferValidity.containsMatchIn(text) && text.lineSequence().any { EssentialRules.receiptAmount.matches(it.trim()) })
+        val transferRequest by lazy(LazyThreadSafetyMode.NONE) {
+            transferCodeRequest.containsMatchIn(text) && transferDestination.containsMatchIn(text) &&
+                transferValidity.containsMatchIn(text) && text.lineSequence().any { EssentialRules.receiptAmount.matches(it.trim()) }
+        }
+        val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash || transferRequest
         if (!unclear && rawGenericLabels.isEmpty()) return null
         val numbers = rules.code.findAll(text).take(MAX_CODE_CANDIDATES + 1).toList()
-        if (numbers.isEmpty()) return unresolved(unclear)
         if (numbers.size > MAX_CODE_CANDIDATES) return unresolved(true)
+        fun unresolvedContext(): Match? {
+            if (!unclear) return null
+            if (explicitLabels.isEmpty() || message.hasRetrieverPrefix || message.hasRetrieverHash || transferRequest) {
+                return unresolved(true)
+            }
+            val descriptions = paymentPasswordDescription.findAll(text).map(MatchResult::range).toList()
+            val descriptiveOnly = explicitLabels.all { label ->
+                descriptions.any { it.first <= label.range.first && label.range.last <= it.last } &&
+                    numbers.none { linked(text, label, it) || nearExplicitLabel(text, label, it) }
+            }
+            return unresolved(!descriptiveOnly || !message.hasPaymentFeatureOffer)
+        }
+        if (numbers.isEmpty()) return unresolvedContext()
         val foreignLabels = rules.otherCodeLabel.findAll(text).toList()
         val excluded = rules.unrelatedNumberFormats.flatMap { it.findAll(text).toList() }
         val candidates = numbers.filterNot { number ->
@@ -66,7 +83,7 @@ internal object AuthenticationDetector {
                     }
                 }
         }
-        if (candidates.isEmpty()) return unresolved(unclear)
+        if (candidates.isEmpty()) return unresolvedContext()
 
         val explicitCodes = candidates.filter { number ->
             explicitLabels.any { label -> linked(text, label, number) || nearExplicitLabel(text, label, number) }
@@ -87,7 +104,7 @@ internal object AuthenticationDetector {
             }
             if (retrieverCodes.isNotEmpty()) return resolve(retrieverCodes, ClassificationReason.SMS_RETRIEVER_FORMAT)
         }
-        return unresolved(unclear)
+        return unresolvedContext()
     }
 
     private fun unresolved(unclear: Boolean): Match? =

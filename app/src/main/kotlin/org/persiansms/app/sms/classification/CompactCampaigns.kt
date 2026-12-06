@@ -79,6 +79,16 @@ internal object CompactCampaigns {
     private val voucherCode = phrase("""با کد *[:：=]?\s{0,8}[0-9]{4,8}""")
     private val purchaseFloor = phrase("""حداقل (?:سفارش|خرید)|کف (?:سفارش|خرید)""")
     private val webinarStart = phrase("""وبینار (?:هم ?اکنون |الان )?(?:شروع|اغاز) (?:شد|شده|می ?شود)""")
+    private val webinarWindow = phrase(
+        """تا (?:شروع|اغاز) وبینار|وبینار$NEAR(?:امروز|امشب|راس ساعت|ساعت [0-9]{1,2}|شروع می ?شود)""",
+    )
+    private val webinarEntry = phrase(
+        """ورود به (?:وبینار|جلسه)|(?:برای|لینک) (?:شرکت|ورود)(?: در| به)? وبینار|""" +
+            """از لینک زیر (?:به [^.!؟؛;\n]{1,36} بپیوندید|وارد شوید|در وبینار شرکت کنید)""",
+    )
+    private val confirmedWebinar = phrase(
+        """(?:ثبت ?نام|رزرو) شما$NEAR(?:تایید|ثبت) شد|برای ثبت ?نام ?شدگان|لینک اختصاصی (?:شما|ورود شما)""",
+    )
     private val billCredit = phrase(
         """پرداخت (?:قسطی|اعتباری|اقساطی)$NEAR بدون (?:هیچ )?کارمزد|بدون کارمزد$NEAR پرداخت (?:اعتباری|قسطی|اقساطی)""",
     )
@@ -96,9 +106,12 @@ internal object CompactCampaigns {
     fun isBillTeaser(message: ClassificationText, heading: String): Boolean =
         billHeadline.matches(heading) && isBillOffer(message)
 
-    fun isWebinarPitch(message: ClassificationText): Boolean =
-        message.hasUnsubscribe && ClassificationText.LINK in message.marketingText &&
-            webinarStart.containsMatchIn(message.marketingText)
+    fun isWebinarPitch(message: ClassificationText): Boolean {
+        if (!message.hasUnsubscribe || !message.hasLink) return false
+        val text = message.marketingText
+        return webinarStart.containsMatchIn(text) ||
+            webinarWindow.containsMatchIn(text) && webinarEntry.containsMatchIn(text) && !confirmedWebinar.containsMatchIn(text)
+    }
 
     fun isPurchaseVoucher(message: ClassificationText, number: MatchResult): Boolean =
         !message.hasRetrieverPrefix && !message.hasRetrieverHash &&

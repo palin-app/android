@@ -37,6 +37,9 @@ internal class ClassificationText(body: String) {
         }
     }
     private val campaignEvidence by lazy(LazyThreadSafetyMode.NONE) { CampaignEvidence(this) }
+    val hasPaymentFeatureOffer by lazy(LazyThreadSafetyMode.NONE) {
+        hasLink && "رمز" in lines && FinancialCampaigns.hasPaymentFeatureOffer(campaignEvidence)
+    }
     val financialCampaign by lazy(LazyThreadSafetyMode.NONE) { FinancialCampaigns.match(this, campaignEvidence) }
     val storefrontCampaign by lazy(LazyThreadSafetyMode.NONE) { StorefrontCampaigns.match(this, campaignEvidence) }
     val serviceCampaign by lazy(LazyThreadSafetyMode.NONE) { ServiceMarketing.match(this, campaignEvidence) }

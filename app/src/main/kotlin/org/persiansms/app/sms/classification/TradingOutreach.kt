@@ -194,8 +194,20 @@ internal object TradingOutreach {
         """نقدشوندگی (?:[0-9]{1,2} *ساعته|انلاین|فوری)|بدون نیاز به (?:سجام|کد بورسی)|""" +
             """(?:سود|بازدهی) (?:روز ?شمار|ماهانه|سالانه)|بدون (?:کارمزد|مالیات)|قابلیت خرید و فروش""",
     ), 3)
+    private val marketBulletin = Cue(phrase(
+        """(?:تحلیل|گزارش|چشم ?انداز) (?:بازار(?: سرمایه)?|بورس|طلا|رمز ?ارز)|خبرنامه (?:بورس|بازار سرمایه)""",
+    ), 3)
+    private val bulletinFrame = Cue(phrase(
+        """(?:پیام|خبر|اطلاعیه) فوری|(?:گزارش|نسخه) (?:روزانه|هفتگی) منتشر شد|(?:جدید|تازه) برای شما ارسال شد""",
+    ), 2)
+    private val bulletinAccess = Cue(phrase(
+        """(?:مشاهده|مطالعه|خواندن) *(?:[:：][ \n]{0,8})?(?=[ \n]{0,8}$LINK)|""" +
+            """(?:برای|لینک) (?:مشاهده|مطالعه)(?: (?:تحلیل|گزارش))? *(?=[:：]|$LINK)""",
+    ), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
+        evidence.matches(marketBulletin, bulletinFrame, bulletinAccess, WEB) ->
+            ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(offeredAsset, yieldPitch, assetAction, WEB) ||
             evidence.matches(offeredAsset, assetPurchase, assetAction, WEB) ||
             evidence.matches(quotedPurchase, marketPerks, quotedReturn, WEB) ||

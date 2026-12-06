@@ -110,6 +110,19 @@ internal object DigitalDiscoveryCampaigns {
         """(?:[0-9]{1,5}|ده ?ها|چند(?:ین)?) *(?:فرصت|موقعیت|اگهی)(?: ?های)? (?:شغلی|استخدامی) (?:تازه|جدید|منتخب)|""" +
             """(?:جدیدترین|تازه ترین) (?:فرصت|موقعیت|اگهی)(?: ?های)? (?:شغلی|استخدامی)""",
     ), 4)
+    private val jobListingScope = Cue(phrase(
+        """(?:(?<=جدید )|(?<=تازه )|(?<=منتخب ))در [^.!؟؛;\n]{1,72}? از(?= [\p{L}\p{N}])""",
+    ), 3)
+    private val projectDiscovery = Cue(phrase(
+        """(?:پروژه|درخواست همکاری)(?: ?های)? (?:جدید|تازه|منتخب)|(?:جدیدترین|تازه ترین) پروژه(?: ?ها)?""",
+    ), 4)
+    private val projectAudience = Cue(phrase(
+        """(?:مناسب|متناسب با) (?:شما|تو|تخصص(?: ?های)? (?:شما|تان)|مهارت(?: ?های)? (?:شما|تان))|""" +
+            """(?:با توجه به|بر اساس) (?:تخصص|مهارت|زمینه کاری)(?: ?های)? (?:شما|تان)""",
+    ), 3)
+    private val projectAccess = Cue(phrase(
+        """(?:مشاهده|بررسی|دیدن) (?:جزئیات |جزییات )?(?:پروژه|درخواست همکاری)|ارسال پیشنهاد برای پروژه""",
+    ), 2)
     private val training = Cue(phrase(
         """وبینار|کارگاه (?:اموزشی|تخصصی|مهارتی)|دوره (?:اموزشی|انلاین|تخصصی|مهارتی|(?:رایگان )?اموزش)|بوت ?کمپ|مستر ?کلاس|""" +
             """(?:کلاس|اموزش) (?:مکالمه|کنکور|برنامه ?نویسی|زبان|طراحی|مهارت)|سمینار|جلسه معرفی دوره""",
@@ -348,7 +361,10 @@ internal object DigitalDiscoveryCampaigns {
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(jobDiscovery, softwareAcquisition, route = WEB) ||
             evidence.matches(jobRoundup, jobDigest, route = WEB) ||
-            message.hasUnsubscribe && evidence.matches(jobDiscovery, jobDigest, route = WEB) ->
+            evidence.matches(jobRoundup, jobListingScope, route = WEB) ||
+            message.hasUnsubscribe && evidence.matches(jobDiscovery, jobDigest, route = WEB) ||
+            message.hasUnsubscribe && evidence.matches(projectDiscovery, projectAudience, route = WEB) ||
+            evidence.matches(projectDiscovery, projectAudience, projectAccess, WEB) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(openCourse, accessInvitation, route = WEB) ||
             evidence.matches(publicEnrollment, enrollmentTerms, route = WEB) ||

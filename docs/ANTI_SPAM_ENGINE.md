@@ -351,3 +351,7 @@ Catalog detection accepts titles with space-separated codes and can pair a recom
 ## Built-in rule version 52
 
 Referral campaigns match invitations that offer participation in a prize draw. Vehicle enrollment campaigns combine a linked proxy-account setup instruction with a vehicle purchase cue and exclude completed authorizations or fund holds. Mobile club offers require a separate bundle benefit and enrollment instruction. Confirmed mobile status keeps priority.
+
+## Built-in rule version 53
+
+The engine recognizes linked project and job digests, market briefings, reminders to finish an unsubmitted checkout, and webinar announcements with an entry invitation. Payment feature campaigns can describe access to a secondary password or payment without it. Actual password fields, transfer verification, and confirmed commerce and registration events retain priority.
