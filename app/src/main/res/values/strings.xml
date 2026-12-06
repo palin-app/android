@@ -75,6 +75,13 @@
     <string name="sms_backup_title">SMS backup</string>
     <string name="sms_backup_all">Export all SMS</string>
     <string name="sms_backup_spam">Export spam only</string>
+    <string name="sms_backup_training">Anti-spam training dataset</string>
+    <string name="sms_backup_training_note">Export incoming messages for improving spam detection, excluding outgoing messages, saved contacts, and personal two-way conversations.</string>
+    <string name="sms_backup_training_warning">This encrypted dataset is for offline classifier development. It excludes outgoing messages, saved contacts, and detected personal two-way conversations. Retained messages may contain phone numbers, banking information, verification codes, and other sensitive details. You control how the file is shared.</string>
+    <string name="sms_backup_training_contacts_required">Allow access to contacts so saved numbers can be excluded from this dataset.</string>
+    <string name="sms_backup_training_contacts_error">The contact list could not be verified. Check contact access and try the dataset export again.</string>
+    <string name="sms_backup_training_complete">Training dataset ready</string>
+    <string name="sms_backup_training_summary">Messages checked: %1$s\nNon-incoming excluded: %2$s\nSaved-contact messages excluded: %3$s\nTwo-way conversation messages excluded: %4$s\nTwo-way numbers: %5$s\nMessages exported: %6$s\nInbox: %7$s\nSpam archive: %8$s\nRecord reduction: %9$s\nFile size: %10$s</string>
     <string name="sms_backup_export_note">Backups are saved as password-protected .smsbackup files.</string>
     <string name="sms_backup_working">Working with the backup file…</string>
     <string name="sms_backup_stop">Stop</string>

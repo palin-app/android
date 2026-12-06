@@ -157,7 +157,7 @@ internal abstract class SmsMetadataDao {
             OR EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
             OR EXISTS(SELECT 1 FROM adaptive_candidates WHERE smsId = :id)""",
     )
-    protected abstract suspend fun hasRouting(id: Long): Boolean
+    abstract suspend fun hasRouting(id: Long): Boolean
 
     @Query("DELETE FROM sms_classification WHERE smsId IN (:ids)")
     protected abstract suspend fun clearClassification(ids: List<Long>)

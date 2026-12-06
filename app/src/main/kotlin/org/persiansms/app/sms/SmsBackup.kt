@@ -2,7 +2,12 @@ package org.persiansms.app.sms
 
 import android.content.ContentResolver
 import android.net.Uri
-import java.io.BufferedReader
+import android.provider.DocumentsContract
+import android.provider.Telephony.TextBasedSmsColumns
+import java.io.File
+import java.io.Reader
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +67,23 @@ internal data class SmsBackupResult(
     val duplicates: Int = 0,
     val failed: Boolean = false,
     val passwordRejected: Boolean = false,
+    val training: TrainingBackupSummary? = null,
+    val trainingContactsUnavailable: Boolean = false,
 )
+
+internal enum class SmsBackupMode { All, Spam, Training }
+
+internal data class TrainingBackupSummary(
+    val scanned: Int,
+    val nonIncoming: Int,
+    val savedContacts: Int,
+    val twoWayMessages: Int,
+    val twoWayNumbers: Int,
+    val archived: Int,
+    val bytes: Long,
+)
+
+internal data class TrainingBackupRow(val id: Long, val date: Long, val address: String, val type: Int)
 
 internal class SmsBackup(
     private val resolver: ContentResolver,
@@ -70,10 +91,13 @@ internal class SmsBackup(
     private val metadata: SmsMetadataDao,
     private val access: SmsAccessManager,
     private val classificationLock: Mutex,
+    private val contacts: SmsContacts,
+    private val cacheDir: File,
 ) {
     suspend fun export(
-        uri: Uri, spamOnly: Boolean, password: CharArray, onProgress: (Int) -> Unit,
+        uri: Uri, mode: SmsBackupMode, password: CharArray, onProgress: (Int) -> Unit,
     ): SmsBackupResult = withContext(Dispatchers.IO) {
+        if (mode == SmsBackupMode.Training) return@withContext exportTraining(uri, password, onProgress)
         var saved = 0
         try {
             check(access.snapshot().read)
@@ -98,7 +122,7 @@ internal class SmsBackup(
                     if (rows.isEmpty()) break
                     for ((_, message) in rows) {
                         ensureActive()
-                        if (!spamOnly || message.spam) {
+                        if (mode == SmsBackupMode.All || message.spam) {
                             check(saved < MAX_ROWS)
                             val line = message.encode()
                             check(line.length <= MAX_LINE_LENGTH)
@@ -122,9 +146,160 @@ internal class SmsBackup(
         }
     }
 
+    private suspend fun exportTraining(
+        uri: Uri, password: CharArray, onProgress: (Int) -> Unit,
+    ): SmsBackupResult {
+        var staging: File? = null
+        var complete = false
+        try {
+            require(password.size in 1..128 && password.any { it != ' ' } && password.all(::isBackupPasswordCharacter))
+            val contactRevision = contacts.revision.value
+            checkTrainingAccess(contactRevision)
+            val saved = contacts.savedNumbers() ?: throw TrainingContactsUnavailable()
+            checkTrainingAccess(contactRevision)
+            val through = provider.latestSmsId()
+            val total = provider.countBackupRows(through, includeAllTypes = true)
+            val incoming = HashSet<String>()
+            val sent = HashSet<String>()
+            fun progress(phase: Int, scanned: Int) =
+                onProgress(backupPercent(phase.toLong() * total + scanned, 3L * total))
+
+            onProgress(0)
+            val initial = scanTrainingRows(through, total, contactRevision) { rows, scanned ->
+                for (row in rows) {
+                    if (row.type != TextBasedSmsColumns.MESSAGE_TYPE_INBOX && row.type != TextBasedSmsColumns.MESSAGE_TYPE_SENT) continue
+                    val mobile = trainingMobileNumber(row.address) ?: continue
+                    if (row.type == TextBasedSmsColumns.MESSAGE_TYPE_INBOX) incoming.add(mobile) else sent.add(mobile)
+                }
+                progress(0, scanned)
+            }
+            sent.retainAll(incoming)
+            incoming.clear()
+
+            val encryption = SmsBackupEncryption.create(password)
+            val file = File.createTempFile("sms-training-", ".encrypted", cacheDir)
+            staging = file
+            var nonIncoming = 0
+            var savedContacts = 0
+            var twoWayMessages = 0
+            var retained = 0
+            var archived = 0
+            file.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.appendLine(encryption.header)
+                val exported = scanTrainingRows(through, total, contactRevision) { rows, scanned ->
+                    val eligible = rows.filter { row ->
+                        when {
+                            row.type != TextBasedSmsColumns.MESSAGE_TYPE_INBOX -> { nonIncoming++; false }
+                            saved.containsContact(row.address) -> { savedContacts++; false }
+                            trainingMobileNumber(row.address)?.let(sent::contains) == true -> { twoWayMessages++; false }
+                            else -> true
+                        }
+                    }
+                    if (eligible.isNotEmpty()) {
+                        val ids = eligible.map(TrainingBackupRow::id)
+                        val (messages, archivedIds) = classificationLock.withLock {
+                            provider.trainingBackupMessages(ids) to metadata.archivedIds(ids).toHashSet()
+                        }
+                        check(messages.size == eligible.size)
+                        for ((index, entry) in messages.withIndex()) {
+                            currentCoroutineContext().ensureActive()
+                            val (id, message) = entry
+                            check(eligible[index] == TrainingBackupRow(id, message.date, message.address, message.type))
+                            val isArchived = id in archivedIds
+                            val record = message.copy(spam = isArchived).encode()
+                            check(retained < MAX_ROWS && record.length <= MAX_LINE_LENGTH)
+                            writer.appendLine(encryption.encrypt(record))
+                            retained++
+                            if (isArchived) archived++
+                        }
+                    }
+                    progress(1, scanned)
+                }
+                check(initial.contentEquals(exported) && nonIncoming + savedContacts + twoWayMessages + retained == total)
+                writer.appendLine(encryption.encrypt(JSONObject().put("end", retained).toString()))
+            }
+            val verified = scanTrainingRows(through, total, contactRevision) { _, scanned -> progress(2, scanned) }
+            check(initial.contentEquals(verified))
+            if (contacts.savedNumbers() != saved) throw TrainingContactsUnavailable()
+            checkTrainingAccess(contactRevision)
+            val bytes = file.length()
+            val copied = checkNotNull(resolver.openOutputStream(uri, "wt")).buffered().use { output ->
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var written = 0L
+                    while (true) {
+                        checkTrainingAccess(contactRevision)
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        written += count
+                    }
+                    written
+                }
+            }
+            check(copied == bytes)
+            checkTrainingAccess(contactRevision)
+            complete = true
+            onProgress(100)
+            return SmsBackupResult(
+                importing = false, messages = retained,
+                training = TrainingBackupSummary(total, nonIncoming, savedContacts, twoWayMessages, sent.size, archived, copied),
+            )
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.BACKUP, error)
+            return SmsBackupResult(
+                importing = false, messages = 0, failed = true, trainingContactsUnavailable = error is TrainingContactsUnavailable,
+            )
+        } finally {
+            staging?.delete()
+            if (!complete) {
+                withContext(NonCancellable) {
+                    val deleted = runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
+                    if (!deleted) runCatching { resolver.openOutputStream(uri, "wt")?.close() }
+                }
+            }
+        }
+    }
+
+    private suspend fun scanTrainingRows(
+        through: Long, total: Int, contactRevision: Long, consume: suspend (List<TrainingBackupRow>, Int) -> Unit,
+    ): ByteArray {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val fields = ByteBuffer.allocate(2 * Long.SIZE_BYTES + 2 * Int.SIZE_BYTES)
+        var after = 0L
+        var scanned = 0
+        while (after < through) {
+            checkTrainingAccess(contactRevision)
+            val rows = provider.trainingBackupRows(after, through, PAGE_SIZE)
+            if (rows.isEmpty()) break
+            for (row in rows) {
+                val address = row.address.toByteArray(Charsets.UTF_8)
+                fields.clear()
+                fields.putLong(row.id).putLong(row.date).putInt(row.type).putInt(address.size)
+                digest.update(fields.array())
+                digest.update(address)
+            }
+            scanned += rows.size
+            consume(rows, scanned)
+            after = rows.last().id
+        }
+        check(scanned == total)
+        checkTrainingAccess(contactRevision)
+        return digest.digest()
+    }
+
+    private suspend fun checkTrainingAccess(contactRevision: Long) {
+        currentCoroutineContext().ensureActive()
+        check(access.canReadSms())
+        if (!access.canReadContacts() || contactRevision != contacts.revision.value) throw TrainingContactsUnavailable()
+    }
+
+    private class TrainingContactsUnavailable : Exception()
+
     suspend fun requiresPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         checkNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use { reader ->
-            val header = checkNotNull(reader.readBackupLine(limit = 128))
+            val header = checkNotNull(BackupLineReader(reader).readLine(limit = 128))
             require(header == BACKUP_HEADER || header.startsWith(SmsBackupEncryption.PREFIX))
             header != BACKUP_HEADER
         }
@@ -146,7 +321,8 @@ internal class SmsBackup(
                 throw error
             }
             stream.bufferedReader(Charsets.UTF_8).use { reader ->
-                val header = checkNotNull(reader.readBackupLine(limit = 128))
+                val lines = BackupLineReader(reader)
+                val header = checkNotNull(lines.readLine(limit = 128))
                 val encryption = if (password == null) {
                     require(header == BACKUP_HEADER)
                     null
@@ -168,12 +344,12 @@ internal class SmsBackup(
                 val lineLimit = if (encryption == null) MAX_LINE_LENGTH else MAX_ENCRYPTED_LINE_LENGTH
                 while (true) {
                     ensureActive()
-                    val stored = checkNotNull(reader.readBackupLine(lineLimit))
+                    val stored = checkNotNull(lines.readLine(lineLimit))
                     val json = encryption?.decrypt(stored) ?: stored
                     require(json.length <= MAX_LINE_LENGTH)
                     val record = JSONObject(json)
                     if (record.has("end")) {
-                        require(record.getInt("end") == added + duplicates + pending.size && reader.read() == -1)
+                        require(record.getInt("end") == added + duplicates + pending.size && !lines.hasMore())
                         flush()
                         break
                     }
@@ -214,7 +390,7 @@ internal class SmsBackup(
                 withContext(NonCancellable) {
                     access.requireSmsWrite()
                     val id = provider.insertBackedUpSms(message)
-                    metadata.clearReusedMessageRouting(id)
+                    if (metadata.hasRouting(id)) metadata.clearReusedMessageRouting(id)
                     if (message.spam || senderRule) {
                         val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
                         metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
@@ -229,14 +405,36 @@ internal class SmsBackup(
 private fun backupPercent(processed: Long, total: Long): Int =
     if (total > 0) (100.0 * processed / total).toInt().coerceIn(0, 99) else 0
 
-private fun BufferedReader.readBackupLine(limit: Int): String? {
-    val line = StringBuilder()
-    while (true) {
-        val next = read()
-        if (next == -1) return line.takeIf { it.isNotEmpty() }?.toString()?.removeSuffix("\r")
-        if (next == '\n'.code) return line.toString().removeSuffix("\r")
-        require(line.length < limit)
-        line.append(next.toChar())
+private class BackupLineReader(private val reader: Reader) {
+    private val buffer = CharArray(8 * 1024)
+    private var start = 0
+    private var end = 0
+
+    fun hasMore(): Boolean {
+        while (start == end) {
+            end = reader.read(buffer)
+            start = 0
+        }
+        return end >= 0
+    }
+
+    fun readLine(limit: Int): String? {
+        var line: StringBuilder? = null
+        while (hasMore()) {
+            var newline = start
+            while (newline < end && buffer[newline] != '\n') newline++
+            val count = newline - start
+            require(count <= limit - (line?.length ?: 0))
+            if (newline < end) {
+                val value = line?.appendRange(buffer, start, newline)?.toString() ?: String(buffer, start, count)
+                start = newline + 1
+                return value.removeSuffix("\r")
+            }
+            val partial = line ?: StringBuilder(count).also { line = it }
+            partial.appendRange(buffer, start, newline)
+            start = newline
+        }
+        return line?.toString()?.removeSuffix("\r")
     }
 }
 

@@ -75,6 +75,13 @@
     <string name="sms_backup_title">پشتیبان پیامک‌ها</string>
     <string name="sms_backup_all">خروجی همه پیامک‌ها</string>
     <string name="sms_backup_spam">خروجی فقط هرزنامه‌ها</string>
+    <string name="sms_backup_training">پشتیبان داده‌های آموزش ضد هرزنامه</string>
+    <string name="sms_backup_training_note">خروجی پیام‌های دریافتی برای بهبود موتور تشخیص هرزنامه، بدون پیام‌های ارسالی، مخاطبان ذخیره‌شده و مکالمات شخصی دوطرفه.</string>
+    <string name="sms_backup_training_warning">این فایل رمزگذاری‌شده برای توسعه آفلاین موتور تشخیص هرزنامه است. پیام‌های ارسالی، پیام‌های مخاطبان ذخیره‌شده و مکالمات شخصی دوطرفه شناسایی‌شده حذف می‌شوند. پیام‌های باقی‌مانده ممکن است شامل شماره تلفن، اطلاعات بانکی، کد تایید و سایر اطلاعات حساس باشند. اشتراک‌گذاری فایل بر عهده شماست.</string>
+    <string name="sms_backup_training_contacts_required">برای حذف پیام‌های مخاطبان ذخیره‌شده از خروجی، دسترسی به مخاطبان را فعال کنید.</string>
+    <string name="sms_backup_training_contacts_error">بررسی فهرست مخاطبان کامل نشد. دسترسی به مخاطبان را بررسی کنید و دوباره خروجی بگیرید.</string>
+    <string name="sms_backup_training_complete">پشتیبان داده‌های آموزش آماده شد</string>
+    <string name="sms_backup_training_summary">پیام‌های بررسی‌شده: %1$s\nپیام‌های غیرورودی حذف‌شده: %2$s\nپیام‌های مخاطبان حذف‌شده: %3$s\nپیام‌های مکالمات دوطرفه حذف‌شده: %4$s\nشماره‌های دارای ارتباط دوطرفه: %5$s\nپیام‌های خروجی: %6$s\nصندوق ورودی: %7$s\nبایگانی هرزنامه: %8$s\nکاهش تعداد پیام‌ها: %9$s\nحجم فایل: %10$s</string>
     <string name="sms_backup_export_note">فایل با پسوند \u2066.smsbackup\u2069 و با رمز عبور ذخیره می‌شود.</string>
     <string name="sms_backup_working">در حال پردازش فایل پشتیبان…</string>
     <string name="sms_backup_stop">توقف</string>

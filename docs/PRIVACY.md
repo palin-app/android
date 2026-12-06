@@ -15,6 +15,8 @@ Telephony owns SMS bodies. Room holds local indexes and operation metadata. Data
 
 Android writes manually exported SMS backup files to the destination selected by the user. New exports encrypt message text and sender addresses with the password supplied at export. The app does not retain the password. Existing version 1 backup files remain readable and contain plaintext SMS. The app does not export sender rules, contacts, settings, or adaptive evidence. Explicit sender rules store normalized sender identifiers locally in Room and apply only after user confirmation.
 
+The anti-spam training dataset requires access to saved phone numbers for local exclusion. It contains incoming messages after filtering saved contacts and two-way Iranian mobile conversations. The encrypted records retain their original text and may contain sensitive details such as account information and verification codes. The user chooses where to save and whether to share the file.
+
 Adaptive filtering derives salted fingerprints on the device and stores those fingerprints with local message IDs and feedback. Its tables contain no plaintext SMS content, phone numbers, links, or codes. The Spam settings control whether the app records new learning evidence and whether it applies rule changes to older messages automatically.
 
 Message notifications use private visibility. Android's notification settings control whether private content, such as the sender avatar, appears on the lock screen. The public version contains a generic message notice. Disabling message previews hides the message body and disables the notification's OTP copy action. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.

@@ -78,8 +78,8 @@ internal class SmsServices private constructor(context: Context) {
     val historyScanScheduler = HistoryScanScheduler(context)
     val metadata = database.metadata()
     val provider = SmsProvider(context)
-    val backup by lazy { SmsBackup(context.contentResolver, provider, metadata, access, classificationLock) }
     val contacts = SmsContacts(context)
+    val backup by lazy { SmsBackup(context.contentResolver, provider, metadata, access, classificationLock, contacts, context.cacheDir) }
     val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
     val wallpapers = ConversationWallpapers.get(context)

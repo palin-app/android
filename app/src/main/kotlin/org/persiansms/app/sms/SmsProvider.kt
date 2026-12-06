@@ -605,13 +605,14 @@ internal class SmsProvider(context: Context) {
                 rows.all { it.first.smsId in (after + 1)..through } },
         ) { ArchivedPosition(it.getLong(0), it.getLong(1)) to it.getString(2).orEmpty() }
 
-    suspend fun countBackupRows(through: Long): Int = suspendCancellableCoroutine { continuation ->
+    suspend fun countBackupRows(through: Long, includeAllTypes: Boolean = false): Int = suspendCancellableCoroutine { continuation ->
         val signal = CancellationSignal()
         continuation.invokeOnCancellation { signal.cancel() }
         continuation.resumeWith(runCatching {
             continuation.context.ensureActive()
             checkNotNull(resolver.query(
-                Sms.CONTENT_URI, arrayOf(BaseColumns._ID), backupSelection, arrayOf("0", through.toString()),
+                Sms.CONTENT_URI, arrayOf(BaseColumns._ID), if (includeAllTypes) backupBounds else backupSelection,
+                arrayOf("0", through.toString()),
                 null, signal,
             )).use { it.count }
         })
@@ -624,13 +625,28 @@ internal class SmsProvider(context: Context) {
             listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit,
             ordered = { rows -> rows.zipWithNext().all { (left, right) -> left.first < right.first } &&
                 rows.all { it.first in (after + 1)..through } },
-        ) { cursor ->
-            cursor.getLong(0) to SmsBackupMessage(
-                cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(), cursor.getLong(3),
-                cursor.getLong(4), cursor.getInt(5), cursor.getInt(6) != 0,
-                if (cursor.isNull(7)) Columns.STATUS_NONE else cursor.getInt(7),
-            )
-        }
+            read = ::readBackupRow,
+        )
+
+    suspend fun trainingBackupRows(after: Long, through: Long, limit: Int): List<TrainingBackupRow> =
+        queryWindow(
+            trainingBackupProjection, backupBounds, listOf(after.toString(), through.toString()),
+            "${BaseColumns._ID} ASC", limit,
+            ordered = { rows -> rows.zipWithNext().all { (left, right) -> left.id < right.id } &&
+                rows.all { it.id in (after + 1)..through } },
+        ) { TrainingBackupRow(it.getLong(0), it.getLong(1), it.getString(2).orEmpty(), it.getInt(3)) }
+
+    suspend fun trainingBackupMessages(ids: List<Long>): List<Pair<Long, SmsBackupMessage>> = queryWindow(
+        backupProjection, "${inClause(BaseColumns._ID, ids.size)} AND ${Columns.TYPE} = ${Columns.MESSAGE_TYPE_INBOX}",
+        ids.map(Long::toString), "${BaseColumns._ID} ASC", ids.size, read = ::readBackupRow,
+    )
+
+    private fun readBackupRow(cursor: Cursor): Pair<Long, SmsBackupMessage> =
+        cursor.getLong(0) to SmsBackupMessage(
+            cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(), cursor.getLong(3),
+            cursor.getLong(4), cursor.getInt(5), cursor.getInt(6) != 0,
+            if (cursor.isNull(7)) Columns.STATUS_NONE else cursor.getInt(7),
+        )
 
     suspend fun existingBackupMessages(keys: Set<SmsBackupIdentity>): HashSet<SmsBackupIdentity> =
         suspendCancellableCoroutine { continuation ->
@@ -954,7 +970,9 @@ internal class SmsProvider(context: Context) {
     }
 
     private companion object {
-        const val backupSelection = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ? AND ${Columns.TYPE} IN (1, 2, 5)"
+        const val backupBounds = "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?"
+        const val backupSelection = "$backupBounds AND ${Columns.TYPE} IN (1, 2, 5)"
+        val trainingBackupProjection = arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS, Columns.TYPE)
         val backupIdentityProjection = arrayOf(Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.TYPE)
         val backupProjection = arrayOf(
             BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE, Columns.DATE_SENT,

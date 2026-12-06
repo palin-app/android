@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.sms
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -33,23 +35,32 @@ import org.persiansms.app.design.AppPanelDivider
 import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
+import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.spamSenderKey
 import org.persiansms.app.sms.isBackupPasswordCharacter
+import org.persiansms.app.sms.SmsBackupMode
+import org.persiansms.app.sms.TrainingBackupSummary
+import java.text.NumberFormat
 
 @Composable
 internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val enabled = state.access.read && !state.backupBusy
     val colors = MaterialTheme.colorScheme
     var confirmImport by rememberSaveable { mutableStateOf(false) }
+    var confirmTraining by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.compact)) {
         AppPanel(color = colors.surfaceContainer) {
             DestinationRow(R.string.sms_backup_all, null, R.drawable.ic_copy, enabled) {
-                onAction(SmsAction.PickBackupDestination(spamOnly = false))
+                onAction(SmsAction.PickBackupDestination(SmsBackupMode.All))
             }
             AppPanelDivider()
             DestinationRow(R.string.sms_backup_spam, null, R.drawable.ic_spam, enabled) {
-                onAction(SmsAction.PickBackupDestination(spamOnly = true))
+                onAction(SmsAction.PickBackupDestination(SmsBackupMode.Spam))
+            }
+            AppPanelDivider()
+            DestinationRow(R.string.sms_backup_training, R.string.sms_backup_training_note, R.drawable.ic_filter, enabled) {
+                confirmTraining = true
             }
         }
         AppPanel {
@@ -75,8 +86,8 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         if (progress != null) {
-                            val locale = org.persiansms.app.design.LocalAppLocale.current
-                            val percent = remember(progress, locale) { java.text.NumberFormat.getPercentInstance(locale).format(progress / 100.0) }
+                            val locale = LocalAppLocale.current
+                            val percent = remember(progress, locale) { NumberFormat.getPercentInstance(locale).format(progress / 100.0) }
                             Text(percent, color = colors.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
                         }
                     }
@@ -100,11 +111,17 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
         }
         state.backupResult?.takeUnless { it.passwordRejected }?.let { result ->
             AppPanel(color = if (result.failed) colors.errorContainer else colors.secondaryContainer) {
+                val training = result.training
+                if (training != null) {
+                    TrainingBackupResult(result.messages, training)
+                    return@AppPanel
+                }
                 val count = localizedNumber(result.messages)
                 val duplicates = localizedNumber(result.duplicates)
                 val feedback = when {
                     result.importing && result.failed -> stringResource(R.string.sms_backup_import_error, count)
                     result.importing -> stringResource(R.string.sms_backup_import_complete, count, duplicates)
+                    result.trainingContactsUnavailable -> stringResource(R.string.sms_backup_training_contacts_error)
                     result.failed -> stringResource(R.string.sms_backup_export_error)
                     else -> stringResource(R.string.sms_backup_export_complete, count)
                 }
@@ -115,6 +132,27 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                 )
             }
         }
+    }
+    if (confirmTraining) {
+        val hasContacts = state.access.contacts
+        AppAlertDialog(
+            onDismissRequest = { confirmTraining = false },
+            title = { Text(stringResource(R.string.sms_backup_training)) },
+            text = {
+                Text(stringResource(if (hasContacts) R.string.sms_backup_training_warning else R.string.sms_backup_training_contacts_required))
+            },
+            confirmButton = {
+                TextButton(enabled = enabled, onClick = {
+                    if (hasContacts) {
+                        confirmTraining = false
+                        onAction(SmsAction.PickBackupDestination(SmsBackupMode.Training))
+                    } else onAction(SmsAction.RequestPermission(SmsPermission.Contacts))
+                }) {
+                    Text(stringResource(if (hasContacts) R.string.sms_backup_choose_file else R.string.sms_contacts_permission))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmTraining = false }) { Text(stringResource(R.string.sms_cancel_send)) } },
+        )
     }
     if (confirmImport) {
         AppAlertDialog(
@@ -133,6 +171,26 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
     val request = state.backupRequest
     if (request != null && !state.backupBusy) {
         BackupPasswordDialog(request.importing, state.backupResult?.passwordRejected == true, onAction)
+    }
+}
+
+@Composable
+private fun TrainingBackupResult(retained: Int, result: TrainingBackupSummary) {
+    val locale = LocalAppLocale.current
+    val reduction = if (result.scanned == 0) 0.0 else (result.scanned - retained).toDouble() / result.scanned
+    val percentage = remember(locale, reduction) {
+        NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 }.format(reduction)
+    }
+    val bytes = Formatter.formatFileSize(LocalContext.current, result.bytes)
+    val summary = stringResource(
+        R.string.sms_backup_training_summary,
+        localizedNumber(result.scanned), localizedNumber(result.nonIncoming), localizedNumber(result.savedContacts),
+        localizedNumber(result.twoWayMessages), localizedNumber(result.twoWayNumbers), localizedNumber(retained),
+        localizedNumber(retained - result.archived), localizedNumber(result.archived), percentage, bytes,
+    )
+    Column(Modifier.padding(Space.medium).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.small)) {
+        Text(stringResource(R.string.sms_backup_training_complete), style = MaterialTheme.typography.titleMedium)
+        Text(summary, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

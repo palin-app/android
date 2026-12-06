@@ -477,7 +477,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.DismissClassificationReport -> dismissClassificationReport()
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
             is SmsAction.ExportBackup -> mutableState.update {
-                if (it.backupBusy) it else it.copy(backupRequest = SmsBackupRequest(action.uri, action.spamOnly), backupResult = null)
+                if (it.backupBusy) it else it.copy(backupRequest = SmsBackupRequest(action.uri, action.mode), backupResult = null)
             }
             is SmsAction.ImportBackup -> prepareBackupImport(action.uri)
             is SmsAction.SubmitBackupPassword -> submitBackupPassword(action.password)
@@ -680,9 +680,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         runBackup {
             try {
-                val spamOnly = request.spamOnly
-                val result = if (spamOnly == null) services.backup.import(request.uri, password, ::reportBackupProgress)
-                else services.backup.export(request.uri, spamOnly, password, ::reportBackupProgress)
+                val mode = request.mode
+                val result = if (mode == null) services.backup.import(request.uri, password, ::reportBackupProgress)
+                else services.backup.export(request.uri, mode, password, ::reportBackupProgress)
                 if (!result.passwordRejected) mutableState.update { it.copy(backupRequest = null) }
                 result
             } finally {

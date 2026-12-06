@@ -63,9 +63,11 @@ Settings offers file exports for all completed SMS history or only messages curr
 
 Version 2 backups protect each ordered record and the end marker with AES-256-GCM. A per-file salt and PBKDF2-HMAC-SHA256 derive the key from the password, and a per-file random prefix and record counter form each nonce. The plaintext version 1 format remains importable.
 
+The anti-spam training export uses the same encrypted format for a selected subset of incoming SMS. It captures a provider ID ceiling and first scans address, date, and direction metadata across all folders. It excludes exact normalized saved-contact matches and Iranian mobile numbers with both incoming and successfully sent SMS. Saved-contact exclusions take precedence when a message qualifies for both. It then reads only eligible bodies in bounded pages and includes their current Spam membership as metadata. Metadata checks and fresh contact validation guard publication of the staged encrypted document. The routing lock covers individual body and archive reads while the export runs off Main. On early failure the app attempts to remove the destination document.
+
 Backup progress counts scanned message rows during export and processed file bytes during import when the document supplies its size. Cancellation stops between records. A cancelled export may leave an incomplete file, while imported records that already committed remain in Telephony.
 
-Restore checks existing SMS in bounded groups before inserting messages. A match uses the address, message text, timestamp, and message type. Repeated records in the same file are skipped, and existing messages keep their read and Spam state.
+Restore checks existing SMS in bounded groups before inserting messages. A match uses the address, message text, timestamp, and message type. Repeated records in the same file are skipped, and existing messages keep their read and Spam state. The bounded line reader scans buffered blocks. Telephony inserts and routing complete in file order. IDs without existing routing skip the Room cleanup transaction.
 
 Explicit sender rules use normalized sender IDs and a separate Room table introduced in database version 16. Enabling a rule archives existing matching messages and silences newly received SMS while the app holds the default role. Revoking a rule returns messages archived by that rule. Independently archived messages retain their provenance. Sender rules are independent of adaptive learning and system number blocking.
 

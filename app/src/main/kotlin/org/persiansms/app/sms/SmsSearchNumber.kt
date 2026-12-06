@@ -10,6 +10,9 @@ internal fun spamSenderKey(address: String): String? {
     return if (number.length == 10 && number.startsWith('9')) "0$number" else number
 }
 
+internal fun trainingMobileNumber(address: String): String? =
+    spamSenderKey(address)?.takeIf { it.length == 11 && it.startsWith("09") && it.all { digit -> digit in '0'..'9' } }
+
 internal fun smsSearchNumber(value: String): String? {
     val number = buildString {
         for (character in PersianSearch.normalize(value)) {

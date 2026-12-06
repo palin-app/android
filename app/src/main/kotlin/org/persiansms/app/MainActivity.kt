@@ -22,6 +22,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,6 +41,7 @@ import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsViewModel
 import org.persiansms.app.sms.SmsServices
+import org.persiansms.app.sms.SmsBackupMode
 
 class MainActivity : AppCompatActivity() {
     private var initialAccessInProgress = false
@@ -80,13 +84,16 @@ class MainActivity : AppCompatActivity() {
     private val newMessageContactPicker = registerContactPicker(forNewMessage = true)
     private val draftContactPicker = registerContactPicker(forNewMessage = false)
     private val exportSms = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        uri?.let { sms.onAction(SmsAction.ExportBackup(it, spamOnly = false)) }
+        uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.All)) }
     }
     private val exportSpam = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        uri?.let { sms.onAction(SmsAction.ExportBackup(it, spamOnly = true)) }
+        uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.Spam)) }
     }
     private val importSms = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { sms.onAction(SmsAction.ImportBackup(it)) }
+    }
+    private val exportTraining = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.Training)) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -201,8 +208,16 @@ class MainActivity : AppCompatActivity() {
         when (action) {
             is SmsAction.PickBackupDestination -> {
                 openBackupPicker {
-                    if (action.spamOnly) exportSpam.launch("PersianSMS-spam.smsbackup")
-                    else exportSms.launch("PersianSMS-all.smsbackup")
+                    when (action.mode) {
+                        SmsBackupMode.All -> exportSms.launch("PersianSMS-all.smsbackup")
+                        SmsBackupMode.Spam -> exportSpam.launch("PersianSMS-spam.smsbackup")
+                        SmsBackupMode.Training -> {
+                            if (services.access.canReadContacts()) {
+                                val time = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+                                exportTraining.launch("PersianSMS-training-dataset-$time.smsbackup.txt")
+                            } else sms.refreshAccess()
+                        }
+                    }
                 }
             }
             SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }

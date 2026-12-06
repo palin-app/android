@@ -9,6 +9,7 @@ import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.UnsubscribeSource
 import org.persiansms.app.sms.DailyInboxSummary
+import org.persiansms.app.sms.SmsBackupMode
 import org.persiansms.app.sms.SmsBackupResult
 import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
@@ -138,8 +139,8 @@ internal data class SmsUiState(
         }
 }
 
-internal data class SmsBackupRequest(val uri: Uri, val spamOnly: Boolean? = null) {
-    val importing: Boolean get() = spamOnly == null
+internal data class SmsBackupRequest(val uri: Uri, val mode: SmsBackupMode? = null) {
+    val importing: Boolean get() = mode == null
 }
 
 internal data class InboxTarget(val threadId: Long, val address: String, val messageId: Long, val messageDate: Long? = null)
@@ -173,9 +174,9 @@ internal sealed interface SmsAction {
     data class ReportClassification(val row: SmsMessageRow, val archived: Boolean) : SmsAction
     data class IncludeClassificationExcerpt(val include: Boolean) : SmsAction
     data object DismissClassificationReport : SmsAction
-    data class PickBackupDestination(val spamOnly: Boolean) : SmsAction
+    data class PickBackupDestination(val mode: SmsBackupMode) : SmsAction
     data object PickBackupSource : SmsAction
-    data class ExportBackup(val uri: Uri, val spamOnly: Boolean) : SmsAction
+    data class ExportBackup(val uri: Uri, val mode: SmsBackupMode) : SmsAction
     data class ImportBackup(val uri: Uri) : SmsAction
     class SubmitBackupPassword(val password: CharArray) : SmsAction
     data object DismissBackupPassword : SmsAction
