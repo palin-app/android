@@ -42,7 +42,9 @@ internal object TradeAndTrainingCampaigns {
             """جاوا(?:اسکریپت)?|اکسل|فتوشاپ|ایلاستریتور|اتوکد|رویت|سالیدورک|وردپرس|ورد|ترید|تحلیل تکنیکال|""" +
             """انگلیسی|المانی|ترکی|ایتالیایی|عربی|فرانسه|فرانسوی|چینی|کره ?ای|روسی|زبان(?: انگلیسی)?|ایلتس|تافل|""" +
             """شنا|نجات غریق|غواصی|سنگ ?نوردی|کوهنوردی|بدنسازی|مربیگری|یوگا|پیلاتس|اسکیت|شطرنج|فوتبال|تنیس|""" +
-            """امداد و نجات|کمک(?: ?های)? اولیه|اقدامات اولیه|پرستاری|نسخه ?پیچی|امور داروخانه|تزریقات|دستیار دندان ?پزشک)"""
+            """امداد و نجات|کمک(?: ?های)? اولیه|اقدامات اولیه|پرستاری|نسخه ?پیچی|امور داروخانه|تزریقات|دستیار دندان ?پزشک|""" +
+            """ارایشگری|میکاپ|کوتاهی مو|رنگ و مش|ناخن ?کاری|اصلاح ابرو|لیزر(?: موهای زاید)?|ماساژ(?: درمانی)?|""" +
+            """تعمیرات تجهیزات پزشکی|کسب و کار اینترنتی|مدیریت فروشگاه|علوم داده|تست نرم ?افزار)"""
     private const val PROPERTY =
         """(?:اپارتمان|واحد (?:مسکونی|اداری|تجاری|صنعتی)|ویلا|زمین (?:مسکونی|باغی|صنعتی)|خانه باغ|""" +
             """پنت ?هاوس|مغازه|سوله|انبار|دفتر (?:کار|مهندسی)|خانه مبله|مجتمع مسکونی|برج مسکونی)"""
@@ -66,12 +68,21 @@ internal object TradeAndTrainingCampaigns {
         """(?:تخفیف|قیمت) ثبتنام|(?:شهریه|هزینه) (?:قسطی|تخفیف ?دار)|[0-9]{1,3} *درصد تخفیف|""" +
             """مدرک (?:رسمی|معتبر|بین ?المللی|فنی و حرفه ?ای)|گواهی (?:اشتغال|پایان دوره|مهارت)|""" +
             """استاد(?:ان)? (?:مجرب|برجسته)|ظرفیت محدود|مهلت ثبتنام|کاراموزی عملی|از صفر تا صد|ورود به بازار کار|""" +
-            """جلسه اول رایگان|مشاوره رایگان|ثبتنام ترم جدید|ثبتنام از امروز|پروژه عملی""",
+            """جلسه اول رایگان|مشاوره رایگان|ثبتنام ترم جدید|ثبتنام از امروز|پروژه (?:عملی|تیمی)|""" +
+            """امادگی (?:برای |ورود به )?بازار کار|بدون پیش ?نیاز|پرداخت (?:در )?اقساط|اموزش همراه با کاراموزی""",
     ), 2)
     private val enrollment = Cue(phrase(
         """(?:برای|جهت|لینک) (?:ثبتنام|رزرو جایگاه|دریافت سرفصل|مشاوره ثبتنام)|ثبتنام (?:کنید|اغاز شد|شروع شد)|""" +
-            """پیش ثبتنام|(?:ثبتنام|مشاوره و ثبتنام|اطلاعات بیشتر و ثبتنام) *(?=[:：]|$LINK)""",
+            """پیش ثبتنام|نام ?نویسی (?:کنید|اغاز شد|شروع شد)|""" +
+            """(?:ثبتنام|(?:مشاوره|اطلاعات بیشتر) *(?:و|/) *ثبتنام) *(?=[:：]|$LINK)""",
     ), 2)
+    private val subjectEnrollment = Cue(phrase(
+        """(?:ثبت ?نام|نام ?نویسی)(?= $SUBJECTS(?![\p{L}\p{N}]))""",
+    ), 4)
+    private val enrollmentWindow = Cue(phrase(
+        """(?:اغاز|شروع) ثبتنام|ترم (?:جدید|تابستان|پاییز|زمستان|بهار)|""" +
+            """تا تکمیل ظرفیت|(?:اغاز|شروع) (?:شد|شده)|مهلت نام ?نویسی""",
+    ), 3)
     private val property = Cue(phrase(PROPERTY), 3)
     private val propertyOffer = Cue(phrase(
         """(?:رهن|اجاره|فروش|واگذاری)(?= $PROPERTY)|رهن کامل|پیشفروش|بدون پیش ?پرداخت|خرید قسطی|""" +
@@ -85,7 +96,8 @@ internal object TradeAndTrainingCampaigns {
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(tradeLead, wholesaleTerms, supply, CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.COMMERCIAL_TERMS)
-        evidence.matches(enrollment, programOffer, program, CONTACT) ->
+        evidence.matches(enrollment, programOffer, program, CONTACT) ||
+            evidence.matches(subjectEnrollment, enrollmentWindow, route = CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(propertyLead, propertyOffer, property, CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)

@@ -18,6 +18,14 @@ internal object CompactCampaigns {
     private val arabicDiscount = phrase("""خصم *$PERCENT|$PERCENT *خصم""")
     private val arabicPurchase = phrase("""اشتر (?:الان|الیوم)|اطلب (?:الان|الیوم)|تسوق (?:الان|الیوم)""")
     private val catalogPrices = Regex("""(?m)(?<![0-9])(?:[0-9]{1,3}(?:[.,،٬][0-9]{3}){1,4}|[0-9]{5,9}) *$""")
+    private val catalogHeadline = phrase(
+        """فهرست (?:قیمت|تخفیف)|لیست (?:قیمت|تخفیف)|تا (?:اتمام|پایان) موجودی|""" +
+            """شارژ مجدد موجودی|(?:موجودی|تعداد) محدود|فروش (?:روزانه|تعداد محدود)|قیمت (?:همکاری|عمده)""",
+    )
+    private val catalogOfferRow = Regex(
+        """(?m)^ *([\p{L}\p{M}][\p{L}\p{M} ]{1,48}?) *[:：=–-]? *""" +
+            """(?:$VALUE|[0-9]{1,3} *درصد(?: تخفیف)?) *[.!،]* *$""",
+    )
     private val deadline = phrase(
         """(?:فقط *)?تا *(?:فردا|امشب|امروز|پایان|جمعه|[0-9]{1,2} *(?:روز|ساعت|مرداد|شهریور|مهر|ابان|اذر))|""" +
             """(?:شروع|اغاز|تمدید) شد|مدت محدود""",
@@ -103,6 +111,10 @@ internal object CompactCampaigns {
         val contact = link || (footer && (phone.containsMatchIn(text) || reply.containsMatchIn(text)))
         return when {
             text.length <= 160 && sale.containsMatchIn(text) && advertisedPrice.containsMatchIn(text) ->
+                ClassificationReason.COMMERCIAL_LISTING
+            footer && (sale.containsMatchIn(text) || catalogHeadline.containsMatchIn(text)) &&
+                catalogOfferRow.findAll(message.campaignText).take(PromotionRules.MATCH_LIMIT)
+                    .map { it.groupValues[1].trim() }.distinct().take(2).count() == 2 ->
                 ClassificationReason.COMMERCIAL_LISTING
             link && joinedSale.containsMatchIn(text) && joinedOrder.containsMatchIn(text) ->
                 ClassificationReason.DISCOUNT

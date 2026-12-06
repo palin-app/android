@@ -30,7 +30,8 @@ internal object StorefrontCampaigns {
     private val sales = Cue(phrase(
         """فروش (?:ویژه|قسطی|عمده|مستقیم)|(?:پیشنهاد|قیمت) مخصوص|پیشنهاد ویژه|خرید قسطی|""" +
             """فقط با $VALUE|بدون پیش ?پرداخت|خرید بدون واسطه|قیمت (?:همکاری|عمده|تولیدی)|""" +
-            """خرید (?:اعتباری|نقد و قسطی)|پیشفروش|فروش (?:فوق ?العاده|کارخانه)|تخلیه انبار""",
+            """خرید (?:اعتباری|نقد و قسطی)|پیشفروش|فروش (?:فوق ?العاده|کارخانه)|تخلیه انبار|""" +
+            """(?:طرح|فروش) تعویض (?:نو ?با ?کهنه|کهنه ?با ?نو)|(?:قیمت|نرخ) (?:پارسال|قدیم|زیر بازار)""",
     ), 3)
     private val limitedStock = Cue(phrase("""(?:محدود(?: بودن)? موجودی|موجودی محدود|تا اتمام موجودی)"""), 3)
     private val merchandise = Cue(phrase(
@@ -51,8 +52,16 @@ internal object StorefrontCampaigns {
         """(?:حداقل|کف)(?: (?:خرید|سفارش))? *[:=：]? *$VALUE|(?:روی|خرید|سفارش) *$VALUE""",
     ), 3)
     private val advertisedDiscount = Cue(phrase(
-        """$VALUE *(?:تخفیف|هدیه)|(?:تخفیف(?: ?من)?|هدیه) *(?:به ارزش )?$VALUE""",
+        """$VALUE *(?:تخفیف|هدیه)|(?:تخفیف(?: ?من)?|هدیه) *(?:به ارزش )?$VALUE|""" +
+            """(?:تا )?[0-9]{1,3} *درصد (?:ارزان ?تر|کمتر از قیمت)""",
     ), 4)
+    private val timedStock = Cue(phrase(
+        """(?:برای|فقط)(?: تا)? (?:امروز|امشب|این هفته|پایان هفته)|تا اتمام (?:کالا|موجودی)|""" +
+            """فرصت(?:ی)? (?:تکرار ?نشدنی|استثنایی)|موجودی (?:محدود|رو به اتمام)|اخرین فرصت خرید""",
+    ), 2)
+    private val catalogPrice = Cue(phrase(
+        """(?:قیمت(?: فروش)?|هر (?:عدد|کیلو|بسته)) *[:：]? *$VALUE|(?:فقط|تنها) *(?:با )?$PRICE""",
+    ), 2)
     private val pricePitch = Cue(phrase(
         """(?:فقط|تنها) *(?:با )?$PRICE|(?:به ?جای|به عوض) *$VALUE *[،,]? *(?:با )?قیمت *$VALUE|""" +
             """(?:با|به) (?:بهترین|کمترین|عالی ترین) قیمت""",
@@ -251,6 +260,7 @@ internal object StorefrontCampaigns {
             ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(discount, orderMinimum, annotatedCode, WEB) ||
             evidence.matches(advertisedDiscount, orderMinimum, annotatedCode, WEB) ||
+            message.hasUnsubscribe && evidence.matches(advertisedDiscount, annotatedCode, route = WEB) ||
             message.hasUnsubscribe && evidence.matches(advertisedDiscount, orderMinimum, retailCondition) ||
             evidence.matches(couponBenefit, couponRedemption, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)
@@ -298,7 +308,11 @@ internal object StorefrontCampaigns {
             evidence.matches(financedBasket, creditOrShipping, route = WEB) ||
             evidence.matches(sales, merchandise, eventDeadline, CONTACT) ||
             evidence.matches(sales, eventDeadline, RetailVocabulary.goods, CONTACT) ||
-            evidence.matches(sales, shopVisit, RetailVocabulary.goods, CONTACT) ->
+            evidence.matches(sales, shopVisit, RetailVocabulary.goods, CONTACT) ||
+            message.hasUnsubscribe && (
+                evidence.matches(sales, catalogPrice, RetailVocabulary.goods, CONTACT) ||
+                    evidence.matches(catalog, timedStock, catalogPrice, CONTACT)
+                ) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
         message.hasUnsubscribe && evidence.matches(discount, redemptionCode) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.VOUCHER_CODE)

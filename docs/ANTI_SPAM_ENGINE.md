@@ -331,3 +331,7 @@ The rules recognize app redesign campaigns, linked customer surveys, purchase di
 ## Built-in rule version 47
 
 A numbered subscriber notice with a nearby monetary amount and completed posting to the subscriber's credit account receives financial protection. The amount may be recorded alongside the posting or in a separate field. The same evidence supports restoration of automatic archive entries, including notices that also describe a purchase or activation option.
+
+## Built-in rule version 48
+
+Retail rules recognize linked discounts with redemption codes, trade-in offers, and priced catalogs with separate sales or stock terms. Service and training rules cover more clinic procedures, food orders, and vocational courses when the message includes independent offer and contact or enrollment cues. Confirmed notices and explicit feedback retain their priority.
