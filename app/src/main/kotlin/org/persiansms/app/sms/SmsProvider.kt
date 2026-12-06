@@ -301,14 +301,17 @@ internal class SmsProvider(context: Context) {
         throughId: Long = Long.MAX_VALUE,
         includeOutgoing: Boolean = false,
         includeDate: Boolean = false,
+        includeUnassigned: Boolean = false,
     ): List<UnreadSms> {
         if (threads?.isEmpty() == true) return emptyList()
         val sim = if (subscriptionId == null) "" else " AND ${Columns.SUBSCRIPTION_ID}=?"
         val inbox = if (includeOutgoing) "" else " AND ${Columns.TYPE}=${Columns.MESSAGE_TYPE_INBOX}"
-        val scope = if (threads == null) "${Columns.THREAD_ID}>0"
-        else inClause(Columns.THREAD_ID, threads.size)
-        val where = "${Columns.READ}=0 AND ${BaseColumns._ID}>? AND ${BaseColumns._ID}<=? AND " +
-            "$scope$inbox$sim"
+        val scope = when {
+            threads != null -> " AND ${inClause(Columns.THREAD_ID, threads.size)}"
+            includeUnassigned -> ""
+            else -> " AND ${Columns.THREAD_ID}>0"
+        }
+        val where = "${Columns.READ}=0 AND ${BaseColumns._ID}>? AND ${BaseColumns._ID}<=?$scope$inbox$sim"
         val args = listOf(afterId.toString(), throughId.toString()) +
             threads.orEmpty().map(Long::toString) + listOfNotNull(subscriptionId?.toString())
         return queryWindow(
@@ -487,10 +490,21 @@ internal class SmsProvider(context: Context) {
 
     fun markReadIdentities(rows: List<UnreadSms>): Int {
         if (rows.isEmpty()) return 0
+        val (where, args) = unreadIdentityQuery(rows)
+        val uri = if (rows.size == 1) ContentUris.withAppendedId(Sms.CONTENT_URI, rows[0].id) else Sms.CONTENT_URI
+        return updateReadStatus(uri, true, where, args.toTypedArray())
+    }
+
+    suspend fun hasUnreadIdentities(rows: List<UnreadSms>): Boolean {
+        if (rows.isEmpty()) return false
+        val (where, args) = unreadIdentityQuery(rows)
+        return queryWindow(arrayOf(BaseColumns._ID), where, args, "${BaseColumns._ID} ASC", 1) { it.getLong(0) }.isNotEmpty()
+    }
+
+    private fun unreadIdentityQuery(rows: List<UnreadSms>): Pair<String, List<String>> {
         val identity = rows.joinToString(" OR ") { "(${BaseColumns._ID}=? AND ${Columns.THREAD_ID}=? AND ${Columns.DATE}=?)" }
         val args = rows.flatMap { listOf(it.id.toString(), it.threadId.toString(), checkNotNull(it.date).toString()) }
-        val uri = if (rows.size == 1) ContentUris.withAppendedId(Sms.CONTENT_URI, rows[0].id) else Sms.CONTENT_URI
-        return updateReadStatus(uri, true, "${Columns.READ}=0 AND ($identity)", args.toTypedArray())
+        return "${Columns.READ}=0 AND ($identity)" to args
     }
 
     fun markRead(threadId: Long, ids: Collection<Long>): Int = markReadBatch(threadId, ids)

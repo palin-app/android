@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.icu.util.Calendar
 import android.icu.util.GregorianCalendar
+import android.util.LruCache
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,7 @@ import org.persiansms.app.diagnostics.performance.Perf
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
 internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInboxCounts? = null)
+internal data class MarkAllReadResult(val changed: Int, val unreadRemaining: Boolean)
 internal const val MAX_INBOX_UNREAD_BADGE = 999
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -313,31 +315,86 @@ internal class SmsServices private constructor(context: Context) {
 
     fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
         seekPages(historyChanges.filter { !it.isAppReadStatus }) {
+            val heads = LruCache<Long, SmsKey>(MAX_SMS_CHANGE_IDS)
+            val windows = Mutex()
             SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
-                    var cursor = boundary
-                    var include = inclusive
-                    val results = ArrayList<SmsMessageRow>(limit)
-                    while (results.size < limit) {
-                        val (rows, archived) = classificationLock.withTimedRoutingLock {
-                            val page = provider.messageWindow(
-                                cursor, newer, include, limit, incomingDates = day.start..<day.end,
-                            )
-                            page to dailyArchivedIds(page.map { ArchivedPosition(it.id, it.date) })
-                        }
-                        for (row in rows) {
-                            if ((row.id in archived) == spam) results.add(row)
-                            if (results.size == limit) break
-                        }
-                        if (rows.size < limit) break
-                        cursor = rows.last().key
-                        include = false
+                    windows.withLock {
+                        dailyConversationWindow(day, spam, heads, boundary, newer, inclusive, limit)
                     }
-                    SeekWindow(results)
                 }
             }
         }
     }
+
+    private suspend fun dailyConversationWindow(
+        day: InboxDay,
+        spam: Boolean,
+        heads: LruCache<Long, SmsKey>,
+        boundary: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+    ): SeekWindow<SmsMessageRow> {
+        var cursor = boundary
+        var include = inclusive
+        val results = ArrayList<SmsMessageRow>(limit)
+        while (results.size < limit) {
+            val (rows, scoped) = dailyMessageWindow(day, spam, cursor, newer, include, limit)
+            if (cursor == null && !newer) {
+                for (row in scoped) if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
+            } else {
+                val missing = scoped.mapTo(LinkedHashSet(), SmsMessageRow::threadId).filter { heads[it] == null }
+                resolveDailyHeads(day, spam, heads, missing)
+            }
+            for (row in scoped) {
+                if (heads[row.threadId] == row.key) results.add(row)
+                if (results.size == limit) break
+            }
+            if (rows.size < limit) break
+            cursor = rows.last().key
+            include = false
+        }
+        return SeekWindow(results)
+    }
+
+    private suspend fun resolveDailyHeads(day: InboxDay, spam: Boolean, heads: LruCache<Long, SmsKey>, missing: List<Long>) {
+        val pending = missing.toMutableSet()
+        var cursor: SmsKey? = null
+        while (pending.isNotEmpty()) {
+            val (rows, scoped) = dailyMessageWindow(day, spam, cursor, newer = false, inclusive = false, limit = 100, threads = pending)
+            for (row in scoped) if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
+            if (rows.size < 100) break
+            cursor = rows.last().key
+        }
+    }
+
+    private suspend fun dailyMessageWindow(
+        day: InboxDay,
+        spam: Boolean,
+        cursor: SmsKey?,
+        newer: Boolean,
+        inclusive: Boolean,
+        limit: Int,
+        threads: Collection<Long> = emptyList(),
+    ): Pair<List<SmsMessageRow>, List<SmsMessageRow>> = classificationLock.withTimedRoutingLock {
+        val rows = provider.messageWindow(
+            cursor, newer, inclusive, limit, threadIds = threads, incomingDates = day.start..<day.end,
+        )
+        val archived = dailyArchivedIds(rows.map { ArchivedPosition(it.id, it.date) })
+        rows to rows.filter { it.threadId > 0 && (it.id in archived) == spam }
+    }
+
+    suspend fun dailyConversationRepresentative(row: SmsMessageRow, spam: Boolean): SmsMessageRow? =
+        classificationLock.withTimedRoutingLock {
+            if (!access.snapshot().read) return@withTimedRoutingLock null
+            val latest = provider.messagesByIds(listOf(row.id))[row.id] ?: return@withTimedRoutingLock null
+            if (latest.threadId != row.threadId || latest.date != row.date || latest.delivery != SmsDelivery.Received) {
+                return@withTimedRoutingLock null
+            }
+            val archived = dailyArchivedIds(listOf(ArchivedPosition(latest.id, latest.date))).isNotEmpty()
+            latest.takeIf { archived == spam }
+        }
 
     fun threadContextChanges(threadId: Long) = messageChanges.onSubscription { emit(initialChange) }
         .filter { !it.isAppReadStatus && it.affectsThread(threadId) }
@@ -590,6 +647,33 @@ internal class SmsServices private constructor(context: Context) {
             }
             SmsReadResult(changed, read, unavailable)
         }
+
+    suspend fun markAllRead(): MarkAllReadResult = withContext(Dispatchers.IO) {
+        collectReadMutations { mutations ->
+            access.requireSmsWrite()
+            val through = provider.latestSmsId()
+            var after = 0L
+            var unreadRemaining = false
+            while (after < through) {
+                currentCoroutineContext().ensureActive()
+                val rows = classificationLock.withTimedRoutingLock {
+                    access.requireSmsWrite()
+                    val batch = provider.unreadWindow(
+                        null, null, after, 100, through, includeOutgoing = true, includeDate = true, includeUnassigned = true,
+                    )
+                    if (batch.isNotEmpty()) {
+                        val changed = provider.markReadIdentities(batch)
+                        mutations.add(changed, batch.map(UnreadSms::id), batch.map(UnreadSms::threadId))
+                        if (!unreadRemaining && changed < batch.size && provider.hasUnreadIdentities(batch)) unreadRemaining = true
+                    }
+                    batch
+                }
+                if (rows.size < 100) break
+                after = rows.last().id
+            }
+            MarkAllReadResult(mutations.count, unreadRemaining)
+        }
+    }
 
     suspend fun markInboxThreadsRead(threads: Set<Long>) = collectReadMutations { mutations ->
         markThreadsRead(threads, spam = false, mutations)

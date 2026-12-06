@@ -488,6 +488,13 @@
     <string name="sms_inbox_newest_first">Newest first</string>
     <string name="sms_inbox_oldest_first">Oldest first</string>
     <string name="sms_inbox_read_status">Read status</string>
+    <string name="sms_mark_all_read">Mark all messages as read</string>
+    <string name="sms_mark_all_read_scope">Includes Conversations and Spam</string>
+    <string name="sms_mark_all_read_running">Marking messages as read…</string>
+    <string name="sms_mark_all_read_done">Existing messages marked as read.</string>
+    <string name="sms_mark_all_read_empty">There were no unread messages.</string>
+    <string name="sms_mark_all_read_incomplete">Could not finish marking all messages as read.</string>
+    <string name="sms_today_unavailable">This conversation is no longer available from today’s messages.</string>
     <string name="sms_inbox_read_all">All conversations</string>
     <string name="sms_inbox_read_only">Read</string>
     <string name="sms_inbox_pinned_only">Pinned conversations only</string>

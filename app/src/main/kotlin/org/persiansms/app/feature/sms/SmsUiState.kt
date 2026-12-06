@@ -79,6 +79,7 @@ internal data class SmsUiState(
     val inboxSelection: Map<Long, InboxTarget> = emptyMap(),
     val inboxDelete: List<InboxTarget> = emptyList(),
     val inboxActionRunning: Boolean = false,
+    val markAllReadRunning: Boolean = false,
     val inboxBlocked: Pair<Long, Boolean>? = null,
     val threadQuery: String = "",
     val threadReplyAllowed: Boolean? = null,
@@ -113,7 +114,8 @@ internal data class SmsUiState(
     val sending: Boolean = false,
     val sendSimOptions: List<SmsSim> = emptyList(),
     val notice: Int? = null,
-    val openInbox: Long = 0,
+    val openHome: Long = 0,
+    val openHomeSpam: Boolean = false,
 ) {
     val inboxPagingReady: Boolean
         get() = inboxPreferences?.let { it.filters.sim == null || simsLoaded } == true
@@ -176,7 +178,13 @@ internal sealed interface SmsAction {
     data object DismissBackupPassword : SmsAction
     data object CancelBackup : SmsAction
     data class SetSpamSender(val address: String, val enabled: Boolean) : SmsAction
-    data class OpenThread(val row: SmsMessageRow, val fromSearch: Boolean = false, val spam: Boolean = false) : SmsAction
+    data class OpenThread(
+        val row: SmsMessageRow,
+        val fromSearch: Boolean = false,
+        val spam: Boolean = false,
+        val fromDaily: Boolean = false,
+    ) : SmsAction
+    data object MarkAllRead : SmsAction
     data object ShowThreadDetails : SmsAction
     data class DialThreadNumber(val number: String) : SmsAction
     data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction

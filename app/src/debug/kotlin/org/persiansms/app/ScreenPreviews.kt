@@ -21,7 +21,7 @@ import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.design.Space
-import org.persiansms.app.feature.sms.SmsInboxScreen
+import org.persiansms.app.feature.sms.rememberSmsInboxPresentation
 import org.persiansms.app.feature.sms.SmsTextCache
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.settings.SettingsScreen
@@ -55,7 +55,7 @@ private fun SpamDarkPreview() {
     PreviewPage(ThemeMode.Dark, scroll = false) {
         Column {
             PageToolbar(R.string.tab_spam, onBack = {})
-            SmsInboxScreen(
+            rememberSmsInboxPresentation(
                 state = SmsUiState(),
                 contacts = null,
                 textCache = remember { SmsTextCache() },
@@ -65,7 +65,7 @@ private fun SpamDarkPreview() {
                 defaultTextScale = it.messageTextScale,
                 onAction = {},
                 spam = true,
-            )
+            ).content()
         }
     }
 }

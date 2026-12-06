@@ -14,15 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,9 +25,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
-import androidx.paging.PagingData
-import androidx.paging.compose.collectAsLazyPagingItems
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import org.persiansms.app.R
 import org.persiansms.app.design.EmptyState
 import org.persiansms.app.design.InlineLoadingProgress
@@ -57,19 +50,21 @@ internal fun DailyInboxSection.count(counts: DailyInboxCounts?): Int? =
 internal fun DailyInboxSheet(
     section: DailyInboxSection,
     state: SmsUiState,
-    pages: Flow<PagingData<SmsMessageRow>>,
+    pages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
     contacts: SmsContacts?,
     onDismiss: () -> Unit,
+    onOpenConversation: (SmsMessageRow) -> Unit,
 ) {
-    val messages = pages.collectAsLazyPagingItems()
+    val messages = pages.collectSmsPages(section, state.readAccessGeneration)
     val page = messages.itemSnapshotList
-    val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::id) }
-    val timeLabel = rememberMessageTimeLabel()
-    val summary = state.dailyInbox
+    val date = rememberSmsDateContext()
+    val dayLabels = rememberSmsDayLabels(date)
+    val today = page.items.firstOrNull()?.let { dayLabels.day(it.date) == date.today } != false
+    val timeLabel = rememberMessageTimeLabel(date.zone)
+    val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::threadId) }
     val colors = MaterialTheme.colorScheme
     val spam = section == DailyInboxSection.Spam
     val refresh = messages.loadState.refresh
-    var expandedId by rememberSaveable(section, summary?.dayStart) { mutableStateOf<Long?>(null) }
     SlidingSheet(onDismiss, maxWidth = 520.dp, showDragHandle = true) { enabled, dismissThen ->
         SheetHeader(section.title, onClose = { dismissThen {} }, enabled = enabled)
         LazyColumn(
@@ -77,12 +72,12 @@ internal fun DailyInboxSheet(
             contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
-            if (page.isEmpty()) {
+            if (!today || page.isEmpty()) {
                 item("status", "status") {
-                    when (refresh) {
-                        is LoadState.Loading -> LoadingListPlaceholder(inSelectionPanel = true)
-                        is LoadState.Error -> ErrorRow(messages::retry)
-                        is LoadState.NotLoading -> EmptyState(
+                    when {
+                        refresh is LoadState.Error -> ErrorRow(messages::retry)
+                        !today || refresh is LoadState.Loading -> LoadingListPlaceholder(inSelectionPanel = true)
+                        else -> EmptyState(
                             section.icon,
                             stringResource(if (spam) R.string.sms_today_empty_spam else R.string.sms_today_empty_inbox),
                         )
@@ -92,20 +87,22 @@ internal fun DailyInboxSheet(
                 pagingBoundary(messages, newer = true)
                 items(
                     page.size,
-                    key = { index -> if (index in duplicates) "daily-duplicate-$index" else page[index]?.id ?: "daily-placeholder-$index" },
-                    contentType = { "message" },
+                    key = { index ->
+                        if (index in duplicates) "daily-duplicate-$index"
+                        else page[index]?.threadId ?: "daily-placeholder-$index"
+                    },
+                    contentType = { "conversation" },
                 ) { index ->
                     val message = (if (messages.itemSnapshotList === page) messages[index] else page[index]) ?: return@items
                     if (index in duplicates) return@items
                     val contact = contactFor(message.address, contacts, state.access.contacts, state.contactRevision, 36.dp)
-                    val expanded = expandedId == message.id
                     val shape = MaterialTheme.shapes.large
                     Surface(
                         modifier = Modifier.fillMaxWidth().clip(shape).clickable(
                             enabled = enabled,
                             role = Role.Button,
-                            onClickLabel = stringResource(if (expanded) R.string.sms_collapse_message else R.string.sms_expand_message),
-                        ) { expandedId = if (expanded) null else message.id },
+                            onClickLabel = stringResource(R.string.sms_spam_open_conversation),
+                        ) { dismissThen { onOpenConversation(message) } },
                         shape = shape,
                         color = colors.surfaceContainer,
                     ) {
@@ -124,16 +121,16 @@ internal fun DailyInboxSheet(
                                         style = MaterialTheme.typography.labelMedium)
                                 }
                                 Icon(
-                                    painterResource(R.drawable.ic_chevron_down), contentDescription = null,
-                                    modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
+                                    painterResource(R.drawable.ic_arrow_forward), contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                     tint = colors.onSurfaceVariant,
                                 )
                             }
                             Text(
                                 message.body,
                                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                                color = if (expanded) colors.onSurface else colors.onSurfaceVariant,
-                                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

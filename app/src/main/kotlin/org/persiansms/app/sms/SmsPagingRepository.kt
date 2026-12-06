@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -84,6 +85,7 @@ internal class SmsPagingRepository(
         spam: Boolean,
         folderThreads: Set<Long>? = null,
         excludedFolderThreads: Set<Long> = emptySet(),
+        active: Flow<Boolean> = flowOf(true),
     ) =
         seekPages(
             historyChanges.filter { change ->
@@ -91,7 +93,7 @@ internal class SmsPagingRepository(
                     folderThreads?.contains(thread) != false && thread !in excludedFolderThreads &&
                         (!filters.pinnedOnly || thread in pinned)
                 } != false
-            },
+            }.deferInactiveChanges(active),
             config = if (query.isBlank()) smsPagingConfig else SEARCH_PAGING,
         ) {
             val search = MessageSearch(query, showContacts, checkContactNames = true)
@@ -144,8 +146,10 @@ internal class SmsPagingRepository(
             }
         }
 
-    fun spamMessages(query: String, showContacts: Boolean, filters: InboxFilters, pinned: Set<Long>) =
-        seekPages(historyChanges.filter { !filters.pinnedOnly || it.threadIds?.any(pinned::contains) != false }) {
+    fun spamMessages(query: String, showContacts: Boolean, filters: InboxFilters, pinned: Set<Long>, active: Flow<Boolean>) =
+        seekPages(
+            historyChanges.filter { !filters.pinnedOnly || it.threadIds?.any(pinned::contains) != false }.deferInactiveChanges(active),
+        ) {
             val search = MessageSearch(query, showContacts, checkContactNames = true)
             SeekPagingSource(keyOf = { entry: SmsConversation -> entry.latest.key }) { boundary, towardStart, inclusive, limit ->
                 withContext(Dispatchers.IO) {
@@ -555,18 +559,18 @@ internal class SmsPagingRepository(
     }
 }
 
-private sealed interface ThreadPagingUpdate {
-    data class Activity(val active: Boolean) : ThreadPagingUpdate
-    data class Change(val change: SmsChange) : ThreadPagingUpdate
+private sealed interface PagingActivityChange {
+    data class Activity(val active: Boolean) : PagingActivityChange
+    data class Change(val change: SmsChange) : PagingActivityChange
 }
 
 private fun Flow<SmsChange>.deferInactiveChanges(active: Flow<Boolean>): Flow<SmsChange> = flow {
     var visible = false
     var pending: SmsChange? = null
-    merge(active.map { ThreadPagingUpdate.Activity(it) }, this@deferInactiveChanges.map { ThreadPagingUpdate.Change(it) }).collect { update ->
+    merge(active.map { PagingActivityChange.Activity(it) }, this@deferInactiveChanges.map { PagingActivityChange.Change(it) }).collect { update ->
         when (update) {
-            is ThreadPagingUpdate.Activity -> visible = update.active
-            is ThreadPagingUpdate.Change -> pending = pending?.merge(update.change) ?: update.change
+            is PagingActivityChange.Activity -> visible = update.active
+            is PagingActivityChange.Change -> pending = pending?.merge(update.change) ?: update.change
         }
         if (visible) {
             pending?.let { emit(it) }

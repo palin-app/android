@@ -487,6 +487,13 @@
     <string name="sms_inbox_newest_first">اول جدیدترین</string>
     <string name="sms_inbox_oldest_first">اول قدیمی‌ترین</string>
     <string name="sms_inbox_read_status">وضعیت خواندن</string>
+    <string name="sms_mark_all_read">خواندن همه پیام‌ها</string>
+    <string name="sms_mark_all_read_scope">شامل گفت‌وگوها و بایگانی هرزنامه</string>
+    <string name="sms_mark_all_read_running">در حال خواندن پیام‌ها…</string>
+    <string name="sms_mark_all_read_done">پیام‌های موجود خوانده شدند.</string>
+    <string name="sms_mark_all_read_empty">پیام خوانده‌نشده‌ای نبود.</string>
+    <string name="sms_mark_all_read_incomplete">خواندن همه پیام‌ها کامل نشد.</string>
+    <string name="sms_today_unavailable">این گفت‌وگو دیگر از فهرست پیام‌های امروز در دسترس نیست.</string>
     <string name="sms_inbox_read_all">همه گفت‌وگوها</string>
     <string name="sms_inbox_read_only">خوانده‌شده</string>
     <string name="sms_inbox_pinned_only">فقط گفت‌وگوهای سنجاق‌شده</string>
