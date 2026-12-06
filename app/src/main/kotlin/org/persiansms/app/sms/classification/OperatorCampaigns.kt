@@ -174,8 +174,13 @@ internal object OperatorCampaigns {
     private val premiumNumber = Cue(phrase("""(?:خط|شماره) (?:طلایی|رند|منتخب)|سیمکارت رند"""), 4)
     private val numberListing = Cue(phrase(
         """(?:شمار(?:ه)?تون|شمارتان|شماره شما|شماره انتخابی|شماره پیشنهادی) *[:：] *0[0-9]{9,10}|""" +
-            """فروش(?= (?:خط|شماره|سیمکارت))""",
+            """فروش(?= (?:قسطی |اعتباری |ویژه )?(?:خط|شماره|سیمکارت))""",
     ), 3)
+    private val phoneTopUp = Cue(phrase("""سیم ?کارت(?:ت|تان|تون)? (?:را|رو) شارژ کنید|سامانه (?:جامع )?شارژ و پرداخت"""), 3)
+    private val callForTopUp = Cue(phrase("""(?:با |از طریق )?(?:یک )?تماس رایگان|با یک تماس تلفنی"""), 2)
+    private val shortPhoneRoute = Cue(phrase("""(?:تماس با|به شماره|سرشماره) *[0-9]{3,8}"""), 2)
+    private val networkCoverage = Cue(phrase("""پوشش (?:اینترنت|شبکه)|دنیای اینترنت (?:پرسرعت )?نسل پنجم"""), 3)
+    private val deviceUpgrade = Cue(phrase("""(?:خرید|تهیه) (?:یک )?گوشی (?:موبایل )?(?:5 *g|نسل پنجم)|گوشی 5 *g بخرید"""), 4)
     private val salesStatusPrefix = Regex(
         """(?:^|[ ،,])(?:تخفیف|پیشنهاد(?: ویژه)?|فروش ویژه|جشنواره|کمپین) (?:خرید |فعالسازی )?$""",
     )
@@ -208,7 +213,9 @@ internal object OperatorCampaigns {
             evidence.matches(incrementalMinutes, extraMinutes, route = PURCHASE) ||
             evidence.matches(hourlyCalls, packageSavings, route = PURCHASE) ||
             evidence.matches(sizedBundle, newActivation, planCatalog, PURCHASE) ||
-            evidence.matches(businessMobile, corporateBenefit, businessRequest, WEB)
+            evidence.matches(businessMobile, corporateBenefit, businessRequest, WEB) ||
+            evidence.matches(phoneTopUp, callForTopUp, shortPhoneRoute) ||
+            evidence.matches(networkCoverage, deviceUpgrade)
         ) return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
         if (message.hasUnsubscribe && evidence.matches(premiumNumber, numberListing, route = WEB)) {
             return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.LINKED_OFFER)

@@ -178,6 +178,52 @@ internal object ServiceMarketing {
         """(?:لینک )?اشنایی با (?:خدمت|امکانات)|با کمترین هزینه ارسال کنید|""" +
             """واسطه (?:را|رو) حذف کرد|تعرفه(?:ش)? (?:همون|همان) نرخ""",
     ), 3)
+    private val fitnessProgram = Cue(phrase(
+        """فستینگ|روزه ?داری متناوب|رژیم(?: غذایی)?|برنامه (?:ورزشی|غذایی)|کاهش وزن|""" +
+            """(?:دوره|برنامه|رژیم) [0-9]{1,3} *روزه|وزن کم کرد""",
+    ), 3)
+    private val weightBenefit = Cue(phrase(
+        """(?:تا )?[0-9]{1,3} *کیلو(?:گرم)? (?:کاهش(?: وزن)?|کم کنید)|شروع سریع|""" +
+            """(?:بدون |نه با )گرسنگی|گروه ورزشی|برنامه (?:غذایی|ورزشی)""",
+    ), 2)
+    private val publicWallet = Cue(phrase("""کیف ?پول(?: دیجیتال| الکترونیکی)?"""), 3)
+    private val walletGuide = Cue(phrase("""راهنمای (?:استفاده|دسترسی)|مشاهده و مدیریت کنید|امکانات جدید"""), 2)
+    private val walletAccess = Cue(phrase(
+        """موجودی(?= کیف ?پول)|(?:در|از) (?:اپلیکیشن|برنامه|سامانه)|(?:مشاهده|مدیریت) کنید""",
+    ), 2)
+    private val siteAccess = Cue(phrase("""برای دسترسی به (?:سایت|وبسایت|وب ?سایت|سامانه)|نشانی (?:عمومی|رسمی) سایت"""), 3)
+    private val accessRoute = Cue(phrase("""از (?:لینک|نشانی) زیر استفاده کنید|از طریق لینک زیر وارد شوید"""), 2)
+    private val supportChannel = Cue(phrase("""(?:تلفن |شماره |راه ارتباط با )?پشتیبانی(?= *[:：])"""), 2)
+    private val reviewScope = Cue(phrase(
+        """(?:در مورد|درباره|در خصوص) (?:سفارش|خرید|اقامتگاه|سفر|خدمت|تجربه)|تجربه (?:خرید|سفارش|اقامت)""",
+    ), 4)
+    private val reviewRequest = Cue(phrase("""(?:ثبت|درج|ارسال) (?:نظر|امتیاز|دیدگاه)|امتیاز ?دهی"""), 3)
+    private val marketingAdvice = Cue(phrase("""برای فروش بیشتر|چطور بیشتر بفروشم|بازاریابی پیامکی|ارسال انبوه پیامک"""), 4)
+    private val tutorialAction = Cue(phrase(
+        """با (?:ویدیو|فیلم) زیر|یاد بگیر(?:ید|ین)?|(?:ویدیو|راهنمای) (?:اموزشی|کامل)|برای یادگیری""",
+    ), 3)
+    private val businessLine = Cue(phrase("""خط (?:پیامکی|خدماتی)|شماره ارسال انبوه|پنل پیامک"""), 3)
+    private val publicFeature = Cue(phrase("""عمومی|هدیه ویژه|(?:فعال|ارایه) کردیم"""), 2)
+    private val publicLineBenefit = Cue(phrase("""بدون محدودیت لینک|به دست همه|(?:نگرانی از|عبور از) لیست سیاه"""), 2)
+    private val vehicleWork = Cue(phrase(
+        """(?:شستشوی|تعویض) رادیاتور|تزریق گاز کولر|سازگاری با سوخت|تعمیرگاه مجهز|سرویس دوره ای خودرو""",
+    ), 4)
+    private val vehicleIntake = Cue(phrase(
+        """در شعبه جدید|چکاپ رایگان|سرویس رایگان|با تیم حرفه ?ای|بازدید رایگان""",
+    ), 3)
+    private val propertyMarket = Cue(phrase(
+        """(?:مشاور(?:ین)? )?املاک [\p{L}]{2,22}|(?:فروش|اجاره|رهن) (?:ملک|خانه|اپارتمان|زمین)|خانه ?دار شوید""",
+    ), 4)
+    private val propertyPitch = Cue(phrase(
+        """با هر بودجه|با بودجه (?:کم|دلخواه)|شرایط (?:ویژه|قسطی)|پیش ?پرداخت کم|بازدید رایگان|(?:چند|[0-9]{1,2}) ماهه""",
+    ), 3)
+    private val quickVehicleSale = Cue(phrase(
+        """فروش (?:فوری|یک ?روزه|سریع) (?:خودرو|ماشین)|فروش (?:خودرو|ماشین) در (?:چند|[0-9]{1,2}) ساعت|""" +
+            """یک ?روزه بفروشید(?:ش)?|(?:خودرو|ماشین)(?:ت|تان|تون)? (?:رو|را) [^.!؟؛;\n]{0,42} به فروش (?:برسانید|برسون(?:ید)?)""",
+    ), 4)
+    private val sellerLead = Cue(phrase(
+        """ثبت درخواست فروش(?: فوری)?|درخواست (?:کارشناسی|ارزیابی) رایگان|ارسال درخواست فروش""",
+    ), 3)
     private val rhetoricalLocation = phrase("""معلومه(?: [\p{L}]{1,16}){0,2} کجایی""")
     private val rhetoricalHealth = phrase("""اخرین بار کی (?:به )?سلامت(?:یت|یتان|ت)? رسیدی""")
 
@@ -193,17 +239,27 @@ internal object ServiceMarketing {
         evidence.matches(healthAccess, healthInvitation, route = WEB) ||
             evidence.matches(localService, servicePitch, route = CONTACT) ||
             message.hasUnsubscribe && (
-                evidence.matches(advisoryOffer, advisoryPitch, replyOffer) ||
+                evidence.matches(propertyMarket, propertyPitch, route = CONTACT) ||
+                    evidence.matches(quickVehicleSale, sellerLead, route = WEB) ||
+                    evidence.matches(fitnessProgram, weightBenefit, replyOffer) ||
+                    evidence.matches(vehicleWork, vehicleIntake, route = CONTACT) ||
+                    evidence.matches(advisoryOffer, advisoryPitch, replyOffer) ||
                     evidence.matches(productTopic, productRelease, route = CONTACT)
                 ) ->
             ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(reviewScope, reviewRequest, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.BRAND_OUTREACH)
         evidence.matches(localHiring, jobTerms, route = CONTACT) ||
             message.hasUnsubscribe && evidence.matches(trainingTopic, trainingPitch, route = CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.REGISTRATION_OFFER, ClassificationReason.COMMERCIAL_TERMS)
-        message.hasUnsubscribe && (
-            evidence.matches(broadcastDomain, domainDetails, route = WEB) ||
-                evidence.matches(vendorService, vendorPitch, route = WEB)
-            ) ->
+        evidence.matches(siteAccess, accessRoute, supportChannel, WEB) ||
+            message.hasUnsubscribe && (
+                evidence.matches(publicWallet, walletGuide, walletAccess, WEB) ||
+                    evidence.matches(marketingAdvice, tutorialAction, route = WEB) ||
+                    evidence.matches(businessLine, publicFeature, publicLineBenefit, CONTACT) ||
+                    evidence.matches(broadcastDomain, domainDetails, route = WEB) ||
+                    evidence.matches(vendorService, vendorPitch, route = WEB)
+                ) ->
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)
         evidence.matches(business, outreach, details, WEB) ->
             ContextualPromotions.Match(ClassificationReason.BRAND_OUTREACH, ClassificationReason.LINKED_OFFER)

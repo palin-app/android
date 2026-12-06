@@ -92,12 +92,17 @@ internal object InstitutionalCampaigns {
     ), 2)
     private val judiciarySubject = Cue(phrase(
         """ارجاع(?: ضابطه ?مند)? پرونده|پرونده(?: های)? کارشناسی|ارجاع پرونده به کارشناس(?:ان)?|""" +
-            """(?:تودیع|تامین)(?: و تامین)?(?: هوشمند| برخط)? وثیقه|وثایق و کفالت|فرایند(?:های)? قضایی""",
+            """(?:تودیع|تامین)(?: و تامین)?(?: هوشمند| برخط)? وثیقه|وثایق و کفالت|فرایند(?:های)? قضایی|""" +
+            """نظام قضایی|خدمت(?: های)? قضایی|ثبت رسمی (?:معاملات|املاک)|معاملات (?:اموال )?غیر ?منقول""",
     ), 3)
-    private val digitalProcess = Cue(phrase("""هوشمند ?سازی|هوشمند|تامین برخط|به صورت برخط|وضعیت برخط"""), 2)
+    private val publicImplementation = Cue(phrase(
+        """هوشمند ?سازی|هوشمند|تامین برخط|به صورت برخط|وضعیت برخط|هوش مصنوعی|""" +
+            """اجرای (?:این |طرح )?قانون|اجرای طرح ملی|با (?:استفاده|بهره ?گیری) از ظرفیت""",
+    ), 2)
     private val publicBenefit = Cue(phrase(
-        """ارتقای شفافیت|تقویت اعتماد عمومی|کاهش مراجعات|تسهیل (?:فرایند(?:های)? قضایی|دادرسی)|""" +
-            """تسریع در فرایند ازادی|حذف مداخلات سلیقه ?ای|معیارهای عادلانه""",
+        """ارتقای شفافیت|تقویت اعتماد عمومی|کاهش (?:نیاز به )?مراجعات|تسهیل (?:فرایند(?:های)? قضایی|دادرسی|دسترسی)|""" +
+            """تسریع در فرایند ازادی|حذف مداخلات سلیقه ?ای|معیارهای عادلانه|شفافیت مالکیت|صیانت از حقوق|""" +
+            """افزایش امنیت معاملات|دسترسی (?:اسان|سریع) ?تر مردم|کاهش زمینه(?: های)? (?:جعل|کلاهبرداری)""",
     ), 2)
     private val publicPortal = Cue(phrase(
         """سامانه (?:رسمی|ملی) (?:کالا ?برگ|یارانه|خدمت(?: دولتی)?|پیگیری درخواست)|درگاه یکپارچه خدمت""",
@@ -126,15 +131,47 @@ internal object InstitutionalCampaigns {
     private val religiousText = Cue(phrase("""ایه(?: های)? (?:قران|وحی)|ایات (?:قران|وحی)|قران کریم|تلاوت قران"""), 3)
     private val publicDraw = Cue(phrase("""پویش ملی|پویش سراسری|مسابقه مردمی"""), 2)
     private val offeredPrize = Cue(phrase("""جایزه(?: های)? نفیس|کمک هزینه (?:حج|عمره|زیارت)|قرعهکشی جوایز"""), 2)
+    private val commemoration = Cue(phrase(
+        """تدفین|تشییع(?: پیکر)?|مراسم (?:گرامیداشت|بزرگداشت|سالگرد)|چهلمین روز|یادبود شهدا""",
+    ), 3)
+    private val publicSponsor = Cue(phrase(
+        """رهبر(?: ?معظم)? انقلاب|از طرف (?:ستاد|بنیاد|سازمان)|از سوی (?:ستاد|بنیاد|سازمان)|""" +
+            """شهید(?:ان)? (?:ایران|گمنام|وطن)|فراخوان عمومی|حضور مردم""",
+    ), 2)
+    private val devotionalPractice = Cue(phrase(
+        """نماز شب اول قبر|نماز وحشت|صدق(?:ه|ات) و نماز|اعمال (?:شب|روز|مستحبی)|اداب (?:تدفین|زیارت)""",
+    ), 2)
+    private val devotionalGuide = Cue(phrase(
+        """برای کسب اطلاعات|نحوه انجام اعمال|از طریق نشانی زیر اقدام|جزئیات (?:برنامه|مراسم)""",
+    ), 2)
+    private val publicDonation = Cue(phrase(
+        """واریز نذورات|جمع ?اوری نذورات|پویش قربانی|هر قربانی|اهدای کمک مردمی|نذر مردم|نذورات مردمی""",
+    ), 4)
+    private val donationAction = Cue(phrase(
+        """با امکان پرداخت|پرداخت هر (?:مبلغ|مقدار)|در لینک زیر|برای (?:مشارکت|اهدای نذورات)|""" +
+            """واریز نذورات(?= +در)|تعداد (?:را|رو) .{0,30}ارسال کنید""",
+    ), 3)
+    private val audienceSubmission = Cue(phrase(
+        """(?:خاطرات|سوژه(?: های)?|داستان|تجربه) [^.!؟؛;\n]{0,62} (?:بفرستید|ارسال کنید)|""" +
+            """برای ما (?:بفرستید|ارسال کنید)|ارسال (?:داستان|خاطرات|سوژه)""",
+    ), 3)
+    private val televisedProgram = Cue(phrase(
+        """شبکه (?:یک|دو|سه|چهار|پنج|مستند|سیما)|سریال|برنامه تلویزیونی|صدا و سیما""",
+    ), 2)
+    private val replayProgram = Cue(phrase("""تماشا(?:ی)?|مشاهده قسمت|برنامه پخش|ساعت *[0-9]{1,2}:[0-9]{2}"""), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(advisoryInstruction, advisoryOffice, advisorySubject) ||
-            evidence.matches(judiciarySubject, digitalProcess, publicBenefit) ||
+            evidence.matches(publicImplementation, judiciarySubject, publicBenefit) ||
             evidence.matches(publicPortal, publicMenu, portalInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.BRAND_OUTREACH)
         !personalRecipient.containsMatchIn(evidence.text) && evidence.matches(devotionalSubject, devotionalProgram, devotionalVenue) ||
             evidence.matches(devotionalSubject, devotionalAccess, route = WEB) ||
-            evidence.matches(religiousText, publicDraw, offeredPrize, WEB) ->
+            evidence.matches(religiousText, publicDraw, offeredPrize, WEB) ||
+            evidence.matches(commemoration, publicSponsor, devotionalVenue) ||
+            evidence.matches(devotionalPractice, commemoration, devotionalGuide, WEB) ||
+            evidence.matches(publicDonation, donationAction, route = WEB) ||
+            evidence.matches(audienceSubmission, televisedProgram, replayProgram, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TOPIC_BROADCAST, ClassificationReason.EVENT_INVITATION)
         evidence.matches(occasion, greeting, organization) ||
             (!personalRecipient.containsMatchIn(evidence.text) &&

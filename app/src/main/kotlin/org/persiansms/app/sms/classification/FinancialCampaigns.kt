@@ -258,6 +258,40 @@ internal object FinancialCampaigns {
     private val redemptionWindow = Cue(phrase(
         """(?:فقط|تنها) (?:تا )?[0-9]{1,2} *(?:روز|ساعت)|مهلت استفاده *[:：]? *[0-9]{1,2} *(?:روز|ساعت)""",
     ), 2)
+    private val merchantExpiry = Cue(phrase(
+        """[0-9]{1,3} *روز (?:تا|به) (?:اتمام|انقضا(?:ی)?|پایان) اعتبار|اعتبار (?:خرید|هدیه) [^.!؟؛;\n]{0,40} منقضی""",
+    ), 4)
+    private val expiryRedemption = Cue(phrase(
+        """سفارش انلاین|تلفن سفارش|برای سفارش|خرید کنید|کد تخفیف|(?:ثبت|تکمیل) خرید(?: بعدی)?""",
+    ), 3)
+    private val metalRebate = Cue(phrase(
+        """(?:هزینه(?: ?اش|ش)?|مبلغ (?:خرید|پرداخت)|[0-9]{1,3} درصد) [^.!؟؛;\n]{0,38} (?:طلا|نقره) بگیرید|""" +
+            """کشبک (?:به صورت |در قالب )?(?:طلا|نقره)""",
+    ), 4)
+    private val purchaseForRebate = Cue(phrase("""بخرید|با هر خرید|با خرید(?: انلاین)?|(?:پرداخت|سفارش) کنید"""), 3)
+    private val automaticPayment = Cue(phrase("""فعالسازی پرداخت خودکار|با پرداخت خودکار|پرداخت خودکار(?: را| رو)? فعال کنید"""), 3)
+    private val paymentAdvantage = Cue(phrase(
+        """نگران پرداخت|همیشه به ?موقع|از کیف ?پول|هرگز فراموش نمی ?کنید|(?:فرصت|مهلت) بخشودگی جرایم دیرکرد""",
+    ), 2)
+    private val metalInstallments = Cue(phrase(
+        """(?:خرید|تهیه) (?:قسطی|اعتباری|(?:[0-9]{1,2}|دو|سه|چهار|پنج|شش) *قسطه) $ASSET|""" +
+            """(?:طلا|نقره) (?:با|در) [0-9]{1,2} *قسط""",
+    ), 4)
+    private val purchaseAvailability = Cue(phrase(
+        """امکان(?= خرید)|از این پس|فعالسازی (?:خرید|پرداخت)|به صورت انلاین|(?:فعال|ارایه|راه اندازی) شد|""" +
+            """ثبت درخواست|برای خرید""",
+    ), 3)
+    private val pledgedLoan = Cue(phrase(
+        """به دارندگان (?:طلا|نقره|دارایی)|با ضمانت (?:طلا|نقره)|به پشتوانه (?:طلا|نقره|دارایی)|با وثیقه (?:طلا|سکه)""",
+    ), 4)
+    private val quickLoanPitch = Cue(phrase("""پرداخت (?:فوری|انی) (?:وام|تسهیلات)|وام (?:فوری|انی)|دریافت وام انلاین"""), 3)
+    private val lendingLaunch = Cue(phrase(
+        """وام ?دهی[^.!؟؛;\n]{0,40} (?:اغاز|شروع) شد|(?:امکان|شروع|اغاز) (?:ثبت درخواست|دریافت) وام""",
+    ), 3)
+    private val statedLoan = Cue(phrase("""وام $CASH|$CASH وام|تا $CASH اعتبار"""), 2)
+    private val lendingOnline = Cue(phrase(
+        """با چک یا سفته|کاملا انلاین|اعتبارسنجی (?:برای|جهت) تعیین (?:نوع )?ضمانت|بدون نیاز به مراجعه""",
+    ), 2)
 
     fun hasExpiringPurchaseCredit(message: ClassificationText, evidence: CampaignEvidence): Boolean =
         message.hasLink && message.hasUnsubscribe && !message.hasBankingReference &&
@@ -266,8 +300,15 @@ internal object FinancialCampaigns {
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(retailCard, cardCashback, cardRequest, WEB) ||
             evidence.matches(walletCashback, cardRequest, route = WEB) && message.hasUnsubscribe ||
-            evidence.matches(paymentCategory, financedPayment, paymentReward, WEB) ->
+            evidence.matches(paymentCategory, financedPayment, paymentReward, WEB) ||
+            evidence.matches(metalRebate, purchaseForRebate, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
+        evidence.matches(paymentCategory, automaticPayment, paymentAdvantage, WEB) ||
+            evidence.matches(paymentCategory, financedPayment, paymentAdvantage, WEB) ||
+            evidence.matches(metalInstallments, purchaseAvailability, route = WEB) ||
+            evidence.matches(lendingLaunch, statedLoan, lendingOnline, WEB) ||
+            message.hasUnsubscribe && evidence.matches(pledgedLoan, quickLoanPitch, route = CONTACT) ->
+            ContextualPromotions.Match(ClassificationReason.FINANCING_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(shopperCredit, creditActivation, route = WEB) ||
             evidence.matches(loanProgressPitch, loanProgressAction, route = WEB) ||
             evidence.matches(retailInsurance, insuranceAction, insurancePitch, WEB) ||
@@ -282,7 +323,8 @@ internal object FinancialCampaigns {
             evidence.matches(offeredCredit, creditAction) ||
             evidence.matches(offeredCredit, financedPurchase, qualifying) ->
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE, explicit = true)
-        message.hasExpiringPurchaseCredit || evidence.matches(merchantCredit, deadline) ->
+        message.hasExpiringPurchaseCredit || evidence.matches(merchantCredit, deadline) ||
+            message.hasUnsubscribe && evidence.matches(merchantExpiry, expiryRedemption, route = CONTACT) ->
             ContextualPromotions.Match(ClassificationReason.PURCHASE_INCENTIVE, ClassificationReason.LIMITED_TIME)
         message.hasBalanceGrowthOffer ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)

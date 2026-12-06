@@ -10,7 +10,7 @@ import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 internal object StorefrontCampaigns {
     private const val LINK = ClassificationText.LINK
     private val catalog = Cue(phrase(
-        """(?:کالکشن|کلکسیون|ویترین|مجموعه) (?:جدید|تازه|منتخب|تابستانی|زمستانی)|""" +
+        """(?:کالکشن|کلکسیون|ویترین|مجموعه) (?:جدید|تازه|منتخب|تابستانی|زمستانی)|نیو ?کالکشن|""" +
             """جدیدترین (?:مدل|کالا|محصول)|(?:محصول|کالا) (?:جدید|تازه|منتخب)|""" +
             """پرفروش ?ترین (?:کالا|محصول|مدل)|تازه به فروشگاه رسید|عرضه مستقیم|ویترین (?:خرید|فروشگاه)|new collection""",
     ), 4)
@@ -118,7 +118,7 @@ internal object StorefrontCampaigns {
     ), 2)
     private val openingOffer = Cue(phrase(
         """(?:فروش|حراج|قیمت) ویژه|تخفیف افتتاح(?:یه)?|تخفیف (?:ویژه|تا)|[0-9]{1,3} *درصد تخفیف|""" +
-            """حراج (?:اخر هفته|پایان هفته)|جشنواره (?:خرید|فروش)|با هر خرید هدیه""",
+            """حراج (?:اخر هفته|پایان هفته)|جشنواره (?:خرید|فروش)|با هر خرید هدیه|[0-9]{1,5} *جایزه|پذیرایی و جایزه""",
     ), 3)
     private val returnCue = Cue(phrase(
         """دلمون (?:برات|واست|برای شما) تنگ شده|دلمان برای شما تنگ شده|به خرید برگردید|""" +
@@ -142,6 +142,15 @@ internal object StorefrontCampaigns {
     private val mallOutlet = Cue(Regex(
         """(?m)^ *(?:(?:مرکز خرید|مجتمع تجاری|پاساژ) [\p{L}][\p{L} ]{1,32}|[\p{L}]{2,20} ?مال) *$""",
     ), 2)
+    private val retailOccasion = Cue(phrase(
+        """جشن(?: بزرگ)? افتتاح|افتتاح فروشگاه|جشن(?: بزرگ)? سال ?گرد|سال ?گرد(?: تاسیس)?|[0-9]{1,3} *سالگی""",
+    ), 4)
+    private val urgentSale = Cue(phrase("""وقت خریده|وقت خرید(?:ه| است)?|فرصت کم(?:ه| است)?|فرصت حراج|خرید کنید"""), 3)
+    private val saleHeadline = Cue(phrase("""حراج|فروش ویژه|زنگ تخفیف|تخفیف (?:خرید|پرداخت) اعتباری"""), 4)
+    private val subsidizedShopping = Cue(phrase(
+        """خرید کالا ?برگی|خرید با کالا ?برگ|(?:سفارش|خرید) (?:خواربار|سوپرمارکت)(?: با )?کالا ?برگ""",
+    ), 4)
+    private val browseOffers = Cue(phrase("""مشاهده و خرید|اینجا (?:ببینید|مشاهده کنید)|(?:لینک|برای) استفاده|ثبت سفارش"""), 3)
     private val nextPurchase = Cue(phrase(
         """(?:خرید|سفارش) (?:بعدی|دوباره)|به خرید ادامه (?:بدهید|بدید|دهید)|برای تکمیل (?:خرید|سبدخرید)|""" +
             """(?:کامل|تکمیل) کردن (?:سبدخرید|خرید)|ادامه خرید|ادامه سفارش|خرید کنید|سفارش (?:بدید|بدهید|بده)|""" +
@@ -188,6 +197,16 @@ internal object StorefrontCampaigns {
             evidence.matches(membershipOffer, memberShop, route = WEB) ||
             evidence.matches(merchandising, storefrontLink, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
+        evidence.matches(subsidizedShopping, browseOffers, route = WEB) ||
+            evidence.matches(catalog, creditOrShipping, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.PURCHASE_ACTION)
+        message.hasUnsubscribe && (
+            evidence.matches(retailOccasion, openingOffer) ||
+                evidence.matches(saleHeadline, urgentSale, route = WEB) ||
+                evidence.matches(saleHeadline, eventLaunch, route = WEB) ||
+                evidence.matches(saleHeadline, browseOffers, route = WEB)
+            ) ->
+            ContextualPromotions.Match(ClassificationReason.CAMPAIGN, ClassificationReason.COMMERCIAL_TERMS)
         message.hasUnsubscribe && (
             evidence.matches(shortSale, outletMarker) ||
                 evidence.matches(advertisingEvent, purchaseCampaign) ||

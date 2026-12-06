@@ -57,10 +57,23 @@ internal object TravelCampaigns {
     private val firstStayCredit = Cue(phrase(
         """$STAY_VALUE (?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو|(?:اعتبار|تخفیف) (?:اولین|نخستین) رزرو""",
     ), 4)
+    private val reservationPitch = Cue(phrase(
+        """رزرو (?:زودتر|روزهای اخر|از همین امروز|تعطیلات)|(?:اقامتگاه|ویلا|اتاق)(?: را| رو)? بگیرید""",
+    ), 4)
+    private val bookingValue = Cue(phrase(
+        """قیمت بهتر|تنوع (?:بیشتر|و قیمت)|نظرات مثبت و منفی|مقایسه قیمت|بدون معطلی""",
+    ), 3)
+    private val travelCredit = Cue(phrase(
+        """$STAY_VALUE اعتبار|(?:اعتبار|تخفیف) (?:ویژه|تا) $STAY_VALUE|(?:دریافت|درخواست) اعتبار(?= *[:：]|[ \n]{1,8}$LINK)""",
+    ), 2)
+    private val travelInstallments = Cue(phrase("""(?:در|با) [0-9]{1,2} *قسط|اجاره قسطی|قسطی اجاره کنید"""), 2)
 
     fun match(evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        evidence.matches(firstStay, firstStayCredit, route = WEB) ->
+        evidence.matches(firstStay, firstStayCredit, route = WEB) ||
+            evidence.matches(firstStay, travelCredit, travelInstallments, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
+        evidence.matches(reservationPitch, bookingValue, route = WEB) ->
+            ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.COMMERCIAL_TERMS)
         evidence.matches(accommodation, booking, stayOffer, WEB) ->
             ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(tour, bookOrComplete, stayOffer) ||

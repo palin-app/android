@@ -263,3 +263,9 @@ Confirmed credits, receipts, dated service events, urgent alerts, and individual
 ## Built-in rule version 34
 
 The matcher recognizes joined opt-out instructions and alternate spellings of discussion-room launches. The version advances so devices that already reviewed their history with version 33 reconsider those messages.
+
+## Built-in rule version 35
+
+Public judicial briefings require an initiative and a stated public benefit. Religious and cultural outreach combines a program or ritual with a public sponsor, venue, audience action, or participation route. Dates and amounts in compact retail catalogs, loyalty purchases, installment financing, and operator offers are interpreted alongside independent evidence of an offer.
+
+Service introductions, feedback requests, and booking or payment invitations require specific usage or acquisition wording. Actual transactions, personal legal notices, confirmed bookings, account events, and emergency alerts retain priority. Review used live message and routing metadata locally, with saved contacts and bidirectional personal conversations excluded from campaign analysis.

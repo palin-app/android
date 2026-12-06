@@ -1,7 +1,7 @@
 package org.persiansms.app.sms.classification
 
 internal object CampaignText {
-    private val separators = Regex("""[\p{So}&&[^\ufffc]]+""")
+    private val separators = Regex("""(?:[\p{So}&&[^\ufffc]]|\u20e3)+""")
     private val bullets = Regex("""[•●▪▫◦]+""")
     private val horizontalSpace = Regex("""[\p{Zs}\t]+""")
     private val percentFirst = Regex("""(?<![0-9])[%٪] *([0-9]{1,3}(?:[.٫,][0-9]{1,2})?)(?![0-9])""")

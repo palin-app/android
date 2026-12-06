@@ -7,6 +7,8 @@ import org.persiansms.app.sms.classification.CommercialTerms.VALUE
 
 internal object ListingCampaigns {
     private const val LISTED_PRICE = """(?:$VALUE|[0-9]{1,3} *درصد|[1-9][0-9]{1,7})"""
+    private const val RETAIL_ITEM =
+        """(?:کوله(?: پشتی)?|کیف|کفش|صندل|کتانی|کتونی|پوشاک|لباس|لوازم خانگی|کولر ?گازی)"""
     private const val DESTINATION =
         """(?:کیش|قشم|مشهد|شیراز|اصفهان|استانبول|انکارا|کوشاداسی|انتالیا|دبی|ارمنستان|گرجستان|ترکیه|تایلند|روسیه|باکو|مسقط)"""
     private val priceRow = Regex(
@@ -19,18 +21,33 @@ internal object ListingCampaigns {
     private val rate = Cue(phrase(LISTED_PRICE), 3)
     private val saleFrame = Cue(phrase(
         """حراج|اخرین فرصت(?:ه|ته|تان)?|با(?:زم|ز هم) تخفیف|قیمت (?:همکاری|عمده|تولیدی|ویژه|پارسال)|کمترین قیمت|""" +
-            """(?:این|همین) قیمت(?: ?های)?[^.!؟؛;\n]{0,20}(?:تکرار ?نمی ?شود|تکرار ?نمی ?شه)|دیگه تکرار ?نمی ?شه""",
+            """(?:این|همین) قیمت(?: ?های)?[^.!؟؛;\n]{0,20}(?:تکرار ?نمی ?شود|تکرار ?نمی ?شه)|دیگه تکرار ?نمی ?شه|""" +
+            """(?:فقط|تنها) *[0-9]{1,2} *روز ?وقت دار(?:ی|ید)|زنگ مدرسه|بازار ?(?:را|رو) به ?هم ریختیم""",
     ), 4)
     private val saleItem = Cue(phrase(
-        """(?:کوله(?: پشتی)?|کیف|کفش|صندل|کتانی|کتونی|پوشاک|لباس|لوازم خانگی|کولر ?گازی)""" +
-            """(?: [\p{L}\p{M}]{1,14}){0,2} +$LISTED_PRICE""",
+        """$RETAIL_ITEM(?: [\p{L}\p{M}]{1,14}){0,2}[ \t]+$LISTED_PRICE""",
     ), 3)
+    private val retailItem = Cue(phrase(RETAIL_ITEM), 2)
+    private val compactPrice = Cue(phrase("""(?:فقط|تنها|شد(?:ه)?|قیمت) *[:=：]? *$LISTED_PRICE"""), 3)
+    private val retailer = Cue(phrase(
+        """(?:هایپر|سوپر)(?: ?[\p{L}]{2,20})|فروشگاه [\p{L}]{2,20}|کالای (?:حراجی|تخفیف ?دار)""",
+    ), 2)
     private val market = phrase(
         """(?:هایپر|سوپر)[ \p{sc=Arabic}]{2,24}|فروشگاه زنجیره ?ای|(?:لیست|فهرست) قیمت|فروش عمده""",
     )
     private val saleDays = phrase(
-        """[0-9]{1,2} *(?:تا|الی|و|-) *[0-9]{1,2} *(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)""",
+        """[0-9]{1,2} *(?:تا|الی|و|-) *[0-9]{1,2} *(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند)|""" +
+            """(?:[0-9]{1,2}[/.-])?[0-9]{1,2} *(?:تا|الی|–) *[0-9]{1,2}[/.-][0-9]{1,2}""",
     )
+    private val offerRow = Regex(
+        """(?m)^ *[\p{sc=Arabic}][\p{L}\p{M}0-9 .\-/]{1,60}? """ +
+            """(?:تا )?(?:[0-9]{1,3} *درصد|\(?[1-9] *\+ *[1-9]\)?) *$""",
+    )
+    private val buyQuantity = Cue(phrase(
+        """(?:یکی|یک ?عدد|[1-9](?: ?عدد)?) بخرید[ ،,]{0,8}(?:دو ?تا|دو ?عدد|[2-9](?: ?عدد)?) ببر(?:ید|ین)?|""" +
+            """(?:خرید|فروش) [1-9] *\+ *[1-9]""",
+    ), 4)
+    private val memberAccess = Cue(phrase("""ویژه اعضا(?:ی)?|اعضای باشگاه|نصب(?: کنید)? [^.!؟؛;\n]{0,30} از طریق لینک"""), 3)
     private val productLine = Regex(
         """(?m)^ *(?:شارژر|فلش(?: مموری)?|پارتی ?باکس|اسپیکر|محافظ برق|پاور ?بانک|هندزفری|تبدیل|کابل(?: شارژ)?) *$""",
     )
@@ -54,8 +71,14 @@ internal object ListingCampaigns {
         ) return ContextualPromotions.Match(ClassificationReason.TRAVEL_OFFER, ClassificationReason.COMMERCIAL_TERMS)
 
         if (evidence.matches(saleFrame, saleItem, route = CONTACT) ||
+            evidence.matches(saleFrame, retailItem, compactPrice, CONTACT) ||
+            evidence.matches(retailer, retailItem, compactPrice, CONTACT) ||
             evidence.matches(saleFrame, rate, route = CONTACT) && priceRows(text, 3) ||
-            market.containsMatchIn(text) && saleDays.containsMatchIn(text) && priceRows(text, 2) ||
+            market.containsMatchIn(text) && (
+                saleDays.containsMatchIn(text) && priceRows(text, 2) ||
+                    offerRow.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 ||
+                    evidence.matches(buyQuantity, memberAccess, route = CONTACT)
+                ) ||
             productLine.findAll(text).map { it.value.trim() }.distinct().take(3).count() == 3 &&
             evidence.matches(contactItem, outletLocation, route = CONTACT)
         ) return ContextualPromotions.Match(ClassificationReason.COMMERCIAL_LISTING, ClassificationReason.COMMERCIAL_TERMS)
