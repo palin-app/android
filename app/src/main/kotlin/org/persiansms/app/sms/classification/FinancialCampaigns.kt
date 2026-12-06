@@ -172,17 +172,20 @@ internal object FinancialCampaigns {
     ), 2)
     private val investmentProduct = Cue(phrase(
         """صندوق (?:طلا|درامد ثابت|سهامی|سرمایه گذاری)|طلای اب ?شده|اوراق (?:بهادار|درامد ثابت)|""" +
-            """سرمایه گذاری (?:در|روی|انلاین)|معامله (?:انلاین|انی) (?:طلا|نقره|رمز ?ارز)""",
+            """سرمایه گذاری (?:در|روی|انلاین)|معامله (?:انلاین|انی) (?:طلا|نقره|رمز ?ارز)|""" +
+            """(?:طرح|سبد) درامد ثابت|پس ?انداز (?:با|روی) (?:طلا|نقره|ارز دیجیتال)|صندوق (?:بورسی|کالایی)""",
     ), 3)
     private val investmentAction = Cue(phrase(
         """شروع (?:کنید|به سرمایه گذاری)|(?:سرمایه گذاری|معامله|خرید) کنید|""" +
             """برای (?:سرمایه گذاری|معامله|شروع)|(?:خرید|معامله|سرمایه گذاری) *(?=[:：]|$LINK)|""" +
-            """واحد(?: ?های)? صندوق (?:بخرید|انتخاب کنید)|همین حالا بخرید|invest now""",
+            """واحد(?: ?های)? صندوق (?:بخرید|انتخاب کنید)|همین حالا بخرید|""" +
+            """شروع (?:معامله|خرید|پس ?انداز)|معامله کن(?:ید|ین)?|invest now""",
     ), 3)
     private val investmentTerms = Cue(phrase(
         """سود (?:روز ?شمار|ثابت|تضمینی|سالانه)|بازدهی (?:بیشتر|سالانه|بالا)|بدون (?:ریسک|کارمزد|کمیسیون)|""" +
             """کارمزد (?:صفر|کم)|با حداقل $CASH|از $CASH شروع|تضمین اصل سرمایه|نقدشوندگی (?:بالا|فوری)|""" +
-            """(?:سود|بازدهی) [0-9]{1,3} *درصد|[0-9]{1,3} *درصد (?:سود|بازدهی)""",
+            """(?:سود|بازدهی) [0-9]{1,3} *درصد|[0-9]{1,3} *درصد (?:سود|بازدهی)|""" +
+            """سود (?:ماهانه|دلاری)|بدون (?:اجرت|مالیات|نیاز به سجام)|برداشت (?:فوری|بدون محدودیت)""",
     ), 2)
     private val marketQuote = Cue(phrase(
         """قیمت(?: (?:هر|امروز|لحظه ?ای|روز|یک|گرم|مثقال)){0,4} (?:طلای?|نقره|سکه)""" +
@@ -221,6 +224,15 @@ internal object FinancialCampaigns {
         """با هر پرداخت[^.!؟؛;\n]{0,45} اعتبار بیشتر|شانس دریافت[^.!؟؛;\n]{0,45} اعتبار|""" +
             """اعتبار بیشتر (?:دریافت کنید|بگیرید)""",
     ), 3)
+    private val billCreditRoute = Cue(phrase(
+        """(?:پرداخت|تسویه) (?:از طریق|با) (?:اعتبار خرید|کیف ?پول اعتباری)|""" +
+            """(?:قسطی|اعتباری) (?:پرداخت|تسویه) کن(?:ید|ین)?|""" +
+            """(?:پرداخت|تسویه) (?:کنید|کنین|کن) و (?:اعتبار|امتیاز|پاداش)""",
+    ), 3)
+    private val billCreditBenefit = Cue(phrase(
+        """بدون (?:کارمزد|پیش ?پرداخت)|(?:تا|با) [0-9]{1,2} *قسط بدون سود|""" +
+            """(?:دریافت|امکان افزایش|شانس) اعتبار بیشتر|با هر پرداخت (?:اعتبار|امتیاز|پاداش)|تخفیف پرداخت انلاین""",
+    ), 2)
     private val shopperCredit = Cue(phrase(
         """$CASH اعتبار(?: [0-9]{1,2} *قسطه)?(?: [\p{L}]{2,18}){0,3} (?:گرفتی|گرفتید)|""" +
             """(?:اعتبار|وام) (?:بدون|ویژه)(?= [\p{L}])""",
@@ -328,6 +340,7 @@ internal object FinancialCampaigns {
             ContextualPromotions.Match(ClassificationReason.CASHBACK_OFFER, ClassificationReason.QUALIFYING_PURCHASE)
         evidence.matches(paymentCategory, automaticPayment, paymentAdvantage, WEB) ||
             evidence.matches(paymentCategory, financedPayment, paymentAdvantage, WEB) ||
+            evidence.matches(paymentCategory, billCreditRoute, billCreditBenefit, WEB) ||
             evidence.matches(vehiclePolicy, insuranceRenewal, insuranceIncentive, WEB) ||
             evidence.matches(retailInsurance, insuranceLead, insuranceDiscount, WEB) ||
             evidence.matches(metalInstallments, purchaseAvailability, route = WEB) ||

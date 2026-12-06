@@ -335,3 +335,7 @@ A numbered subscriber notice with a nearby monetary amount and completed posting
 ## Built-in rule version 48
 
 Retail rules recognize linked discounts with redemption codes, trade-in offers, and priced catalogs with separate sales or stock terms. Service and training rules cover more clinic procedures, food orders, and vocational courses when the message includes independent offer and contact or enrollment cues. Confirmed notices and explicit feedback retain their priority.
+
+## Built-in rule version 49
+
+Linked campaign rules recognize colloquial viewing invitations with separate release or access cues, booking invitations with distinct price or availability terms, and mobile bundle offers that pair acquisition with month-end repayment. Bill financing and investment rules combine an action with independent commercial terms. Recorded account credits, existing debts, posted payments, and manual decisions retain priority.

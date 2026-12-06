@@ -7,6 +7,7 @@ import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
 internal object DigitalDiscoveryCampaigns {
     private const val LINK = ClassificationText.LINK
+    private const val WATCH = """(?:تماشا ?کن(?:ید|ین)?|ببین(?:ید|ین)?)"""
     private val media = Cue(phrase(
         """سریال(?:ی)?|فیلم سینمایی|قسمت (?:جدید|تازه|اول|اخر)|انیمیشن|بازی انلاین|موسیقی|""" +
             """سانس (?:سینما|کنسرت)|(?:پخش|تماشای) انلاین|فیلم و سریال|streaming|new episodes?""",
@@ -174,17 +175,25 @@ internal object DigitalDiscoveryCampaigns {
 
     private val releaseMedia = Cue(phrase(
         """فیلم(?:یه)?|سریال|مستند|قسمت(?:های)? (?:اول|دوم|سوم|چهارم|پنجم|ششم|هفتم|جدید|اخر|[0-9]{1,3})|""" +
+            """(?:قسمت|اپیزود) (?:هشتم|نهم|دهم|پایانی|بعدی|تازه)|""" +
             """قسمت(?: ?های)? جدید|سینمای انلاین|اکران انلاین|انیمیشن|new episodes?""",
     ), 4)
     private val streamInvitation = Cue(phrase(
-        """برای تماشا|تماشا ?(?:کنید|بفرمایید)|تماشا(?:ی)?(?= (?:قسمت|در|$LINK))|""" +
+        """برای تماشا|تماشا ?(?:کن(?:ید|ین)?|بفرمایید)|تماشا(?:ی)?(?= (?:قسمت|در|$LINK))|""" +
             """(?:در سینمای انلاین|اکران انلاین)|(?:در|تو) [\p{L}]{2,22} رایگان تماشا|""" +
-            """رایگان (?:ببینید|تماشا ?(?:کن|کنید|کنین))|بزنی (?:رو|روی) لینک|""" +
+            """(?:رایگان|همین حالا|هم ?اکنون) $WATCH|بزنی (?:رو|روی) لینک|""" +
             """قسمت(?: ?های)? جدید (?:رو|را) از دست ند(?:ید|هید)""",
     ), 3)
     private val releaseFrame = Cue(phrase(
-        """اکنون در|پرفروش ?ترین|پخش اختصاصی|تماشا بدون اشتراک|دسترسی رایگان برای مشترکین""",
+        """اکنون در|پرفروش ?ترین|پخش اختصاصی|تماشا بدون اشتراک|دسترسی رایگان برای مشترکین|""" +
+            """(?:بدون (?:نیاز به )?خرید اشتراک|بدون هزینه اشتراک)|""" +
+            """(?:منتشر|اماده پخش) شد|از امروز (?:در دسترس|روی پلتفرم)|(?:امشب|از امشب) روی انتن""",
     ), 2)
+    private val linkedViewing = Cue(phrase(
+        """(?:دیدن|تماشای) (?:قسمت|فیلم|سریال) *(?=[:：]|$LINK)|""" +
+            """$WATCH *(?=[!؟.:：]?[ \n]{0,8}$LINK)|""" +
+            """(?:از|در) (?:این لینک|طریق لینک|اپلیکیشن|پلتفرم) [^.!؟؛;\n]{0,24}?$WATCH""",
+    ), 3)
     private val liveEntertainment = Cue(phrase(
         """کنسرت(?: ?نمایش|ی)?|نمایش موزیکال|(?:فیلم|کمدی) جدید سینما|اجرای زنده|نمایش صحنه ?ای""",
     ), 4)
@@ -283,8 +292,13 @@ internal object DigitalDiscoveryCampaigns {
     ), 2)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
-        message.hasUnsubscribe && evidence.matches(releaseMedia, streamInvitation, route = WEB) ||
+        message.hasUnsubscribe && (
+            evidence.matches(releaseMedia, streamInvitation, route = WEB) ||
+                evidence.matches(releaseMedia, linkedViewing, route = WEB)
+            ) ||
             evidence.matches(releaseMedia, streamInvitation, releaseFrame, WEB) ||
+            evidence.matches(releaseMedia, linkedViewing, releaseFrame, WEB) ||
+            evidence.matches(releaseMedia, linkedViewing, mediaAccess, WEB) ||
             evidence.matches(entertainmentRelease, releaseTeaser, route = WEB) ||
             evidence.matches(timedProgram, publicViewing, route = WEB) ||
             message.hasUnsubscribe && evidence.matches(openViewing, publicViewing, route = WEB) ->

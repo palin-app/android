@@ -155,6 +155,14 @@ internal object OperatorCampaigns {
             """(?:بسته|شارژ) (?:اعتباری|اضطراری|قرضی)(?: اینترنت)? (?:بگیرید|فعال کنید|بخرید)|""" +
             """(?:برای|جهت) (?:خرید|دریافت|فعالسازی) (?:بسته|شارژ|اینترنت)""",
     ), 3)
+    private val deferredBundlePurchase = Cue(phrase(
+        """(?:بسته(?: (?:اینترنتی?|مکالمه))?|شارژ(?: اعتباری)?|اینترنت) (?:را |رو )?""" +
+            """(?:بخر(?:ید|ین)?|بگیر(?:ید|ین)?|تهیه کن(?:ید|ین)?|فعال کن(?:ید|ین)?)""",
+    ), 3)
+    private val monthlyRepayment = Cue(phrase(
+        """(?:اخر|پایان) ماه (?:پرداخت کن(?:ید|ین)?|هزینه (?:را|رو) بده(?:ید)?)|""" +
+            """(?:پرداخت|تسویه) (?:هزینه )?(?:در )?(?:اخر|پایان) ماه""",
+    ), 4)
     private val noUpfrontCharge = Cue(phrase(
         """بدون (?:نیاز به )?پرداخت (?:هیچ |هیچ ?گونه )?(?:هزینه|وجه)(?: ?ای)?|""" +
             """بدون کسر (?:از )?(?:مانده )?شارژ""",
@@ -245,7 +253,8 @@ internal object OperatorCampaigns {
                     evidence.matches(conversionImperative, conversionBenefit) ||
                     evidence.matches(planSubject, planDiscount, route = PURCHASE) ||
                     evidence.matches(planSubject, pricedAllowance, route = PURCHASE) ||
-                    evidence.matches(deferredTerms, deferredMobileAcquisition)
+                    evidence.matches(deferredTerms, deferredMobileAcquisition) ||
+                    evidence.matches(monthlyRepayment, deferredBundlePurchase, route = PURCHASE)
                 )
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
