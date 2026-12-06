@@ -2,7 +2,6 @@
 .idea/
 .kotlin/
 **/build/
-/app/src/main/rust/target/
 local.properties
 *.iml
 node_modules/

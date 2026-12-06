@@ -1,10 +1,7 @@
 import org.gradle.api.tasks.CacheableTask
-import org.gradle.process.ExecOperations
 import java.awt.image.BufferedImage
-import java.io.File
 import java.util.Properties
 import javax.imageio.ImageIO
-import javax.inject.Inject
 import javax.xml.stream.XMLOutputFactory
 
 plugins {
@@ -32,7 +29,6 @@ require(appVersionCode in 1..2_100_000_000) {
 
 android {
     namespace = "org.persiansms.app"
-    ndkVersion = libs.versions.androidNdk.get()
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -80,17 +76,7 @@ kotlin {
 }
 
 androidComponents {
-    val nativeClassifier = tasks.register<BuildNativeClassifier>("buildNativeClassifier") {
-        crateDirectory.set(layout.projectDirectory.dir("src/main/rust"))
-        ndkDirectory.set(sdkComponents.ndkDirectory)
-        ndkRelease.set(libs.versions.androidNdk)
-        cargoHome.set(providers.environmentVariable("CARGO_HOME").orElse(providers.systemProperty("user.home").map { "$it/.cargo" }))
-        compilerBuildDirectory.set(layout.buildDirectory.dir("rust-classifier"))
-        outputDirectory.set(layout.buildDirectory.dir("generated/classifier-jni"))
-        androidMinSdk.set(android.defaultConfig.minSdk ?: error("Android minSdk is required"))
-    }
     onVariants { variant ->
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(nativeClassifier, BuildNativeClassifier::outputDirectory)
         val branding = tasks.register<GenerateBranding>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}Branding") {
             config.set(brandingFile)
             icon.set(brandingIconFile)
@@ -98,63 +84,6 @@ androidComponents {
         }
         variant.sources.res?.addGeneratedSourceDirectory(branding, GenerateBranding::outputDirectory)
     }
-}
-
-abstract class BuildNativeClassifier @Inject constructor(private val execOperations: ExecOperations) : DefaultTask() {
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val crateDirectory: DirectoryProperty
-
-    @get:Internal
-    abstract val ndkDirectory: DirectoryProperty
-
-    @get:Input
-    abstract val ndkRelease: Property<String>
-
-    @get:Input
-    abstract val androidMinSdk: Property<Int>
-
-    @get:Internal
-    abstract val cargoHome: Property<String>
-
-    @get:LocalState
-    abstract val compilerBuildDirectory: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val outputDirectory: DirectoryProperty
-
-    @TaskAction
-    fun build() {
-        val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-        val executableSuffix = if (windows) ".exe" else ""
-        val cargo = File(cargoHome.get(), "bin/cargo$executableSuffix").takeIf { it.isFile }?.absolutePath ?: "cargo$executableSuffix"
-        val prebuilt = ndkDirectory.get().dir("toolchains/llvm/prebuilt").asFile
-        val clang = requireNotNull(prebuilt.listFiles()?.map { it.resolve("bin/clang$executableSuffix") }?.singleOrNull { it.isFile }) {
-            "The Android NDK LLVM toolchain is missing from $prebuilt"
-        }
-        val targets = mapOf(
-            "arm64-v8a" to "aarch64-linux-android",
-            "armeabi-v7a" to "armv7-linux-androideabi",
-            "x86" to "i686-linux-android",
-            "x86_64" to "x86_64-linux-android",
-        )
-        val api = androidMinSdk.get()
-        val cargoTarget = compilerBuildDirectory.get().asFile
-        for ((abi, target) in targets) {
-            val clangTarget = if (abi == "armeabi-v7a") "armv7a-linux-androideabi" else target
-            execOperations.exec {
-                workingDir(crateDirectory.get().asFile)
-                environment("CARGO_TARGET_DIR", cargoTarget.absolutePath)
-                commandLine(
-                    cargo, "rustc", "--release", "--locked", "--target", target, "--",
-                    "-Clinker=${clang.absolutePath}", "-Clink-arg=--target=$clangTarget$api",
-                )
-            }
-            val name = "libpersiansms_classifier.so"
-            cargoTarget.resolve("$target/release/$name").copyTo(outputDirectory.get().file("$abi/$name").asFile, overwrite = true)
-        }
-    }
-
 }
 
 @CacheableTask

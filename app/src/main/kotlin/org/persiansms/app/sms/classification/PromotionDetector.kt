@@ -36,48 +36,29 @@ internal object PromotionDetector {
         template?.let { reason ->
             return archived(footer + reason + ClassificationReason.CAMPAIGN_TEMPLATE)
         }
-        val evidence = message.scoredPromotion
-        if (evidence.offers.isNotEmpty()) {
-            val score = if (message.useNative) {
-                NativePromotionScorer.score(text, evidence, message.hasUnsubscribe)
-            } else {
-                scoreKotlin(text, evidence, message.hasUnsubscribe, footer)
-            }
-            if (score != null) return archived(score)
-        }
-        message.contextualPromotion?.let { match ->
-            return archived(footer + match.reason + match.support + ClassificationReason.CONTEXTUAL_PROMOTION)
-        }
-        return Evidence(false, evidence.offers.mapTo(footer.toMutableSet()) { it.rule.reason })
-    }
-
-    private fun scoreKotlin(
-        text: String,
-        evidence: ScoredEvidence,
-        hasUnsubscribe: Boolean,
-        footer: Set<ClassificationReason>,
-    ): Set<ClassificationReason>? {
-        val offers = evidence.offers
+        val offers = message.scoredPromotion.offers
         for (offer in offers) {
-            val linked = corroboration(offer, evidence.supporting)
+            val linked = corroboration(offer, message.scoredPromotion.supporting)
             val textScore = offer.rule.weight + linked.sumOf { it.rule.weight }
             if (textScore < PromotionRules.MIN_TEXT_SCORE) continue
 
             val fingerprint = (linked + offer).sortedBy { it.range.first }.map { it.rule.part }
             val link = hasNearbyLink(text, linked + offer)
             if (offer.rule.reason == ClassificationReason.SURVEY_INVITATION && !link) continue
-            if (offer.rule.reason == ClassificationReason.PRODUCT_ANNOUNCEMENT && !link && !hasUnsubscribe) continue
-            val campaign = CampaignTemplates.matches(fingerprint) && (link || hasUnsubscribe || linked.size > 1)
+            if (offer.rule.reason == ClassificationReason.PRODUCT_ANNOUNCEMENT && !link && !message.hasUnsubscribe) continue
+            val campaign = CampaignTemplates.matches(fingerprint) && (link || message.hasUnsubscribe || linked.size > 1)
             val context = campaign || link
             val score = textScore + if (context) PromotionRules.CONTEXT_WEIGHT else 0
             if (score >= PromotionRules.ARCHIVE_SCORE) {
-                return buildSet {
-                    add(offer.rule.reason)
-                    linked.forEach { add(it.rule.reason) }
-                    addAll(footer)
-                    if (link) add(ClassificationReason.LINKED_OFFER)
-                    if (campaign) add(ClassificationReason.CAMPAIGN_TEMPLATE)
-                }
+                return archived(
+                    buildSet {
+                        add(offer.rule.reason)
+                        linked.forEach { add(it.rule.reason) }
+                        addAll(footer)
+                        if (link) add(ClassificationReason.LINKED_OFFER)
+                        if (campaign) add(ClassificationReason.CAMPAIGN_TEMPLATE)
+                    },
+                )
             }
         }
         val discounts = offers.filter { it.rule.reason == ClassificationReason.DISCOUNT && it.rule.weight == PromotionPart.OFFER.weight }
@@ -85,12 +66,15 @@ internal object PromotionDetector {
             for (bonus in offers) {
                 if (!discount.near(bonus) || bonus.rule.reason !in discountCorroboration) continue
                 val link = hasNearbyLink(text, listOf(discount, bonus))
-                if (!link && !hasUnsubscribe) continue
+                if (!link && !message.hasUnsubscribe) continue
                 val reasons = footer + discount.rule.reason + bonus.rule.reason + ClassificationReason.CAMPAIGN_TEMPLATE
-                return if (link) reasons + ClassificationReason.LINKED_OFFER else reasons
+                return archived(if (link) reasons + ClassificationReason.LINKED_OFFER else reasons)
             }
         }
-        return null
+        message.contextualPromotion?.let { match ->
+            return archived(footer + match.reason + match.support + ClassificationReason.CONTEXTUAL_PROMOTION)
+        }
+        return Evidence(false, offers.mapTo(footer.toMutableSet()) { it.rule.reason })
     }
 
     private fun corroboration(offer: Cue, supporting: List<Cue>): List<Cue> {
@@ -131,30 +115,10 @@ internal object PromotionDetector {
         }
     }
 
-    fun adaptiveOffer(message: ClassificationText): ClassificationReason? {
-        val evidence = message.scoredPromotion
-        if (evidence.offers.isEmpty()) return null
-        return if (message.useNative) NativePromotionScorer.adaptiveOffer(evidence)
-        else adaptiveOfferKotlin(evidence)
-    }
-
-    fun nativeScoringMatches(body: String): Boolean {
-        require(NativePromotionScorer.available)
-        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) return true
-        val message = ClassificationText(body)
-        val evidence = message.scoredPromotion
-        if (evidence.offers.isEmpty()) return true
-        val text = message.marketingText
-        val footer = if (message.hasUnsubscribe) setOf(ClassificationReason.UNSUBSCRIBE) else emptySet()
-        val expected = scoreKotlin(text, evidence, message.hasUnsubscribe, footer)?.toList()
-        val actual = NativePromotionScorer.score(text, evidence, message.hasUnsubscribe)?.toList()
-        return expected == actual && adaptiveOfferKotlin(evidence) == NativePromotionScorer.adaptiveOffer(evidence)
-    }
-
-    private fun adaptiveOfferKotlin(evidence: ScoredEvidence): ClassificationReason? =
-        evidence.offers.firstOrNull { cue ->
+    fun adaptiveOffer(message: ClassificationText): ClassificationReason? =
+        message.scoredPromotion.offers.firstOrNull { cue ->
             cue.rule.weight == PromotionPart.OFFER.weight &&
-                corroboration(cue, evidence.supporting).any {
+                corroboration(cue, message.scoredPromotion.supporting).any {
                     it.rule.weight >= PromotionPart.TERMS.weight && it.rule.pattern != PromotionRules.linkPointer
                 }
         }?.rule?.reason

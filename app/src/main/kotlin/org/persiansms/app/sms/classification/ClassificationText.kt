@@ -1,11 +1,9 @@
 package org.persiansms.app.sms.classification
 
-import java.text.Normalizer
-import java.util.Locale
 import org.persiansms.app.text.PersianSearch
 
-internal class ClassificationText(body: String, val useNative: Boolean = NativePromotionScorer.available) {
-    private val normalized = splitLinkPrefix.replace(normalizeLines(body.lineSequence(), useNative)) {
+internal class ClassificationText(body: String) {
+    private val normalized = splitLinkPrefix.replace(body.lineSequence().joinToString("\n", transform = ::normalizeLine)) {
         it.groupValues[1]
     }
     private val withLinkSlots = replaceLinks(normalized)
@@ -91,7 +89,7 @@ internal class ClassificationText(body: String, val useNative: Boolean = NativeP
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
-        val hash = lastNonFooterLine(body, useNative)
+        val hash = lastNonFooterLine(body)
         hash != null && ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
             (hasRetrieverPrefix || hash.any { it.isDigit() || it == '+' || it == '/' } ||
                 (hash.count(Char::isUpperCase) >= 2 && hash.any(Char::isLowerCase)))
@@ -128,31 +126,20 @@ internal class ClassificationText(body: String, val useNative: Boolean = NativeP
                 },
         )
 
-        private fun stripInvisibles(line: String): String = invisibles.replace(line.replace('\u200b', ' '), "")
-
         fun normalizeLine(line: String): String =
-            PersianSearch.normalize(stripInvisibles(line))
+            PersianSearch.normalize(invisibles.replace(line.replace('\u200b', ' '), ""))
                 .replace('آ', 'ا').replace('أ', 'ا').replace('إ', 'ا').replace('ٱ', 'ا')
                 .replace('ۀ', 'ه').replace('ة', 'ه').replace('ئ', 'ی')
-
-        private fun normalizeLines(lines: Sequence<String>, useNative: Boolean): String =
-            if (useNative) {
-                NativeClassifierText.normalize(lines) { line ->
-                    Normalizer.normalize(stripInvisibles(line), Normalizer.Form.NFKC).lowercase(Locale.ROOT)
-                }
-            } else {
-                lines.joinToString("\n", transform = ::normalizeLine)
-            }
 
         private fun replaceLinks(text: String): String =
             url.replace(optOutLinkFooter.replace(text, "لغو"), " $LINK ")
 
-        private fun lastNonFooterLine(body: String, useNative: Boolean): String? {
+        private fun lastNonFooterLine(body: String): String? {
             var end = body.length
             while (end > 0) {
                 val separator = body.lastIndexOfAny(lineBreaks, startIndex = end - 1)
                 val line = body.substring(separator + 1, end).trim()
-                if (line.isNotEmpty() && !UnsubscribeRules.isFooter(replaceLinks(normalizeLines(sequenceOf(line), useNative)))) return line
+                if (line.isNotEmpty() && !UnsubscribeRules.isFooter(replaceLinks(normalizeLine(line)))) return line
                 end = separator
                 if (end > 0 && body[end] == '\n' && body[end - 1] == '\r') end--
             }
