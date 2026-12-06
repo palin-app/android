@@ -14,6 +14,7 @@ import org.persiansms.app.sms.SmsAccess
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.SmsServices.InboxDay
 import org.persiansms.app.sms.SmsSim
 import org.persiansms.app.sms.UnsubscribeApproval
 import org.persiansms.app.sms.UnsubscribeControl
@@ -22,6 +23,7 @@ import java.util.UUID
 
 internal enum class SmsSurface { Inbox, Spam, Other }
 internal enum class DailyInboxSection { Inbox, Spam }
+internal data class DailyInboxRequest(val section: DailyInboxSection, val day: InboxDay, val accessGeneration: Long)
 internal enum class SmsPermission { Messages, Contacts, Sim, Notifications }
 
 internal sealed interface SmsRoute {
@@ -182,7 +184,7 @@ internal sealed interface SmsAction {
         val row: SmsMessageRow,
         val fromSearch: Boolean = false,
         val spam: Boolean = false,
-        val fromDaily: Boolean = false,
+        val dailyRequest: DailyInboxRequest? = null,
     ) : SmsAction
     data object MarkAllRead : SmsAction
     data object ShowThreadDetails : SmsAction

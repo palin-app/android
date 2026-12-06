@@ -1,5 +1,6 @@
 package org.persiansms.app.feature.sms
 
+import android.icu.util.TimeZone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import kotlinx.coroutines.flow.StateFlow
 import org.persiansms.app.R
@@ -50,17 +54,20 @@ internal fun DailyInboxSection.count(counts: DailyInboxCounts?): Int? =
 internal fun DailyInboxSheet(
     section: DailyInboxSection,
     state: SmsUiState,
+    requests: StateFlow<DailyInboxRequest?>?,
     pages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
     contacts: SmsContacts?,
     onDismiss: () -> Unit,
-    onOpenConversation: (SmsMessageRow) -> Unit,
+    onOpenConversation: (SmsMessageRow, DailyInboxRequest) -> Unit,
 ) {
-    val messages = pages.collectSmsPages(section, state.readAccessGeneration)
+    val request = requests?.collectAsStateWithLifecycle()?.value?.takeIf {
+        it.section == section && it.accessGeneration == state.readAccessGeneration && state.access.read
+    }
+    val messages = pages.collectSmsPages(request, state.readAccessGeneration)
     val page = messages.itemSnapshotList
-    val date = rememberSmsDateContext()
-    val dayLabels = rememberSmsDayLabels(date)
-    val today = page.items.firstOrNull()?.let { dayLabels.day(it.date) == date.today } != false
-    val timeLabel = rememberMessageTimeLabel(date.zone)
+    val listState = key(request) { rememberLazyListState() }
+    val zone = remember(request?.day?.zone) { request?.day?.zone?.let(TimeZone::getTimeZone) }
+    val timeLabel = rememberMessageTimeLabel(zone)
     val duplicates = remember(page.items) { duplicateRowIndices(page.items, SmsMessageRow::threadId) }
     val colors = MaterialTheme.colorScheme
     val spam = section == DailyInboxSection.Spam
@@ -68,15 +75,17 @@ internal fun DailyInboxSheet(
     SlidingSheet(onDismiss, maxWidth = 520.dp, showDragHandle = true) { enabled, dismissThen ->
         SheetHeader(section.title, onClose = { dismissThen {} }, enabled = enabled)
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
             contentPadding = PaddingValues(start = Space.medium, end = Space.medium, bottom = Space.medium),
             verticalArrangement = Arrangement.spacedBy(Space.small),
         ) {
-            if (!today || page.isEmpty()) {
+            if (request == null || page.isEmpty()) {
                 item("status", "status") {
                     when {
+                        request == null -> LoadingListPlaceholder(inSelectionPanel = true)
                         refresh is LoadState.Error -> ErrorRow(messages::retry)
-                        !today || refresh is LoadState.Loading -> LoadingListPlaceholder(inSelectionPanel = true)
+                        refresh is LoadState.Loading -> LoadingListPlaceholder(inSelectionPanel = true)
                         else -> EmptyState(
                             section.icon,
                             stringResource(if (spam) R.string.sms_today_empty_spam else R.string.sms_today_empty_inbox),
@@ -102,7 +111,7 @@ internal fun DailyInboxSheet(
                             enabled = enabled,
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.sms_spam_open_conversation),
-                        ) { dismissThen { onOpenConversation(message) } },
+                        ) { dismissThen { onOpenConversation(message, request) } },
                         shape = shape,
                         color = colors.surfaceContainer,
                     ) {

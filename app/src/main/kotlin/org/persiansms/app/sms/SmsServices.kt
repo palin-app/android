@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -132,7 +134,7 @@ internal class SmsServices private constructor(context: Context) {
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
     private val manualNotificationRefresh = Channel<NotificationRefresh>(Channel.BUFFERED)
     private val observedAccess = MutableStateFlow<SmsAccess?>(null)
-    private val inboxDays = callbackFlow {
+    val inboxDays = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 trySend(InboxDay.today())
@@ -145,7 +147,7 @@ internal class SmsServices private constructor(context: Context) {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         trySend(InboxDay.today())
         awaitClose { context.unregisterReceiver(receiver) }
-    }.distinctUntilChanged()
+    }.stateIn(background, SharingStarted.Eagerly, null)
 
     init {
         background.launch {
@@ -263,7 +265,7 @@ internal class SmsServices private constructor(context: Context) {
         }
     }
 
-    fun dailyInboxSummary() = inboxDays.flatMapLatest { day ->
+    fun dailyInboxSummary() = inboxDays.filterNotNull().flatMapLatest { day ->
         countRequests { it.dailyKey(day) }
             .map { key ->
                 val counts = dailyCountLock.withLock {
@@ -278,7 +280,7 @@ internal class SmsServices private constructor(context: Context) {
                                 if (error is CancellationException) throw error
                                 null
                             }
-                            if (count != null && current() && InboxDay.today() == day) {
+                            if (count != null && current() && inboxDays.value == day) {
                                 if (key.cacheable) lastDailyCount = key to count
                                 count
                             } else null
@@ -313,14 +315,14 @@ internal class SmsServices private constructor(context: Context) {
     fun readMetadataChanges(threadId: Long) = messageChanges
         .filter { it.affectsThread(threadId) && (!it.isAppReadStatus || it.readValue != true) }
 
-    fun dailyInboxMessages(spam: Boolean) = inboxDays.flatMapLatest { day ->
-        seekPages(historyChanges.filter { !it.isAppReadStatus }) {
+    fun dailyInboxMessages(spam: Boolean, day: InboxDay, active: StateFlow<Boolean>) = PagingVisibility(active).let { visibility ->
+        seekPages(visibility.changes(historyChanges.filter { !it.isAppReadStatus })) {
             val heads = LruCache<Long, SmsKey>(MAX_SMS_CHANGE_IDS)
             val windows = Mutex()
-            SeekPagingSource(keyOf = SmsMessageRow::key) { boundary, newer, inclusive, limit ->
+            SeekPagingSource(keyOf = SmsMessageRow::key, awaitReady = { visibility.await() }) { boundary, newer, inclusive, limit ->
                 withContext(Dispatchers.IO) {
                     windows.withLock {
-                        dailyConversationWindow(day, spam, heads, boundary, newer, inclusive, limit)
+                        dailyConversationWindow(day, spam, heads, boundary, newer, inclusive, limit, visibility)
                     }
                 }
             }
@@ -335,33 +337,49 @@ internal class SmsServices private constructor(context: Context) {
         newer: Boolean,
         inclusive: Boolean,
         limit: Int,
+        visibility: PagingVisibility,
     ): SeekWindow<SmsMessageRow> {
         var cursor = boundary
         var include = inclusive
-        val results = ArrayList<SmsMessageRow>(limit)
-        while (results.size < limit) {
-            val (rows, scoped) = dailyMessageWindow(day, spam, cursor, newer, include, limit)
+        val excluded = LinkedHashSet<Long>()
+        if (boundary != null) {
+            for ((thread, head) in heads.snapshot()) {
+                val position = compareValuesBy(head, boundary, SmsKey::date, SmsKey::id)
+                if (position == 0 && !inclusive || position != 0 && (position > 0) != newer) excluded += thread
+            }
+        }
+        while (true) {
+            visibility.await()
+            val (rows, scoped) = dailyMessageWindow(day, spam, cursor, newer, include, limit, excluded = excluded)
             if (cursor == null && !newer) {
                 for (row in scoped) if (heads[row.threadId] == null) heads.put(row.threadId, row.key)
             } else {
                 val missing = scoped.mapTo(LinkedHashSet(), SmsMessageRow::threadId).filter { heads[it] == null }
-                resolveDailyHeads(day, spam, heads, missing)
+                resolveDailyHeads(day, spam, heads, missing, visibility)
             }
-            for (row in scoped) {
-                if (heads[row.threadId] == row.key) results.add(row)
-                if (results.size == limit) break
+            val representatives = scoped.filter { heads[it.threadId] == it.key }
+            val full = rows.size == limit
+            if (representatives.isNotEmpty() || !full) return SeekWindow(representatives, hasMore = full)
+            if (!newer) {
+                for (row in scoped) if (heads[row.threadId] != null) excluded += row.threadId
+                while (excluded.size > MAX_SMS_CHANGE_IDS) excluded.remove(excluded.first())
             }
-            if (rows.size < limit) break
             cursor = rows.last().key
             include = false
         }
-        return SeekWindow(results)
     }
 
-    private suspend fun resolveDailyHeads(day: InboxDay, spam: Boolean, heads: LruCache<Long, SmsKey>, missing: List<Long>) {
+    private suspend fun resolveDailyHeads(
+        day: InboxDay,
+        spam: Boolean,
+        heads: LruCache<Long, SmsKey>,
+        missing: List<Long>,
+        visibility: PagingVisibility,
+    ) {
         val pending = missing.toMutableSet()
         var cursor: SmsKey? = null
         while (pending.isNotEmpty()) {
+            visibility.await()
             val (rows, scoped) = dailyMessageWindow(day, spam, cursor, newer = false, inclusive = false, limit = 100, threads = pending)
             for (row in scoped) if (pending.remove(row.threadId)) heads.put(row.threadId, row.key)
             if (rows.size < 100) break
@@ -377,17 +395,18 @@ internal class SmsServices private constructor(context: Context) {
         inclusive: Boolean,
         limit: Int,
         threads: Collection<Long> = emptyList(),
+        excluded: Collection<Long> = emptyList(),
     ): Pair<List<SmsMessageRow>, List<SmsMessageRow>> = classificationLock.withTimedRoutingLock {
         val rows = provider.messageWindow(
-            cursor, newer, inclusive, limit, threadIds = threads, incomingDates = day.start..<day.end,
+            cursor, newer, inclusive, limit, threadIds = threads, excludedThreads = excluded, incomingDates = day.start..<day.end,
         )
         val archived = dailyArchivedIds(rows.map { ArchivedPosition(it.id, it.date) })
         rows to rows.filter { it.threadId > 0 && (it.id in archived) == spam }
     }
 
-    suspend fun dailyConversationRepresentative(row: SmsMessageRow, spam: Boolean): SmsMessageRow? =
+    suspend fun dailyConversationRepresentative(row: SmsMessageRow, spam: Boolean, day: InboxDay): SmsMessageRow? =
         classificationLock.withTimedRoutingLock {
-            if (!access.snapshot().read) return@withTimedRoutingLock null
+            if (!access.snapshot().read || inboxDays.value != day || row.date !in day.start..<day.end) return@withTimedRoutingLock null
             val latest = provider.messagesByIds(listOf(row.id))[row.id] ?: return@withTimedRoutingLock null
             if (latest.threadId != row.threadId || latest.date != row.date || latest.delivery != SmsDelivery.Received) {
                 return@withTimedRoutingLock null
@@ -699,7 +718,7 @@ internal class SmsServices private constructor(context: Context) {
                             mutations.add(count, scoped.map(UnreadSms::id), scoped.map(UnreadSms::threadId))
                             if (tracked.isNotEmpty() && count == scoped.size) {
                                 for (row in scoped) {
-                                    val key = SmsKey(checkNotNull(row.date), row.id)
+                                    val key = SmsKey(row.date ?: continue, row.id)
                                     if (key in tracked) changed.add(key)
                                 }
                             }
@@ -720,8 +739,9 @@ internal class SmsServices private constructor(context: Context) {
             classificationLock.withTimedRoutingLock {
                 val archived = metadata.archivedIds(batch.map(UnreadSms::id)).toHashSet()
                 for (target in batch) {
+                    val thread = target.threadId ?: continue
                     if (target.id !in archived) {
-                        mutations.add(provider.markUnread(target.threadId, target.id, target.date), listOf(target.id), listOf(target.threadId))
+                        mutations.add(provider.markUnread(thread, target.id, target.date), listOf(target.id), listOf(thread))
                     }
                 }
             }
@@ -748,12 +768,13 @@ internal class SmsServices private constructor(context: Context) {
         var count = 0
             private set
 
-        fun add(changed: Int, candidates: List<Long>, threadIds: List<Long>) {
+        fun add(changed: Int, candidates: List<Long>, threadIds: List<Long?>) {
             if (changed <= 0) return
             count += changed
             messages = if (changed == candidates.size) messages?.apply { addAll(candidates) }
                 ?.takeIf { it.size <= MAX_SMS_CHANGE_IDS } else null
-            threads = threads?.apply { addAll(threadIds) }?.takeIf { it.size <= MAX_SMS_CHANGE_IDS }
+            threads = if (threadIds.any { it == null || it <= 0 }) null
+                else threads?.apply { addAll(threadIds.filterNotNull()) }?.takeIf { it.size <= MAX_SMS_CHANGE_IDS }
         }
 
         fun change(readValue: Boolean): SmsChange =
@@ -808,7 +829,7 @@ internal class SmsServices private constructor(context: Context) {
         }
     }
 
-    private data class InboxDay(val start: Long, val end: Long, val zone: String) {
+    data class InboxDay(val start: Long, val end: Long, val zone: String) {
         companion object {
             fun today(): InboxDay {
                 val now = System.currentTimeMillis()

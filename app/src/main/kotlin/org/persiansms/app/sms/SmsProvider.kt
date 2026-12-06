@@ -208,43 +208,59 @@ internal class SmsProvider(context: Context) {
         threadIds: Collection<Long>,
         excludedThreads: Collection<Long>,
         subscriptionId: Int?,
+        visibility: PagingVisibility,
+        closeParentOnPause: (() -> Unit)? = null,
         acceptsThread: (Long) -> Boolean,
         matches: suspend (address: String, body: String) -> Boolean,
-        visit: suspend (matches: List<SmsMessageRow>, windowFull: Boolean) -> Boolean,
+        visit: suspend (matches: List<SmsMessageRow>, windowFull: Boolean, closeOnPause: () -> Unit) -> Boolean,
     ) {
         val caller = currentCoroutineContext()
-        val (selection, args) = messageSelection(boundary, newer, inclusive, threadIds, excludedThreads, subscriptionId)
-        withProviderCancellation { signal ->
-            checkNotNull(
-                resolver.query(Sms.CONTENT_URI, projection, selection, args.toTypedArray(), messageOrder(newer), signal),
-            ).use { cursor ->
-                var previousDate = boundary?.date ?: 0L
-                var previousId = boundary?.id ?: 0L
-                var hasPrevious = boundary != null
-                var allowEqual = inclusive
-                while (true) {
-                    caller.ensureActive()
-                    var scanned = 0
-                    val batch = ArrayList<SmsMessageRow>()
-                    while (scanned < size && cursor.moveToNext()) {
-                        caller.ensureActive()
-                        val id = cursor.getLong(0)
-                        val date = cursor.getLong(4)
-                        check(!hasPrevious || follows(date, id, previousDate, previousId, newer, allowEqual))
-                        previousDate = date
-                        previousId = id
-                        hasPrevious = true
-                        allowEqual = false
-                        scanned++
-                        val threadId = cursor.getLong(1)
-                        if (!acceptsThread(threadId)) continue
-                        val address = cursor.getString(2).orEmpty()
-                        val body = cursor.getString(3).orEmpty()
-                        if (matches(address, body)) batch += cursor.toMessage(address, body)
+        var position = boundary
+        var include = inclusive
+        while (true) {
+            visibility.await(closeParentOnPause)
+            val (selection, args) = messageSelection(position, newer, include, threadIds, excludedThreads, subscriptionId)
+            val finished = withProviderCancellation { signal ->
+                checkNotNull(
+                    resolver.query(Sms.CONTENT_URI, projection, selection, args.toTypedArray(), messageOrder(newer), signal),
+                ).use { cursor ->
+                    val closeOnPause = {
+                        if (!cursor.isClosed) cursor.close()
+                        closeParentOnPause?.invoke()
+                        Unit
                     }
-                    if ((batch.isNotEmpty() && !visit(batch, scanned == size)) || scanned < size) break
+                    var previousDate = position?.date ?: 0L
+                    var previousId = position?.id ?: 0L
+                    var hasPrevious = position != null
+                    while (!cursor.isClosed) {
+                        caller.ensureActive()
+                        var scanned = 0
+                        val batch = ArrayList<SmsMessageRow>()
+                        while (scanned < size && cursor.moveToNext()) {
+                            caller.ensureActive()
+                            val id = cursor.getLong(0)
+                            val date = cursor.getLong(4)
+                            check(!hasPrevious || follows(date, id, previousDate, previousId, newer, include))
+                            previousDate = date
+                            previousId = id
+                            hasPrevious = true
+                            include = false
+                            scanned++
+                            val threadId = cursor.getLong(1)
+                            if (!acceptsThread(threadId)) continue
+                            val address = cursor.getString(2).orEmpty()
+                            val body = cursor.getString(3).orEmpty()
+                            if (matches(address, body)) batch += cursor.toMessage(address, body)
+                        }
+                        visibility.await(closeOnPause)
+                        val windowFull = scanned == size
+                        if ((batch.isNotEmpty() && !visit(batch, windowFull, closeOnPause)) || !windowFull) return@use true
+                    }
+                    if (hasPrevious) position = SmsKey(previousDate, previousId)
+                    false
                 }
             }
+            if (finished) return
         }
     }
 
@@ -321,7 +337,12 @@ internal class SmsProvider(context: Context) {
                 var previous = afterId
                 rows.all { row -> (row.id > previous).also { previous = row.id } }
             },
-        ) { UnreadSms(it.getLong(0), it.getLong(1), if (includeDate) it.getLong(2) else null) }
+        ) {
+            UnreadSms(
+                it.getLong(0), if (it.isNull(1)) null else it.getLong(1),
+                if (includeDate && !it.isNull(2)) it.getLong(2) else null, dateProjected = includeDate,
+            )
+        }
     }
 
     private suspend fun <T> queryWindow(
@@ -502,8 +523,20 @@ internal class SmsProvider(context: Context) {
     }
 
     private fun unreadIdentityQuery(rows: List<UnreadSms>): Pair<String, List<String>> {
-        val identity = rows.joinToString(" OR ") { "(${BaseColumns._ID}=? AND ${Columns.THREAD_ID}=? AND ${Columns.DATE}=?)" }
-        val args = rows.flatMap { listOf(it.id.toString(), it.threadId.toString(), checkNotNull(it.date).toString()) }
+        val args = ArrayList<String>(rows.size * 3)
+        val identity = rows.joinToString(" OR ") { row ->
+            check(row.dateProjected)
+            args += row.id.toString()
+            val thread = if (row.threadId == null) " IS NULL" else {
+                args += row.threadId.toString()
+                "=?"
+            }
+            val date = if (row.date == null) " IS NULL" else {
+                args += row.date.toString()
+                "=?"
+            }
+            "(${BaseColumns._ID}=? AND ${Columns.THREAD_ID}$thread AND ${Columns.DATE}$date)"
+        }
         return "${Columns.READ}=0 AND ($identity)" to args
     }
 

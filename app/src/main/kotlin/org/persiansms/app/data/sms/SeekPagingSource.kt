@@ -5,6 +5,9 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +57,14 @@ internal data class SeekWindow<out T : Any>(val rows: List<T>, val hasMore: Bool
     fun continuesAfter(size: Int): Boolean = hasMore || rows.size > size
 }
 
+internal class PagingLoadPause : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<PagingLoadPause>
+    var paused = false
+}
+
 internal class SeekPagingSource<K : Any, T : Any>(
     private val keyOf: (T) -> K,
+    private val awaitReady: (suspend () -> Unit)? = null,
     private val read: suspend (boundary: K?, newer: Boolean, inclusive: Boolean, limit: Int) -> SeekWindow<T>,
 ) : PagingSource<K, T>() {
     override fun getRefreshKey(state: PagingState<K, T>): K? =
@@ -90,26 +99,31 @@ internal class SeekPagingSource<K : Any, T : Any>(
             is LoadParams.Append -> "paging.append"
             is LoadParams.Prepend -> "paging.prepend"
         } else ""
+        val pause = if (awaitReady != null && BuildConfig.DEBUG && Perf.isEnabled()) PagingLoadPause() else null
         return try {
             perfAsync(
                 operation,
                 count = { (it as? LoadResult.Page<K, T>)?.data?.size },
                 outcome = { result ->
                     when (result) {
-                        is LoadResult.Page -> "ok"
+                        is LoadResult.Page -> if (pause?.paused == true) "paused" else "ok"
                         is LoadResult.Invalid -> "invalidated"
                         is LoadResult.Error -> "error"
                     }
                 },
             ) {
-                withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO + (pause ?: EmptyCoroutineContext)) {
                     coroutineScope {
                         val load = coroutineContext.job
                         val cancel = { load.cancel(CancellationException("Paging source invalidated")) }
                         registerInvalidatedCallback(cancel)
                         try {
                             ensureActive()
-                            readPage(params)
+                            awaitReady?.invoke()
+                            val page = readPage(params)
+                            awaitReady?.invoke()
+                            ensureActive()
+                            page
                         } finally {
                             unregisterInvalidatedCallback(cancel)
                         }

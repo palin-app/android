@@ -51,7 +51,12 @@ internal data class SmsConversation(
 internal data class SmsReplyContext(val address: String, val incomingBody: String?, val incomingSubscriptionId: Int?)
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
-internal data class UnreadSms(val id: Long, val threadId: Long, val date: Long? = null)
+internal data class UnreadSms(
+    val id: Long,
+    val threadId: Long?,
+    val date: Long? = null,
+    val dateProjected: Boolean = date != null,
+)
 
 internal data class SmsReadResult(
     val changed: Set<SmsKey>,

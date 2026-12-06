@@ -11,6 +11,7 @@ import androidx.paging.cachedIn
 import androidx.paging.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -81,6 +82,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private var reportJob: Job? = null
     private var reportSource: SmsMessageRow? = null
     private var backupJob: Job? = null
+    private var dailyOpen: PendingDailyOpen? = null
     private val mutableState = MutableStateFlow(SmsUiState())
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val state = mutableState.asStateFlow()
@@ -129,12 +131,23 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     val spamConversations = conversationPages(spam = true)
     val messages = threadPages(spam = false)
     val spamMessages = threadPages(spam = true)
+    val dailyInboxRequest = state.combine(services.inboxDays) { snapshot, day ->
+        val section = snapshot.dailyInboxSection
+        if (!snapshot.access.read || section == null || day == null) null
+        else DailyInboxRequest(section, day, snapshot.readAccessGeneration)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val dailyInboxMessages = requestedPages(
-        options = SmsUiState::dailyInboxSection,
+        requests = dailyInboxRequest.map { request -> request?.let { it to it.accessGeneration } },
         query = { "" },
         retainInactive = false,
     ) {
-        services.dailyInboxMessages(spam = it == DailyInboxSection.Spam)
+        services.dailyInboxMessages(
+            spam = it.section == DailyInboxSection.Spam,
+            day = it.day,
+            active = foregroundSurface.map { surface -> surface == SmsSurface.Inbox }
+                .stateIn(this, SharingStarted.Eagerly, foregroundSurface.value == SmsSurface.Inbox),
+        )
     }
     val folderPickerPages = requestedPages(
         options = SmsUiState::folderPagingRequest,
@@ -144,6 +157,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     ) {
         services.paging.conversations(
             it.query, it.contactsRevision != null, InboxFilters(), emptySet(), spam = false, excludedFolderThreads = it.members,
+            active = state.combine(foregroundSurface) { snapshot, surface ->
+                surface == SmsSurface.Inbox && snapshot.route == SmsRoute.Inbox && snapshot.folderPicker != null
+            }.stateIn(this, SharingStarted.Eagerly, false),
         )
     }
 
@@ -153,8 +169,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         searchDelay = 60,
     ) { options ->
         val active = state.combine(foregroundSurface) { snapshot, surface ->
-            snapshot.route == SmsRoute.Inbox && surface == smsSurface(options.spam)
-        }.distinctUntilChanged()
+            snapshot.access.read && snapshot.route == SmsRoute.Inbox && surface == smsSurface(options.spam)
+        }.stateIn(this, SharingStarted.Eagerly, false)
         if (options.individual) {
             services.paging.spamMessages(options.query, options.contactsRevision != null, options.filters, options.pinned, active)
         } else {
@@ -177,32 +193,46 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 SmsChange(SmsChangeOrigin.App, SmsChangeType.Sent, threadIds = setOf(it))
             },
             active = state.combine(foregroundSurface) { snapshot, surface ->
-                val opened = snapshot.route.parentThread
+                val opened = snapshot.route as? SmsRoute.Thread
                 surface == smsSurface(spam) && snapshot.access.read && opened?.id == options.id && opened.spam == spam
-            }.distinctUntilChanged(),
+            }.stateIn(this, SharingStarted.Eagerly, false),
         )
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun <O : Any, T : Any> requestedPages(
         options: (SmsUiState) -> O?,
         query: (O) -> String,
         searchDelay: Long = 250,
         retainInactive: Boolean = true,
-        load: (O) -> Flow<PagingData<T>>,
+        load: suspend CoroutineScope.(O) -> Flow<PagingData<T>>,
+    ): StateFlow<SmsPagingPresentation<T>?> = requestedPages(
+        requests = state.map { snapshot -> options(snapshot)?.let { it to snapshot.readAccessGeneration } },
+        query = query,
+        searchDelay = searchDelay,
+        retainInactive = retainInactive,
+        load = load,
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <O : Any, T : Any> requestedPages(
+        requests: Flow<Pair<O, Long>?>,
+        query: (O) -> String,
+        searchDelay: Long = 250,
+        retainInactive: Boolean,
+        load: suspend CoroutineScope.(O) -> Flow<PagingData<T>>,
     ): StateFlow<SmsPagingPresentation<T>?> = state.map { it.access.read }.distinctUntilChanged().flatMapLatest { read ->
         if (!read) flowOf<SmsPagingPresentation<T>?>(null)
         else {
-            val requests = state.map { snapshot -> options(snapshot)?.let { it to snapshot.readAccessGeneration } }
             val activeRequests = if (retainInactive) requests.filter { it != null } else requests
             activeRequests.distinctUntilChanged().flatMapLatest { requested ->
                 if (requested == null) flowOf(null)
                 else flow<SmsPagingPresentation<T>> {
                     coroutineScope {
                         val (request, accessGeneration) = requested
+                        val requestScope = this
                         val pages = flow {
                             if (query(request).isNotBlank()) delay(searchDelay)
-                            emitAll(load(request))
+                            emitAll(load(requestScope, request))
                         }.cachedIn(this)
                         emit(SmsPagingPresentation(request, accessGeneration, pages))
                         awaitCancellation()
@@ -213,6 +243,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        viewModelScope.launch {
+            services.inboxDays.collect { day ->
+                val request = dailyOpen?.request
+                if (request != null && request.day != day) cancelDailyOpen()
+            }
+        }
         viewModelScope.launch {
             contacts.revision.collect { revision ->
                 if (state.value.contactRevision != revision) {
@@ -276,6 +312,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         if (active) {
             refreshAccess()
         } else {
+            cancelDailyOpen()
             (state.value.route as? SmsRoute.Thread)?.takeUnless { it.spam }?.let { saveDraft(it.id, immediate = true) }
             simLoad?.cancel()
             simLoad = null
@@ -295,7 +332,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
         services.updateNotificationAccess(access)
         if (!access.read) dismissClassificationReport()
-        if (old.held != access.held || old.read != access.read) clearReadMetadata()
+        if (old.held != access.held || old.read != access.read) {
+            cancelDailyOpen()
+            clearReadMetadata()
+        }
         mutableState.update { current ->
             current.copy(
                 access = access,
@@ -390,6 +430,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.Back -> {
+                cancelDailyOpen()
                 val current = mutableState.value
                 if (current.threadSelectionMode) {
                     onAction(SmsAction.ExitThreadSelection)
@@ -409,14 +450,18 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             SmsAction.DismissNotice -> mutableState.update { it.copy(notice = null) }
             is SmsAction.SurfaceShown -> {
                 if (surface != action.surface) {
+                    cancelDailyOpen()
                     surface = action.surface
                     foregroundSurface.value = if (foreground.value) surface else SmsSurface.Other
                     clearInboxSelection()
                     if (surface != SmsSurface.Inbox) mutableState.update { it.copy(folderPicker = null, dailyInboxSection = null) }
                 }
             }
-            is SmsAction.ShowDailyInbox -> mutableState.update {
-                if (it.access.read && it.route == SmsRoute.Inbox) it.copy(dailyInboxSection = action.section) else it
+            is SmsAction.ShowDailyInbox -> {
+                cancelDailyOpen()
+                mutableState.update {
+                    if (it.access.read && it.route == SmsRoute.Inbox) it.copy(dailyInboxSection = action.section) else it
+                }
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
             is SmsAction.ReportClassification -> reportClassification(action.row, action.archived)
@@ -438,7 +483,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             is SmsAction.SetSpamSender -> setSpamSender(action)
             is SmsAction.OpenThread -> {
-                if (action.fromDaily) openDailyConversation(action) else openConversation(action)
+                if (action.dailyRequest != null) openDailyConversation(action, action.dailyRequest) else openConversation(action)
             }
             SmsAction.MarkAllRead -> markAllRead()
             SmsAction.ShowThreadDetails -> refreshThreadBlock()
@@ -519,9 +564,12 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.CreateInboxFolder -> openInboxFolder(action.name, create = true)
             is SmsAction.RenameInboxFolder -> renameInboxFolder(action.name, action.replacement)
             is SmsAction.DeleteInboxFolder -> saveInboxFolder { services.settings.deleteInboxFolder(action.name) }
-            is SmsAction.OpenFolderPicker -> mutableState.update {
-                if (!it.access.read || it.folderPicker != null || action.folder !in it.inboxPreferences?.folderNames.orEmpty()) it
-                else it.copy(folderPicker = FolderPicker(action.folder))
+            is SmsAction.OpenFolderPicker -> {
+                cancelDailyOpen()
+                mutableState.update {
+                    if (!it.access.read || it.folderPicker != null || action.folder !in it.inboxPreferences?.folderNames.orEmpty()) it
+                    else it.copy(folderPicker = FolderPicker(action.folder))
+                }
             }
             is SmsAction.SearchFolderPicker -> updateFolderPicker { it.copy(query = action.query) }
             is SmsAction.ToggleFolderPickerThread -> updateFolderPicker {
@@ -688,26 +736,47 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 positionRequest = if (action.fromSearch) UUID.randomUUID().toString() else null,
             ),
             SmsDraft(address = action.row.address),
-            selectHome = action.fromDaily,
+            selectHome = action.dailyRequest != null,
         )
     }
 
-    private fun openDailyConversation(action: SmsAction.OpenThread) {
-        val generation = state.value.readAccessGeneration
-        viewModelScope.launch {
-            val row = try {
-                withContext(Dispatchers.IO) { services.dailyConversationRepresentative(action.row, action.spam) }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                null
+    private data class PendingDailyOpen(val request: DailyInboxRequest, val job: Job)
+
+    private fun cancelDailyOpen() {
+        val previous = dailyOpen
+        dailyOpen = null
+        previous?.job?.cancel()
+    }
+
+    private fun canOpenDailyConversation(request: DailyInboxRequest): Boolean {
+        val current = state.value
+        return foregroundSurface.value == SmsSurface.Inbox && current.route == SmsRoute.Inbox &&
+            current.access.read && current.readAccessGeneration == request.accessGeneration &&
+            services.inboxDays.value == request.day
+    }
+
+    private fun openDailyConversation(action: SmsAction.OpenThread, request: DailyInboxRequest) {
+        if (!canOpenDailyConversation(request)) return
+        cancelDailyOpen()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext[Job]
+            try {
+                val row = try {
+                    withContext(Dispatchers.IO) { services.dailyConversationRepresentative(action.row, action.spam, request.day) }
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    null
+                }
+                if (dailyOpen?.job !== owner || !canOpenDailyConversation(request)) return@launch
+                dailyOpen = null
+                if (row == null) alert(R.string.sms_today_unavailable)
+                else openConversation(action.copy(row = row, fromSearch = false))
+            } finally {
+                if (dailyOpen?.job === owner) dailyOpen = null
             }
-            val current = state.value
-            if (surface != SmsSurface.Inbox || current.route != SmsRoute.Inbox || !current.access.read ||
-                current.readAccessGeneration != generation
-            ) return@launch
-            if (row == null) alert(R.string.sms_today_unavailable)
-            else openConversation(action.copy(row = row, fromSearch = false))
         }
+        dailyOpen = PendingDailyOpen(request, job)
+        job.start()
     }
 
     private fun markAllRead() {
@@ -737,6 +806,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         selectHome: Boolean = false,
         openingMessage: SmsMessageRow? = null,
     ) {
+        cancelDailyOpen()
         Diagnostics.record(
             DiagnosticKind.NAVIGATION, DiagnosticComponent.APP,
             stage = when (route) {

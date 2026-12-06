@@ -104,6 +104,7 @@ import org.persiansms.app.feature.sms.collectHomeSmsPages
 import org.persiansms.app.feature.sms.rememberSmsInboxPresentation
 import org.persiansms.app.feature.sms.ThreadCustomizationScreen
 import org.persiansms.app.feature.sms.DailyInboxSection
+import org.persiansms.app.feature.sms.DailyInboxRequest
 import org.persiansms.app.feature.sms.DailyInboxSheet
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsPermissionSettings
@@ -170,6 +171,7 @@ internal fun PersianSmsApp(
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),
     inboxPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
+    dailyInboxRequest: StateFlow<DailyInboxRequest?>? = null,
     dailyInboxMessages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
     folderPickerPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
     threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
@@ -265,6 +267,7 @@ internal fun PersianSmsApp(
                             selection = selection,
                             visibleDestination = visibleDestination,
                             inboxItems = inboxItems,
+                            dailyInboxRequest = dailyInboxRequest,
                             dailyInboxMessages = dailyInboxMessages,
                             folderPickerPages = folderPickerPages,
                             threadPages = threadPages,
@@ -304,6 +307,7 @@ private fun AppShell(
     selection: MutableState<Destination>,
     visibleDestination: Destination,
     inboxItems: LazyPagingItems<SmsConversation>?,
+    dailyInboxRequest: StateFlow<DailyInboxRequest?>?,
     dailyInboxMessages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
     folderPickerPages: StateFlow<SmsPagingPresentation<SmsConversation>?>?,
     threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
@@ -551,10 +555,10 @@ private fun AppShell(
             if (primary) {
                 smsState.dailyInboxSection?.let { section ->
                     DailyInboxSheet(
-                        section, smsState, dailyInboxMessages, contacts,
+                        section, smsState, dailyInboxRequest, dailyInboxMessages, contacts,
                         onDismiss = { onSmsAction(SmsAction.DismissDailyInbox) },
-                        onOpenConversation = { row ->
-                            onSmsAction(SmsAction.OpenThread(row, spam = section == DailyInboxSection.Spam, fromDaily = true))
+                        onOpenConversation = { row, request ->
+                            onSmsAction(SmsAction.OpenThread(row, spam = section == DailyInboxSection.Spam, dailyRequest = request))
                         },
                     )
                 }
