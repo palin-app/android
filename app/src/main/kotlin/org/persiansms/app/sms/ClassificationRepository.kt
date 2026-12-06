@@ -35,7 +35,6 @@ import org.persiansms.app.diagnostics.ScanDiagnostics
 import org.persiansms.app.diagnostics.Diagnostics
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
-import org.persiansms.app.sms.classification.HistoryRuleChange
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.concurrent.atomic.AtomicInteger
@@ -85,14 +84,7 @@ internal class ClassificationRepository(
                 val upper = classificationLock.withLock {
                     maxOf(provider.latestIncomingId(), dao.latestPredictionId() ?: 0)
                 }
-                val ruleChange = previous?.takeIf { recoverOnly && it.status == ScanStatus.COMPLETE }
-                    ?.let { HistoryRuleChange.from(it.version) }
-                SmsScan(
-                    version = VERSION,
-                    upperId = upper,
-                    lastCompletedAt = previous?.lastCompletedAt,
-                    ruleUpdateFrom = ruleChange?.previousVersion,
-                )
+                SmsScan(version = VERSION, upperId = upper, lastCompletedAt = previous?.lastCompletedAt)
             }
             dao.saveScan(scan)
             scanFailure.value = null
@@ -112,7 +104,6 @@ internal class ClassificationRepository(
     private suspend fun runScan(initial: SmsScan) {
         var scan = initial
         var telemetry = ScanDiagnostics.forSession(null, initial.processed)
-        val ruleChange = initial.ruleUpdateFrom?.let { HistoryRuleChange.from(it) }
         try {
             val started = SystemClock.elapsedRealtime()
             do {
@@ -124,9 +115,9 @@ internal class ClassificationRepository(
                     provider.incomingScanPage(scan.lastId, scan.upperId, limit)
                 }
                 val page = ScanPage(scan.lastId, historyPageEnd(rows.lastOrNull()?.id, scan.upperId), limit, rows)
-                val batch = prepare(page, adaptiveSpam.scanSalt(), ruleChange)
+                val batch = prepare(page, adaptiveSpam.scanSalt())
                 telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
-                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry, ruleChange)
+                scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry)
                 telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
                 if (scan.status == ScanStatus.RUNNING) yield()
             } while (scan.status == ScanStatus.RUNNING)
@@ -147,7 +138,6 @@ internal class ClassificationRepository(
     private data class PreparedPage(
         val page: ScanPage,
         val salt: String?,
-        val checkedIds: Set<Long>?,
         val results: List<AdaptiveSpamRepository.HistoryResult>,
         val cacheHits: Int,
         val workers: Int,
@@ -157,23 +147,10 @@ internal class ClassificationRepository(
         val needsContacts = results.any { it.decision.archive || it.pattern != null }
     }
 
-    private suspend fun prepare(
-        page: ScanPage,
-        salt: String?,
-        ruleChange: HistoryRuleChange?,
-        previous: PreparedPage? = null,
-    ): PreparedPage {
-        val rows = if (ruleChange != null && page.rows.isNotEmpty()) {
-            val known = dao.reusableHistoryPredictions(page.rows.map(ScanSms::id), ruleChange.previousVersion, VERSION)
-                .associateBy { it.smsId }
-            page.rows.filter { row ->
-                val existing = known[row.id]
-                existing == null || existing.archivedDate?.let { it != row.date } == true || ruleChange.mayAffect(row.body)
-            }
-        } else page.rows
-        val indices = HashMap<String, Int>(rows.size)
-        val bodies = ArrayList<String>(rows.size)
-        for (row in rows) {
+    private suspend fun prepare(page: ScanPage, salt: String?, previous: PreparedPage? = null): PreparedPage {
+        val indices = HashMap<String, Int>(page.rows.size)
+        val bodies = ArrayList<String>(page.rows.size)
+        for (row in page.rows) {
             indices.getOrPut(row.body) {
                 bodies.add(row.body)
                 bodies.lastIndex
@@ -216,18 +193,14 @@ internal class ClassificationRepository(
                 }
             }
         }
-        val results = rows.mapNotNull { row ->
+        val results = page.rows.mapNotNull { row ->
             computed[indices.getValue(row.body)]?.let { AdaptiveSpamRepository.HistoryResult(row, it.decision, it.pattern) }
         }
-        return PreparedPage(
-            page, salt, ruleChange?.let { rows.mapTo(HashSet(rows.size), ScanSms::id) }, results,
-            page.rows.size - bodies.size + reused, workers, throttled || scanScheduler.throttled,
-        )
+        return PreparedPage(page, salt, results, page.rows.size - bodies.size + reused, workers, throttled || scanScheduler.throttled)
     }
 
     private suspend fun persistBatch(
         scan: SmsScan, initial: PreparedPage, started: Long, elapsed: Long, telemetry: ScanDiagnostics?,
-        ruleChange: HistoryRuleChange?,
     ): SmsScan {
         var batch = initial
         var waitedForIncoming = false
@@ -268,31 +241,21 @@ internal class ClassificationRepository(
                         lastCompletedAt = if (complete) System.currentTimeMillis() else scan.lastCompletedAt,
                     )
                     val dbStarted = if (telemetry == null) 0L else SystemClock.elapsedRealtime()
-                    val committed = traceSmsWork("PersianSMS.historyPersist") {
+                    traceSmsWork("PersianSMS.historyPersist") {
                         database.withTransaction {
-                            val checkedIds = batch.checkedIds
                             if (ids.isNotEmpty()) {
                                 val dates = current.associate { it.id to it.date }
                                 val metadata = database.metadata()
                                 val routing = metadata.datedRouting(ids)
                                 val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }
-                                if (checkedIds != null && stale.any { it !in checkedIds }) return@withTransaction false
                                 if (stale.isNotEmpty()) {
                                     metadata.clearReusedMessageRouting(stale)
                                 }
-                                if (checkedIds != null && ruleChange != null) {
-                                    val reusedIds = ids.filterNot(checkedIds::contains)
-                                    if (reusedIds.isNotEmpty()) {
-                                        dao.confirmHistoryPredictionVersions(reusedIds, ruleChange.previousVersion, VERSION)
-                                    }
-                                }
                             }
                             dao.saveBatch(checkpoint, scan.lastId, ids, batch.predictions)
-                            archivePromotions(checkedIds?.toList() ?: ids, batch.results, routingContacts)
-                            true
+                            archivePromotions(ids, batch.results, routingContacts)
                         }
                     }
-                    if (!committed) return@withLock current to currentSalt
                     telemetry?.checkpoint(
                         ids.size, batch.cacheHits, batch.workers, SystemClock.elapsedRealtime() - dbStarted,
                         waitedForIncoming || batch.throttled,
@@ -303,7 +266,7 @@ internal class ClassificationRepository(
             } ?: continue
             val (rows, salt) = updated
             val through = if (rows.size == page.limit) rows.last().id else page.through
-            batch = prepare(page.copy(through = through, rows = rows), salt, ruleChange, previous = batch)
+            batch = prepare(page.copy(through = through, rows = rows), salt, previous = batch)
         }
     }
 
