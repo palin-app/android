@@ -207,7 +207,7 @@ internal object ServiceMarketing {
     private val tutorialAction = Cue(phrase(
         """با (?:ویدیو|فیلم) زیر|یاد بگیر(?:ید|ین)?|(?:ویدیو|راهنمای) (?:اموزشی|کامل)|برای یادگیری""",
     ), 3)
-    private val businessLine = Cue(phrase("""خط (?:پیامکی|خدماتی)|شماره ارسال انبوه|پنل پیامک"""), 3)
+    private val businessLine = Cue(phrase("""خط (?:پیامکی|خدمت(?:ی)?)|شماره ارسال انبوه|پنل پیامک"""), 3)
     private val publicFeature = Cue(phrase("""عمومی|هدیه ویژه|(?:فعال|ارایه) کردیم"""), 2)
     private val publicLineBenefit = Cue(phrase(
         """بدون محدودیت لینک|به دست همه|(?:نگرانی از|عبور از) لیست سیاه|پیامک رایگان|[0-9]{1,6} پیامک هدیه""",

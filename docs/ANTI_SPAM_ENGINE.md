@@ -273,3 +273,7 @@ Service introductions, feedback requests, and booking or payment invitations req
 ## Built-in rule version 36
 
 The device review identified missed signed public advisories, civic memorial announcements, compact discount lists, and colloquial payment and seller invitations. Rules recognize these formats with separate topical and participation or commercial evidence. Itemized receipts and individual legal notices retain priority, and retail catalog rules exclude receipt-style headings.
+
+## Built-in rule version 37
+
+The messaging-service outreach rule accepts the normalized form of the service-line term. It requires separate offer and benefit cues, a contact route, and an opt-out footer.
