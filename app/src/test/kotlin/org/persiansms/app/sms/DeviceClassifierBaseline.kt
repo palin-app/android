@@ -4,13 +4,24 @@ import android.os.Process
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.NativePromotionScorer
 import org.persiansms.app.sms.classification.PromotionDetector
 
 object DeviceClassifierBaseline {
     @JvmStatic
     fun main(args: Array<String>) {
         val parity = args.contentEquals(arrayOf("promotion-parity"))
-        check((args.isEmpty() || parity) && Process.myUid() == 2000)
+        val expectedNative = when (args.singleOrNull()) {
+            "speed-kotlin" -> false
+            "speed-rust" -> true
+            else -> null
+        }
+        check((args.isEmpty() || parity || expectedNative != null) && Process.myUid() == 2000)
+        if (expectedNative != null) {
+            val nativeLoaded = NativePromotionScorer.available
+            check(nativeLoaded == expectedNative) { "Unexpected promotion scorer" }
+            println("native_scorer=$nativeLoaded")
+        }
         val rows = ArrayList<String>()
         val providerRow = Regex("""Row: \d+ _id=(\d+), hex\(body\)=([0-9A-Fa-f]*)""")
         val digest = MessageDigest.getInstance("SHA-256")
@@ -58,7 +69,7 @@ object DeviceClassifierBaseline {
         val warmupStride = (rows.size / 1500).coerceAtLeast(1)
         for (index in rows.indices step warmupStride) OfflineMessageClassifier.classifyHistory(rows[index], null)
         println("pass\tmessages\twall_ns\tthread_cpu_ns\tarchived\tfail_open\tclasses")
-        repeat(5) { pass ->
+        repeat(if (expectedNative == null) 5 else 1) { pass ->
             val counts = sortedMapOf<String, Int>()
             var archived = 0
             var failed = 0
