@@ -6,6 +6,8 @@ internal fun interface MessageClassifier {
     fun classify(body: String, sender: String): ClassificationDecision
 
     fun analyze(body: String, sender: String): MessageAnalysis = MessageAnalysis(body, classify(body, sender))
+
+    fun analyzeForRouting(body: String, sender: String): MessageAnalysis = analyze(body, sender)
 }
 
 internal fun MessageClassifier.classifyOrNull(body: String, sender: String): ClassificationDecision? =
@@ -13,6 +15,9 @@ internal fun MessageClassifier.classifyOrNull(body: String, sender: String): Cla
 
 internal fun MessageClassifier.analyzeOrNull(body: String, sender: String): MessageAnalysis? =
     classificationOrNull { analyze(body, sender) }
+
+internal fun MessageClassifier.analyzeForRoutingOrNull(body: String, sender: String): MessageAnalysis? =
+    classificationOrNull { analyzeForRouting(body, sender) }
 
 internal inline fun <T> classificationOrNull(evaluate: () -> T): T? =
     try {
@@ -141,7 +146,7 @@ internal class MessageAnalysis(
 }
 
 internal object OfflineMessageClassifier : MessageClassifier {
-    const val VERSION = 41
+    const val VERSION = 42
 
     data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
 
@@ -149,26 +154,27 @@ internal object OfflineMessageClassifier : MessageClassifier {
 
     override fun analyze(body: String, sender: String): MessageAnalysis = analyze(body)
 
-    private fun analyze(body: String): MessageAnalysis {
+    override fun analyzeForRouting(body: String, sender: String): MessageAnalysis = analyze(body, applyKeywords = true)
+
+    private fun analyze(body: String, applyKeywords: Boolean = false): MessageAnalysis {
         val text = matchingText(body)
-        return MessageAnalysis(body, classify(text), text)
+        return MessageAnalysis(body, classify(text, body.takeIf { applyKeywords }), text)
     }
 
     fun classifyHistory(body: String, salt: String?): HistoryDecision? {
-        val keyword = classificationOrNull { BlockedKeywords.matches(body) } ?: return null
-        if (keyword) return HistoryDecision(BlockedKeywords.decision, null)
         if (salt == null) {
-            val decision = classificationOrNull { classify(matchingText(body)) } ?: return null
+            val decision = classificationOrNull { classify(matchingText(body), body) } ?: return null
             return HistoryDecision(decision, null)
         }
-        val analysis = classificationOrNull { analyze(body) } ?: return null
+        val analysis = classificationOrNull { analyze(body, applyKeywords = true) } ?: return null
+        if (analysis.decision.keywordFiltered) return HistoryDecision(analysis.decision, null)
         return HistoryDecision(analysis.decision, analysis.template(salt))
     }
 
     private fun matchingText(body: String): ClassificationText? =
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) null else ClassificationText(body)
 
-    private fun classify(message: ClassificationText?): ClassificationDecision {
+    private fun classify(message: ClassificationText?, keywordSource: String? = null): ClassificationDecision {
         if (message == null) return ClassificationDecision(Classification.UNKNOWN)
         AuthenticationDetector.detect(message)?.let {
             return ClassificationDecision(
@@ -197,6 +203,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
             }
             return ClassificationDecision(classification, reasons, setOf(essential.signal))
         }
+        if (keywordSource != null && BlockedKeywords.matches(keywordSource)) return BlockedKeywords.decision
         val promotion = PromotionDetector.detect(message)
         return ClassificationDecision(
             if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,

@@ -3,6 +3,18 @@ package org.persiansms.app.sms.classification
 import org.persiansms.app.text.PersianSearch
 
 internal object AuthenticationDetector {
+    private val transferHeading = ClassificationRules.phrase("""انتقال(?: وجه)? به|کارت به کارت به""")
+    private val transferPassword = Regex("""(?m)^ *رمز *[:=：] *([0-9]{4,8}) *$""")
+    private val transferCodeRequest = ClassificationRules.phrase(
+        """(?:برای|جهت) (?:تایید )?(?:انتقال وجه|انتقال مبلغ|تراکنش بانکی)[ ،,:]{1,6}(?:این )?کد *[:=：]? *[0-9]{4,8}""",
+    )
+    private val transferDestination = Regex(
+        """(?m)^ *(?:شماره )?(?:شبای?|کارت|حساب) مقصد *[:=：] *(?:ir *)?[0-9][0-9 -]{7,30} *$""",
+    )
+    private val transferValidity = Regex(
+        """(?m)^ *(?:مدت (?:زمان )?اعتبار|مهلت تایید|زمان اعتبار) (?:کد|تراکنش|درخواست) *[:=：] *[0-9]{1,3} *(?:ثانیه|دقیقه) *$""",
+    )
+
     fun codeForCopy(body: String): String? {
         if (body.length > ClassificationText.MAX_LENGTH) return null
         val code = detect(ClassificationText(body))?.code ?: return null
@@ -17,11 +29,23 @@ internal object AuthenticationDetector {
         }
 
         val text = message.lines
+        if (transferHeading.containsMatchIn(text) &&
+            text.lineSequence().any { EssentialRules.receiptAmount.matches(it.trim()) } &&
+            text.lineSequence().any { EssentialRules.receiptTime.matches(it.trim()) }
+        ) {
+            val passwords = transferPassword.findAll(text).take(2).toList()
+            if (passwords.isNotEmpty()) {
+                return passwords.singleOrNull()?.let { Match(ClassificationReason.AUTHENTICATION_CONTEXT, it.groupValues[1]) }
+                    ?: unresolved(true)
+            }
+        }
         val explicitLabels = rules.explicitAuthentication.findAll(text).filterNot {
             rules.activationCode.matches(it.value) && rules.dialingInstructions.matchAt(text, it.range.last + 1) != null
         }.toList()
         val rawGenericLabels = (rules.genericAuthentication.findAll(text) + rules.codeLabel.findAll(text)).toList()
-        val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash
+        val unclear = explicitLabels.isNotEmpty() || message.hasRetrieverHash ||
+            (transferCodeRequest.containsMatchIn(text) && transferDestination.containsMatchIn(text) &&
+                transferValidity.containsMatchIn(text) && text.lineSequence().any { EssentialRules.receiptAmount.matches(it.trim()) })
         if (!unclear && rawGenericLabels.isEmpty()) return null
         val numbers = rules.code.findAll(text).take(MAX_CODE_CANDIDATES + 1).toList()
         if (numbers.isEmpty()) return unresolved(unclear)

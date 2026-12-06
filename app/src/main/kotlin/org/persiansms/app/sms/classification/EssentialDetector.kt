@@ -17,11 +17,13 @@ internal object EssentialDetector {
 
     fun detect(message: ClassificationText): Evidence? {
         transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
+        StructuredServiceNotices.detect(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
         if (TopicBroadcasts.isEmergency(message.lines)) {
             return Evidence(ClassificationReason.PUBLIC_SERVICE, ProtectionSignal.SERVICE, true)
         }
         val clauses = message.clauses
         if (hasStructuredReceipt(message.lines) || hasBankingFields(clauses) ||
+            clauses.any { clause -> EssentialRules.signedBankAgreement.findAll(clause).any { isActual(clause, it) } } ||
             hasCompletedBankPayment(clauses) || hasPostedWalletCredit(message)
         ) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
