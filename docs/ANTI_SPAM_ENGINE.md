@@ -313,3 +313,9 @@ A requested history scan restores protected messages from dated, automatic archi
 The rules recognize compact bank records with amount, account, date, and balance fields. Completed bank payments can include a decimal service quantity when nearby fields supply both a payment reference and a posted amount. A dated prescription can use its recorded insurance payment instead of an inline tracking code.
 
 The explicit service recovery action also reviews confirmed financial receipts, wallet postings, and structured prescriptions in Spam. It preserves sender rules and explicit per-message Spam feedback.
+
+## Built-in rule version 44
+
+The rules recognize dated package expiry, completed package activation and gift delivery, reserved packages, charged ringtone renewals, and purchase receipts with banking and payment references. Confirmed billing fields, issued insurance records, dated exam access, booked orders, and recorded account expiry take priority over an appended offer.
+
+Service recovery uses the same recorded mobile and service evidence. The keyword list, contact exceptions, and manual decisions retain their existing precedence.

@@ -17,7 +17,8 @@ internal object EssentialDetector {
 
     fun isRestorableNotice(message: ClassificationText): Boolean =
         transactionNotice(message) != null || StructuredServiceNotices.detect(message) != null ||
-            hasConfirmedFinancialNotice(message, message.clauses)
+            hasConfirmedFinancialNotice(message, message.clauses) || hasMobileFields(message) ||
+            hasRingtoneStatus(message.clauses)
 
     fun detect(message: ClassificationText): Evidence? {
         transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
@@ -110,12 +111,16 @@ internal object EssentialDetector {
             hasCompletedBankPayment(clauses) || hasCompletedPaymentRecord(message.lines) || hasPostedWalletCredit(message)
 
     private fun hasCompletedPaymentRecord(text: String): Boolean = with(EssentialRules) {
-        if (!completedBankPaymentLine.containsMatchIn(text)) return false
+        if (!completedBankPaymentLine.containsMatchIn(text) && !recordedTransactionCost.containsMatchIn(text)) return false
         val lines = text.lines()
         lines.withIndex().any { (index, line) ->
-            if (completedBankPaymentLine.findAll(line).none { isActual(line, it) }) return@any false
+            val paid = completedBankPaymentLine.findAll(line).any { isActual(line, it) }
+            val purchased = recordedTransactionCost.findAll(line).any { isActual(line, it) } &&
+                lines.subList((index - 2).coerceAtLeast(0), index).any(purchaseAcknowledgment::containsMatchIn)
+            if (!paid && !purchased) return@any false
             val fields = lines.subList(index, (index + 5).coerceAtMost(lines.size))
-            fields.any(numericBankPaymentReference::containsMatchIn) && fields.any(postedWalletAmount::containsMatchIn)
+            fields.any(numericBankPaymentReference::containsMatchIn) && fields.any(postedWalletAmount::containsMatchIn) &&
+                (paid || fields.any(paymentId::containsMatchIn))
         }
     }
 
@@ -126,6 +131,12 @@ internal object EssentialDetector {
         if ("بسته" !in text && "اینترنت" !in text && "دیتا" !in text && "سیم" !in text) return false
         message.clauses.withIndex().any { (index, clause) ->
             mobileState.findAll(clause).any { isActual(clause, it) } ||
+                mobileGiftDelivery.findAll(clause).any { isActual(clause, it) } ||
+                recordedMobileDeadline.findAll(clause).any { isActual(clause, it) } ||
+                reservedMobileBundle.findAll(clause).any { isActual(clause, it) } ||
+                appliedMobilePackage.findAll(clause).any { isActual(clause, it) } &&
+                    message.clauses.subList((index - 1).coerceAtLeast(0), (index + 2).coerceAtMost(message.clauses.size))
+                        .any(recordedMobileAllowance::containsMatchIn) ||
                 datedMobileActivation.findAll(clause).any { isActual(clause, it) } ||
                 personalizedMobileExpiry.findAll(clause).any { isActual(clause, it) } ||
                 scheduledPackageExpiry.findAll(clause).any { isActual(clause, it) } ||
@@ -191,6 +202,7 @@ internal object EssentialDetector {
 
     private fun hasRingtoneStatus(clauses: List<String>): Boolean = with(EssentialRules) {
         clauses.withIndex().any { (index, clause) ->
+            if (renewedRingtoneDebit.findAll(clause).any { isActual(clause, it) }) return@any true
             val identity = clauses.subList((index - 2).coerceAtLeast(0), index + 1)
             if (identity.none(ringtoneIdentity::containsMatchIn)) return@any false
             val event = ringtoneEvent.findAll(clause).any { isActual(clause, it) } ||

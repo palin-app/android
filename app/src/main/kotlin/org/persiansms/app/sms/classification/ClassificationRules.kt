@@ -9,7 +9,7 @@ internal object ClassificationRules {
     val originalDigits = Regex("""(?<!\p{Nd})\p{Nd}{4,8}(?!\p{Nd})""")
     val explicitAuthentication = phrase(
         """کد ?(?:ورود(?:تان)?|تایید|احراز هویت|تصدیق|فعال ?سازی|اعتبار ?سنجی|محرمانه|امنیتی|امنیت|دسترسی|بازیابی|بازنشانی|ریست|یک ?بار ?مصرف)|""" +
-            """شناسه (?:تایید|احراز هویت)|رمز (?:ورود|پویا|دوم(?: پویا)?|یک ?بار ?مصرف|موقت)|""" +
+            """شناسه (?:تایید|احراز هویت)|کد ?اتصال به (?:حساب|دستگاه)|رمز (?:ورود|پویا|دوم(?: پویا)?|یک ?بار ?مصرف|موقت)|""" +
             """(?:verification|log[ -]?in|sign[ -]?in|security|authentication|confirmation|activation|access|recovery|(?:password )?reset) code|""" +
             """one[ -]?time (?:password|passcode|code|pin)|otp|passcode|""" +
             """(?:kod|code)e? (?:voroo?d|tae?id|taeed|tayid)|ramze? (?:poya|pooya)|""" +
