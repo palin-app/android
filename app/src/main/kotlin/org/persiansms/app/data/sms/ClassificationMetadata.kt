@@ -126,7 +126,7 @@ internal abstract class ClassificationDao {
     @Query(
         """SELECT a.smsId FROM archive a JOIN sms_classification p ON p.smsId = a.smsId
             WHERE a.smsId IN (:ids) AND a.origin IN ('built_in', 'learned')
-            AND p.version = :version AND p.protection != 0 AND p.confidence = 'HIGH'
+            AND a.smsDate IS NOT NULL AND p.version = :version AND p.protection != 0
             AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
     )
     abstract suspend fun protectedAutomaticArchives(ids: List<Long>, version: Int): List<Long>

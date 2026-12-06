@@ -101,19 +101,76 @@ internal object AcquisitionCampaigns {
             """(?:را |رو )?(?:دریافت کن(?:ید)?|بگیر(?:ید)?)|""" +
             """(?:پاداش|هدیه) (?:ثبتنام|نصب|بازگشت|اولین خرید) (?:بگیرید|دریافت کنید)""",
     ), 3)
+    private val appEntry = Cue(phrase(
+        """(?:با|پس از|به ازای) (?:اولین |نخستین )?(?:ورود|ثبتنام) (?:در|به) (?:اپ(?:لیکیشن)?|برنامه|حساب)|""" +
+            """(?:با|پس از|با یک بار) (?:دانلود|نصب) (?:این )?(?:اپ(?:لیکیشن)?|برنامه)|""" +
+            """(?:اپ(?:لیکیشن)?|برنامه) (?:را|رو) (?:نصب|دانلود) کنید|""" +
+            """(?:به|در) (?:اپ(?:لیکیشن)?|برنامه|حساب) وارد شوید|وارد (?:اپ(?:لیکیشن)?|برنامه|حساب) شو(?:ید)?|""" +
+            """(?:به|روی) (?:اپ(?:لیکیشن)?|برنامه) برگرد(?:ید|ین)?|دوباره (?:وارد شوید|ثبتنام کنید)""",
+    ), 4)
+    private val appInstallInvitation = Cue(phrase(
+        """(?:لینک|برای|جهت) (?:نصب|دانلود) (?:اپ(?:لیکیشن)?|برنامه|نسخه اندروید)|""" +
+            """(?:دانلود|نصب) (?:اپ(?:لیکیشن)?|برنامه|نسخه اندروید) *(?=[:：])""",
+    ), 4)
+    private val incentiveParticipation = Cue(phrase(
+        """(?:با |برای )?(?:شرکت|ورود) در (?:قرعهکشی|گردونه)|(?:در قرعهکشی|در بازی|در گردونه) شرکت کن(?:ید)?|""" +
+            """شانس (?:خود را برای |برای )?برنده شدن|جایزه (?:بگیرید|دریافت کنید)|""" +
+            """(?:هدیه|پاداش) (?:نصب|ورود|ثبتنام|بازگشت)|(?:پاداش|جایزه|هدیه) (?:برای |به )?(?:هر ورود|هر ثبتنام)""",
+    ), 3)
+    private val callQualification = Cue(phrase(
+        """(?:با|در ازای|به ازای) (?:هر |اولین |نخستین )?(?:تماس|مکالمه)(?: موفق)?|""" +
+            """(?:با|برای|پس از) [0-9]{1,3} *دقیقه (?:مکالمه|تماس)|""" +
+            """[0-9]{1,3} *دقیقه (?:مکالمه|صحبت|تماس) (?:کنید|کنین)|""" +
+            """(?:تماس بگیرید|مکالمه کنید) و""",
+    ), 4)
+    private val callBonus = Cue(phrase(
+        """(?:مکالمه|دقیقه تماس) (?:رایگان|هدیه) (?:بگیرید|دریافت کنید)|""" +
+            """[0-9]{1,4} *دقیقه (?:مکالمه |تماس )?(?:رایگان|هدیه)|""" +
+            """(?:هدیه|جایزه) [0-9]{1,4} *دقیقه (?:مکالمه|تماس)|مکالمه بیشتر (?:با هزینه کمتر|هدیه)""",
+    ), 3)
+    private val prizeEvent = Cue(phrase(
+        """گردونه(?: شانس)?|قرعهکشی(?: ماهانه| هفتگی| روزانه)?|بازی (?:جشنواره|رایگان|جایزه دار)|""" +
+            """مسابقه (?:امتیازی|جایزه دار)|(?:به |با )شرط خرید (?:بسته|سرویس)""",
+    ), 3)
+    private val prizeParticipation = Cue(phrase(
+        """شرکت کن(?:ید|ین)?|بازی کن(?:ید|ین)?|ثبتنام کن(?:ید|ین)?|(?:وارد|عضو) شو(?:ید)?|""" +
+            """(?:با|در ازای|به ازای) (?:هر |اولین )?(?:خرید|فعالسازی) (?:بسته|سرویس|اشتراک)|""" +
+            """(?:کد|شماره) (?:شرکت|ورود) (?:را |رو )?(?:بگیرید|بفرستید|ارسال کنید)""",
+    ), 3)
+    private val prizeBenefit = Cue(phrase(
+        """(?:جایزه|پاداش|جوایز) (?:نقدی|ارزنده|ویژه|میلیونی)|برنده (?:شوید|می ?شوید)|""" +
+            """(?:جایزه|پاداش|هدیه) (?:بگیرید|دریافت کنید)|شانس (?:برنده شدن|برد)""",
+    ), 2)
+    private val referralInvitation = Cue(phrase(
+        """(?:با|برای|به ازای|در ازای) (?:دعوت|معرفی) (?:از )?(?:هر )?(?:دوست|رفیق)(?:ت|ان|تون|تان)?|""" +
+            """(?:دوست|رفیق)(?:ت|ان|تون|تان)? (?:را|رو) (?:دعوت|معرفی) کن(?:ید)?|""" +
+            """از دوستان(?:ت|تان|تون)? (?:دعوت کنید|بخواهید عضو شوند)|""" +
+            """(?:به ازای|برای) هر (?:دعوت|معرفی) موفق""",
+    ), 4)
+    private val referralRewardClaim = Cue(phrase(
+        """(?:اعتبار|پاداش|جایزه|هدیه)(?: خرید| نقدی| ویژه)? (?:بگیر(?:ید)?|دریافت کنید)|""" +
+            """(?:تا )?$VALUE (?:پاداش|جایزه|اعتبار|هدیه) (?:بگیرید|ببر(?:ید)?|دریافت کنید)|""" +
+            """پاداش (?:معرفی|دعوت) به حسابتان (?:اضافه می ?شود|واریز می ?شود)""",
+    ), 3)
 
     fun hasSignInReward(evidence: CampaignEvidence): Boolean =
         evidence.matches(firstSignIn, mobileReward, appInstall, WEB)
 
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? = when {
         evidence.matches(firstAction, benefit, destination) || evidence.matches(rewardAction, rewardClaim) ||
-            message.hasSignInReward ->
+            message.hasSignInReward || evidence.matches(appEntry, incentiveParticipation) ||
+            evidence.matches(appEntry, rewardClaim) || evidence.matches(callQualification, callBonus) ||
+            evidence.matches(appInstallInvitation, incentiveParticipation, route = WEB) ||
+            evidence.matches(appInstallInvitation, rewardClaim, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.CONDITIONAL_REWARD, ClassificationReason.QUALIFYING_PURCHASE)
+        evidence.matches(prizeEvent, prizeParticipation, prizeBenefit) ->
+            ContextualPromotions.Match(ClassificationReason.SWEEPSTAKES, ClassificationReason.CONDITIONAL_REWARD)
         evidence.matches(pricedDiscount, saleAction, saleWindow, WEB) ->
             ContextualPromotions.Match(ClassificationReason.DISCOUNT, ClassificationReason.PURCHASE_ACTION)
         evidence.matches(club, redeem, prize, PURCHASE) ->
             ContextualPromotions.Match(ClassificationReason.LOYALTY_REWARD, ClassificationReason.PURCHASE_INCENTIVE)
-        evidence.matches(invitation, destination, incentive, WEB) ->
+        evidence.matches(invitation, destination, incentive, WEB) ||
+            evidence.matches(referralInvitation, referralRewardClaim) ->
             ContextualPromotions.Match(ClassificationReason.REFERRAL, ClassificationReason.PURCHASE_INCENTIVE)
         evidence.matches(paidReferral, referralEnroll, referralBenefit, WEB) ->
             ContextualPromotions.Match(ClassificationReason.REFERRAL, ClassificationReason.PURCHASE_INCENTIVE)

@@ -74,6 +74,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "settingsAndDrafts" to suspend { settingsAndDrafts() },
                 "adaptiveFeedback" to suspend { adaptiveFeedback() },
                 "classifierV29HistoryRouting" to suspend { classifierV29HistoryRouting() },
+                "classifierV30HistoryRouting" to suspend { classifierV30HistoryRouting() },
                 "platformDeclarations" to suspend { platformDeclarations() },
                 "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
                 "encryptedBackup" to suspend { encryptedBackup() },
@@ -247,6 +248,45 @@ class SmsRegressionInstrumentation : Instrumentation() {
         check(classifications.automaticArchiveCandidates(ids, version) == listOf(2L))
         check(classifications.protectedAutomaticArchives(ids, version) == listOf(3L))
         check(classifications.builtInArchivesForReclassification(ids) == listOf(3L))
+    }
+
+    private suspend fun classifierV30HistoryRouting() = withRepository { db, _ ->
+        val metadata = db.metadata()
+        val classifications = db.classifications()
+        val version = OfflineMessageClassifier.VERSION
+        val completed = OfflineMessageClassifier.classify(
+            "پرداخت بانکی برای فعالسازی بسته اینترنت با موفقیت انجام شد. شماره پیگیری بانکی: ۴۸۱۷۵۹",
+            "",
+        )
+        val possibleOtp = OfflineMessageClassifier.classify("کد تایید شما در پیام بعدی ارسال خواهد شد.", "")
+        val offer = OfflineMessageClassifier.classify("بسته تخفیف‌دار مکالمه. کد فعال‌سازی *۱۲۰*۷#", "")
+        check(completed.protection.isNotEmpty() && possibleOtp.classification == Classification.POSSIBLE_AUTHENTICATION && offer.archive)
+        val ids = (1L..8L).toList()
+        metadata.archiveAll(listOf(
+            ArchivedMessage(1, 10, 10, ArchivedMessage.BUILT_IN),
+            ArchivedMessage(2, 10, 10, ArchivedMessage.LEARNED),
+            ArchivedMessage(3, 10, 10, ArchivedMessage.MANUAL),
+            ArchivedMessage(4, 10, 10, ArchivedMessage.SENDER_RULE),
+            ArchivedMessage(5, 10, 10, ArchivedMessage.LEARNED),
+            ArchivedMessage(6, 10, origin = ArchivedMessage.BUILT_IN),
+            ArchivedMessage(8, 10, 10, ArchivedMessage.LEGACY),
+        ))
+        db.adaptiveSpam().saveCorrections(listOf(
+            SmsFeedback(5, null, true, 10, Classification.PROMOTION, version - 1),
+            SmsFeedback(7, null, false, 10, Classification.PROMOTION, version - 1),
+        ))
+        val scan = SmsScan(version = version, upperId = 8, lastId = 8)
+        classifications.saveBatch(scan, 0, ids, ids.map {
+            SmsClassification(it, when (it) {
+                2L -> possibleOtp
+                7L -> offer
+                else -> completed
+            })
+        })
+        check(classifications.protectedAutomaticArchives(ids, version).toSet() == setOf(1L, 2L))
+        check(classifications.automaticArchiveCandidates(ids, version).isEmpty())
+        metadata.unarchive(classifications.protectedAutomaticArchives(ids, version))
+        check(metadata.archivedIds(ids).toSet() == setOf(3L, 4L, 5L, 6L, 8L))
     }
 
     private suspend fun recoveredIdClearsRouting() = withRepository { db, repository ->

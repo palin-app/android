@@ -80,6 +80,50 @@ internal object OperatorCampaigns {
         """(?:با|به ازای|پس از) (?:هر |اولین )?(?:خرید|شارژ|ثبتنام|فعالسازی) (?:بسته|اعتبار|سیم ?کارت)|""" +
             """(?:جشنواره|طرح|پیشنهاد) (?:مکالمه|اینترنت|شارژ)""",
     ), 3)
+    private const val SIM_PRODUCT = """(?:سیم ?کارت|خط)(?: اعتباری)?"""
+    private const val CONVERSION = """(?:تبدیل|ارتقا(?:ی)?|مهاجرت|دایمی کردن)"""
+    private val conversionInvitation = Cue(phrase(
+        """(?:با|برای|جهت|بعد از|پس از) $CONVERSION (?:$SIM_PRODUCT(?: (?:خود|فعلی|شما|اعتباری)){0,2}|""" +
+            """از اعتباری به دایمی)|(?:تبدیل|ارتقا) $SIM_PRODUCT (?:به |از اعتباری به )?(?:خط )?دایمی""",
+    ), 4)
+    private val conversionImperative = Cue(phrase(
+        """$SIM_PRODUCT(?: ?(?:خودت|خود|ت|تون|تان|شما))?(?: را| رو)? (?:به )?(?:خط )?دایمی (?:کنید|کنین|کن)|""" +
+            """از اعتباری به دایمی (?:تبدیل|مهاجرت) کنید""",
+    ), 4)
+    private val conversionBenefit = Cue(phrase(
+        """(?:اینترنت|مکالمه|شارژ|بسته) (?:رایگان|هدیه|ارزان تر)|(?:هدیه|جایزه) (?:اینترنت|مکالمه|شارژ)|""" +
+            """[0-9]{1,5} *(?:روز|ماه|گیگ(?:ابایت)?|مگ(?:ابایت)?|دقیقه) (?:اینترنت |مکالمه )?(?:هدیه|رایگان)|""" +
+            """(?:جایزه|پاداش) $VALUE|(?:شرکت|شانس) (?:در |برنده شدن در )?قرعهکشی|""" +
+            """(?:کاهش|تخفیف) (?:قیمت|تعرفه|هزینه)|قیمت (?:کمتر|ارزان تر)|قرعهکشی (?:ماهانه|هفتگی|با جوایز)""",
+    ), 3)
+    private val planSubject = Cue(phrase(
+        """(?:بسته(?: ?ی| ?های?)?|طرح) (?:اینترنت|مکالمه|تماس|ترکیبی|پیامک)|""" +
+            """بسته(?: ?ی| ?های?)?(?= (?:تخفیف ?دار|تخفیفی|ارزان(?: تر)?) (?:اینترنت|مکالمه|تماس))""",
+    ), 3)
+    private val planDiscount = Cue(phrase(
+        """تخفیف(?: ?دار| ?خورده|ی| ویژه| اشتراک| مکالمه)?|قیمت (?:ویژه|کمتر)|با قیمت (?:مناسب|ارزان)|""" +
+            """(?:مکالمه|تماس|اینترنت) (?:به صرفه|ارزان تر)|ارزان(?: تر)?(?= (?:اینترنت|مکالمه|تماس))|""" +
+            """(?:بسته|طرح) اختصاصی با (?:تخفیف|هدیه)""",
+    ), 4)
+    private val pricedAllowance = Cue(phrase(
+        """(?:[0-9]{1,3} *(?:روزه|ساعته|ماهه)|[0-9]{1,5}(?:[.٫,/][0-9]{1,3})? *(?:گیگ(?:ابایت)?|مگ(?:ابایت)?|دقیقه))""" +
+            """[ ،,؛:|/–-]{1,10}(?:قیمت *[:=] *|فقط |با قیمت )?$VALUE""",
+    ), 4)
+    private val deferredTerms = Cue(phrase(
+        """بدون (?:نیاز به )?(?:پرداخت(?: (?:هزینه|وجه))? (?:انی|اولیه|نقدی)|پیش ?پرداخت)|""" +
+            """پرداخت (?:هزینه |وجه )?(?:در اینده|در زمان دیگری|در شارژ بعدی|با شارژ بعدی)|""" +
+            """(?:بعدا|بعدا هم|با شارژ بعدی) (?:پرداخت کنید|هزینه را بدهید)""",
+    ), 4)
+    private val deferredMobileAcquisition = Cue(phrase(
+        """(?:اینترنت|شارژ|بسته(?: اینترنت)?)(?: و (?:اینترنت|شارژ|بسته))? """ +
+            """(?:(?:را|رو) )?(?:بگیر(?:ید|ین)?|دریافت کن(?:ید)?|فعال کن(?:ید)?|انتخاب کن(?:ید)?)|""" +
+            """(?:بسته ?(?:ات|ت|تون|تان)|بسته (?:خود|دلخواه)) (?:را|رو) انتخاب کن(?:ید)?|""" +
+            """(?:بسته|شارژ) (?:اعتباری|اضطراری|قرضی)(?: اینترنت)? (?:بگیرید|فعال کنید|بخرید)|""" +
+            """(?:برای|جهت) (?:خرید|دریافت|فعالسازی) (?:بسته|شارژ|اینترنت)""",
+    ), 3)
+    private val salesStatusPrefix = Regex(
+        """(?:^|[ ،,])(?:تخفیف|پیشنهاد(?: ویژه)?|فروش ویژه|جشنواره|کمپین) (?:خرید |فعالسازی )?$""",
+    )
 
     fun hasGiftCampaign(evidence: CampaignEvidence): Boolean =
         evidence.matches(gifted, entertainment, giftPitch)
@@ -88,8 +132,23 @@ internal object OperatorCampaigns {
         gifted.pattern.findAll(clause).take(PromotionRules.MATCH_LIMIT).any { it.overlaps(evidence) } &&
             !giftEligibility.containsMatchIn(clause)
 
+    fun isSalesOnlyStatus(clause: String, evidence: MatchResult): Boolean =
+        salesStatusPrefix.containsMatchIn(clause.substring((evidence.range.first - 42).coerceAtLeast(0), evidence.range.first)) &&
+            !giftEligibility.containsMatchIn(evidence.value)
+
+    fun hasDirectOffer(evidence: CampaignEvidence): Boolean =
+        evidence.matches(conversionInvitation, conversionBenefit, route = PURCHASE) ||
+            evidence.matches(conversionImperative, conversionBenefit) ||
+            evidence.matches(planSubject, planDiscount, route = PURCHASE) ||
+            evidence.matches(planSubject, pricedAllowance, route = PURCHASE) ||
+            evidence.matches(deferredTerms, deferredMobileAcquisition)
+
     fun match(message: ClassificationText, evidence: CampaignEvidence): ContextualPromotions.Match? {
-        if (message.hasDatedCallNotice || planStatus.containsMatchIn(evidence.text)) return null
+        if (message.hasDatedCallNotice) return null
+        if (message.hasDirectOperatorOffer) {
+            return ContextualPromotions.Match(ClassificationReason.PACKAGE_OFFER, ClassificationReason.ACTIVATION_INSTRUCTIONS)
+        }
+        if (planStatus.containsMatchIn(evidence.text)) return null
         val packageOffer = evidence.matches(sizedBundle, optIn, bundleTerms) ||
             evidence.matches(conditionalBundle, optIn, communicationReward) ||
             evidence.matches(bundle, allowance, price, PURCHASE) ||

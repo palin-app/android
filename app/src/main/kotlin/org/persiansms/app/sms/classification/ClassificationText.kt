@@ -3,8 +3,9 @@ package org.persiansms.app.sms.classification
 import org.persiansms.app.text.PersianSearch
 
 internal class ClassificationText(body: String) {
+    private val matchingBody = if ('\u0000' in body) body.trimEnd { it == '\u0000' || it.isWhitespace() } else body
     private val normalized = splitLinkPrefix.replace(
-        body.replace('\u2028', '\n').replace('\u2029', '\n').lineSequence().joinToString("\n", transform = ::normalizeLine),
+        matchingBody.replace('\u2028', '\n').replace('\u2029', '\n').lineSequence().joinToString("\n", transform = ::normalizeLine),
     ) {
         it.groupValues[1]
     }
@@ -48,6 +49,9 @@ internal class ClassificationText(body: String) {
     val hasGiftCampaign by lazy(LazyThreadSafetyMode.NONE) {
         "هدیه" in lines && OperatorCampaigns.hasGiftCampaign(campaignEvidence)
     }
+    val hasDirectOperatorOffer by lazy(LazyThreadSafetyMode.NONE) {
+        OperatorCampaigns.hasDirectOffer(campaignEvidence) && !EssentialRules.currentMobileTariff.containsMatchIn(lines)
+    }
     val hasBalanceGrowthOffer by lazy(LazyThreadSafetyMode.NONE) {
         hasLink && FinancialCampaigns.hasBalanceGrowthOffer(campaignEvidence)
     }
@@ -90,7 +94,7 @@ internal class ClassificationText(body: String) {
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")
     val hasRetrieverHash by lazy(LazyThreadSafetyMode.NONE) {
-        val hash = lastNonFooterLine(body)
+        val hash = lastNonFooterLine(matchingBody)
         hash != null && ClassificationRules.appHash.matches(hash) && hash.any(Char::isLetter) &&
             (hasRetrieverPrefix || hash.any { it.isDigit() || it == '+' || it == '/' } ||
                 (hash.count(Char::isUpperCase) >= 2 && hash.any(Char::isLowerCase)))

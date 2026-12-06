@@ -21,22 +21,37 @@ internal object EssentialDetector {
             return Evidence(ClassificationReason.PUBLIC_SERVICE, ProtectionSignal.SERVICE, true)
         }
         val clauses = message.clauses
-        if (hasStructuredReceipt(message.lines) || hasBankingFields(clauses) || hasPostedWalletCredit(message)) {
+        if (hasStructuredReceipt(message.lines) || hasBankingFields(clauses) ||
+            hasCompletedBankPayment(clauses) || hasPostedWalletCredit(message)
+        ) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
         }
         if (EssentialRules.publicFraud.containsMatchIn(message.lines) && EssentialRules.fraudPrevention.containsMatchIn(message.lines)) {
             return Evidence(ClassificationReason.ACCOUNT_SECURITY_EVENT, ProtectionSignal.SECURITY, true)
         }
+        if (("بدهی" in message.lines || "قسط" in message.lines) && hasExistingDebt(clauses)) {
+            return Evidence(ClassificationReason.INSTALLMENT_UPDATE, ProtectionSignal.FINANCIAL, true)
+        }
+        if (("قبض" in message.lines || "صورت حساب" in message.lines || "صورتحساب" in message.lines) &&
+            hasItemizedBill(clauses)
+        ) return Evidence(ClassificationReason.BILLING_UPDATE, ProtectionSignal.SERVICE, true)
+        if (("پیشواز" in message.lines || "انتظار" in message.lines) && hasRingtoneStatus(clauses)) {
+            return Evidence(ClassificationReason.ACCOUNT_STATUS, ProtectionSignal.SERVICE, true)
+        }
         var uncertain: Evidence? = null
         for (rule in EssentialRules.notices) {
-            if (clauses.any { clause ->
+            if (clauses.withIndex().any { (index, clause) ->
                 if (rule.signal == ProtectionSignal.PERSONAL) {
                     rule.confirmed.findAll(clause).any { it.value != "کجایی" || !CompactCampaigns.isWebinarPitch(message) } &&
                         !(BroadcastCampaigns.numberedTitle.containsMatchIn(clause) && message.isRingbackCatalog)
                 } else {
                     rule.confirmed.findAll(clause).any {
                         isActual(clause, it) &&
-                            !(rule.signal == ProtectionSignal.FINANCIAL && conditionalCredit(message, clause, it)) &&
+                            !(rule.signal == ProtectionSignal.FINANCIAL &&
+                                (conditionalCredit(message, clause, it) ||
+                                    conditionalAccountCredit(clause, it, clauses.getOrNull(index + 1)))) &&
+                            !(rule.reason == ClassificationReason.MOBILE_SERVICE &&
+                                OperatorCampaigns.isSalesOnlyStatus(clause, it) && message.hasDirectOperatorOffer) &&
                             !(rule.reason == ClassificationReason.MOBILE_SERVICE &&
                                 OperatorCampaigns.isUndatedGiftActivation(clause, it) && message.hasGiftCampaign &&
                                 !EssentialRules.mobileUsage.containsMatchIn(message.lines)) &&
@@ -86,16 +101,59 @@ internal object EssentialDetector {
         val text = message.lines
         if (message.hasDatedCallNotice && hasCompletedDatedCall(text)) return true
         if (completedNetworkSelection.containsMatchIn(text)) return true
-        if ("بسته" !in text && "اینترنت" !in text && "سیم" !in text) return false
-        message.clauses.any { clause ->
+        if ("بسته" !in text && "اینترنت" !in text && "دیتا" !in text && "سیم" !in text) return false
+        message.clauses.withIndex().any { (index, clause) ->
             mobileState.findAll(clause).any { isActual(clause, it) } ||
                 datedMobileActivation.findAll(clause).any { isActual(clause, it) } ||
-                personalizedMobileExpiry.findAll(clause).any { isActual(clause, it) }
+                personalizedMobileExpiry.findAll(clause).any { isActual(clause, it) } ||
+                scheduledPackageExpiry.findAll(clause).any { isActual(clause, it) } ||
+                (timedPackageDeadline.containsMatchIn(clause) && datedPackageDeadline.containsMatchIn(clause) &&
+                    packageUsageDeadline.findAll(clause).any { isActual(clause, it) }) ||
+                quantifiedPackageActivation.findAll(clause).any { isActual(clause, it) } ||
+                exhaustedTariffLimit.findAll(clause).any { isActual(clause, it) } ||
+                (currentMobileTariff.containsMatchIn(clause) &&
+                    (tariffAccountDetail.containsMatchIn(clause) ||
+                        (message.clauses.getOrNull(index - 1)?.let(tariffAccountDetail::containsMatchIn) == true)))
         } ||
             ((mobileExpiryField.containsMatchIn(text) || mobileRenewalStatus.containsMatchIn(text)) &&
                 mobileUsage.containsMatchIn(text)) ||
             (mobileUsageWindow.containsMatchIn(text) && mobileUsageRate.containsMatchIn(text)) ||
             (mobileActivation.containsMatchIn(text) && mobileBalanceQuery.containsMatchIn(text))
+    }
+
+    private fun hasCompletedBankPayment(clauses: List<String>): Boolean = with(EssentialRules) {
+        clauses.withIndex().any { (index, clause) ->
+            "پرداخت" in clause && completedBankPayment.findAll(clause).any { isActual(clause, it) } &&
+                clauses.subList(index, (index + 4).coerceAtMost(clauses.size)).any(numericBankPaymentReference::containsMatchIn)
+        }
+    }
+
+    private fun hasExistingDebt(clauses: List<String>): Boolean = with(EssentialRules) {
+        clauses.withIndex().any { (index, clause) ->
+            accountDebt.findAll(clause).any { isActual(clause, it) } &&
+                clauses.subList((index - 1).coerceAtLeast(0), (index + 2).coerceAtMost(clauses.size))
+                    .any(dueObligation::containsMatchIn)
+        }
+    }
+
+    private fun hasItemizedBill(clauses: List<String>): Boolean = with(EssentialRules) {
+        clauses.withIndex().any { (index, clause) ->
+            billingHeader.containsMatchIn(clause) &&
+                clauses.subList(index, (index + 8).coerceAtMost(clauses.size)).asSequence()
+                    .filter(billingField::matches).map { it.substringBefore(':').substringBefore('=').trim() }
+                    .distinct().take(2).count() == 2
+        }
+    }
+
+    private fun hasRingtoneStatus(clauses: List<String>): Boolean = with(EssentialRules) {
+        clauses.withIndex().any { (index, clause) ->
+            (ringtoneEvent.findAll(clause).any { isActual(clause, it) } ||
+                ringtoneRenewalCharge.findAll(clause).any { isActual(clause, it) }) &&
+                (ringtoneIdentity.containsMatchIn(clause) ||
+                    clauses.getOrNull(index - 1)?.let(ringtoneIdentity::containsMatchIn) == true) &&
+                (ringtoneTerm.containsMatchIn(clause) ||
+                    clauses.getOrNull(index + 1)?.let(ringtoneTerm::containsMatchIn) == true)
+        }
     }
 
     private fun hasCompletedDatedCall(text: String): Boolean = with(EssentialRules) {
@@ -129,7 +187,9 @@ internal object EssentialDetector {
                 val field = when {
                     receiptAmount.matches(line) -> ReceiptField.AMOUNT
                     receiptBalance.matches(line) -> ReceiptField.BALANCE
-                    receiptAccount.matches(line) -> ReceiptField.ACCOUNT
+                    receiptAccount.matches(line) ||
+                        (maskedReceiptAccount.matches(line) && line.count(Char::isDigit) >= 2 &&
+                            line.count { it in "*x×•#" } >= 2) -> ReceiptField.ACCOUNT
                     receiptDate.matches(line) -> ReceiptField.DATE
                     receiptTime.matches(line) -> ReceiptField.TIME
                     receiptReference.matches(line) -> ReceiptField.REFERENCE
@@ -152,16 +212,22 @@ internal object EssentialDetector {
 
     private fun hasPostedWalletCredit(message: ClassificationText): Boolean = with(EssentialRules) {
         val clauses = message.clauses
-        if (!walletContext.containsMatchIn(message.lines)) return false
+        if ("کیف" !in message.lines && "حساب اعتباری" !in message.lines && "حساب کاربری" !in message.lines) return false
         clauses.indices.any { index ->
             val clause = clauses[index]
+            val afterClause = clauses.getOrNull(index + 1)
+            if (afterClause?.let(currentCreditBalance::matches) == true && postedWalletAmount.containsMatchIn(clause) &&
+                postedAccountCredit.findAll(clause).any {
+                    isActual(clause, it) && !conditionalAccountCredit(clause, it, afterClause)
+                }
+            ) return@any true
             completedWalletCredit.findAll(clause).take(PromotionRules.MATCH_LIMIT).any credit@{ event ->
                 val before = clause.substring(0, event.range.first).takeLast(CONDITION_DISTANCE)
                 val after = clause.substring(event.range.last + 1).take(CONDITION_DISTANCE)
                 if (!isActual(clause, event) || conditionalRewardLead.containsMatchIn(before) ||
-                    conditionalRewardTail.containsMatchIn(after)
+                    conditionalRewardTail.containsMatchIn(after) || conditionalAccountCredit(clause, event, afterClause)
                 ) return@credit false
-                val balance = clauses.getOrNull(index + 1)?.takeIf(walletBalance::matches)
+                val balance = afterClause?.takeIf(walletBalance::matches)
                 val walletEvent = walletContext.containsMatchIn(event.value)
                 val walletRecord = balance != null && walletContext.containsMatchIn(balance)
                 if (balance == null && conditionalCredit(message, clause, event)) return@credit false
@@ -169,6 +235,16 @@ internal object EssentialDetector {
                     directWalletPosting.matches(event.value)))
             }
         }
+    }
+
+    private fun conditionalAccountCredit(clause: String, evidence: MatchResult, following: String?): Boolean {
+        val nearby = clause.substring(
+            (evidence.range.first - CONDITION_DISTANCE).coerceAtLeast(0),
+            (evidence.range.last + 1 + CONDITION_DISTANCE).coerceAtMost(clause.length),
+        )
+        if (!creditSubject.containsMatchIn(nearby)) return false
+        return EssentialRules.unclaimedCredit.containsMatchIn(nearby) ||
+            following?.let(EssentialRules.linkedUnclaimedCredit::containsMatchIn) == true
     }
 
     private fun isActual(clause: String, evidence: MatchResult): Boolean {
@@ -219,7 +295,7 @@ internal object EssentialDetector {
         """^ +(?:تنها |فقط )?(?:در صورت(?:ی که)?|به شرط(?: اینکه)?|در ازای|به ازای|به محض|با انجام|پس از) """ +
             """(?:هر |اولین )?(?:خرید|ثبت ?نام|عضویت|تمدید|فعال ?سازی|پرداخت)(?![\p{L}\p{N}])""",
     )
-    private val creditSubject = ClassificationRules.phrase("""پاداش|اعتبار|هدیه|کیف(?: ?پول)?""")
+    private val creditSubject = ClassificationRules.phrase("""پاداش|اعتبار|هدیه|کیف(?: ?پول)?|حساب اعتباری""")
     private val conditionalRewardTail = Regex(
         """^ *[،,:]? *(?:فقط|تنها|مشروط به) *(?:(?:با|پس از|در صورت) +)?(?:انجام )?""" +
             """(?:اولین|نخستین|هر) (?:خرید|پرداخت|تراکنش)(?![\p{L}\p{N}])""",
