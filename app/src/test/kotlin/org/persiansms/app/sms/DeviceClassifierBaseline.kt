@@ -12,12 +12,13 @@ object DeviceClassifierBaseline {
     fun main(args: Array<String>) {
         val parity = args.contentEquals(arrayOf("promotion-parity"))
         val engineParity = args.contentEquals(arrayOf("engine-parity"))
+        val authenticationParity = args.contentEquals(arrayOf("authentication-parity"))
         val expectedNative = when (args.singleOrNull()) {
             "speed-kotlin" -> false
             "speed-rust" -> true
             else -> null
         }
-        check((args.isEmpty() || parity || engineParity || expectedNative != null) && Process.myUid() == 2000)
+        check((args.isEmpty() || parity || engineParity || authenticationParity || expectedNative != null) && Process.myUid() == 2000)
         if (expectedNative != null) {
             val nativeLoaded = NativePromotionScorer.available
             check(nativeLoaded == expectedNative) { "Unexpected promotion scorer" }
@@ -61,6 +62,12 @@ object DeviceClassifierBaseline {
         println("incoming=${rows.size}")
         println("highest_incoming_id=$previousId")
         println("snapshot_and_hash_wall_ns=${System.nanoTime() - readStarted}")
+        if (authenticationParity) {
+            val mismatches = rows.count { !AuthenticationMigrationOracle.matches(it) }
+            println("authentication_mismatches=$mismatches")
+            check(mismatches == 0)
+            return
+        }
         if (engineParity) {
             compareEngines(rows)
             return
