@@ -47,7 +47,7 @@ internal object ServiceMarketing {
             """بهبود (?:کیفیت|خدمت|پشتیبانی)|رضایت (?:شما|مشتری)|تجربه (?:خرید|کاربری|سفارش)|""" +
             """(?:ممنون|سپاسگزار) از همراهی|چند (?:ثانیه|دقیقه) از وقت|نظر ارزشمند|ثبت (?:امتیاز|دیدگاه)""",
     ), 3)
-    private val supportChannel = Cue(phrase(
+    private val promotedSupportService = Cue(phrase(
         """پشتیبانی (?:انلاین|هوشمند|کالا|مشتریان)|مرکز (?:پاسخگویی|پشتیبانی)|(?:سرویس|کانال) (?:جدید )?پشتیبانی""",
     ), 3)
     private val supportFeatures = Cue(phrase(
@@ -359,7 +359,7 @@ internal object ServiceMarketing {
         evidence.matches(feedback, customerContext, feedbackRequest, PURCHASE) ||
             evidence.matches(opinionInvitation, surveyServiceContext, route = WEB) ->
             ContextualPromotions.Match(ClassificationReason.SURVEY_INVITATION, ClassificationReason.BRAND_OUTREACH)
-        evidence.matches(supportChannel, supportFeatures, supportInvitation, WEB) ->
+        evidence.matches(promotedSupportService, supportFeatures, supportInvitation, WEB) ->
             ContextualPromotions.Match(ClassificationReason.PRODUCT_ANNOUNCEMENT, ClassificationReason.LINKED_OFFER)
         evidence.matches(grocery, foodPitch, order) ->
             ContextualPromotions.Match(ClassificationReason.DELIVERY_OFFER, ClassificationReason.PURCHASE_ACTION)
