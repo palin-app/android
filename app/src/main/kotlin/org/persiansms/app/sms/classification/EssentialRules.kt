@@ -77,6 +77,12 @@ internal object EssentialRules {
             """(?: موفق)? *[:：]?|خرید از (?:حساب|کارت) (?:بانک )?[\p{L}]{1,24}(?: [\p{L}]{1,18})? *[:：]?""",
     )
     val receiptAmount = Regex("""(?:مبلغ(?: (?:تراکنش|خرید|واریز|برداشت|پرداخت))?|amount) *[:=] *$RECEIPT_AMOUNT""")
+    val compactReceiptAmount = Regex(
+        """(?:[+−-] *$RECEIPT_AMOUNT|[0-9]{1,3}(?:[.,،٬ ][0-9]{3}){1,5})(?: *(?:ریال|تومان))?""",
+    )
+    val receiptAccountHeading = phrase("""حساب|سپرده|تراکنش بانکی""")
+    val receiptAccountNumber = Regex("""[0-9]{4,24}""")
+    val compactMaskedAccount = Regex("""[0-9]{2,12} *[*x×•#] *[0-9]{2,12}""")
     val receiptBalance = Regex(
         """(?:مانده|موجودی|باقی ?مانده)(?: (?:حساب|کارت|قابل برداشت|قابل استفاده))? *[:=] *$RECEIPT_AMOUNT""",
     )
@@ -87,9 +93,10 @@ internal object EssentialRules {
     )
     val maskedReceiptAccount = Regex("""[0-9*x×•#. –—-]{5,36}""")
     val receiptDate = Regex(
-        """(?:(?:تاریخ|زمان|مورخ)(?: تراکنش| خرید)? *[:=]? *)?$DATE""" +
+        """(?:(?:تاریخ و ساعت|تاریخ|زمان|مورخ)(?: تراکنش| خرید)? *[:=：]? *)?$DATE""" +
             """(?:[ ,،–-]{1,6}(?:ساعت *[:=]? *)?$TIME(?::[0-9]{2})?)?""",
     )
+    val compactReceiptDate = Regex("""[0-9]{1,2}[/.-][0-9]{1,2}(?: *[,،] *| +)$TIME(?::[0-9]{2})?""")
     val receiptTime = Regex("""(?:(?:ساعت|زمان(?: تراکنش)?) *[:=] *)?$TIME(?::[0-9]{2})?""")
     val receiptReference = Regex(
         """(?:(?:شماره|کد|شناسه) )?(?:پیگیری|رهگیری|مرجع|تراکنش|پایانه|واریز) *[:=] *""" +
@@ -97,6 +104,10 @@ internal object EssentialRules {
     )
     val completedBankPayment = phrase(
         """پرداخت (?:بانکی|الکترونیکی|از درگاه بانکی)$LOCAL_GAP """ +
+            """(?:با موفقیت (?:انجام|ثبت|تایید) (?:شد(?:ه است)?|گردید)|موفق(?:یت امیز)? بود|با موفقیت صورت گرفت)""",
+    )
+    val completedBankPaymentLine = phrase(
+        """پرداخت (?:بانکی|الکترونیکی|از درگاه بانکی)[^!?؟؛;\n]{0,144}? """ +
             """(?:با موفقیت (?:انجام|ثبت|تایید) (?:شد(?:ه است)?|گردید)|موفق(?:یت امیز)? بود|با موفقیت صورت گرفت)""",
     )
     val completedServicePayment = phrase(

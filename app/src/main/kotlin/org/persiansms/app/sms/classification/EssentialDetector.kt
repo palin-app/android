@@ -15,6 +15,10 @@ internal object EssentialDetector {
         }
     }
 
+    fun isRestorableNotice(message: ClassificationText): Boolean =
+        transactionNotice(message) != null || StructuredServiceNotices.detect(message) != null ||
+            hasConfirmedFinancialNotice(message, message.clauses)
+
     fun detect(message: ClassificationText): Evidence? {
         transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
         StructuredServiceNotices.detect(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
@@ -22,10 +26,7 @@ internal object EssentialDetector {
             return Evidence(ClassificationReason.PUBLIC_SERVICE, ProtectionSignal.SERVICE, true)
         }
         val clauses = message.clauses
-        if (hasStructuredReceipt(message.lines) || hasBankingFields(clauses) ||
-            clauses.any { clause -> EssentialRules.signedBankAgreement.findAll(clause).any { isActual(clause, it) } } ||
-            hasCompletedBankPayment(clauses) || hasPostedWalletCredit(message)
-        ) {
+        if (hasConfirmedFinancialNotice(message, clauses)) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
         }
         if (EssentialRules.publicFraud.containsMatchIn(message.lines) && EssentialRules.fraudPrevention.containsMatchIn(message.lines)) {
@@ -101,6 +102,21 @@ internal object EssentialDetector {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, false)
         }
         return uncertain
+    }
+
+    private fun hasConfirmedFinancialNotice(message: ClassificationText, clauses: List<String>): Boolean =
+        hasStructuredReceipt(message.lines) || hasBankingFields(clauses) ||
+            clauses.any { clause -> EssentialRules.signedBankAgreement.findAll(clause).any { isActual(clause, it) } } ||
+            hasCompletedBankPayment(clauses) || hasCompletedPaymentRecord(message.lines) || hasPostedWalletCredit(message)
+
+    private fun hasCompletedPaymentRecord(text: String): Boolean = with(EssentialRules) {
+        if (!completedBankPaymentLine.containsMatchIn(text)) return false
+        val lines = text.lines()
+        lines.withIndex().any { (index, line) ->
+            if (completedBankPaymentLine.findAll(line).none { isActual(line, it) }) return@any false
+            val fields = lines.subList(index, (index + 5).coerceAtMost(lines.size))
+            fields.any(numericBankPaymentReference::containsMatchIn) && fields.any(postedWalletAmount::containsMatchIn)
+        }
     }
 
     private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
@@ -207,21 +223,27 @@ internal object EssentialDetector {
     private fun hasStructuredReceipt(text: String): Boolean = with(EssentialRules) {
         if ('\n' !in text) return false
         var remaining = 0
+        var compactAccountRecord = false
         val fields = mutableSetOf<ReceiptField>()
         for (rawLine in text.lineSequence()) {
             val line = rawLine.trim()
-            if (receiptHeading.matches(line)) {
+            val heading = receiptHeading.matches(line)
+            if (heading || (remaining == 0 && line.length <= 72 && receiptAccountHeading.containsMatchIn(line))) {
                 remaining = 8
+                compactAccountRecord = !heading
                 fields.clear()
             } else if (remaining > 0) {
                 remaining--
                 val field = when {
-                    receiptAmount.matches(line) -> ReceiptField.AMOUNT
+                    receiptAmount.matches(line) || compactAccountRecord && fields.isEmpty() &&
+                        compactReceiptAmount.matches(line) -> ReceiptField.AMOUNT
                     receiptBalance.matches(line) -> ReceiptField.BALANCE
                     receiptAccount.matches(line) ||
+                        (fields.isEmpty() && receiptAccountNumber.matches(line)) ||
+                        (compactAccountRecord && compactMaskedAccount.matches(line)) ||
                         (maskedReceiptAccount.matches(line) && line.count(Char::isDigit) >= 2 &&
                             line.count { it in "*x×•#" } >= 2) -> ReceiptField.ACCOUNT
-                    receiptDate.matches(line) -> ReceiptField.DATE
+                    receiptDate.matches(line) || compactReceiptDate.matches(line) -> ReceiptField.DATE
                     receiptTime.matches(line) -> ReceiptField.TIME
                     receiptReference.matches(line) -> ReceiptField.REFERENCE
                     else -> null
@@ -233,7 +255,8 @@ internal object EssentialDetector {
                     val identity = ReceiptField.ACCOUNT in fields
                     val recorded = ReceiptField.DATE in fields || ReceiptField.REFERENCE in fields
                     if (ReceiptField.AMOUNT in fields && (identity || recorded) &&
-                        (ReceiptField.BALANCE in fields || (identity && recorded))
+                        (ReceiptField.BALANCE in fields || (identity && recorded)) &&
+                        (!compactAccountRecord || identity && recorded && ReceiptField.BALANCE in fields)
                     ) return true
                 }
             }

@@ -132,7 +132,7 @@
     <string name="spam_empty_body">Filtered messages and messages you move to Spam appear here.</string>
     <string name="sms_scan_title">Scan message history</string>
     <string name="sms_scan_description">Scan received messages and move clear promotions to Spam.</string>
-    <string name="sms_restore_notices_description">Look for invoices, support compensation, and purchase confirmations with a personal referral code in Spam. Matching messages return to the inbox.</string>
+    <string name="sms_restore_notices_description">Check Spam for bank receipts, wallet notices, prescriptions, and other service messages. Confirmed notices return to the inbox.</string>
     <string name="sms_restore_notices">Service messages in Spam</string>
     <string name="sms_restore_notices_action">Find and restore</string>
     <string name="sms_restore_notices_running">Looking for service messages…</string>

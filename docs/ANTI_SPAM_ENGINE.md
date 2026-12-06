@@ -307,3 +307,9 @@ Keyword matches do not create adaptive patterns or qualify senders for bulk unsu
 Live and historical routing apply authentication and essential-notice protection before the user keyword list. The detectors recognize compact transfer credentials, structured transfer authorization requests, signed loan agreements, tracked prescriptions, expiring clinical links, and roadside estimates tied to a dated work order. A bank sender or financial term alone does not establish protection.
 
 A requested history scan restores protected messages from dated, automatic archives and preserves manual decisions. The same user keyword list and conversation exceptions continue to apply to unprotected messages.
+
+## Built-in rule version 43
+
+The rules recognize compact bank records with amount, account, date, and balance fields. Completed bank payments can include a decimal service quantity when nearby fields supply both a payment reference and a posted amount. A dated prescription can use its recorded insurance payment instead of an inline tracking code.
+
+The explicit service recovery action also reviews confirmed financial receipts, wallet postings, and structured prescriptions in Spam. It preserves sender rules and explicit per-message Spam feedback.

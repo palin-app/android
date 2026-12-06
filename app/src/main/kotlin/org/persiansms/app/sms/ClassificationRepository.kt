@@ -309,7 +309,7 @@ internal class ClassificationRepository(
                     currentCoroutineContext().ensureActive()
                     message.id.takeIf {
                         message.body.length <= ClassificationText.MAX_LENGTH &&
-                            EssentialDetector.transactionNotice(ClassificationText(message.body)) != null
+                            EssentialDetector.isRestorableNotice(ClassificationText(message.body))
                     }
                 }
             }

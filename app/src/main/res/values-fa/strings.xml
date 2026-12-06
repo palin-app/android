@@ -132,7 +132,7 @@
     <string name="spam_empty_body">پیام‌های پالایش‌شده و پیام‌هایی که به هرزنامه منتقل می‌کنید اینجا نمایش داده می‌شوند.</string>
     <string name="sms_scan_title">بررسی پیامک‌های قدیمی</string>
     <string name="sms_scan_description">پیامک‌های دریافتی بررسی می‌شوند و تبلیغات قطعی به هرزنامه منتقل می‌شوند.</string>
-    <string name="sms_restore_notices_description">صورتحساب‌ها، پیام‌های جبران پشتیبانی و تایید خرید با کد معرفی اختصاصی در هرزنامه بررسی می‌شوند. مواردی که پیدا شوند به صندوق ورودی برمی‌گردند.</string>
+    <string name="sms_restore_notices_description">رسیدهای بانکی، اطلاعیه‌های کیف پول، نسخه‌های پزشکی و سایر پیام‌های خدماتی در هرزنامه بررسی می‌شوند. موارد تاییدشده به گفتگوها برمی‌گردند.</string>
     <string name="sms_restore_notices">پیام‌های خدماتی در هرزنامه</string>
     <string name="sms_restore_notices_action">جست‌وجو و بازگردانی</string>
     <string name="sms_restore_notices_running">در حال پیدا کردن پیام‌های خدماتی…</string>

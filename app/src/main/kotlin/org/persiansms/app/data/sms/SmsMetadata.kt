@@ -99,7 +99,7 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun automaticArchiveIdsForContactReview(after: Long, limit: Int): List<Long>
 
     @Query(
-        """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.archivedAt < :before
+        """SELECT a.smsId FROM archive a WHERE a.smsId IN (:ids) AND a.archivedAt < :before AND a.origin <> 'sender_rule'
             AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId AND f.spam = 1)""",
     )
     abstract suspend fun archiveIdsForRestore(ids: List<Long>, before: Long): List<Long>
