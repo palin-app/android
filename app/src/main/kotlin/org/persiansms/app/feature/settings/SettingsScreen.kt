@@ -51,7 +51,7 @@ import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.design.localizedAppVersion
 import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.sms.SmsAccess
-import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.LiteRoutingClassifier
 
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
@@ -181,7 +181,7 @@ internal fun SettingsScreen(
                             Text(
                                 stringResource(
                                     R.string.about_spam_filter_version,
-                                    localizedNumber(OfflineMessageClassifier.VERSION),
+                                    localizedNumber(LiteRoutingClassifier.activeVersion),
                                 ),
                                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.End,

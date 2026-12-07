@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.sms.classification.ClassificationDecision
-import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.LiteRoutingClassifier
 import java.util.Locale
 
 internal data class ClassificationFeedback(
@@ -15,7 +15,7 @@ internal data class ClassificationFeedback(
 ) {
     fun toJson() = JSONObject().apply {
         put("appVersion", BuildConfig.VERSION_NAME)
-        put("classifierVersion", OfflineMessageClassifier.VERSION)
+        put("classifierVersion", LiteRoutingClassifier.activeVersion)
         put("detectedCategory", decision?.classification?.name ?: "UNAVAILABLE")
         val reasons = decision?.reasons.orEmpty().map { it.name }
         put("triggeredRules", JSONArray(reasons))

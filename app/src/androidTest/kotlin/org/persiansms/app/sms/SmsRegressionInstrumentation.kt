@@ -47,6 +47,9 @@ import org.persiansms.app.data.sms.UnsubscribeScanInstruction
 import org.persiansms.app.data.sms.UnsubscribeScanRow
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.LiteRoutingClassifier
+import org.persiansms.app.sms.classification.LiteV2Model
+import org.persiansms.app.sms.classification.LiteV2Protection
 import java.io.File
 
 class SmsRegressionInstrumentation : Instrumentation() {
@@ -78,6 +81,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "platformDeclarations" to suspend { platformDeclarations() },
                 "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
                 "encryptedBackup" to suspend { encryptedBackup() },
+                "liteRuntime" to suspend { verifyLiteRuntime() },
             ))
             if (syntheticTelephony) {
                 add("syntheticTelephony" to suspend { SmsPlatformRegression(targetContext).run() })
@@ -100,6 +104,23 @@ class SmsRegressionInstrumentation : Instrumentation() {
             putInt("passed", tests.size - failures.size)
             putString("failures", if (tests.isEmpty()) "No matching test" else failures.joinToString())
         })
+    }
+
+    private suspend fun verifyLiteRuntime() {
+        val services = SmsServices.get(targetContext)
+        val classifier = services.routingClassifier
+        val offer = "ثبت سفارش با هدیه شروع شد. هنوز اشتراکی با این پیشنهاد تمدید نشده. اگر میخواهی، خرید را ثبت کن."
+        val auth = "کد ورود شما: ۱۲۳۴۵۶. کد را در اختیار دیگران قرار ندهید."
+        val candidate = withContext(Dispatchers.Default) { classifier.inspect(offer, "") }
+        check(classifier.version == LiteRoutingClassifier.VERSION)
+        check(candidate.probability != null && candidate.probability in 0.0..1.0)
+        check(candidate.guardAction == LiteV2Protection.Action.CAMPAIGN_NEGATED_ACCOUNT)
+        val promo = "جشنواره فروش ویژه فقط تا امشب، تخفیف خرید و ارسال رایگان. همین حالا سفارش دهید"
+        val expected = withContext(Dispatchers.Default) { classifier.inspect(promo, "") }
+        check(checkNotNull(expected.probability) >= LiteV2Model.THRESHOLD && expected.analysis.decision.archive)
+        check(services.transport.analyzeIncoming(promo, "")?.decision == expected.analysis.decision)
+        val protected = checkNotNull(services.transport.analyzeIncoming(auth, "")).decision
+        check(!protected.archive && protected.protection.isNotEmpty())
     }
 
     private suspend fun unsubscribeIncremental() {
@@ -403,9 +424,9 @@ class SmsRegressionInstrumentation : Instrumentation() {
         val body = "پیشنهاد ویژه خرید کفش ورزشی و پوشاک زمستانی با تخفیف ۴۰ درصد. همین حالا سفارش دهید https://example.invalid"
         val row = SmsMessageRow(71, 1, "1000", body, 1, false, SmsDelivery.Received)
         val analysis = OfflineMessageClassifier.analyze(body, row.address)
-        repository.learnFrom(listOf(row), spam = true)
+        repository.learnFromRows(listOf(row), spam = true)
         check(repository.state.first().rules.single().filters)
-        repository.learnFrom(listOf(row), spam = false)
+        repository.learnFromRows(listOf(row), spam = false)
         check(repository.state.first().rules.single().protects)
         check(!repository.completeIncoming(IncomingReceipt("promo-veto", 73), analysis, row.address, 3))
         check(db.metadata().archivedIds(listOf(73)).isEmpty())

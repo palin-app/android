@@ -24,10 +24,10 @@ internal data class SmsClassification(
     @ColumnInfo(defaultValue = "''") val reasons: String,
     @ColumnInfo(defaultValue = "0") val protection: Int,
 ) {
-    constructor(id: Long, decision: ClassificationDecision) : this(
+    constructor(id: Long, decision: ClassificationDecision, version: Int = OfflineMessageClassifier.VERSION) : this(
         id,
         decision.classification,
-        OfflineMessageClassifier.VERSION,
+        version,
         decision.confidence,
         decision.reasons.joinToString(",") { it.name },
         decision.protection.sumOf { it.mask },

@@ -7,7 +7,7 @@ import org.json.JSONObject
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationReason
-import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.LiteRoutingClassifier
 import java.io.IOException
 
 internal enum class DiagnosticSeverity { INFO, WARNING, ERROR, FATAL }
@@ -169,7 +169,7 @@ internal data class DiagnosticEvent(
             metrics: Map<DiagnosticMetric, Long> = emptyMap(),
             failure: DiagnosticError? = error?.let { DiagnosticError.of(it) },
         ) = DiagnosticEvent(
-            timestamp, kind, component, BuildConfig.VERSION_NAME, OfflineMessageClassifier.VERSION,
+            timestamp, kind, component, BuildConfig.VERSION_NAME, LiteRoutingClassifier.activeVersion,
             deviceModel, androidVersion, Build.VERSION.SDK_INT, failure,
             classification, rules.take(24), archived, durationMs, count, null,
             operationId, stage, result, metrics, sanitizedStack(error),

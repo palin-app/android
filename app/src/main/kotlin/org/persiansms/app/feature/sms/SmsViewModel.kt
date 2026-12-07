@@ -66,7 +66,6 @@ import org.persiansms.app.sms.SmsReadResult
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsSimUnavailable
 import org.persiansms.app.sms.UnreadSms
-import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.classifyOrNull
 import org.persiansms.app.sms.declaresNoSmsReplies
 import org.persiansms.app.sms.key
@@ -634,7 +633,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         dismissClassificationReport()
         reportSource = row
         reportJob = viewModelScope.launch {
-            val decision = withContext(Dispatchers.Default) { OfflineMessageClassifier.classifyOrNull(row.body, row.address) }
+            val decision = withContext(Dispatchers.Default) { services.routingClassifier.classifyOrNull(row.body, row.address) }
             if (reportSource === row) {
                 mutableState.update { it.copy(classificationReport = ClassificationFeedback(decision, archived)) }
             }

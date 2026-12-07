@@ -5,6 +5,8 @@ import kotlin.coroutines.cancellation.CancellationException
 internal fun interface MessageClassifier {
     fun classify(body: String, sender: String): ClassificationDecision
 
+    val version: Int get() = OfflineMessageClassifier.VERSION
+
     fun analyze(body: String, sender: String): MessageAnalysis = MessageAnalysis(body, classify(body, sender))
 
     fun analyzeForRouting(body: String, sender: String): MessageAnalysis = analyze(body, sender)
@@ -18,6 +20,14 @@ internal fun MessageClassifier.analyzeOrNull(body: String, sender: String): Mess
 
 internal fun MessageClassifier.analyzeForRoutingOrNull(body: String, sender: String): MessageAnalysis? =
     classificationOrNull { analyzeForRouting(body, sender) }
+
+internal data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
+
+internal fun MessageClassifier.historyDecision(body: String, salt: String?): HistoryDecision? {
+    val analysis = analyzeForRoutingOrNull(body, "") ?: return null
+    val pattern = salt?.takeUnless { analysis.decision.keywordFiltered }?.let(analysis::template)
+    return HistoryDecision(analysis.decision, pattern)
+}
 
 internal inline fun <T> classificationOrNull(evaluate: () -> T): T? =
     try {
@@ -118,6 +128,7 @@ internal enum class ClassificationReason {
     PUBLIC_ADVISORY,
     COMPARATIVE_OFFER,
     SERVICE_SOLICITATION,
+    LITE_V2_SCORE,
 }
 
 internal data class ClassificationDecision(
@@ -140,8 +151,9 @@ internal class MessageAnalysis(
     private val body: String,
     val decision: ClassificationDecision,
     private val text: ClassificationText? = null,
+    private val allowTemplate: Boolean = true,
 ) {
-    fun template(salt: String): AdaptiveTemplate? = try {
+    fun template(salt: String): AdaptiveTemplate? = if (!allowTemplate) null else try {
         AdaptiveTemplate.create(body, decision, salt, text)
     } catch (_: StackOverflowError) {
         null
@@ -181,14 +193,26 @@ internal object OfflineMessageClassifier : MessageClassifier {
 
     private fun classify(message: ClassificationText?, keywordSource: String? = null): ClassificationDecision {
         if (message == null) return ClassificationDecision(Classification.UNKNOWN, setOf(ClassificationReason.INSUFFICIENT_EVIDENCE))
-        AuthenticationDetector.detect(message)?.let {
+        val auth = AuthenticationDetector.detect(message)
+        val essential = if (auth == null) EssentialDetector.detect(message) else null
+        if (auth == null && essential == null && keywordSource != null && BlockedKeywords.matches(keywordSource)) {
+            return BlockedKeywords.decision
+        }
+        return classifyDetected(message, auth, essential)
+    }
+
+    internal fun classifyDetected(
+        message: ClassificationText,
+        auth: AuthenticationDetector.Match?,
+        essential: EssentialDetector.Evidence?,
+    ): ClassificationDecision {
+        auth?.let {
             return ClassificationDecision(
                 if (it.code != null) Classification.AUTHENTICATION else Classification.POSSIBLE_AUTHENTICATION,
                 setOf(it.reason),
                 setOf(ProtectionSignal.AUTHENTICATION),
             )
         }
-        val essential = EssentialDetector.detect(message)
         if (essential != null) {
             var reasons = setOf(essential.reason)
             val classification = when {
@@ -208,7 +232,6 @@ internal object OfflineMessageClassifier : MessageClassifier {
             }
             return ClassificationDecision(classification, reasons, setOf(essential.signal))
         }
-        if (keywordSource != null && BlockedKeywords.matches(keywordSource)) return BlockedKeywords.decision
         val promotion = PromotionDetector.detect(message)
         return ClassificationDecision(
             if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,

@@ -39,6 +39,8 @@ import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.MessageClassifier
+import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.analyzeOrNull
 import org.persiansms.app.sms.classification.classificationOrNull
 import java.util.UUID
@@ -50,6 +52,8 @@ internal class AdaptiveSpamRepository(
     private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     scope: CoroutineScope,
+    private val classifier: MessageClassifier = OfflineMessageClassifier,
+    private val historyWritesAllowed: () -> Boolean = { true },
 ) {
     private val dao = database.adaptiveSpam()
     private val metadata = database.metadata()
@@ -134,7 +138,7 @@ internal class AdaptiveSpamRepository(
         if (ids.isEmpty()) return
         try {
             val incoming = provider.incomingMessages(ids).values
-            database.withTransaction { saveLearning(incoming, spam) }
+            learnFromRows(incoming, spam)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             Diagnostics.record(
@@ -142,6 +146,10 @@ internal class AdaptiveSpamRepository(
                 stage = DiagnosticStage.LEARN, result = DiagnosticResult.FAILED,
             )
         }
+    }
+
+    suspend fun learnFromRows(incoming: Collection<SmsMessageRow>, spam: Boolean) {
+        database.withTransaction { saveLearning(incoming, spam) }
     }
 
     private suspend fun saveLearning(incoming: Collection<SmsMessageRow>, spam: Boolean) {
@@ -222,9 +230,10 @@ internal class AdaptiveSpamRepository(
         insertedAt: Long?,
         recoveredAt: Long? = null,
         operation: Long = 0,
+        classifierVersion: Int = OfflineMessageClassifier.VERSION,
     ): Boolean {
         val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
-        if (senderRule) {
+        if (senderRule && (analysis != null || classifierVersion == OfflineMessageClassifier.VERSION)) {
             val date = insertedAt ?: recoveredAt
             return database.withTransaction {
                 if (insertedAt != null || date != null && metadata.datedRouting(listOf(receipt.smsId)).any { it.smsDate != date }) {
@@ -277,7 +286,7 @@ internal class AdaptiveSpamRepository(
                     )
                     metadata.completeIncoming(
                         receipt,
-                        builtIn?.let { SmsClassification(receipt.smsId, it) },
+                        builtIn?.let { SmsClassification(receipt.smsId, it, classifierVersion) },
                         routeAt.takeIf { origin != null && blocked == null },
                         origin ?: ArchivedMessage.BUILT_IN,
                     )
@@ -309,6 +318,7 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun reclassifyHistory() {
+        if (!historyWritesAllowed()) return
         if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {
@@ -400,7 +410,7 @@ internal class AdaptiveSpamRepository(
         withContext(Dispatchers.Default) {
             rows.mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
-                OfflineMessageClassifier.classifyHistory(row.body, salt)?.pattern?.candidate(row.id)
+                classifier.historyDecision(row.body, salt)?.pattern?.candidate(row.id)
             }
         }
 
@@ -414,7 +424,7 @@ internal class AdaptiveSpamRepository(
                 currentCoroutineContext().ensureActive()
                 val row = rows[item.smsId] ?: return@mapNotNull null
                 if (row.id in reviewed) return@mapNotNull null
-                val result = OfflineMessageClassifier.classifyHistory(row.body, salt) ?: return@mapNotNull null
+                val result = classifier.historyDecision(row.body, salt) ?: return@mapNotNull null
                 HistoryResult(ScanSms(row.id, row.address, row.body, row.date), result.decision, result.pattern)
             }
         }
@@ -449,6 +459,9 @@ internal class AdaptiveSpamRepository(
             }
         }
     }
+
+    suspend fun protects(patterns: List<AdaptiveCandidate>): Set<Long> =
+        matchingBatch(patterns).filterValues { matches -> matches.any { it.protects } }.keys
 
     private suspend fun persistReconsidered(
         results: List<HistoryResult>,
