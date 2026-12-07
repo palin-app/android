@@ -2,6 +2,12 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Fixed-checkpoint essential protection
+
+`LiteV2Protection.java` is the development-only JVM guard for the frozen `71688a2` model. It retains V58's structured and authenticated protections. It relaxes a generic negated account or order match only when prospect eligibility describes an independently supported sale and no bound case, structured notice, or other essential evidence survives. It also retains direct personal home invitations and dated feedback about an already referenced case when commercial solicitation is absent. Android routing continues to use its existing entry point.
+
+Run `verify_lite_protection.py` with the immutable checkpoint, historical synthetic benchmarks, approved sources, and the locally compiled V58 class directory. The comparison replays old and revised guards with the same model scores, checks all approved records for loss of existing ham protection, tests the authored contrast families, and measures full-history scoring with the JVM guard invoked only for model-positive candidates. The reviewed real records are regression evidence and were already used in model fitting.
+
 ## Approved data and synthetic family evaluation
 
 The current practical workflow uses `practical_persian_data.py` to freeze fresh, calibration, development, and focused contrast families after excluding all earlier synthetic corpora and the supplied legacy benchmark. `run_synthetic_lite.py` takes the previous run directory and preserves its full synthetic training set, model, and hash. Targeted samples contrast unsolicited offers with completed transactions, legitimate service updates, and essential messages containing secondary commercial text. The transfer representation normalizes common English and Persian equivalents without declaring a message's label.

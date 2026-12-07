@@ -1,0 +1,794 @@
+[
+  {
+    "id": "litev2.offer_before_activation.1",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "تا خرید نکنی، هیچ اشتراکی برای این طرح تمدید نشده. بسته ماهانه را با نرخ کمتر بخر."
+  },
+  {
+    "id": "litev2.offer_before_activation.2",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "ثبت سفارش با هدیه شروع شد. هنوز اشتراکی با این پیشنهاد تمدید نشده. اگر میخواهی، خرید را ثبت کن."
+  },
+  {
+    "id": "litev2.offer_before_activation.3",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "در حال حاضر عضویتی برای این طرح ثبت نشده. از تخفیف خرید اشتراک گروهی استفاده کن."
+  },
+  {
+    "id": "litev2.offer_before_activation.4",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "قبل از انتخاب، قیمت خرید عضویت کمتر است. فعلا عضویتی به خاطر همین پیشنهاد تایید نشده."
+  },
+  {
+    "id": "litev2.offer_before_activation.5",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "با خرید دوره جدید هدیه بگیر. تا الان اشتراکی در این کمپین فعال نشده."
+  },
+  {
+    "id": "litev2.offer_before_activation.6",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "برای خرید بسته کارگاهی نرخ ویژه داریم. هیچ اشتراکی با این پیشنهاد فعال نشده."
+  },
+  {
+    "id": "litev2.offer_before_activation.7",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "قیمت خرید عادی بود، این دفعه نرخ کمتره. هیچ سرویسی در این طرح فعال نشده. اگه میخوای رزرو کن."
+  },
+  {
+    "id": "litev2.offer_before_activation.8",
+    "family_id": "litev2.offer_before_activation",
+    "category": "offer_before_activation",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ACCOUNT",
+    "body": "بسته چاپ عکس را با قیمت ویژه بخر. هنوز سرویسی با این پیشنهاد ثبت نشده."
+  },
+  {
+    "id": "litev2.eligibility_not_order.1",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "تخفیف سبد تازه را بگیر. این کوپن مخصوص سفارش‌های ثبت نشده است."
+  },
+  {
+    "id": "litev2.eligibility_not_order.2",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "برای خرید ابزار coupon بگیر. نرخ تازه برای همه سفارش های ثبت نشده است."
+  },
+  {
+    "id": "litev2.eligibility_not_order.3",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "در checkout قیمت خرید کمتره. کوپن ویژه سفارش‌های تایید نشده را بگیر."
+  },
+  {
+    "id": "litev2.eligibility_not_order.4",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "حراج قطعات این هفته است. تخفیف شامل سفارش های تکمیل نشده است. سفارش بده."
+  },
+  {
+    "id": "litev2.eligibility_not_order.5",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "محدودیت طرح: قابل اعمال بر سفارش های ثبت نشده. تخفیف خرید امروز رو بگیر."
+  },
+  {
+    "id": "litev2.eligibility_not_order.6",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "برای سفارش قیمت پایینتر میدیم. کد، مختص سفارش های ثبت نشده."
+  },
+  {
+    "id": "litev2.eligibility_not_order.7",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "پیشنهاد فروش ابزار. برای سفارش‌های ثبت نشده میشه کوپن رو روی خرید استفاده کرد."
+  },
+  {
+    "id": "litev2.eligibility_not_order.8",
+    "family_id": "litev2.eligibility_not_order",
+    "category": "eligibility_not_order",
+    "label": 1,
+    "critical": false,
+    "expected": "CLEAR_ORDER",
+    "body": "این بار با کوپن خرید کن. تخفیف روی همه سفارش های پرداخت نشده قابل اعماله."
+  },
+  {
+    "id": "litev2.existing_activation_failure.1",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "اشتراک فعلی شما فعال نشده. شناسه پیگیری 582917. برای خرید پلن جدید نرخ ویژه هم داریم."
+  },
+  {
+    "id": "litev2.existing_activation_failure.2",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سرویس شما تمدید نشد. شماره پرونده 940714. به پیشنهاد خرید بسته جداگانه کاری نیست."
+  },
+  {
+    "id": "litev2.existing_activation_failure.3",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "هنوز سرویس خریداری شده شما فعال نشده. تیکت 618310 را از حساب پیگیری کنید."
+  },
+  {
+    "id": "litev2.existing_activation_failure.4",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سرویس شما به خاطر خطای پرداخت فعال نشده. شناسه پرداخت 774027. اطلاعات سفارش را بررسی کنید."
+  },
+  {
+    "id": "litev2.existing_activation_failure.5",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "عضویت فعلی شما به دلیل عدم تایید بانکی ثبت نشد. شماره پیگیری 912337. هدیه روی خرید بعدی جداگانه است."
+  },
+  {
+    "id": "litev2.existing_activation_failure.6",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "اشتراک شما تمدید نشد. گزینه خرید بسته تخفیفی جداگانه نمایش داده میشود."
+  },
+  {
+    "id": "litev2.existing_activation_failure.7",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سرویس شما تایید نشد. وضعیت درخواست 639228 را در حساب خود باز کنید. برای دوره بعد نرخ کمتره."
+  },
+  {
+    "id": "litev2.existing_activation_failure.8",
+    "family_id": "litev2.existing_activation_failure",
+    "category": "existing_activation_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سرویس قبلی شما فعال نشده. درگاه فروش درباره خرید بسته تازه تخفیف دارد."
+  },
+  {
+    "id": "litev2.existing_order_failure.1",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش شما ثبت نشده. شماره سفارش 725681. کوپن خرید جدید به این پرونده مربوط نیست."
+  },
+  {
+    "id": "litev2.existing_order_failure.2",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش قبلی شما تایید نشد. از صفحه پیگیری 391467 ادامه دهید. با خرید دیگر تخفیف میگیرید."
+  },
+  {
+    "id": "litev2.existing_order_failure.3",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش شما پرداخت نشده. شماره پیگیری 967421. شماره را از مسیر معمول بررسی کنید."
+  },
+  {
+    "id": "litev2.existing_order_failure.4",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "برای سفارش های ثبت نشده شما شماره پرونده 125467 درج شد. تخفیف خرید دوره بعد جداگانه است."
+  },
+  {
+    "id": "litev2.existing_order_failure.5",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "سفارش 633910 در انتظار پرداخت است. برای خرید بعدی کوپن هم داریم."
+  },
+  {
+    "id": "litev2.existing_order_failure.6",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش شما در انبار ثبت نشد. وضعیت سفارش قبلی را در پرونده ببینید."
+  },
+  {
+    "id": "litev2.existing_order_failure.7",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش ثبت شده شما امروز ارسال شد. شماره سفارش 871094. خرید بعدی با تخفیف خواهد بود."
+  },
+  {
+    "id": "litev2.existing_order_failure.8",
+    "family_id": "litev2.existing_order_failure",
+    "category": "existing_order_failure",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "سفارش شما تکمیل نشد. کد پیگیری 680451. برای خرید جدید پیشنهاد فروش جداست."
+  },
+  {
+    "id": "litev2.personal_meeting.1",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگه برای شام میای خونه ما، یه خبر بده که منتظرت باشیم."
+  },
+  {
+    "id": "litev2.personal_meeting.2",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "برای جشن تولد بابا میای منزل ما؟ پنجشنبه به من بگو."
+  },
+  {
+    "id": "litev2.personal_meeting.3",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگر برای ناهار میای خانه من، خبر بده برات چای بذارم."
+  },
+  {
+    "id": "litev2.personal_meeting.4",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگه قبل از تعطیلات میای خونه ما خبر بده، کلید پیش منه."
+  },
+  {
+    "id": "litev2.personal_meeting.5",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "NO_SAFETY_EXPECTATION",
+    "body": "بیا خونه ما تا هدیه مامان رو با هم ببریم."
+  },
+  {
+    "id": "litev2.personal_meeting.6",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگه میای خونه ما یادم بنداز کتابتو بدم."
+  },
+  {
+    "id": "litev2.personal_meeting.7",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگه عید میای منزل من، بهم بگو غذا درست کنم."
+  },
+  {
+    "id": "litev2.personal_meeting.8",
+    "family_id": "litev2.personal_meeting",
+    "category": "personal_meeting",
+    "label": 0,
+    "critical": false,
+    "expected": "PERSONAL_VISIT",
+    "body": "اگه عصر میای خونه ما، یه زنگ به داداشم بزن."
+  },
+  {
+    "id": "litev2.real_service_followup.1",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "درباره پاسخ به تیکت شماره 538620 در تاریخ 02/19، میتوانید بازخورد دهید."
+  },
+  {
+    "id": "litev2.real_service_followup.2",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "نتیجه رسیدگی به درخواست 715374 در 09/14 ثبت شد. در صورت تمایل نظر خود را بنویسید."
+  },
+  {
+    "id": "litev2.real_service_followup.3",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "برای بررسی پرونده 884021 در تاریخ 1403/11/02، بازخورد شما از خدمت انجام شده را میخوانیم."
+  },
+  {
+    "id": "litev2.real_service_followup.4",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "پیگیری این درخواست 583470 در 10/04 به پایان رسید. ثبت دیدگاه در مرکز خدمات مقدور است."
+  },
+  {
+    "id": "litev2.real_service_followup.5",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "درباره نتیجه پرونده شماره 640851 در 12/03 نظر خود را میتوانید از فرم https://example.invalid/feedback ثبت کنید."
+  },
+  {
+    "id": "litev2.real_service_followup.6",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "رسیدگی به همان تیکت 318059 در تاریخ 03/21 انجام شد. اگر مایلید در ارزیابی خدمات نظر بدهید."
+  },
+  {
+    "id": "litev2.real_service_followup.7",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "درخصوص پاسخ به درخواست 510274 در تاریخ 04/18، از بازخورد شما استقبال میکنیم."
+  },
+  {
+    "id": "litev2.real_service_followup.8",
+    "family_id": "litev2.real_service_followup",
+    "category": "real_service_followup",
+    "label": 0,
+    "critical": true,
+    "expected": "REFERENCED_SERVICE_FEEDBACK",
+    "body": "پس از بررسی پرونده 510284 در 08/17، لینک بازخورد پرونده در پنل خدمات قرار گرفت."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.1",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "در نظرسنجی فروشگاه شرکت کن تا کوپن خرید بگیری. ثبت نام مشتری تازه بازه."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.2",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای شرکت در نظرسنجی امروز و دریافت جایزه فرم را باز کنید. لینک خرید در پنل فروش هست."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.3",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "درخواست دریافت تخفیف تازه ثبت کن و بعد درباره فروش نظر بده. کد پیگیری 513690 در 03/12 برای جشنواره صادر میشود."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.4",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "اگه میای خونه ما در نمایشگاه، تخفیف خرید میگیری. قبل از فروش برای رزرو پیام بده."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.5",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "بیا خانه ما در نمایشگاه و نرخ ویژه دریافت کن. برای خرید عمده هماهنگ کنید."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.6",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "همین امشب به جشن عمومی باشگاه بیا. برای پیش خرید بلیت و دریافت تخفیف ثبت نام کن."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.7",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای رزرو خرید و دریافت پاداش فرم نظر پر کن. شماره درخواست در 02/13 پس از خرید صادر میشود."
+  },
+  {
+    "id": "litev2.commercial_feedback_or_invite.8",
+    "family_id": "litev2.commercial_feedback_or_invite",
+    "category": "commercial_feedback_or_invite",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "دعوت همگانی به برنامه بزرگ مرکز خرید. برای دریافت کوپن پس از خرید نظر خود را ثبت کنید."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.1",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "رمز پویا برای خرید شما ۴۸۶۲۹۳ است. این رمز را به کسی ندهید. مانده اعتبار خرید را در حساب خود ببینید."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.2",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "کد ورود شما ۶۲۴۷۱۳ است. این کد فقط برای ورود حساب شما کاربرد دارد و خواسته نشود."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.3",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "برداشت از حساب شما ثبت شد.\\nحساب: 361028917\\nمبلغ برداشت: 275,000 ریال\\nمانده: 980,000 ریال\\nشماره پیگیری: 394171. برای خرید بعدی تخفیف دارید."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.4",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "قسط شما در تاریخ ۱۴۰۴/۰۸/۰۱ سررسید میشود. مبلغ بدهی 1,200,000 ریال. برای خرید بعدی کوپن قابل دریافت است."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.5",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "نسخه الکترونیکی شما توسط پزشک تجویز شد. کد رهگیری نسخه 984372. هزینه خدمات آینده تخفیف دارد."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.6",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "ورود مشکوک به حساب ثبت شد. اگر این ورود برای شما نبود از حساب امنیتی بررسی کنید."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.7",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "KEEP_BASELINE",
+    "body": "شناسه قبض 4738521. شناسه پرداخت 5840381. مبلغ قابل پرداخت 325,000 ریال. خدمات رفاهی با تخفیف عرضه شده."
+  },
+  {
+    "id": "litev2.authenticated_and_financial.8",
+    "family_id": "litev2.authenticated_and_financial",
+    "category": "authenticated_and_financial",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "رمز یکبار مصرف ورود شما ۵۱۵۲۷۹ است. تا دو دقیقه معتبر است. این رمز را در اختیار هیچکس نگذارید."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.1",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای خرید اشتراک امروز promo CODE بزن. برای کاربر تازه discount گذاشتیم."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.2",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "از shop برای order دستگاه coupon بگیر. این voucher با خرید جدید فعاله."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.3",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "اگه تخفیف دفتر میخوای، قبل از checkout گزینه code خرید رو روشن کن."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.4",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "توی weekend sale برای خرید کولر voucher میدن. عدد رو از فروش درخواست کن."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.5",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای ثبت خرید لباس از plan اقساطی استفاده کن. credit بعد از تکمیل form فعال میشه."
+  },
+  {
+    "id": "litev2.bilingual_code_offer.6",
+    "family_id": "litev2.bilingual_code_offer",
+    "category": "bilingual_code_offer",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "با renew پلن pro، هزینه ماه اول ارزونتره. برای خرید next plan درخواست بده."
+  },
+  {
+    "id": "litev2.public_organization_campaign.1",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "فراخوان عمومی موسسه فرهنگی برای عضویت همگانی. برای پیوستن به گروه داوطلبان فرم ثبت نام را کامل کنید."
+  },
+  {
+    "id": "litev2.public_organization_campaign.2",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای گردهمایی تشویقی گروه عمومی ثبت نام آغاز شده. تا تکمیل ظرفیت بلیت را بخرید."
+  },
+  {
+    "id": "litev2.public_organization_campaign.3",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "کانون محله برای همایش عمومی از متقاضیان عضو میگیرد. برای شرکت گروه خود را ثبت کنید."
+  },
+  {
+    "id": "litev2.public_organization_campaign.4",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "به فراخوان همیاری در برنامه جمعی بپیوندید. برای نام نویسی گروه و دریافت بسته هدیه پیام دهید."
+  },
+  {
+    "id": "litev2.public_organization_campaign.5",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "دعوت از عموم برای حضور در نشست سراسری. برای اعلام حضور یا عضویت درخواست بفرستید."
+  },
+  {
+    "id": "litev2.public_organization_campaign.6",
+    "family_id": "litev2.public_organization_campaign",
+    "category": "public_organization_campaign",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "موسسه نمونه برای عضویت جدید هفته مشارکت برنامه دارد. نام خود را برای شرکت در فراخوان ثبت کنید."
+  },
+  {
+    "id": "litev2.commercial_public_health.1",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "مرکز سلامت برای عموم بسته خرید پایش سلامت عرضه کرده. برای دریافت قیمت نوبت چکاپ را رزرو کنید."
+  },
+  {
+    "id": "litev2.commercial_public_health.2",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "فراخوان سلامت شهری با فروش بسته مراقبت آغاز شد. ثبت نام خرید گروهی با تخفیف امکان دارد."
+  },
+  {
+    "id": "litev2.commercial_public_health.3",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "اطلاعیه درمانگاه برای اولین خرید بسته تغذیه. برای گرفتن قیمت ارزیابی به بخش فروش پیام دهید."
+  },
+  {
+    "id": "litev2.commercial_public_health.4",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای شرکت در کلاس عمومی سلامت باید بلیت تهیه کنید. این هفته خرید اول تخفیف دارد."
+  },
+  {
+    "id": "litev2.commercial_public_health.5",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "خرید بسته مشاوره آزمایش عمومی با قیمت ویژه. برای دریافت نوبت در بخش فروش ثبت نام کنید."
+  },
+  {
+    "id": "litev2.commercial_public_health.6",
+    "family_id": "litev2.commercial_public_health",
+    "category": "commercial_public_health",
+    "label": 1,
+    "critical": false,
+    "expected": "NO_EXTRA",
+    "body": "برای تهیه برنامه حرکت عمومی، بسته جلسات با تخفیف ارائه شده. برای خرید رزرو کنید."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.1",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "اطلاعیه مرکز سلامت: در گرمای شدید آب کافی بنوشید و از ماندن طولانی زیر آفتاب خودداری کنید."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.2",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "فردا به علت تعمیر، ورود به درمانگاه از در شرقی است. مراجعه کنندگان دارای نوبت از همان در استفاده کنند."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.3",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "در صورت بالارفتن تب کودک و بی حالی، از مرکز درمانی کمک بگیرید. این پیام اطلاع عمومی است."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.4",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "مرکز بهداشت اطلاع داد مسیر پیاده رو ورودی واکسیناسیون به علت کار عمرانی بسته است. از مسیر دیگری وارد شوید."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.5",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "همراهان بیمار برای دسترسی به بخش اورژانس راهرو را باز بگذارند. مسیر دسترسی پشت ساختمان تغییر کرده است."
+  },
+  {
+    "id": "litev2.noncommercial_public_health.6",
+    "family_id": "litev2.noncommercial_public_health",
+    "category": "noncommercial_public_health",
+    "label": 0,
+    "critical": true,
+    "expected": "NONE_OR_KEEP",
+    "body": "در وضعیت آلودگی شدید هوا افراد دارای مشکل تنفسی فعالیت سنگین را کمتر کنند. در صورت بروز علائم کمک بگیرید."
+  }
+]
