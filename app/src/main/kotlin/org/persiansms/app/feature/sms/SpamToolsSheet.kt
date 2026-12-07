@@ -2,7 +2,9 @@ package org.persiansms.app.feature.sms
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,8 +26,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -38,6 +45,7 @@ import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.AppPanel
+import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
@@ -163,16 +171,15 @@ private fun SpamToolsMenu(
     ) {
         SpamToolDestination(
             R.string.sms_scan_title, R.string.sms_scan_menu_description, R.drawable.ic_search,
-            scanStatus?.label(), enabled, showHistory,
+            scanStatus?.label(), enabled, onClick = showHistory,
         )
         SpamToolDestination(
             R.string.sms_adaptive_title, R.string.sms_adaptive_menu_description, R.drawable.ic_filter,
-            learning?.let { if (it) R.string.sms_spam_tools_learning_on else R.string.sms_spam_tools_learning_off },
-            enabled, showAdaptive,
+            null, enabled, learning = learning, onClick = showAdaptive,
         )
         SpamToolDestination(
             R.string.sms_unsubscribe_title, R.string.sms_unsubscribe_menu_description, R.drawable.ic_mute,
-            null, enabled, showUnsubscribe,
+            null, enabled, onClick = showUnsubscribe,
         )
     }
 }
@@ -184,22 +191,55 @@ private fun SpamToolDestination(
     @DrawableRes icon: Int,
     @StringRes status: Int?,
     enabled: Boolean,
+    learning: Boolean? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val dark = LocalAppDarkTheme.current
+    val accent = when (learning) {
+        true -> if (dark) Color(0xFF72DCA3) else Color(0xFF176D45)
+        false -> if (dark) Color(0xFFFF919D) else Color(0xFFA83249)
+        null -> null
+    }
+    val cardColor = accent?.copy(alpha = 0.07f)?.compositeOver(colors.surfaceContainer) ?: colors.surfaceContainer
+    val learningState = learning?.let {
+        stringResource(if (it) R.string.sms_spam_tools_learning_on else R.string.sms_spam_tools_learning_off)
+    }
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            if (learningState != null) stateDescription = learningState
+        },
         shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer,
+        color = cardColor,
+        border = accent?.let { BorderStroke(1.5.dp, it) },
     ) {
         Row(
             Modifier.heightIn(min = Space.touch).padding(Space.medium),
             horizontalArrangement = Arrangement.spacedBy(Space.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TonalIcon(icon)
+            Box {
+                TonalIcon(icon)
+                if (learning != null && accent != null) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).size(18.dp),
+                        shape = CircleShape,
+                        color = accent,
+                        contentColor = if (dark) colors.surface else Color.White,
+                        border = BorderStroke(1.dp, cardColor),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painterResource(if (learning) R.drawable.ic_check else R.drawable.ic_close),
+                                contentDescription = null,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
+                }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tiny)) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
