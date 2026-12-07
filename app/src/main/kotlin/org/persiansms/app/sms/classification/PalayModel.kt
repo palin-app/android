@@ -17,9 +17,20 @@ internal class PalayModel private constructor(
     private val offset: Double,
 ) {
     fun score(input: String): Double {
+        return probability(evaluate(input, false).logit)
+    }
+
+    data class SparseFeature(val index: Int, val value: Double)
+
+    data class Evaluation(val logit: Double, val normalized: String, val features: List<SparseFeature>)
+
+    fun evaluate(input: String, includeFeatures: Boolean): Evaluation {
         val normalized = PalayText.normalize(input).lowercase(Locale.ROOT)
-        val raw = intercept + words.dot(wordCounts(normalized)) + characters.dot(characterCounts(normalized))
-        return 1.0 / (1.0 + exp(-(slope * raw + offset)))
+        val vector = if (includeFeatures) ArrayList<SparseFeature>() else null
+        val wordScore = words.dot(wordCounts(normalized), vector, 0)
+        val characterScore = characters.dot(characterCounts(normalized), vector, WORD_FEATURES)
+        val raw = intercept + wordScore + characterScore
+        return Evaluation(slope * raw + offset, normalized, vector.orEmpty())
     }
 
     private fun wordCounts(text: String): Map<Int, Int> {
@@ -99,7 +110,7 @@ internal class PalayModel private constructor(
             return -1
         }
 
-        fun dot(counts: Map<Int, Int>): Double {
+        fun dot(counts: Map<Int, Int>, vector: MutableList<SparseFeature>?, startIndex: Int): Double {
             if (counts.isEmpty()) return 0.0
             var squared = 0.0
             var product = 0.0
@@ -107,8 +118,16 @@ internal class PalayModel private constructor(
                 val value = (commonTf.getOrNull(count) ?: (1 + ln(count.toDouble()))) * idf[index]
                 squared += value * value
                 product += value * coefficients[index]
+                vector?.add(SparseFeature(startIndex + index, value))
             }
-            return product * scale / sqrt(squared)
+            val norm = sqrt(squared)
+            if (vector != null) {
+                for (i in vector.size - counts.size until vector.size) {
+                    val feature = vector[i]
+                    vector[i] = feature.copy(value = feature.value * scale / norm)
+                }
+            }
+            return product * scale / norm
         }
     }
 
@@ -116,9 +135,11 @@ internal class PalayModel private constructor(
         const val ASSET = "palay.pack"
         const val ID = "palay"
         const val RELEASE_VERSION = "1.0"
+        private const val WORD_FEATURES = 83855
         private val commonTf = DoubleArray(17) { count -> if (count == 0) 0.0 else 1 + ln(count.toDouble()) }
         const val THRESHOLD = 0.8296217775156474
         const val SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
+        fun probability(logit: Double): Double = 1.0 / (1.0 + exp(-logit))
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)
         private val SOURCE_HASH = SOURCE_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
@@ -130,7 +151,7 @@ internal class PalayModel private constructor(
                 val intercept = data.readDouble().also { check(it.isFinite()) }
                 val slope = data.readDouble().also { check(it.isFinite() && it > 0) }
                 val offset = data.readDouble().also { check(it.isFinite()) }
-                val words = Features(data, 83855, 1.0)
+                val words = Features(data, WORD_FEATURES, 1.0)
                 val characters = Features(data, 126187, 0.9)
                 check(data.read() == -1)
                 PalayModel(words, characters, intercept, slope, offset)

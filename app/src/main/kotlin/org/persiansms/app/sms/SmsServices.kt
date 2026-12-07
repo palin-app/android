@@ -85,7 +85,10 @@ internal class SmsServices private constructor(context: Context) {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val routingClassifier = PalayRoutingClassifier(context)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
-        routingClassifier)
+        routingClassifier, historyScanScheduler)
+    val palayTraining by lazy {
+        PalayTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palay), access, contacts, provider)
+    }
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(
         context, access, provider, database, notifications, classificationLock, adaptiveSpam,
@@ -546,8 +549,6 @@ internal class SmsServices private constructor(context: Context) {
             val saved = if (spam) contacts.savedNumbers() ?: return@withLock false else emptySet()
             val now = System.currentTimeMillis()
             var allMoved = true
-            var movedCount = 0L
-            var firstMoved: Long? = null
             database.withTransaction {
                 forEachThreadBatch(threads, inSpam = !spam) { positions ->
                     val ids = if (spam) {
@@ -568,14 +569,8 @@ internal class SmsServices private constructor(context: Context) {
                                 if (it.isNotEmpty()) metadata.restore(it)
                             }
                     }
-                    movedCount += ids.size
-                    if (firstMoved == null) firstMoved = ids.firstOrNull()
                     adaptiveSpam.recordManual(ids, spam)
                 }
-            }
-            if (movedCount == 1L) {
-                adaptiveSpam.learnFrom(listOf(checkNotNull(firstMoved)), spam)
-                adaptiveSpam.schedule()
             }
             allMoved
         }
@@ -583,8 +578,11 @@ internal class SmsServices private constructor(context: Context) {
         return allMoved
     }
 
-    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean) {
+    suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean): Boolean {
         var archivedMessages = false
+        var learningFull = false
+        val palay = adaptiveSpam.palay?.takeIf { adaptiveSpam.usesPalay }
+        palay?.ready()
         classificationLock.withLock {
             val now = System.currentTimeMillis()
             for (batch in ids.chunked(100)) {
@@ -599,14 +597,17 @@ internal class SmsServices private constructor(context: Context) {
                     if (spam) metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
                     else metadata.restore(changedIds)
                     adaptiveSpam.recordManual(changedIds, spam)
+                    if (palay?.recordExplicit(eligible, spam, now) == true) learningFull = true
                     changedIds
                 }
                 if (changed.isNotEmpty() && spam) archivedMessages = true
-                adaptiveSpam.learnFrom(changed, spam)
+                if (palay == null) adaptiveSpam.learnFrom(changed, spam)
             }
+            palay?.manualCommitted()
             adaptiveSpam.schedule()
         }
         if (archivedMessages) awaitRoutingNotifications(setOf(threadId))
+        return learningFull
     }
 
     suspend fun forgetRemovedThreads(threads: Set<Long>) {

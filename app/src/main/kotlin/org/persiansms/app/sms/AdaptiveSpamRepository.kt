@@ -16,6 +16,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -39,6 +41,8 @@ import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.HistoryDecision
+import org.persiansms.app.sms.classification.PalayAssessment
 import org.persiansms.app.sms.classification.PalayRoutingClassifier
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.historyDecision
@@ -54,12 +58,27 @@ internal class AdaptiveSpamRepository(
     private val classificationLock: Mutex,
     scope: CoroutineScope,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
+    scheduler: HistoryScanScheduler = HistoryScanScheduler(),
 ) {
     private val dao = database.adaptiveSpam()
     private val metadata = database.metadata()
     private val changes = Channel<Unit>(Channel.CONFLATED)
+    val palay = (classifier as? PalayRoutingClassifier)?.let {
+        PalayLearningRepository(database, provider, access, contacts, classificationLock, it, scheduler, scope)
+    }
+    val palayRouting = palay?.let { learning ->
+        PalayRoutingStore(database, learning, contacts) { results ->
+            matchingBatch(results.mapNotNull { it.pattern?.candidate(it.row.id) })
+                .filterValues { rules -> rules.any { it.protects } }.keys
+        }.also { routing ->
+            learning.review = { ids, results, saved ->
+                routing.applyHistory(ids, results, saved, allowBaseArchive = false)
+            }
+        }
+    }
+    val usesPalay get() = palay != null && classifier.version == PalayRoutingClassifier.ROUTING_REVISION
 
-    val state = combine(
+    private val legacyState = combine(
         dao.observePreferences(),
         dao.observeRules(AdaptiveTemplate.VERSION),
         dao.observeCorrections(),
@@ -67,6 +86,18 @@ internal class AdaptiveSpamRepository(
         dao.observeUndo(),
     ) { preferences, rules, corrections, filtered, undo ->
         AdaptiveSpamState(preferences?.learning ?: true, preferences?.history ?: true, corrections, filtered, rules, undo)
+    }
+
+    val state = flow {
+        val learning = palay?.takeIf { usesPalay }
+        if (learning == null) emitAll(legacyState) else emitAll(
+            combine(dao.observePreferences(), learning.overview) { prefs, summary ->
+                AdaptiveSpamState(
+                    learning = prefs?.learning ?: true, history = prefs?.history ?: true,
+                    canUndo = summary.positive + summary.negative > 0, palay = summary,
+                )
+            },
+        )
     }
 
     init {
@@ -84,15 +115,19 @@ internal class AdaptiveSpamRepository(
     }
 
     fun schedule() {
-        changes.trySend(Unit)
+        if (usesPalay) palay?.schedule() else changes.trySend(Unit)
     }
 
-    suspend fun setLearning(enabled: Boolean) = change {
-        dao.savePreferences(preferences().copy(learning = enabled))
+    suspend fun setLearning(enabled: Boolean) {
+        if (usesPalay) palay?.configure(learning = enabled) else change {
+            dao.savePreferences(preferences().copy(learning = enabled))
+        }
     }
 
-    suspend fun setHistory(enabled: Boolean) = change {
-        dao.savePreferences(preferences().copy(history = enabled))
+    suspend fun setHistory(enabled: Boolean) {
+        if (usesPalay) palay?.configure(history = enabled) else change {
+            dao.savePreferences(preferences().copy(history = enabled))
+        }
     }
 
     suspend fun setEnabled(key: String, enabled: Boolean) = change {
@@ -106,17 +141,21 @@ internal class AdaptiveSpamRepository(
         dao.removeRule(key)
     }
 
-    suspend fun reset() = change {
-        dao.recheckRules()
-        dao.clearFeedback()
-        dao.clearRules()
+    suspend fun reset() {
+        if (usesPalay) palay?.reset() else change {
+            dao.recheckRules()
+            dao.clearFeedback()
+            dao.clearRules()
+        }
     }
 
-    suspend fun undo() = change {
-        dao.latestFeedback()?.let { vote ->
-            dao.removeFeedback(vote.id)
-            dao.recheck(vote.fingerprint)
-            if (!dao.hasRuleFeedback(vote.fingerprint)) dao.removeRule(vote.fingerprint)
+    suspend fun undo() {
+        if (usesPalay) palay?.undo() else change {
+            dao.latestFeedback()?.let { vote ->
+                dao.removeFeedback(vote.id)
+                dao.recheck(vote.fingerprint)
+                if (!dao.hasRuleFeedback(vote.fingerprint)) dao.removeRule(vote.fingerprint)
+            }
         }
     }
 
@@ -148,7 +187,7 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    suspend fun learnFromRows(incoming: Collection<SmsMessageRow>, spam: Boolean) {
+    private suspend fun learnFromRows(incoming: Collection<SmsMessageRow>, spam: Boolean) {
         database.withTransaction { saveLearning(incoming, spam) }
     }
 
@@ -231,7 +270,12 @@ internal class AdaptiveSpamRepository(
         recoveredAt: Long? = null,
         operation: Long = 0,
         classifierVersion: Int = OfflineMessageClassifier.VERSION,
+        palayDecision: HistoryDecision? = null,
+        body: String = "",
     ): Boolean {
+        if (usesPalay) {
+            return checkNotNull(palayRouting).complete(receipt, palayDecision, sender, body, insertedAt ?: recoveredAt, insertedAt != null)
+        }
         val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
         if (senderRule && (analysis != null || classifierVersion == OfflineMessageClassifier.VERSION)) {
             val date = insertedAt ?: recoveredAt
@@ -295,9 +339,12 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    data class HistoryResult(val row: ScanSms, val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
+    data class HistoryResult(
+        val row: ScanSms, val decision: ClassificationDecision, val pattern: AdaptiveTemplate?,
+        val palay: PalayAssessment? = null,
+    )
 
-    suspend fun scanSalt(): String? = dao.historyScanSalt(AdaptiveTemplate.VERSION)
+    suspend fun scanSalt(): String? = if (usesPalay) null else dao.historyScanSalt(AdaptiveTemplate.VERSION)
 
     data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val matchedIds: Set<Long> = emptySet(), val added: Int = 0)
 
@@ -318,7 +365,7 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun reclassifyHistory() {
-        if (classifier.version == PalayRoutingClassifier.ROUTING_REVISION && dao.ruleCount() == 0) return
+        if (usesPalay) return
         if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {

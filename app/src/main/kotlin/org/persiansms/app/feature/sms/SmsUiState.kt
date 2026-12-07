@@ -109,6 +109,8 @@ internal data class SmsUiState(
     val adaptiveSpamBusy: Boolean = false,
     val adaptiveSpamLoadFailed: Boolean = false,
     val adaptiveSpamActionFailed: Boolean = false,
+    val palayHistory: PalayHistoryUi? = null,
+    val palayExport: PalayExportUi? = null,
     val unsubscribe: BulkUnsubscribeUiState = BulkUnsubscribeUiState(),
     val spamScanUpdating: Boolean = false,
     val spamArchiveCount: Int? = null,
@@ -244,8 +246,19 @@ internal sealed interface SmsAction {
         data class History(val enabled: Boolean) : Adaptive
         data class EnableRule(val key: String, val enabled: Boolean) : Adaptive
         data class RemoveRule(val key: String) : Adaptive
+        data class RemoveFeedback(val id: Long) : Adaptive
         data object Undo : Adaptive
         data object Reset : Adaptive
+    }
+    data class ShowPalayHistory(val visible: Boolean) : SmsAction
+    data object MorePalayHistory : SmsAction
+    sealed interface PalayExport : SmsAction {
+        data object Open : PalayExport
+        data object Close : PalayExport
+        data class Toggle(val id: Long) : PalayExport
+        data object PickDestination : PalayExport
+        data class Save(val destination: Uri) : PalayExport
+        data object Share : PalayExport
     }
     data object PauseSpamHistory : SmsAction
     sealed interface Unsubscribe : SmsAction {

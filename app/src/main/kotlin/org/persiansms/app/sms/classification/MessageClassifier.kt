@@ -21,7 +21,11 @@ internal fun MessageClassifier.analyzeOrNull(body: String, sender: String): Mess
 internal fun MessageClassifier.analyzeForRoutingOrNull(body: String, sender: String): MessageAnalysis? =
     classificationOrNull { analyzeForRouting(body, sender) }
 
-internal data class HistoryDecision(val decision: ClassificationDecision, val pattern: AdaptiveTemplate?)
+internal data class HistoryDecision(
+    val decision: ClassificationDecision,
+    val pattern: AdaptiveTemplate?,
+    val palay: PalayAssessment? = null,
+)
 
 internal fun MessageClassifier.historyDecision(body: String, salt: String?): HistoryDecision? {
     val analysis = analyzeForRoutingOrNull(body, "") ?: return null
@@ -129,6 +133,7 @@ internal enum class ClassificationReason(val storedCode: String? = null) {
     COMPARATIVE_OFFER,
     SERVICE_SOLICITATION,
     PALAY_SCORE("LITE_V2_SCORE"),
+    PALAY_ADAPTIVE,
 }
 
 internal data class ClassificationDecision(

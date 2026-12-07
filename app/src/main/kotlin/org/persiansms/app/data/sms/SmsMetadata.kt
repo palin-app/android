@@ -76,6 +76,9 @@ internal abstract class SmsMetadataDao {
     @Query("SELECT EXISTS(SELECT 1 FROM sms_spam_sender WHERE sender = :sender)")
     abstract suspend fun hasSpamSender(sender: String): Boolean
 
+    @Query("SELECT sender FROM sms_spam_sender WHERE sender IN (:senders)")
+    abstract suspend fun spamSenderMatches(senders: List<String>): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun addSpamSender(sender: SpamSender)
 
@@ -162,7 +165,9 @@ internal abstract class SmsMetadataDao {
             OR EXISTS(SELECT 1 FROM sms_classification WHERE smsId = :id)
             OR EXISTS(SELECT 1 FROM sms_feedback WHERE smsId = :id)
             OR EXISTS(SELECT 1 FROM sms_archive_override WHERE smsId = :id)
-            OR EXISTS(SELECT 1 FROM adaptive_candidates WHERE smsId = :id)""",
+            OR EXISTS(SELECT 1 FROM adaptive_candidates WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM palay_decision WHERE smsId = :id)
+            OR EXISTS(SELECT 1 FROM palay_candidate WHERE smsId = :id)""",
     )
     abstract suspend fun hasRouting(id: Long): Boolean
 
@@ -177,6 +182,12 @@ internal abstract class SmsMetadataDao {
 
     @Query("DELETE FROM adaptive_candidates WHERE smsId IN (:ids)")
     protected abstract suspend fun clearAdaptiveCandidate(ids: List<Long>)
+
+    @Query("DELETE FROM palay_candidate WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearPalayCandidate(ids: List<Long>)
+
+    @Query("DELETE FROM palay_decision WHERE smsId IN (:ids)")
+    protected abstract suspend fun clearPalayDecision(ids: List<Long>)
 
     @Transaction
     open suspend fun clearReusedMessageRouting(id: Long) {
@@ -193,6 +204,8 @@ internal abstract class SmsMetadataDao {
         clearCorrection(ids)
         clearRestoreOverride(ids)
         clearAdaptiveCandidate(ids)
+        clearPalayCandidate(ids)
+        clearPalayDecision(ids)
     }
 
     @Query(
@@ -209,7 +222,9 @@ internal abstract class SmsMetadataDao {
 
     @Query(
         """SELECT a.smsId, a.smsDate FROM archive a
-            WHERE a.smsId IN (:ids) AND a.smsDate IS NOT NULL AND a.origin <> 'legacy'""",
+            WHERE a.smsId IN (:ids) AND a.smsDate IS NOT NULL AND a.origin <> 'legacy'
+            UNION SELECT d.smsId, d.smsDate FROM palay_decision d WHERE d.smsId IN (:ids)
+                AND NOT EXISTS (SELECT 1 FROM archive a WHERE a.smsId = d.smsId AND a.smsDate IS NOT NULL AND a.origin <> 'legacy')""",
     )
     abstract suspend fun datedRouting(ids: List<Long>): List<ArchivedPosition>
 
@@ -311,6 +326,10 @@ internal abstract class SmsMetadataDao {
         AdaptiveRule::class,
         AdaptiveFeedback::class,
         AdaptiveCandidate::class,
+        PalayLearningState::class,
+        PalayFeedback::class,
+        PalayDecisionRecord::class,
+        PalayCandidate::class,
         UnsubscribeCandidate::class,
         UnsubscribeScanState::class,
         UnsubscribeScanRow::class,
@@ -321,13 +340,14 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 21,
+    version = 22,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
     abstract fun metadata(): SmsMetadataDao
     abstract fun classifications(): ClassificationDao
     abstract fun adaptiveSpam(): AdaptiveSpamDao
+    abstract fun palayLearning(): PalayLearningDao
     abstract fun bulkUnsubscribe(): BulkUnsubscribeDao
 
     companion object {
@@ -337,7 +357,44 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addMigrations(MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+                .addMigrations(MIGRATION_21_22)
                 .build()
+
+        private val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE palay_learning (
+                    id INTEGER NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, trainedRevision INTEGER NOT NULL,
+                    baseVersion TEXT NOT NULL, baseHash TEXT NOT NULL, featureVersion INTEGER NOT NULL,
+                    adaptiveVersion INTEGER NOT NULL, weights BLOB, effective INTEGER NOT NULL, trainedAt INTEGER,
+                    indexedThrough INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE palay_feedback (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, smsId INTEGER NOT NULL, smsDate INTEGER NOT NULL,
+                    fingerprint TEXT NOT NULL, spam INTEGER NOT NULL, reviewedAt INTEGER NOT NULL, active INTEGER NOT NULL,
+                    previousId INTEGER, before TEXT, family INTEGER NOT NULL, sample TEXT, vector BLOB, featureSpace TEXT)""")
+                db.execSQL("CREATE INDEX index_palay_feedback_smsId_smsDate_fingerprint_active ON palay_feedback (smsId, smsDate, fingerprint, active)")
+                db.execSQL("""CREATE TABLE palay_decision (
+                    smsId INTEGER NOT NULL PRIMARY KEY, smsDate INTEGER NOT NULL, fingerprint TEXT NOT NULL, category TEXT NOT NULL,
+                    baseSpam INTEGER NOT NULL, finalSpam INTEGER NOT NULL, baseProbability REAL NOT NULL, adaptiveDelta REAL NOT NULL,
+                    reason TEXT NOT NULL, guard TEXT NOT NULL, origin TEXT NOT NULL, influenced INTEGER NOT NULL,
+                    baseVersion TEXT NOT NULL, baseHash TEXT NOT NULL, routingVersion INTEGER NOT NULL)""")
+                db.execSQL("""CREATE TABLE palay_candidate (
+                    matchKey TEXT NOT NULL, smsId INTEGER NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY (matchKey, smsId))""")
+                db.execSQL("CREATE INDEX index_palay_candidate_smsId ON palay_candidate (smsId)")
+                db.execSQL("CREATE INDEX index_palay_candidate_pending_smsId ON palay_candidate (pending, smsId)")
+                db.execSQL("""WITH protected_rules AS (
+                    SELECT r.fingerprint, r.contextKey, r.intentKey FROM adaptive_rules r
+                    WHERE r.enabled AND EXISTS (
+                        SELECT 1 FROM adaptive_feedback f WHERE f.fingerprint = r.fingerprint AND NOT f.spam
+                        AND f.id = (SELECT MAX(v.id) FROM adaptive_feedback v
+                            WHERE v.fingerprint = f.fingerprint AND v.smsId = f.smsId)
+                    )
+                ) UPDATE adaptive_candidates SET pending = 1 WHERE
+                    fingerprint IN (SELECT fingerprint FROM protected_rules)
+                    OR exactKey IN (SELECT fingerprint FROM protected_rules)
+                    OR contextKey IN (SELECT contextKey FROM protected_rules WHERE contextKey IS NOT NULL)
+                    OR intentKey IN (SELECT intentKey FROM protected_rules WHERE intentKey IS NOT NULL)""")
+            }
+        }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

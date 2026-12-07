@@ -95,6 +95,9 @@ class MainActivity : AppCompatActivity() {
     private val exportTraining = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.Training)) }
     }
+    private val exportPalay = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { sms.onAction(SmsAction.PalayExport.Save(it)) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -221,6 +224,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }
+            SmsAction.PalayExport.PickDestination -> openBackupPicker { exportPalay.launch("palay-feedback.json") }
+            SmsAction.PalayExport.Share -> sms.sharePalayTraining { uri ->
+                val share = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                share.clipData = android.content.ClipData.newRawUri("PALAY training", uri)
+                startActivity(Intent.createChooser(share, getString(R.string.sms_palay_export)))
+            }
             SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
             SmsAction.RequestInitialAccess -> {
                 if (initialAccessInProgress) return

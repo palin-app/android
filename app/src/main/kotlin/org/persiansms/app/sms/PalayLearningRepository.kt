@@ -1,0 +1,441 @@
+package org.persiansms.app.sms
+
+import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import org.persiansms.app.data.sms.AdaptivePreferences
+import org.persiansms.app.data.sms.PalayCandidate
+import org.persiansms.app.data.sms.PalayDecisionRecord
+import org.persiansms.app.data.sms.PalayFeedback
+import org.persiansms.app.data.sms.PalayLearningState
+import org.persiansms.app.data.sms.SmsMetadataDatabase
+import org.persiansms.app.sms.classification.AdaptiveTemplate
+import org.persiansms.app.sms.classification.HistoryDecision
+import org.persiansms.app.sms.classification.PalayAdaptiveExample
+import org.persiansms.app.sms.classification.PalayAdaptiveModel
+import org.persiansms.app.sms.classification.PalayAdaptiveVector
+import org.persiansms.app.sms.classification.PalayFingerprints
+import org.persiansms.app.sms.classification.PalayModel
+import org.persiansms.app.sms.classification.PalayPersonalization
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.classificationOrNull
+import org.json.JSONObject
+import java.util.UUID
+
+internal data class PalayLearningOverview(
+    val positive: Int,
+    val negative: Int,
+    val full: Boolean,
+    val effective: Int,
+    val influenced: Int,
+    val trainedAt: Long?,
+    val updating: Boolean,
+)
+
+internal data class PalayFeedbackEntry(val id: Long, val spam: Boolean, val reviewedAt: Long, val body: String?)
+
+internal class PalayLearningRepository(
+    private val database: SmsMetadataDatabase,
+    private val provider: SmsProvider,
+    private val access: SmsAccessManager,
+    private val contacts: SmsContacts,
+    private val lock: Mutex,
+    private val classifier: PalayRoutingClassifier,
+    private val scheduler: HistoryScanScheduler,
+    scope: CoroutineScope,
+) {
+    val dao = database.palayLearning()
+    private val legacy = database.adaptiveSpam()
+    private val initialization = Mutex()
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val featureSpace = "${PalayModel.SOURCE_SHA256}:${PalayAdaptiveVector.VERSION}"
+
+    data class Runtime(val personalization: PalayPersonalization, val epoch: Long, val legacySalt: String?)
+
+    @Volatile
+    private var runtime: Runtime? = null
+
+    var review: suspend (List<Long>, List<AdaptiveSpamRepository.HistoryResult>, Set<String>) -> Unit = { _, _, _ -> }
+
+    val overview = combine(dao.feedbackStats(MAX_LEDGER), dao.summary(), dao.influenced()) { stats, state, influenced ->
+        PalayLearningOverview(
+            stats.positive, stats.negative, stats.atCapacity, state?.effective ?: 0, influenced, state?.trainedAt,
+            state != null && state.revision != state.trainedRevision,
+        )
+    }
+
+    init {
+        scope.launch {
+            for (ignored in changes) {
+                try {
+                    if (classifier.version != PalayRoutingClassifier.ROUTING_REVISION) continue
+                    ready()
+                    rebuild()
+                    reviewHistory()
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                }
+            }
+        }
+    }
+
+    fun schedule() {
+        changes.trySend(Unit)
+    }
+
+    suspend fun ready(): Runtime = runtime ?: initialization.withLock {
+        runtime ?: database.withTransaction {
+            val prefs = legacy.preferences() ?: AdaptivePreferences(
+                salt = UUID.randomUUID().toString(), version = AdaptiveTemplate.VERSION,
+            ).also { legacy.savePreferences(it) }
+            val state = dao.state()
+            val model = state?.takeIf { prefs.learning && it.trainedRevision == it.revision && compatible(it) }?.let(::decode)
+            Runtime(
+                PalayPersonalization(PalayFingerprints(prefs.salt), model), 0L,
+                prefs.salt.takeIf { prefs.version == AdaptiveTemplate.VERSION && legacy.ruleCount() != 0 },
+            )
+        }.also { runtime = it }
+    }
+
+    fun inspect(body: String, snapshot: Runtime): HistoryDecision? = classificationOrNull {
+        val inspected = classifier.inspect(body, "", snapshot.personalization, legacySalt = snapshot.legacySalt)
+        HistoryDecision(inspected.analysis.decision, inspected.legacyTemplate, inspected.adaptive)
+    }
+
+    suspend fun recordExplicit(rows: List<SmsMessageRow>, spam: Boolean, now: Long): Boolean {
+        val incoming = rows.filter { it.delivery == SmsDelivery.Received }
+        if (incoming.isEmpty()) return false
+        val fingerprints = ready().personalization.fingerprints
+        val identities = withContext(Dispatchers.Default) {
+            incoming.associate { it.id to fingerprints.message(it.id, it.date, it.address, it.body) }
+        }
+        val ids = incoming.map(SmsMessageRow::id)
+        val past = dao.activeFeedback(ids).groupBy(PalayFeedback::smsId)
+        val decisions = dao.decisions(ids).associateBy(PalayDecisionRecord::smsId)
+        var available = (MAX_LEDGER - dao.count()).coerceAtLeast(0)
+        val additions = incoming.mapNotNull { row ->
+            val identity = identities.getValue(row.id)
+            val previous = past[row.id].orEmpty().firstOrNull { it.smsDate == row.date && it.fingerprint == identity }
+            if (previous?.spam == spam) return@mapNotNull null
+            val before = if (previous != null) previous.before else decisions[row.id]?.takeIf {
+                it.smsDate == row.date && it.fingerprint == identity
+            }?.exportContext()
+            previous to PalayFeedback(smsId = row.id, smsDate = row.date, fingerprint = identity, spam = spam,
+                reviewedAt = now, previousId = previous?.id, before = before, family = previous?.family ?: 0,
+                sample = previous?.sample, vector = previous?.vector, featureSpace = previous?.featureSpace)
+        }
+        var stored = 0
+        for ((previous, row) in additions) {
+            if (previous != null) {
+                previous.previousId?.let { dao.deleteFeedback(it) }
+                dao.supersede(previous.id)
+            } else {
+                if (available == 0) continue
+                available--
+            }
+            dao.insertFeedback(row)
+            stored++
+        }
+        if (stored > 0) bump()
+        return additions.size > stored
+    }
+
+    suspend fun manualCommitted() {
+        val state = dao.state() ?: return
+        if (state.revision != state.trainedRevision) {
+            publish(null)
+            schedule()
+        }
+    }
+
+    suspend fun configure(learning: Boolean? = null, history: Boolean? = null) = withContext(Dispatchers.IO) {
+        ready()
+        lock.withLock {
+            database.withTransaction {
+                val prefs = checkNotNull(legacy.preferences())
+                legacy.savePreferences(prefs.copy(learning = learning ?: prefs.learning, history = history ?: prefs.history))
+                if (learning != null && learning != prefs.learning) {
+                    dao.state()?.let(::decode)?.changedKeys(PalayAdaptiveModel())?.let { enqueue(it) }
+                }
+            }
+            if (learning != null) {
+                val state = dao.state()
+                val trained = state?.takeIf { learning && it.trainedRevision == it.revision && compatible(it) }?.let(::decode)
+                publish(trained)
+            }
+        }
+        schedule()
+    }
+
+    suspend fun remove(id: Long) = edit {
+        dao.feedbackById(id)?.takeIf(PalayFeedback::active)?.let {
+            dao.removeFeedback(it.smsId, it.smsDate, it.fingerprint)
+        }
+    }
+
+    suspend fun undo() = edit {
+        dao.feedback(1).firstOrNull()?.let { row ->
+            dao.deleteFeedback(row.id)
+            row.previousId?.let { dao.setActive(it, true) }
+        }
+    }
+
+    suspend fun reset() {
+        ready()
+        lock.withLock {
+            database.withTransaction {
+                val state = dao.state() ?: PalayLearningState()
+                decode(state)?.changedKeys(PalayAdaptiveModel())?.let { enqueue(it) }
+                dao.clearFeedback()
+                dao.clearInfluence()
+                dao.saveState(state.copy(
+                    revision = state.revision + 1, trainedRevision = state.revision + 1,
+                    baseVersion = PalayModel.RELEASE_VERSION, baseHash = PalayModel.SOURCE_SHA256,
+                    featureVersion = PalayAdaptiveVector.VERSION, adaptiveVersion = PalayAdaptiveModel.VERSION,
+                    weights = null, effective = 0, trainedAt = null,
+                ))
+                legacy.clearFeedback()
+                legacy.clearRules()
+                legacy.recheckIndex()
+            }
+            runtime = runtime?.copy(legacySalt = null)
+            publish(null)
+        }
+        schedule()
+    }
+
+    private suspend fun edit(action: suspend () -> Unit) {
+        ready()
+        lock.withLock {
+            database.withTransaction {
+                action()
+                bump()
+            }
+            publish(null)
+        }
+        schedule()
+    }
+
+    private suspend fun bump() {
+        val state = dao.state() ?: PalayLearningState()
+        dao.saveState(state.copy(revision = state.revision + 1))
+    }
+
+    private fun publish(model: PalayAdaptiveModel?) {
+        val current = checkNotNull(runtime)
+        runtime = current.copy(personalization = current.personalization.copy(model = model), epoch = current.epoch + 1)
+    }
+
+    private fun compatible(state: PalayLearningState) =
+        state.baseHash == PalayModel.SOURCE_SHA256 && state.baseVersion == PalayModel.RELEASE_VERSION &&
+            state.featureVersion == PalayAdaptiveVector.VERSION && state.adaptiveVersion == PalayAdaptiveModel.VERSION
+
+    private fun decode(state: PalayLearningState): PalayAdaptiveModel? =
+        state.weights?.let { runCatching { PalayAdaptiveModel.decode(it) }.getOrNull() }
+
+    private suspend fun rebuild() {
+        if (legacy.preferences()?.learning != true) return
+        val state = dao.state() ?: return
+        if (compatible(state) && state.revision == state.trainedRevision &&
+            (runtime?.personalization?.model != null || state.weights == null && dao.count() == 0)
+        ) return
+        if (!withContext(Dispatchers.Default) { classifier.canLearn() }) return
+        val snapshot = ready()
+        if (access.canReadSms()) materialize(snapshot.personalization.fingerprints)
+        else if (dao.pending(featureSpace, 0, 1).isNotEmpty()) return
+        val feedback = dao.feedback(MAX_LEDGER)
+        val model = withContext(Dispatchers.Default) {
+            val examples = feedback.asReversed().mapNotNull { row ->
+                currentCoroutineContext().ensureActive()
+                if (row.featureSpace != featureSpace) return@mapNotNull null
+                val sample = row.sample ?: return@mapNotNull null
+                val vector = row.vector?.let { runCatching { PalayAdaptiveVector.decode(it) }.getOrNull() }
+                    ?: return@mapNotNull null
+                PalayAdaptiveExample(row.family, sample, row.spam, vector)
+            }
+            PalayAdaptiveModel.train(examples)
+        }
+        val old = decode(state) ?: PalayAdaptiveModel()
+        val changed = model.changedKeys(old)
+        val encoded = model.encode()
+        lock.withLock {
+            database.withTransaction {
+                val current = dao.state() ?: return@withTransaction
+                if (current.revision != state.revision || legacy.preferences()?.learning != true) return@withTransaction
+                val rebound = !compatible(current)
+                dao.saveState(current.copy(
+                    trainedRevision = current.revision, baseVersion = PalayModel.RELEASE_VERSION, baseHash = PalayModel.SOURCE_SHA256,
+                    featureVersion = PalayAdaptiveVector.VERSION, adaptiveVersion = PalayAdaptiveModel.VERSION,
+                    weights = encoded, effective = model.effective, trainedAt = System.currentTimeMillis(),
+                    indexedThrough = if (rebound) 0 else current.indexedThrough,
+                ))
+                enqueue(changed)
+            }
+            if (dao.state()?.trainedRevision == state.revision && dao.state()?.revision == state.revision &&
+                legacy.preferences()?.learning == true
+            ) publish(model)
+        }
+    }
+
+    private suspend fun materialize(fingerprints: PalayFingerprints) {
+        var after = 0L
+        while (access.canReadSms()) {
+            scheduler.yieldToIncoming()
+            val page = dao.pending(featureSpace, after, HISTORY_BATCH)
+            if (page.isEmpty()) return
+            val rows = provider.incomingMessages(page.map(PalayFeedback::smsId))
+            val extracted = withContext(Dispatchers.Default) {
+                page.mapNotNull { feedback ->
+                    currentCoroutineContext().ensureActive()
+                    val row = verified(rows[feedback.smsId], feedback, fingerprints) ?: return@mapNotNull null
+                    val assessment = classificationOrNull {
+                        classifier.inspect(row.body, "", PalayPersonalization(fingerprints), training = true).adaptive
+                    } ?: return@mapNotNull null
+                    val sample = assessment.signature ?: return@mapNotNull null
+                    val vector = assessment.trainingVector ?: return@mapNotNull null
+                    Triple(feedback.id, sample, assessment.family to vector.encode())
+                }
+            }
+            database.withTransaction {
+                for ((id, sample, training) in extracted) {
+                    dao.saveFeatures(id, training.second, sample, training.first, featureSpace)
+                }
+                if (access.canReadSms()) {
+                    val complete = extracted.mapTo(HashSet()) { it.first }
+                    for (feedback in page) if (feedback.id !in complete) dao.markUnavailable(feedback.id, featureSpace)
+                }
+            }
+            after = page.last().id
+            yield()
+        }
+    }
+
+    suspend fun index(results: List<AdaptiveSpamRepository.HistoryResult>, replace: Boolean = true) {
+        if (results.isEmpty()) return
+        if (replace) dao.clearCandidates(results.map { it.row.id })
+        val candidates = results.flatMap { result ->
+            result.palay?.candidateKeys.orEmpty().map { PalayCandidate(it, result.row.id) }
+        }
+        if (candidates.isNotEmpty()) dao.index(candidates)
+    }
+
+    private suspend fun enqueue(keys: Set<String>) {
+        for (batch in keys.chunked(400)) dao.enqueue(batch)
+    }
+
+    private suspend fun reviewHistory() {
+        if (!access.canReadSms() || !access.canReadContacts() || legacy.preferences()?.history != true) return
+        val start = ready()
+        val model = start.personalization.model
+        val keys = model?.changedKeys(PalayAdaptiveModel()).orEmpty()
+        if (keys.isEmpty() && start.legacySalt == null && dao.scheduled(1).isEmpty()) return
+        val upper = if (keys.isEmpty()) 0L else provider.latestIncomingId()
+        var savedRevision = contacts.revision.value
+        var saved = contacts.savedNumbers() ?: return
+        var retries = 0
+        while (legacy.preferences()?.history == true && access.canReadSms() && access.canReadContacts()) {
+            scheduler.yieldToIncoming()
+            val revision = contacts.revision.value
+            if (savedRevision != revision) {
+                saved = contacts.savedNumbers() ?: return
+                savedRevision = revision
+            }
+            val snapshot = ready()
+            if (snapshot.epoch != start.epoch) return
+            val scheduled = dao.scheduled(HISTORY_BATCH)
+            val legacyPending = if (scheduled.isEmpty() && snapshot.legacySalt != null) {
+                legacy.pending(HISTORY_BATCH).map { it.smsId }
+            } else emptyList()
+            val cursor = dao.state()?.indexedThrough ?: 0
+            val bootstrap = scheduled.isEmpty() && legacyPending.isEmpty() && cursor < upper
+            val ids = if (bootstrap) provider.incomingIdPage(cursor, upper, HISTORY_BATCH) else scheduled.ifEmpty { legacyPending }
+            if (ids.isEmpty() && (!bootstrap || provider.hasIncomingAfter(cursor, upper))) return
+            val rows = provider.incomingMessages(ids)
+            val results = withContext(Dispatchers.Default) {
+                ids.mapNotNull { id ->
+                    currentCoroutineContext().ensureActive()
+                    val row = rows[id] ?: return@mapNotNull null
+                    val decision = inspect(row.body, snapshot) ?: return@mapNotNull null
+                    AdaptiveSpamRepository.HistoryResult(
+                        ScanSms(row.id, row.address, row.body, row.date), decision.decision, decision.pattern, decision.palay,
+                    )
+                }
+            }
+            val prepared = if (bootstrap) results.filter { row -> row.palay?.candidateKeys.orEmpty().any { it in keys } } else results
+            val applied = lock.withLock {
+                if (scheduler.hasIncoming || snapshot.epoch != ready().epoch || legacy.preferences()?.history != true ||
+                    !access.canReadSms() || !access.canReadContacts() || contacts.revision.value != savedRevision
+                ) return@withLock false
+                if (provider.incomingMessages(ids) != rows) return@withLock false
+                if (bootstrap && provider.incomingIdPage(cursor, upper, HISTORY_BATCH) != ids) return@withLock false
+                database.withTransaction {
+                    review(ids, prepared, saved)
+                    if (bootstrap) {
+                        index(results, replace = false)
+                        dao.advanceIndex(ids.lastOrNull() ?: upper)
+                    }
+                    dao.complete(ids)
+                    if (legacyPending.isNotEmpty()) legacy.complete(legacyPending)
+                    true
+                }
+            }
+            if (applied) {
+                retries = 0
+            } else {
+                if (snapshot.epoch != ready().epoch || ++retries >= 3) return
+                delay(250)
+            }
+            yield()
+        }
+    }
+
+    suspend fun history(before: Long): List<PalayFeedbackEntry> {
+        val entries = dao.feedbackPage(before, HISTORY_BATCH)
+        val verified = verifiedRows(entries)
+        return entries.map { PalayFeedbackEntry(it.id, it.spam, it.reviewedAt, verified[it.id]?.body) }
+    }
+
+    suspend fun verifiedRows(feedback: List<PalayFeedback>): Map<Long, SmsMessageRow> {
+        if (!access.canReadSms()) return emptyMap()
+        val fingerprints = ready().personalization.fingerprints
+        val rows = provider.incomingMessages(feedback.map(PalayFeedback::smsId))
+        return withContext(Dispatchers.Default) {
+            feedback.mapNotNull { label -> verified(rows[label.smsId], label, fingerprints)?.let { label.id to it } }.toMap()
+        }
+    }
+
+    private fun verified(row: SmsMessageRow?, feedback: PalayFeedback, fingerprints: PalayFingerprints): SmsMessageRow? =
+        row?.takeIf {
+            it.date == feedback.smsDate && fingerprints.message(it.id, it.date, it.address, it.body) == feedback.fingerprint
+        }
+
+    private companion object {
+        const val HISTORY_BATCH = 64
+        const val MAX_LEDGER = PalayAdaptiveModel.MAX_EXAMPLES
+    }
+}
+
+private fun PalayDecisionRecord.exportContext(): String = JSONObject().apply {
+    put("baseCategory", category)
+    put("baseDecision", if (baseSpam) "spam" else "ham")
+    put("baseProbability", baseProbability)
+    put("adaptiveLogitDelta", adaptiveDelta)
+    put("finalDecision", if (finalSpam) "spam" else "ham")
+    put("reason", reason)
+    put("protection", guard)
+    put("decisionOrigin", origin)
+    put("baseModelVersion", baseVersion)
+    put("baseModelHash", baseHash)
+    put("routingVersion", routingVersion)
+}.toString()

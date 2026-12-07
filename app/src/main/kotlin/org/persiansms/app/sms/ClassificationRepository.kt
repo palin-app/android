@@ -172,6 +172,7 @@ internal class ClassificationRepository(
 
     private class ScanCache {
         var salt: String? = null
+        var adaptiveEpoch: Long? = null
         var contacts: ScanContacts? = null
         val decisions = object : LruCache<String, HistoryDecision>(SCAN_CACHE_BYTES) {
             override fun sizeOf(key: String, value: HistoryDecision): Int =
@@ -182,18 +183,22 @@ internal class ClassificationRepository(
     private data class PreparedPage(
         val page: ScanPage,
         val salt: String?,
+        val adaptiveEpoch: Long?,
         val results: List<AdaptiveSpamRepository.HistoryResult>,
         val cacheHits: Int,
         val workers: Int,
         val throttled: Boolean,
     ) {
-        val needsContacts = results.any { it.decision.archive || it.pattern != null }
+        val needsContacts = results.any { it.decision.archive || it.pattern != null || it.palay?.base?.archive == true }
     }
 
     private suspend fun prepare(page: ScanPage, salt: String?, cache: ScanCache, previous: PreparedPage? = null): PreparedPage {
-        if (cache.salt != salt) {
+        val palay = adaptiveSpam.palay?.takeIf { palayRouting }
+        val snapshot = palay?.ready()
+        if (cache.salt != salt || cache.adaptiveEpoch != snapshot?.epoch) {
             cache.decisions.evictAll()
             cache.salt = salt
+            cache.adaptiveEpoch = snapshot?.epoch
         }
         val indices = HashMap<String, Int>(page.rows.size)
         val bodies = ArrayList<String>(page.rows.size)
@@ -204,11 +209,11 @@ internal class ClassificationRepository(
             }
         }
         val computed = Array<HistoryDecision?>(bodies.size) { cache.decisions[bodies[it]] }
-        if (previous != null && previous.salt == salt) {
-            previous.results.forEach { (row, decision, pattern) ->
+        if (previous != null && previous.salt == salt && previous.adaptiveEpoch == snapshot?.epoch) {
+            previous.results.forEach { (row, decision, pattern, assessment) ->
                 val index = indices[row.body]
                 if (index != null && computed[index] == null) {
-                    computed[index] = HistoryDecision(decision, pattern)
+                    computed[index] = HistoryDecision(decision, pattern, assessment)
                 }
             }
         }
@@ -227,7 +232,9 @@ internal class ClassificationRepository(
                                 ensureActive()
                                 if (worker >= scanScheduler.workerCount()) return@launch
                                 val index = missing.getOrNull(next.getAndIncrement()) ?: return@launch
-                                computed[index] = classifier.historyDecision(bodies[index], salt)
+                                computed[index] = if (snapshot != null) {
+                                    palay.inspect(bodies[index], snapshot)
+                                } else classifier.historyDecision(bodies[index], salt)
                             }
                         } finally {
                             Trace.endSection()
@@ -238,9 +245,11 @@ internal class ClassificationRepository(
         }
         for (index in missing) computed[index]?.let { cache.decisions.put(bodies[index], it) }
         val results = page.rows.mapNotNull { row ->
-            computed[indices.getValue(row.body)]?.let { AdaptiveSpamRepository.HistoryResult(row, it.decision, it.pattern) }
+            computed[indices.getValue(row.body)]?.let {
+                AdaptiveSpamRepository.HistoryResult(row, it.decision, it.pattern, it.palay)
+            }
         }
-        return PreparedPage(page, salt, results, page.rows.size - missing.size, workers, throttled || scanScheduler.throttled)
+        return PreparedPage(page, salt, snapshot?.epoch, results, page.rows.size - missing.size, workers, throttled || scanScheduler.throttled)
     }
 
     private suspend fun persistBatch(
@@ -265,7 +274,8 @@ internal class ClassificationRepository(
                     provider.incomingScanPage(page.after, page.through, page.limit, previous = page.rows)
                 }
                 val currentSalt = adaptiveSpam.scanSalt()
-                if (current == page.rows && currentSalt == batch.salt) {
+                val adaptiveEpoch = adaptiveSpam.palay?.takeIf { palayRouting }?.ready()?.epoch
+                if (current == page.rows && currentSalt == batch.salt && adaptiveEpoch == batch.adaptiveEpoch) {
                     if (!palayRouting) check(batch.results.size == current.size)
                     if (current.isEmpty() && page.through == scan.upperId) {
                         verifyHistoryTail(provider.hasIncomingAfter(page.after, page.through))
@@ -292,13 +302,18 @@ internal class ClassificationRepository(
                                 val dates = current.associate { it.id to it.date }
                                 val metadata = database.metadata()
                                 val routing = metadata.datedRouting(ids)
-                                val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }
+                                val stale = routing.mapNotNull { (id, date) -> id.takeIf { dates[id] != date } }.distinct()
                                 if (stale.isNotEmpty()) {
                                     metadata.clearReusedMessageRouting(stale)
                                 }
                             }
                             val predictions = batch.results.map { SmsClassification(it.row.id, it.decision, scan.version) }
                             dao.saveHistoryPredictions(page.through, scan.lastId, ids, predictions)
+                            adaptiveSpam.palay?.takeIf { palayRouting }?.let { learning ->
+                                learning.dao.pruneDecisions(scan.lastId, page.through, ids)
+                                learning.dao.pruneCandidates(scan.lastId, page.through, ids)
+                                learning.index(batch.results)
+                            }
                             val routing = archivePromotions(ids, batch.results, routingContacts, telemetry != null)
                             val next = checkpoint.copy(addedToSpam = scan.addedToSpam?.plus(routing.added))
                             dao.saveScan(next)
@@ -384,19 +399,15 @@ internal class ClassificationRepository(
         recordMetrics: Boolean,
     ): ArchiveResult {
         if (ids.isEmpty()) return ArchiveResult()
-        val metadata = database.metadata()
-        val evidenceRouting = saved?.takeIf { palayRouting }?.let {
-            adaptiveSpam.processRequestedScan(results, it, apply = false)
+        if (palayRouting) {
+            val changes = checkNotNull(adaptiveSpam.palayRouting).applyHistory(ids, results, saved, allowBaseArchive = true)
+            return ArchiveResult(changes.added, changes.restored)
         }
-        val protected = if (palayRouting) {
-            val evidence = results.mapNotNull { (row, decision) ->
-                row.id.takeIf { decision.supportsRestoration || it in evidenceRouting?.protectedIds.orEmpty() }
-            }
-            if (evidence.isEmpty()) emptyList() else dao.restorableAutomaticArchives(evidence)
-        } else dao.protectedAutomaticArchives(ids, version)
+        val metadata = database.metadata()
+        val protected = dao.protectedAutomaticArchives(ids, version)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
         var restored = protected.size
-        val routing = if (palayRouting) evidenceRouting else saved?.let { adaptiveSpam.processRequestedScan(results, it) }
+        val routing = saved?.let { adaptiveSpam.processRequestedScan(results, it) }
         val keywordCandidates = if (saved == null) emptyList() else results.mapNotNull { (row, decision) ->
             row.id.takeIf { decision.keywordFiltered && !saved.containsContact(row.address) }
         }
@@ -406,7 +417,7 @@ internal class ClassificationRepository(
                 (!decision.keywordFiltered || row.id in withoutReply) &&
                 (saved == null || !saved.containsContact(row.address) || decision.archiveFromSavedContact)
         }
-        val restoreIds = if (palayRouting) emptyList() else keepVisible.mapNotNull { (row, _, pattern) ->
+        val restoreIds = keepVisible.mapNotNull { (row, _, pattern) ->
             row.id.takeIf { saved != null || pattern == null }
         }
         if (restoreIds.isNotEmpty()) {
@@ -442,7 +453,7 @@ internal class ClassificationRepository(
             }.eachCount()
         } else emptyMap()
         if (saved == null || eligible.isEmpty()) return ArchiveResult(added, restored, blocks)
-        val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, version, !palayRouting).toHashSet()
+        val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, version).toHashSet()
         val now = System.currentTimeMillis()
         val archive = eligible.mapNotNull { (row) ->
             if (row.id in candidates) ArchivedMessage(row.id, now, row.date, ArchivedMessage.BUILT_IN) else null
@@ -452,12 +463,46 @@ internal class ClassificationRepository(
     }
 
     suspend fun restoreSavedContacts(saved: Set<String>) {
-        if (palayRouting) return
         val metadata = database.metadata()
+        val palay = adaptiveSpam.palay?.takeIf { palayRouting }
+        val revision = contacts.revision.value
         var after = 0L
         while (access.canReadSms() && access.canReadContacts()) {
             scanScheduler.yieldToIncoming()
             val limit = scanScheduler.pageSize
+            if (palay != null) {
+                if (revision != contacts.revision.value) return
+                val batch = metadata.automaticArchiveIdsForContactReview(after, limit)
+                if (batch.isEmpty()) return
+                val messages = provider.incomingMessages(batch).filterValues { saved.containsContact(it.address) }
+                val snapshot = palay.ready()
+                val results = withContext(Dispatchers.Default) {
+                    messages.values.mapNotNull { message ->
+                        currentCoroutineContext().ensureActive()
+                        val decision = palay.inspect(message.body, snapshot) ?: return@mapNotNull null
+                        AdaptiveSpamRepository.HistoryResult(
+                            ScanSms(message.id, message.address, message.body, message.date),
+                            decision.decision, decision.pattern, decision.palay,
+                        )
+                    }
+                }
+                val applied = classificationLock.withLock {
+                    if (scanScheduler.hasIncoming || !access.canReadContacts() || revision != contacts.revision.value ||
+                        snapshot.epoch != palay.ready().epoch || provider.incomingMessages(batch)
+                            .filterValues { saved.containsContact(it.address) } != messages
+                    ) return@withLock false
+                    database.withTransaction {
+                        checkNotNull(adaptiveSpam.palayRouting).applyHistory(batch, results, saved, allowBaseArchive = false)
+                    }
+                    true
+                }
+                if (applied) {
+                    if (batch.size < limit) return
+                    after = batch.last()
+                }
+                yield()
+                continue
+            }
             val ids = classificationLock.withLock {
                 if (scanScheduler.hasIncoming) return@withLock null
                 val batch = metadata.automaticArchiveIdsForContactReview(after, limit)

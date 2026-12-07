@@ -663,7 +663,7 @@ internal class SmsProvider(context: Context) {
         return ScanSms(id, address, body, date, sim)
     }
 
-    suspend fun incomingIdsWithoutSentReply(ids: List<Long>): Set<Long> {
+    suspend fun incomingIdsWithoutSentReply(ids: List<Long>, includeUnsubscribeReplies: Boolean = false): Set<Long> {
         if (ids.isEmpty()) return emptySet()
         return try {
             val threads = windows.queryWindow(
@@ -673,7 +673,9 @@ internal class SmsProvider(context: Context) {
             ) { it.getLong(0) to it.getLong(1) }
             if (threads.isEmpty()) return emptySet()
             val threadIds = threads.map { it.second }.toSet()
-            val where = "${smsInClause(Columns.THREAD_ID, threadIds.size)} AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
+            val sentThreads = smsInClause(Columns.THREAD_ID, threadIds.size)
+            val where = if (includeUnsubscribeReplies) sentThreads else
+                "$sentThreads AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
             val context = currentCoroutineContext()
             val replied = checkNotNull(resolver.query(
                 Sms.Sent.CONTENT_URI, arrayOf(Columns.THREAD_ID), where, threadIds.map(Long::toString).toTypedArray(), null,

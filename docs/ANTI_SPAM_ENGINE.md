@@ -1,6 +1,6 @@
 # Anti-spam engine
 
-PALAY — Persian Spam Detection Engine (پالای — موتور هوشمند تشخیص هرزنامه) powers Android routing. PALAY 1.0 uses model ID `palay`, routing revision `61`, the frozen checkpoint from `71688a2` and probability threshold `0.8296217775156474`. Its packed asset preserves the vocabulary, IDF, coefficients, block weights and calibration. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
+PALAY — Persian Spam Detection Engine (پالای — موتور هوشمند تشخیص هرزنامه) powers Android routing. PALAY 1.0 uses model ID `palay`, routing revision `62`, the frozen checkpoint from `71688a2` and probability threshold `0.8296217775156474`. Its packed asset preserves the vocabulary, IDF, coefficients, block weights and calibration. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
 
 Inference and essential matching in `sms/classification` accept one message and return a deterministic decision. The Android adapter handles asset loading and selects the routing version.
 
@@ -12,6 +12,22 @@ Inference and essential matching in `sms/classification` accept one message and 
 Rule patterns are compiled at declaration. The classifier caps input at 16,384 UTF-16 code units. Scored rules cap collected matches per rule. The contextual matcher checks separate evidence spans in a bounded window around the offer or call to action. If a recursive regex exhausts the stack, the routing adapter treats it as a classification failure and leaves the message visible. Keep added expressions bounded and consider overlapping branches on long inputs.
 
 Keep the classifier version stable for structural refactors. When evidence or decisions change, document the reason and bump the version so old predictions can be reconsidered. Use fabricated examples and record both expected promotions and the protected cases they resemble. Stored predictions and reason codes are internal.
+
+## PALAY personal learning
+
+The base scorer consumes the frozen 210,042 word and character TF-IDF features with the original block scaling and calibration. The residual learner shares those sparse features, retaining up to 96 terms per example, and adds a versioned set of campaign features outside the frozen vocabulary. Campaign features describe acquisition actions and details such as an order link or the presence of a voucher, an expiry or a price. Campaign matches require distinct offer and action spans. The model transfers evidence within four campaign families covering discounts, rewards, financing and offers.
+
+An explicit incoming-message label enters the local ledger in the same transaction as its manual route. Edits replace the active training label for the same verified message. Undo can reinstate the preceding label for the latest correction. Deleting a feedback entry or resetting the learner removes its training effect while preserving manual message routes. Learning can be paused while labels remain available for history and export.
+
+The trainer replays effective examples deterministically with two bounded logistic updates per example, coefficient shrinkage and clipping. Duplicate sample fingerprints contribute once. When identical samples have both labels, ham takes precedence. Selection favors ham when more than 128 distinct examples are available for a campaign family. The ledger allows 4,096 current labels and keeps at most one predecessor per identity for undo. A full ledger is reported to the user while manual routing remains available.
+
+Routing adds the residual to the calibrated base logit and limits the adjustment to ±1.25. Only the base score is a calibrated probability. A positive residual can lift corroborated campaigns. Saved-contact filtering still requires the base model's independent solicitation decision. Essential protection runs on the base score and remains authoritative. Exact negative feedback can restore a matching dated automatic archive. A falling score by itself leaves existing archives and manual routes in place.
+
+## PALAY training export
+
+The UTF-8 JSON format uses `schema: palay-human-feedback` and `schemaVersion: 1`. Its summary counts selected exported labels, privacy exclusions, user exclusions and duplicates. `falseNegatives` and `falsePositives` require a contemporaneous engine decision that disagrees with the latest label. `otherHumanLabels` carries the remaining explicit labels. `decisionBeforeFeedback` holds the historical base category, decision, calibrated probability, adaptive logit delta, final decision, reason, protection, provenance, model version, source hash and routing revision. Unavailable historical fields are JSON null.
+
+For intake, group by `contentSha256`, the SHA-256 of the displayed redacted UTF-8 text. Identical content with opposing labels remains available for conflict review. Reviewers should confirm semantics and privacy before accepting a sample into a public-model dataset. The export is an intake format and carries no weights, local fingerprints, provider identifiers, sender details or exact timestamps.
 
 ## Rule version 10
 

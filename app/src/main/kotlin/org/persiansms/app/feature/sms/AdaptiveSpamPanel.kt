@@ -57,6 +57,10 @@ internal fun AdaptiveSpamPanel(
     onManagePatterns: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
+    if (state?.palay != null) {
+        PalayLearningPanel(state, state.palay, ui, showPatterns, onManagePatterns, onAction)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val busy = ui.adaptiveSpamBusy
     var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
@@ -262,7 +266,7 @@ private fun AdaptiveStats(learned: Int, active: Int, corrections: Int, filtered:
 }
 
 @Composable
-private fun AdaptiveToggle(title: String, description: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun AdaptiveToggle(title: String, description: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)

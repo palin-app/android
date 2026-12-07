@@ -82,6 +82,7 @@ internal data class AdaptiveSpamState(
     val filtered: Int = 0,
     val rules: List<AdaptiveRuleSummary> = emptyList(),
     val canUndo: Boolean = false,
+    val palay: org.persiansms.app.sms.PalayLearningOverview? = null,
 )
 
 @Dao

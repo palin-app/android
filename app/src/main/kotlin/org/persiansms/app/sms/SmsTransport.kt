@@ -377,10 +377,16 @@ internal class SmsTransport(
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
-                    val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
-                        analyzeIncoming(message.body, message.address)
+                    val palay = adaptiveSpam.palay?.takeIf { adaptiveSpam.usesPalay }
+                    val history = palay?.let {
+                        val snapshot = it.ready()
+                        withContext(Dispatchers.Default) { it.inspect(message.body, snapshot) }
                     }
-                    if (analysis == null) Diagnostics.record(
+                    val analysis = if (palay == null) traceSmsWork("PersianSMS.incomingClassifier") {
+                        analyzeIncoming(message.body, message.address)
+                    } else null
+                    val decision = history?.decision ?: analysis?.decision
+                    if (decision == null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER,
                         operationId = operation, stage = DiagnosticStage.ROUTE,
                     )
@@ -392,10 +398,12 @@ internal class SmsTransport(
                         recoveredAt = message.receivedAt.takeUnless { inserted },
                         operation = operation,
                         classifierVersion = classifier.version,
+                        palayDecision = history,
+                        body = message.body,
                     )
-                    if (analysis != null) Diagnostics.record(
+                    if (decision != null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_DECISION, DiagnosticComponent.CLASSIFIER,
-                        decision = analysis.decision, archived = routed.takeIf { inserted },
+                        decision = decision, archived = routed.takeIf { inserted },
                         operationId = operation, stage = DiagnosticStage.ROUTE, result = DiagnosticResult.OK,
                     )
                     routed
