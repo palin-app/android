@@ -12,6 +12,8 @@ plugins {
 
 val brandingFile = rootProject.layout.projectDirectory.file("config/branding.properties")
 val branding = Properties().apply { load(providers.fileContents(brandingFile).asText.get().reader()) }
+val multiAbiRelease = providers.gradleProperty("palinMultiAbiRelease").map(String::toBooleanStrict).orElse(false)
+val releaseConfig = rootProject.layout.projectDirectory.file("config/release.properties")
 val brandingIconFile = rootProject.layout.projectDirectory.file(
     requireNotNull(branding.getProperty("APP_ICON")?.trim()?.takeIf(String::isNotEmpty)) {
         "config/branding.properties must contain APP_ICON"
@@ -49,6 +51,18 @@ android {
         buildConfig = true
     }
 
+    if (multiAbiRelease.get()) {
+        val releaseProperties = Properties().apply { load(providers.fileContents(releaseConfig).asText.get().reader()) }
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include(*releaseProperties.getProperty("RELEASE_ABIS").split(',').toTypedArray())
+                isUniversalApk = true
+            }
+        }
+    }
+
     buildTypes {
         debug {
             val revision = providers.exec {
@@ -76,6 +90,9 @@ kotlin {
 }
 
 androidComponents {
+    if (multiAbiRelease.get()) {
+        beforeVariants(selector().withBuildType("debug")) { it.enable = false }
+    }
     onVariants { variant ->
         val branding = tasks.register<GenerateBranding>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}Branding") {
             config.set(brandingFile)

@@ -16,6 +16,10 @@ Install Android SDK Platform 37.2, JDK 17 for compilation, and JDK 25 for the Gr
 
 The source build needs no private corpus, credentials, or model weights. The production checkpoint is distributed separately only if cleared for distribution. Without the checkpoint, production PALIN scoring and personal learning are unavailable and the app keeps messages visible through its existing failure handling. Some model-parity tests need local evaluation inputs and skip when those inputs are absent. The default SMS role is enabled in debug builds only.
 
+## Download PALIN
+
+Choose **Universal** from the [latest GitHub release](https://github.com/palin-app/android/releases/latest) when an official release is available. The smaller `arm64-v8a`, `armeabi-v7a`, `x86_64` and `x86` files are standalone alternatives for matching devices. All require Android 7.0 or later. Compare your APK with its entry in `SHA256SUMS.txt` and verify the Release certificate with `apksigner`. Upgrading requires a compatible signing certificate. [Installation, verification and model distribution](docs/ANDROID_RELEASE.md)
+
 ## Contribute
 
 Use fabricated SMS examples in reports and tests. See [Contributing](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), and [Security](SECURITY.md) for private vulnerability reports. The intended GitHub repository is [palin-app/android](https://github.com/palin-app/android).

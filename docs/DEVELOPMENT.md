@@ -12,6 +12,8 @@
 | `pnpm install` | Install JavaScript dependencies through the package manager |
 | `pnpm run install` | Assemble and install the debug APK on Android |
 | `pnpm release` | Assemble a minimized, unsigned release APK |
+| `pnpm release:build` | Build and verify five signed Release APKs with the approved model and permanent keystore |
+| `pnpm release:build --unsigned` | Build and inspect all five outputs locally without a signing key |
 | `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
 
 On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. `org.persiansms.app` is the stable application ID.
@@ -32,6 +34,6 @@ Add `-e syntheticTelephony true` on a dedicated emulator with an empty SMS provi
 
 Run release verification under a separate, explicit authorization. Validate the merged manifest and variant restrictions, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Keep the default SMS role disabled in release until transport and durable storage have been verified and the developer authorizes the policy change.
 
-The development scripts produce `app/build/outputs/apk/debug/PALIN-debug.apk` and `app/build/outputs/apk/release/PALIN-release-unsigned.apk`. Use the intended existing release signing identity if one has been established. With Android SDK tools, align the APK before signing with `apksigner`, and verify it after signing. Supply signing credentials outside the repository. Keep signing keys, password files, and signed artifacts private.
+The development scripts produce `app/build/outputs/apk/debug/PALIN-debug.apk` and the local single-APK output `app/build/outputs/apk/release/PALIN-release-unsigned.apk`. See [Android APK releases](ANDROID_RELEASE.md) for official multi-ABI outputs, local verification, signing inputs, and the draft-only GitHub workflow.
 
 References [Android CLI](https://developer.android.com/cli), [Android signing](https://developer.android.com/studio/publish/app-signing), and [Gradle Wrapper checksums](https://gradle.org/release-checksums/).

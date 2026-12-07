@@ -1,0 +1,105 @@
+name: Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version from config/branding.properties, without v
+        required: true
+        type: string
+      model_distribution_approved:
+        description: I approve distribution of the pinned production model in this draft
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: palin-android-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.repository == 'palin-app/android' && github.event.repository.private && github.ref == 'refs/heads/main' && inputs.model_distribution_approved && vars.PALIN_RELEASE_OWNER != '' && github.actor == vars.PALIN_RELEASE_OWNER && github.triggering_actor == vars.PALIN_RELEASE_OWNER
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: android-release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check out approved source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the source, version and release authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          APPROVED_MODEL_SHA256: ${{ vars.PALIN_APPROVED_MODEL_SHA256 }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          [[ "$REQUESTED_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(sed -n 's/^APP_VERSION_NAME=//p' config/branding.properties)" = "$REQUESTED_VERSION"
+          test -n "$APPROVED_MODEL_SHA256"
+          test "$(sed -n 's/^RELEASE_MODEL_SHA256=//p' config/release.properties)" = "$APPROVED_MODEL_SHA256"
+          test ! -e app/src/main/assets/palin.pack
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          successful_ci="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          test "$successful_ci" -gt 0
+      - name: Install Java toolchains
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+      - name: Install Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools platforms;android-37.2 build-tools;36.0.0
+      - name: Build, sign and verify all Release APKs
+        env:
+          PALIN_MODEL_URL: ${{ secrets.PALIN_MODEL_URL }}
+          PALIN_KEYSTORE_BASE64: ${{ secrets.PALIN_KEYSTORE_BASE64 }}
+          PALIN_KEY_ALIAS: ${{ secrets.PALIN_KEY_ALIAS }}
+          PALIN_STORE_PASSWORD: ${{ secrets.PALIN_STORE_PASSWORD }}
+          PALIN_KEY_PASSWORD: ${{ secrets.PALIN_KEY_PASSWORD }}
+          PALIN_RELEASE_CERT_SHA256: ${{ vars.PALIN_RELEASE_CERT_SHA256 }}
+        run: |
+          test -n "$PALIN_MODEL_URL"
+          test -n "$PALIN_KEYSTORE_BASE64"
+          test -n "$PALIN_KEY_ALIAS"
+          test -n "$PALIN_STORE_PASSWORD"
+          test -n "$PALIN_KEY_PASSWORD"
+          test -n "$PALIN_RELEASE_CERT_SHA256"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/palin-release.XXXXXXXX")"
+          model="app/src/main/assets/palin.pack"
+          trap 'rm -f -- "$key" "$model"' EXIT
+          printf '%s' "$PALIN_KEYSTORE_BASE64" | base64 --decode > "$key"
+          if [[ "$PALIN_MODEL_URL" != https://* || "$PALIN_MODEL_URL" =~ [[:space:]\"\\] ]]; then
+            echo 'The approved model must have a valid HTTPS download URL.' >&2
+            exit 1
+          fi
+          printf 'url = "%s"\n' "$PALIN_MODEL_URL" |
+            curl --config - --proto '=https' --fail --silent --max-time 120 --max-filesize 5000000 --output "$model"
+          unset PALIN_MODEL_URL PALIN_KEYSTORE_BASE64
+          PALIN_KEYSTORE="$key" node scripts/release.mjs
+      - name: Attach verified APKs to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          dir="artifacts/release/v$REQUESTED_VERSION"
+          gh release create "v$REQUESTED_VERSION" "$dir/"*.apk "$dir/SHA256SUMS.txt" "$dir/verification.json" \
+            --repo "$GITHUB_REPOSITORY" --title "PALIN $REQUESTED_VERSION" --draft --target "$GITHUB_SHA" \
+            --notes-file "$dir/RELEASE_NOTES.md"

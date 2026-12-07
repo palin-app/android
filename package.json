@@ -7,6 +7,7 @@
     "dev": "node scripts/android.mjs dev",
     "build": "node scripts/android.mjs build",
     "release": "node scripts/android.mjs release",
+    "release:build": "node scripts/release.mjs",
     "install": "node scripts/android.mjs install",
     "lint": "node scripts/android.mjs lint",
     "format": "node scripts/android.mjs format",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a Release build for Universal and four standalone ABI APKs. Verify the production PALIN model, application identity, shared version, and native libraries in each APK.
+- Add an owner-triggered, draft-only GitHub release workflow with certificate and checksum verification.
+
 - Adopt PALIN branding and retain the installed application identity and compatibility with earlier backup files.
 - Add bilingual onboarding for contributors and a GitHub Actions build for a source checkout without private model files.
 - Document the source publication review and expand exclusions for device data, private exports, and model artifacts.
