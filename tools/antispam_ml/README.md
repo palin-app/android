@@ -2,6 +2,14 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Generalization and threshold diagnostics
+
+Run `run_lite_generalization.py diagnose` with the full-data refit inputs and a new private output directory. The diagnostic replays the immutable exported model, reproduces the first nested fold, and compares the original precision-constrained threshold with a threshold based on the same inner FPR budget. It records score distributions before and after the full refit and keeps in-sample measurements distinct from family-held-out measurements.
+
+Run `run_lite_generalization.py compare` with the same arguments to refit the two saved Lite V2 parameter sets under one approved-only protocol. All trials use the same frozen outer families, inner folds, hard-example mining procedure, and essential veto. The controlled comparisons vary regularization, family weights, hard-negative weights, and feature support across training families. The primary candidate uses TF-IDF based on the number of training families containing each feature. The runner also compares raw and standardized score transport with Platt calibration fitted only to inner OOF scores.
+
+The matched experiment leaves the existing model untouched. When the previously studied approved corpus supplies the only labels, its results describe matched family generalization. Weigh the paired error rates, ranking and any fresh test evidence when deciding whether to replace the model.
+
 ## Full-data refit with nested family validation
 
 Run `run_full_approved_lite.py fit` with the two corrected label files, checkpoint, and existing local replay artifacts. Only labels from the corrected files participate in any fit, operating point, or calibration. The older archive and manifests verify identity, join known template families, and supply essential guard evidence. Duplicate and contradictory records retain positive weight and stay within their families.
