@@ -11,7 +11,7 @@ from evaluation import outcomes, save
 from full_lite_cv import Recipe, fit_calibration, grouped_folds, ham_scale, mine, pick_cutoff, ranking, row_weights, scale_scores
 from phase6_diagnostics import operating_curve
 from train_approved_lite import MAX_FPR, best_at_budget, fit_linear
-from train_lite_v2_continuation import Trial, count_block, probability
+from train_palin_continuation import Trial, count_block, probability
 
 BASE = "a8b9091_preset"
 PREVIOUS = "eb42f89_preset"

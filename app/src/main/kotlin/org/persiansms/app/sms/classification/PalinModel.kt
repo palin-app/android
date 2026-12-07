@@ -9,7 +9,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-internal class PalayModel private constructor(
+internal class PalinModel private constructor(
     private val words: Features,
     private val characters: Features,
     private val intercept: Double,
@@ -25,7 +25,7 @@ internal class PalayModel private constructor(
     data class Evaluation(val logit: Double, val normalized: String, val features: List<SparseFeature>)
 
     fun evaluate(input: String, includeFeatures: Boolean): Evaluation {
-        val normalized = PalayText.normalize(input).lowercase(Locale.ROOT)
+        val normalized = PalinText.normalize(input).lowercase(Locale.ROOT)
         val vector = if (includeFeatures) ArrayList<SparseFeature>() else null
         val wordScore = words.dot(wordCounts(normalized), vector, 0)
         val characterScore = characters.dot(characterCounts(normalized), vector, WORD_FEATURES)
@@ -34,7 +34,7 @@ internal class PalayModel private constructor(
     }
 
     private fun wordCounts(text: String): Map<Int, Int> {
-        val tokens = PalayText.words.findAll(text).map { it.value }.toList()
+        val tokens = PalinText.words.findAll(text).map { it.value }.toList()
         val counts = HashMap<Int, Int>()
         for (start in tokens.indices) {
             var gram = tokens[start]
@@ -47,7 +47,7 @@ internal class PalayModel private constructor(
     }
 
     private fun characterCounts(normalized: String): Map<Int, Int> {
-        val text = PalayText.characters(normalized)
+        val text = PalinText.characters(normalized)
         val counts = HashMap<Int, Int>()
         var start = 0
         while (start < text.length) {
@@ -132,8 +132,8 @@ internal class PalayModel private constructor(
     }
 
     companion object {
-        const val ASSET = "palay.pack"
-        const val ID = "palay"
+        const val ASSET = "palin.pack"
+        const val ID = "palin"
         const val RELEASE_VERSION = "1.0"
         private const val WORD_FEATURES = 83855
         private val commonTf = DoubleArray(17) { count -> if (count == 0) 0.0 else 1 + ln(count.toDouble()) }
@@ -143,7 +143,7 @@ internal class PalayModel private constructor(
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)
         private val SOURCE_HASH = SOURCE_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-        fun load(input: InputStream): PalayModel = input.use { source ->
+        fun load(input: InputStream): PalinModel = input.use { source ->
             DataInputStream(BufferedInputStream(GZIPInputStream(source), 65536)).use { data ->
                 check(ByteArray(MAGIC.size).also(data::readFully).contentEquals(MAGIC))
                 check(ByteArray(SOURCE_HASH.size).also(data::readFully).contentEquals(SOURCE_HASH))
@@ -154,7 +154,7 @@ internal class PalayModel private constructor(
                 val words = Features(data, WORD_FEATURES, 1.0)
                 val characters = Features(data, 126187, 0.9)
                 check(data.read() == -1)
-                PalayModel(words, characters, intercept, slope, offset)
+                PalinModel(words, characters, intercept, slope, offset)
             }
         }
     }

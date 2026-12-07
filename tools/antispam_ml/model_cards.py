@@ -39,7 +39,7 @@ This is a retrospective, spam-enriched family holdout. Its precision does not es
 
 Thresholds were fitted on validation families. The ranking selects {comparison["validation_selected"]} using validation results. The retrospective test contains few legitimate messages and does not establish inbox prevalence. Review the evaluation JSON for F1, specificity, PR-AUC, Brier score, abstention, and per-category results. The benchmark JSON records measured desktop performance and coverage.
 """
-    card = f"""# PersianSMS experimental model card
+    card = f"""# PALIN experimental model card
 
 Purpose: offline development evaluation of Persian SMS spam detection. Runtime baseline: Kotlin V{config["baseline"]}. Lite variant: {config["lite"]}. Semantic training uses the public Persian ALBERT backbone with frozen encoder parameters and a fitted classifier head when executed. The Android app still uses the deterministic classifier.
 

@@ -184,10 +184,10 @@ internal abstract class SmsMetadataDao {
     protected abstract suspend fun clearAdaptiveCandidate(ids: List<Long>)
 
     @Query("DELETE FROM palay_candidate WHERE smsId IN (:ids)")
-    protected abstract suspend fun clearPalayCandidate(ids: List<Long>)
+    protected abstract suspend fun clearPalinCandidate(ids: List<Long>)
 
     @Query("DELETE FROM palay_decision WHERE smsId IN (:ids)")
-    protected abstract suspend fun clearPalayDecision(ids: List<Long>)
+    protected abstract suspend fun clearPalinDecision(ids: List<Long>)
 
     @Transaction
     open suspend fun clearReusedMessageRouting(id: Long) {
@@ -204,8 +204,8 @@ internal abstract class SmsMetadataDao {
         clearCorrection(ids)
         clearRestoreOverride(ids)
         clearAdaptiveCandidate(ids)
-        clearPalayCandidate(ids)
-        clearPalayDecision(ids)
+        clearPalinCandidate(ids)
+        clearPalinDecision(ids)
     }
 
     @Query(
@@ -326,10 +326,10 @@ internal abstract class SmsMetadataDao {
         AdaptiveRule::class,
         AdaptiveFeedback::class,
         AdaptiveCandidate::class,
-        PalayLearningState::class,
-        PalayFeedback::class,
-        PalayDecisionRecord::class,
-        PalayCandidate::class,
+        PalinLearningState::class,
+        PalinFeedback::class,
+        PalinDecisionRecord::class,
+        PalinCandidate::class,
         UnsubscribeCandidate::class,
         UnsubscribeScanState::class,
         UnsubscribeScanRow::class,
@@ -347,7 +347,7 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
     abstract fun metadata(): SmsMetadataDao
     abstract fun classifications(): ClassificationDao
     abstract fun adaptiveSpam(): AdaptiveSpamDao
-    abstract fun palayLearning(): PalayLearningDao
+    abstract fun palinLearning(): PalinLearningDao
     abstract fun bulkUnsubscribe(): BulkUnsubscribeDao
 
     companion object {

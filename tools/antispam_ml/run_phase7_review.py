@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from dataset import Message, digest, exports, identity, json_file, read_snapshot, reviewed_spam
-from lite_v2_review import sanitize_v2_continuation
+from palin_review import sanitize_v2_continuation
 from phase3_data import communication, families, file_hash, sanitize_v3
 from phase5_data import combined_families, load_content_review, phase5_records
 from phase7_review import BATCH_SIZE, MANIFEST_NAME, SUB_BATCH_SIZE, checkpoint, encode, private_directory, review_slice, write_json, write_rows

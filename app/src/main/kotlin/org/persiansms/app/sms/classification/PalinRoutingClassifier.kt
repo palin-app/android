@@ -5,7 +5,7 @@ import android.util.Log
 import org.persiansms.app.BuildConfig
 import java.io.File
 
-internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
+internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
     private val app = context.applicationContext
     private val fallback by lazy {
         File(app.noBackupFilesDir, "use-v58").isFile.also {
@@ -14,17 +14,17 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
     }
     private val model by lazy {
         runCatching {
-            PalayModel.load(app.assets.open(PalayModel.ASSET)).also { loaded ->
+            PalinModel.load(app.assets.open(PalinModel.ASSET)).also { loaded ->
                 check(loaded.score(RUNTIME_PROBE).isFinite())
-                val guard = PalayProtection.evaluate(ClassificationText(RUNTIME_PROBE))
-                check(guard.action == PalayProtection.Action.CAMPAIGN_NEGATED_ACCOUNT && !guard.veto)
+                val guard = PalinProtection.evaluate(ClassificationText(RUNTIME_PROBE))
+                check(guard.action == PalinProtection.Action.CAMPAIGN_NEGATED_ACCOUNT && !guard.veto)
             }
         }.onSuccess {
             if (BuildConfig.DEBUG) Log.i(
-                "PersianSMS.Palay", "PALAY ${PalayModel.RELEASE_VERSION} production routing revision $ROUTING_REVISION active",
+                "PALIN.Palin", "PALIN ${PalinModel.RELEASE_VERSION} production routing revision $ROUTING_REVISION active",
             )
         }.onFailure {
-            if (BuildConfig.DEBUG) Log.w("PersianSMS.Palay", "Checkpoint initialization failed: ${it.javaClass.simpleName}")
+            if (BuildConfig.DEBUG) Log.w("PALIN.Palin", "Checkpoint initialization failed: ${it.javaClass.simpleName}")
         }
     }
 
@@ -43,13 +43,13 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
     data class Inspection(
         val analysis: MessageAnalysis,
         val probability: Double?,
-        val guardAction: PalayProtection.Action?,
-        val adaptive: PalayAssessment? = null,
+        val guardAction: PalinProtection.Action?,
+        val adaptive: PalinAssessment? = null,
         val legacyTemplate: AdaptiveTemplate? = null,
     )
 
     fun inspect(
-        body: String, sender: String, personalization: PalayPersonalization? = null, training: Boolean = false,
+        body: String, sender: String, personalization: PalinPersonalization? = null, training: Boolean = false,
         legacySalt: String? = null,
     ): Inspection {
         if (fallback) return Inspection(OfflineMessageClassifier.analyzeForRouting(body, sender), null, null)
@@ -57,13 +57,13 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
             MessageAnalysis(body, KEEP, allowTemplate = false), null, null,
         )
         val text = ClassificationText(body)
-        val campaign = personalization?.let { classificationOrNull { PalayCampaign.find(text) } }
+        val campaign = personalization?.let { classificationOrNull { PalinCampaign.find(text) } }
         val family = campaign?.family ?: 0
         val learned = personalization?.model
         val usesWeights = campaign != null && family in learned?.weights.orEmpty()
-        val evaluation = model.getOrElse { throw IllegalStateException("PALAY asset unavailable") }
+        val evaluation = model.getOrElse { throw IllegalStateException("PALIN asset unavailable") }
             .evaluate(body, includeFeatures = training || usesWeights)
-        val probability = PalayModel.probability(evaluation.logit)
+        val probability = PalinModel.probability(evaluation.logit)
         check(probability.isFinite())
         val (base, guard) = decisionForScore(text, probability)
         val analysis = MessageAnalysis(body, base, text, allowTemplate = base.archive)
@@ -73,7 +73,7 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
             classificationOrNull { personalization.fingerprints.sample(evaluation.normalized) }
         } else null
         val vector = if (training || usesWeights) {
-            classificationOrNull { PalayAdaptiveVector.from(evaluation, campaign) }
+            classificationOrNull { PalinAdaptiveVector.from(evaluation, campaign) }
         } else null
         val delta = learned?.delta(family, vector) ?: 0.0
         val negative = base.archive && signature != null && signature in learned?.negativeSamples.orEmpty()
@@ -81,7 +81,7 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
         return Inspection(
             if (decision == base) analysis else MessageAnalysis(body, decision, text, allowTemplate = false),
             probability, guard.action,
-            PalayAssessment(
+            PalinAssessment(
                 base, decision, probability, delta, guard.action, negative, family, signature,
                 vector.takeIf { training },
             ),
@@ -91,17 +91,17 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
 
     companion object {
         fun personalize(
-            base: ClassificationDecision, guard: PalayProtection.Result, logit: Double, delta: Double,
-            campaign: PalayCampaign?, negative: Boolean,
+            base: ClassificationDecision, guard: PalinProtection.Result, logit: Double, delta: Double,
+            campaign: PalinCampaign?, negative: Boolean,
         ): ClassificationDecision {
             if (guard.veto || base.protection.isNotEmpty()) return base
-            val above = PalayModel.probability(logit) >= PalayModel.THRESHOLD
+            val above = PalinModel.probability(logit) >= PalinModel.THRESHOLD
             return when {
                 base.archive && (negative || delta < 0 && !above) ->
-                    KEEP.copy(reasons = setOf(ClassificationReason.PALAY_ADAPTIVE), supportsRestoration = negative)
+                    KEEP.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE), supportsRestoration = negative)
                 !base.archive && delta > 0 && above && campaign != null &&
                     guard.authentication == null && guard.notice == null ->
-                    PROMOTION.copy(reasons = setOf(ClassificationReason.PALAY_ADAPTIVE))
+                    PROMOTION.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE))
                 else -> base
             }
         }
@@ -109,55 +109,55 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
         fun decisionForScore(
             message: ClassificationText,
             probability: Double,
-        ): Pair<ClassificationDecision, PalayProtection.Result> {
-            val above = probability >= PalayModel.THRESHOLD
-            val guard = PalayProtection.evaluate(message, aboveThreshold = above)
+        ): Pair<ClassificationDecision, PalinProtection.Result> {
+            val above = probability >= PalinModel.THRESHOLD
+            val guard = PalinProtection.evaluate(message, aboveThreshold = above)
             val decision = when {
                 guard.veto -> when (guard.action) {
-                    PalayProtection.Action.PERSONAL_VISIT -> ClassificationDecision(
+                    PalinProtection.Action.PERSONAL_VISIT -> ClassificationDecision(
                         Classification.PERSONAL, setOf(ClassificationReason.PERSONAL_CONVERSATION), setOf(ProtectionSignal.PERSONAL),
                     )
-                    PalayProtection.Action.REFERENCED_SERVICE_FEEDBACK -> ClassificationDecision(
+                    PalinProtection.Action.REFERENCED_SERVICE_FEEDBACK -> ClassificationDecision(
                         Classification.SERVICE, setOf(ClassificationReason.SURVEY_INVITATION), setOf(ProtectionSignal.SERVICE),
                     )
                     else -> guard.original
                 }
-                guard.action == PalayProtection.Action.UNCHANGED && guard.authentication != null -> guard.original
-                above -> if (PalayProtection.solicitation(message)) SOLICITATION else PROMOTION
-                guard.action == PalayProtection.Action.UNCHANGED && guard.notice != null -> guard.original
+                guard.action == PalinProtection.Action.UNCHANGED && guard.authentication != null -> guard.original
+                above -> if (PalinProtection.solicitation(message)) SOLICITATION else PROMOTION
+                guard.action == PalinProtection.Action.UNCHANGED && guard.notice != null -> guard.original
                 else -> KEEP
             }
             return (if (!above && guard.restorationEvidence) decision.copy(supportsRestoration = true) else decision) to guard
         }
         const val ROUTING_REVISION = 62
-        fun representsPalay(revision: Int) = revision in 59..ROUTING_REVISION
+        fun representsPalin(revision: Int) = revision in 59..ROUTING_REVISION
         @Volatile var activeVersion = ROUTING_REVISION
             private set
         private const val RUNTIME_PROBE =
             "ثبت سفارش با هدیه شروع شد. هنوز اشتراکی با این پیشنهاد تمدید نشده. اگر میخواهی، خرید را ثبت کن."
         private val KEEP = ClassificationDecision(Classification.UNKNOWN, setOf(ClassificationReason.INSUFFICIENT_EVIDENCE))
-        private val PROMOTION = ClassificationDecision(Classification.PROMOTION, setOf(ClassificationReason.PALAY_SCORE))
+        private val PROMOTION = ClassificationDecision(Classification.PROMOTION, setOf(ClassificationReason.PALIN_SCORE))
         private val SOLICITATION = PROMOTION.copy(
             reasons = PROMOTION.reasons + ClassificationReason.EXPLICIT_SOLICITATION,
         )
     }
 }
 
-internal data class PalayPersonalization(
-    val fingerprints: PalayFingerprints,
-    val model: PalayAdaptiveModel? = null,
+internal data class PalinPersonalization(
+    val fingerprints: PalinFingerprints,
+    val model: PalinAdaptiveModel? = null,
 )
 
-internal data class PalayAssessment(
+internal data class PalinAssessment(
     val base: ClassificationDecision,
     val decision: ClassificationDecision,
     val baseProbability: Double,
     val delta: Double,
-    val guard: PalayProtection.Action,
+    val guard: PalinProtection.Action,
     val negative: Boolean,
     val family: Int,
     val signature: String?,
-    val trainingVector: PalayAdaptiveVector?,
+    val trainingVector: PalinAdaptiveVector?,
 ) {
     val candidateKeys: List<String>
         get() = listOfNotNull(

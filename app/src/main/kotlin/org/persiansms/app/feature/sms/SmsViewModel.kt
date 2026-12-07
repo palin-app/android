@@ -84,7 +84,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val state = mutableState.asStateFlow()
     private val backup = SmsBackupActions(services.backup, mutableState, viewModelScope)
-    private val palayTools = PalayLearningActions(services, mutableState, viewModelScope, ::alert)
+    private val palinTools = PalinLearningActions(services, mutableState, viewModelScope, ::alert)
     val spamScan = services.classification.observeScanProgress()
         .catch { if (it is CancellationException) throw it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -475,9 +475,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.DismissClassificationReport -> dismissClassificationReport()
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
-            is SmsAction.PalayExport -> palayTools.export(action)
-            is SmsAction.ShowPalayHistory -> palayTools.setHistoryVisible(action.visible)
-            SmsAction.MorePalayHistory -> palayTools.loadHistory()
+            is SmsAction.PalinExport -> palinTools.export(action)
+            is SmsAction.ShowPalinHistory -> palinTools.setHistoryVisible(action.visible)
+            SmsAction.MorePalinHistory -> palinTools.loadHistory()
             is SmsAction.ExportBackup -> backup.prepareExport(action.uri, action.mode)
             is SmsAction.ImportBackup -> backup.prepareBackupImport(action.uri)
             is SmsAction.SubmitBackupPassword -> backup.submitBackupPassword(action.password)
@@ -1358,13 +1358,13 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     is SmsAction.Adaptive.History -> adaptive.setHistory(action.enabled)
                     is SmsAction.Adaptive.EnableRule -> adaptive.setEnabled(action.key, action.enabled)
                     is SmsAction.Adaptive.RemoveRule -> adaptive.remove(action.key)
-                    is SmsAction.Adaptive.RemoveFeedback -> adaptive.palay?.remove(action.id)
+                    is SmsAction.Adaptive.RemoveFeedback -> adaptive.palin?.remove(action.id)
                     SmsAction.Adaptive.Undo -> adaptive.undo()
                     SmsAction.Adaptive.Reset -> adaptive.reset()
                 }
                 if (action is SmsAction.Adaptive.RemoveFeedback || action == SmsAction.Adaptive.Undo ||
                     action == SmsAction.Adaptive.Reset
-                ) palayTools.reloadHistory()
+                ) palinTools.reloadHistory()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(adaptiveSpamActionFailed = true) }
@@ -1374,7 +1374,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    fun sharePalayTraining(onReady: (android.net.Uri) -> Unit) = palayTools.share(onReady)
+    fun sharePalinTraining(onReady: (android.net.Uri) -> Unit) = palinTools.share(onReady)
 
     private fun restoreSpamNotices() {
         val snapshot = state.value
@@ -1418,7 +1418,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                         if (spam) DiagnosticStage.ARCHIVE else DiagnosticStage.RESTORE,
                     ) { services.changeMessageSpam(action.threadId, ids, spam) }
                 }
-                if (learningFull) alert(R.string.sms_palay_feedback_full)
+                if (learningFull) alert(R.string.sms_palin_feedback_full)
                 mutableState.update {
                     if (it.draft.key != snapshot.draft.key || action.id != null) it else
                         it.copy(threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false)

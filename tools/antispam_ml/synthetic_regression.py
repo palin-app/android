@@ -11,7 +11,7 @@ from dataset import digest
 from evaluation import kotlin, outcomes, save
 from phase3_data import file_hash
 from run_approved_lite import score_chunks
-from train_lite_v2_continuation import PortableScorer, input_transform
+from train_palin_continuation import PortableScorer, input_transform
 
 
 def load_benchmark(report_path, test_path=None):

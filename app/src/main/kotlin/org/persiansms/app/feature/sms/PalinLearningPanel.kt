@@ -34,15 +34,15 @@ import org.persiansms.app.design.DestinationRow
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
-import org.persiansms.app.sms.PalayLearningOverview
-import org.persiansms.app.sms.PalayTrainingKind
-import org.persiansms.app.sms.classification.PalayAdaptiveModel
-import org.persiansms.app.sms.classification.PalayModel
+import org.persiansms.app.sms.PalinLearningOverview
+import org.persiansms.app.sms.PalinTrainingKind
+import org.persiansms.app.sms.classification.PalinAdaptiveModel
+import org.persiansms.app.sms.classification.PalinModel
 
 @Composable
-internal fun PalayLearningPanel(
+internal fun PalinLearningPanel(
     state: AdaptiveSpamState,
-    summary: PalayLearningOverview,
+    summary: PalinLearningOverview,
     ui: SmsUiState,
     showHistory: Boolean,
     onHistory: () -> Unit,
@@ -50,8 +50,8 @@ internal fun PalayLearningPanel(
 ) {
     val dispatch by rememberUpdatedState(onAction)
     if (showHistory) DisposableEffect(Unit) {
-        dispatch(SmsAction.ShowPalayHistory(true))
-        onDispose { dispatch(SmsAction.ShowPalayHistory(false)) }
+        dispatch(SmsAction.ShowPalinHistory(true))
+        onDispose { dispatch(SmsAction.ShowPalinHistory(false)) }
     }
     var pending by remember { mutableStateOf<Pair<Int, SmsAction.Adaptive>?>(null) }
     pending?.let { (title, action) ->
@@ -59,7 +59,7 @@ internal fun PalayLearningPanel(
             onDismissRequest = { pending = null },
             properties = ExplicitDismissDialogProperties,
             title = { Text(stringResource(title)) },
-            text = { Text(stringResource(R.string.sms_palay_edit_note)) },
+            text = { Text(stringResource(R.string.sms_palin_edit_note)) },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
@@ -72,7 +72,7 @@ internal fun PalayLearningPanel(
         )
     }
     Column {
-        val history = ui.palayHistory
+        val history = ui.palinHistory
         val busy = ui.adaptiveSpamBusy
         InlineLoadingProgress(busy || showHistory && history?.loading == true, Modifier.padding(horizontal = Space.medium))
         if (ui.adaptiveSpamActionFailed || showHistory && history?.failed == true) {
@@ -89,20 +89,20 @@ internal fun PalayLearningPanel(
             if (showHistory) {
                 items(history?.entries.orEmpty(), key = { it.id }) { entry ->
                     SpamToolCard {
-                        Text(stringResource(palayLabel(entry.spam)), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(palinLabel(entry.spam)), style = MaterialTheme.typography.titleMedium)
                         Text(smsTime(entry.reviewedAt), style = MaterialTheme.typography.bodySmall)
-                        Text(entry.body ?: stringResource(R.string.sms_palay_message_unavailable))
+                        Text(entry.body ?: stringResource(R.string.sms_palin_message_unavailable))
                         TextButton(enabled = !busy, onClick = {
-                            pending = R.string.sms_palay_remove_feedback to SmsAction.Adaptive.RemoveFeedback(entry.id)
-                        }) { Text(stringResource(R.string.sms_palay_remove_feedback)) }
+                            pending = R.string.sms_palin_remove_feedback to SmsAction.Adaptive.RemoveFeedback(entry.id)
+                        }) { Text(stringResource(R.string.sms_palin_remove_feedback)) }
                     }
                 }
                 if (history != null && !history.loading) item("history-footer") {
                     if (history.entries.isEmpty() && history.complete) {
-                        Text(stringResource(R.string.sms_palay_no_feedback))
+                        Text(stringResource(R.string.sms_palin_no_feedback))
                     } else if (!history.complete) {
-                        TextButton(onClick = { onAction(SmsAction.MorePalayHistory) }) {
-                            Text(stringResource(R.string.sms_palay_more))
+                        TextButton(onClick = { onAction(SmsAction.MorePalinHistory) }) {
+                            Text(stringResource(R.string.sms_palin_more))
                         }
                     }
                 }
@@ -110,7 +110,7 @@ internal fun PalayLearningPanel(
                 item("settings") {
                     SpamToolCard {
                         Text(
-                            stringResource(R.string.sms_palay_version, PalayModel.RELEASE_VERSION, localizedNumber(PalayAdaptiveModel.VERSION)),
+                            stringResource(R.string.sms_palin_version, PalinModel.RELEASE_VERSION, localizedNumber(PalinAdaptiveModel.VERSION)),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         AdaptiveToggle(
@@ -127,21 +127,21 @@ internal fun PalayLearningPanel(
                 item("activity") {
                     SpamToolCard {
                         Text(stringResource(R.string.sms_adaptive_overview), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.sms_palay_positive, localizedNumber(summary.positive)))
-                        Text(stringResource(R.string.sms_palay_negative, localizedNumber(summary.negative)))
-                        Text(stringResource(R.string.sms_palay_effective, localizedNumber(summary.effective)))
-                        Text(stringResource(R.string.sms_palay_influenced, localizedNumber(summary.influenced)))
-                        if (state.learning && summary.updating) Text(stringResource(R.string.sms_palay_updating))
-                        summary.trainedAt?.let { Text(stringResource(R.string.sms_palay_last_update, smsTime(it))) }
-                        if (summary.full) Text(stringResource(R.string.sms_palay_feedback_full), color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.sms_palin_positive, localizedNumber(summary.positive)))
+                        Text(stringResource(R.string.sms_palin_negative, localizedNumber(summary.negative)))
+                        Text(stringResource(R.string.sms_palin_effective, localizedNumber(summary.effective)))
+                        Text(stringResource(R.string.sms_palin_influenced, localizedNumber(summary.influenced)))
+                        if (state.learning && summary.updating) Text(stringResource(R.string.sms_palin_updating))
+                        summary.trainedAt?.let { Text(stringResource(R.string.sms_palin_last_update, smsTime(it))) }
+                        if (summary.full) Text(stringResource(R.string.sms_palin_feedback_full), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 item("history") {
-                    DestinationRow(R.string.sms_palay_history, null, R.drawable.ic_thread_category, !busy, onClick = onHistory)
+                    DestinationRow(R.string.sms_palin_history, null, R.drawable.ic_thread_category, !busy, onClick = onHistory)
                 }
                 item("export") {
-                    DestinationRow(R.string.sms_palay_export, null, R.drawable.ic_filter, ui.access.read && !busy) {
-                        onAction(SmsAction.PalayExport.Open)
+                    DestinationRow(R.string.sms_palin_export, null, R.drawable.ic_filter, ui.access.read && !busy) {
+                        onAction(SmsAction.PalinExport.Open)
                     }
                 }
                 item("actions") {
@@ -150,8 +150,8 @@ internal fun PalayLearningPanel(
                             pending = R.string.sms_adaptive_undo to SmsAction.Adaptive.Undo
                         }) { Text(stringResource(R.string.sms_adaptive_undo)) }
                         TextButton(enabled = !busy, onClick = {
-                            pending = R.string.sms_palay_reset to SmsAction.Adaptive.Reset
-                        }) { Text(stringResource(R.string.sms_palay_reset), color = MaterialTheme.colorScheme.error) }
+                            pending = R.string.sms_palin_reset to SmsAction.Adaptive.Reset
+                        }) { Text(stringResource(R.string.sms_palin_reset), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -160,28 +160,28 @@ internal fun PalayLearningPanel(
 }
 
 @Composable
-internal fun PalayTrainingDialog(state: PalayExportUi, onAction: (SmsAction) -> Unit) {
+internal fun PalinTrainingDialog(state: PalinExportUi, onAction: (SmsAction) -> Unit) {
     val preview = state.preview
     val canExport = !state.busy && state.selected.isNotEmpty()
     AppAlertDialog(
-        onDismissRequest = { onAction(SmsAction.PalayExport.Close) },
+        onDismissRequest = { onAction(SmsAction.PalinExport.Close) },
         properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(R.string.sms_palay_export)) },
+        title = { Text(stringResource(R.string.sms_palin_export)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
                 InlineLoadingProgress(state.busy)
-                if (state.failed) Text(stringResource(R.string.sms_palay_export_failed), color = MaterialTheme.colorScheme.error)
+                if (state.failed) Text(stringResource(R.string.sms_palin_export_failed), color = MaterialTheme.colorScheme.error)
                 if (preview != null) {
-                    Text(stringResource(R.string.sms_palay_export_review))
-                    Text(stringResource(R.string.sms_palay_export_counts, localizedNumber(state.selected.size), localizedNumber(preview.privacyExcluded)))
-                    if (preview.samples.isEmpty()) Text(stringResource(R.string.sms_palay_export_empty))
+                    Text(stringResource(R.string.sms_palin_export_review))
+                    Text(stringResource(R.string.sms_palin_export_counts, localizedNumber(state.selected.size), localizedNumber(preview.privacyExcluded)))
+                    if (preview.samples.isEmpty()) Text(stringResource(R.string.sms_palin_export_empty))
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(preview.samples, key = { it.id }) { sample ->
                             val checked = sample.id in state.selected
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = Space.touch)
                                     .toggleable(checked, enabled = !state.busy, role = Role.Checkbox) {
-                                        onAction(SmsAction.PalayExport.Toggle(sample.id))
+                                        onAction(SmsAction.PalinExport.Toggle(sample.id))
                                     }.padding(vertical = Space.small),
                                 horizontalArrangement = Arrangement.spacedBy(Space.small),
                                 verticalAlignment = Alignment.Top,
@@ -189,9 +189,9 @@ internal fun PalayTrainingDialog(state: PalayExportUi, onAction: (SmsAction) -> 
                                 Checkbox(checked, onCheckedChange = null, enabled = !state.busy)
                                 Column(Modifier.weight(1f)) {
                                     val label = when (sample.kind) {
-                                        PalayTrainingKind.FALSE_NEGATIVE -> R.string.sms_palay_false_negative
-                                        PalayTrainingKind.FALSE_POSITIVE -> R.string.sms_palay_false_positive
-                                        PalayTrainingKind.HUMAN_LABEL -> palayLabel(sample.spam)
+                                        PalinTrainingKind.FALSE_NEGATIVE -> R.string.sms_palin_false_negative
+                                        PalinTrainingKind.FALSE_POSITIVE -> R.string.sms_palin_false_positive
+                                        PalinTrainingKind.HUMAN_LABEL -> palinLabel(sample.spam)
                                     }
                                     Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
                                     Text(sample.text, style = MaterialTheme.typography.bodyMedium)
@@ -204,19 +204,19 @@ internal fun PalayTrainingDialog(state: PalayExportUi, onAction: (SmsAction) -> 
             }
         },
         confirmButton = {
-            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalayExport.PickDestination) }) {
-                Text(stringResource(R.string.sms_palay_export_save))
+            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalinExport.PickDestination) }) {
+                Text(stringResource(R.string.sms_palin_export_save))
             }
         },
         dismissButton = {
-            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalayExport.Share) }) {
-                Text(stringResource(R.string.sms_palay_export_share))
+            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalinExport.Share) }) {
+                Text(stringResource(R.string.sms_palin_export_share))
             }
-            TextButton(enabled = !state.busy, onClick = { onAction(SmsAction.PalayExport.Close) }) {
+            TextButton(enabled = !state.busy, onClick = { onAction(SmsAction.PalinExport.Close) }) {
                 Text(stringResource(R.string.sms_adaptive_cancel))
             }
         },
     )
 }
 
-private fun palayLabel(spam: Boolean): Int = if (spam) R.string.sms_palay_label_spam else R.string.sms_palay_label_ham
+private fun palinLabel(spam: Boolean): Int = if (spam) R.string.sms_palin_label_spam else R.string.sms_palin_label_ham

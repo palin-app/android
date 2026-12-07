@@ -55,7 +55,7 @@ import org.persiansms.app.sms.SmsMessageRow
 private enum class AppPage { Loading, Onboarding, Main }
 
 @Composable
-internal fun PersianSmsApp(
+internal fun PalinApp(
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),

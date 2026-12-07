@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 
-from lite_v2_review import sanitize_v2_continuation, semantic_review
-from train_lite_v2_continuation import Trial, anchored_fit, block_design, portable_evaluate
+from palin_review import sanitize_v2_continuation, semantic_review
+from train_palin_continuation import Trial, anchored_fit, block_design, portable_evaluate
 
 
 class ContinuationTests(unittest.TestCase):

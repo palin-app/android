@@ -61,8 +61,8 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                 confirmTraining = true
             }
             AppPanelDivider()
-            DestinationRow(R.string.sms_palay_export, null, R.drawable.ic_filter, enabled) {
-                onAction(SmsAction.PalayExport.Open)
+            DestinationRow(R.string.sms_palin_export, null, R.drawable.ic_filter, enabled) {
+                onAction(SmsAction.PalinExport.Open)
             }
         }
         AppPanel {

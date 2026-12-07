@@ -245,11 +245,11 @@ internal class Diagnostics private constructor(private val context: Context) {
     }
 
     suspend fun shareLogs(format: DiagnosticFormat, filter: DiagnosticFilter): Intent = withContext(worker) {
-        shareFile("diagnostics", format) { writeExport(it, format, filter) }
+        shareFile("palin-diagnostics", format) { writeExport(it, format, filter) }
     }
 
     suspend fun shareClassification(report: ClassificationFeedback): Intent = withContext(worker) {
-        shareFile("classification-report", DiagnosticFormat.JSON) {
+        shareFile("palin-classification-report", DiagnosticFormat.JSON) {
             it.write(report.toJson().toString(2).toByteArray(Charsets.UTF_8))
         }
     }
@@ -456,7 +456,7 @@ internal class Diagnostics private constructor(private val context: Context) {
     }
 }
 
-class PersianSmsApplication : Application() {
+class PalinApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Diagnostics.get(this)

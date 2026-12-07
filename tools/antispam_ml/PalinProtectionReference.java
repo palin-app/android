@@ -15,7 +15,7 @@ import org.persiansms.app.sms.classification.OfflineMessageClassifier;
 import org.persiansms.app.sms.classification.PromotionDetector;
 import org.persiansms.app.sms.classification.ProtectionSignal;
 
-class LiteV2Protection {
+class PalinProtectionReference {
     private static final Pattern NEGATED = phrase("(?:نشد(?:ه(?: است)?)?|نگردید)$");
     private static final Pattern CASE_REFERENCE = phrase(
         "(?:شماره|کد|شناسه) (?:سفارش|پیگیری|رهگیری|تراکنش|پرداخت|پرونده|حساب|مشترک|خط)"

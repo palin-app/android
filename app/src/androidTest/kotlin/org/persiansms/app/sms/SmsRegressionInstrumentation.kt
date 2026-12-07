@@ -52,9 +52,9 @@ import org.persiansms.app.data.sms.UnsubscribeScanInstruction
 import org.persiansms.app.data.sms.UnsubscribeScanRow
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
-import org.persiansms.app.sms.classification.PalayRoutingClassifier
-import org.persiansms.app.sms.classification.PalayModel
-import org.persiansms.app.sms.classification.PalayProtection
+import org.persiansms.app.sms.classification.PalinRoutingClassifier
+import org.persiansms.app.sms.classification.PalinModel
+import org.persiansms.app.sms.classification.PalinProtection
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
@@ -70,7 +70,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
     }
 
     override fun onStart() = runBlocking {
-        if (selectedTest == "palayProductionHistory") {
+        if (selectedTest == "palinProductionHistory") {
             runProductionHistory()
             return@runBlocking
         }
@@ -91,7 +91,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                 "platformDeclarations" to suspend { platformDeclarations() },
                 "composeAndClipboardLimits" to suspend { composeAndClipboardLimits() },
                 "encryptedBackup" to suspend { encryptedBackup() },
-                "palayRuntime" to suspend { verifyPalayRuntime() },
+                "palinRuntime" to suspend { verifyPalinRuntime() },
             ))
             if (syntheticTelephony) {
                 add("syntheticTelephony" to suspend { SmsPlatformRegression(targetContext).run() })
@@ -129,14 +129,14 @@ class SmsRegressionInstrumentation : Instrumentation() {
         }
         val success = try {
             withTimeout(18 * 60_000L) {
-                verifyPalayRuntime()
+                verifyPalinRuntime()
                 val classification = services.classification
                 val progress = launch(Dispatchers.IO) {
                     var last = 0
                     classification.observeScan().collect { scan ->
                         if (scan != null && scan.processed - last >= 2_000) {
                             last = scan.processed
-                            Log.i("PersianSMS.PalayScan", "Processed ${scan.processed} incoming messages")
+                            Log.i("PALIN.PalinScan", "Processed ${scan.processed} incoming messages")
                         }
                     }
                 }
@@ -155,7 +155,7 @@ class SmsRegressionInstrumentation : Instrumentation() {
                             (it?.lastId != paused.lastId || it?.status == ScanStatus.FAILED)
                     })
                     check(finished.status == ScanStatus.COMPLETE)
-                    check(finished.version == PalayRoutingClassifier.ROUTING_REVISION)
+                    check(finished.version == PalinRoutingClassifier.ROUTING_REVISION)
                     result.putInt("processed", finished.processed)
                     result.putInt("addedToSpam", finished.addedToSpam ?: 0)
                     result.putLong("elapsedMillis", finished.elapsedMillis)
@@ -177,18 +177,18 @@ class SmsRegressionInstrumentation : Instrumentation() {
         finish(if (success) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
     }
 
-    private suspend fun verifyPalayRuntime() {
+    private suspend fun verifyPalinRuntime() {
         val services = SmsServices.get(targetContext)
         val classifier = services.routingClassifier
         val offer = "ثبت سفارش با هدیه شروع شد. هنوز اشتراکی با این پیشنهاد تمدید نشده. اگر میخواهی، خرید را ثبت کن."
         val auth = "کد ورود شما: ۱۲۳۴۵۶. کد را در اختیار دیگران قرار ندهید."
         val candidate = withContext(Dispatchers.Default) { classifier.inspect(offer, "") }
-        check(classifier.version == PalayRoutingClassifier.ROUTING_REVISION)
+        check(classifier.version == PalinRoutingClassifier.ROUTING_REVISION)
         check(candidate.probability != null && candidate.probability in 0.0..1.0)
-        check(candidate.guardAction == PalayProtection.Action.CAMPAIGN_NEGATED_ACCOUNT)
+        check(candidate.guardAction == PalinProtection.Action.CAMPAIGN_NEGATED_ACCOUNT)
         val promo = "جشنواره فروش ویژه فقط تا امشب، تخفیف خرید و ارسال رایگان. همین حالا سفارش دهید"
         val expected = withContext(Dispatchers.Default) { classifier.inspect(promo, "") }
-        check(checkNotNull(expected.probability) >= PalayModel.THRESHOLD && expected.analysis.decision.archive)
+        check(checkNotNull(expected.probability) >= PalinModel.THRESHOLD && expected.analysis.decision.archive)
         check(services.transport.analyzeIncoming(promo, "")?.decision == expected.analysis.decision)
         val protected = checkNotNull(services.transport.analyzeIncoming(auth, "")).decision
         check(!protected.archive && protected.protection.isNotEmpty())

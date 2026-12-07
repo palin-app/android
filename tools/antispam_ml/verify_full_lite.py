@@ -16,7 +16,7 @@ from full_lite_cv import MODEL, ranking
 from phase3_data import file_hash
 from run_approved_lite import score_chunks
 from run_phase6_review import load_weights
-from train_lite_v2_continuation import PortableScorer, input_transform
+from train_palin_continuation import PortableScorer, input_transform
 
 NEW = "Lite V2 Full Approved"
 PREVIOUS = "Lite V2 Approved eb42f89"

@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const windows = process.platform === "win32";
 const wrapper = windows ? ".\\gradlew.bat" : "./gradlew";
 const appId = "org.persiansms.app";
-const debugApk = "app/build/outputs/apk/debug/app-debug.apk";
-const releaseApk = "app/build/outputs/apk/release/app-release-unsigned.apk";
+const debugApk = "app/build/outputs/apk/debug/PALIN-debug.apk";
+const releaseApk = "app/build/outputs/apk/release/PALIN-release-unsigned.apk";
 
 function run(program, args, capture = false) {
   const options = { cwd: root, encoding: "utf8", stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit" };
@@ -27,6 +27,11 @@ function gradle(...tasks) {
   run(wrapper, tasks);
 }
 
+function assembleDebug() {
+  gradle(":app:assembleDebug");
+  copyFileSync(new URL("../app/build/outputs/apk/debug/app-debug.apk", import.meta.url), new URL(`../${debugApk}`, import.meta.url));
+}
+
 function android(...args) {
   const serial = process.env.ANDROID_SERIAL;
   if (serial) {
@@ -41,7 +46,7 @@ function android(...args) {
 
 switch (process.argv[2]) {
   case "dev": {
-    gradle(":app:assembleDebug");
+    assembleDebug();
     android("install", `--apks=${debugApk}`);
     const main = "android.intent.action.MAIN";
     const category = "android.intent.category.LAUNCHER";
@@ -52,21 +57,25 @@ switch (process.argv[2]) {
       /^org\.persiansms\.app\/(?:org\.persiansms\.app)?\.(?:Persian|English|DeviceLanguage)Launcher$/.test(line),
     );
     if (!launcher) {
-      console.error("Could not resolve the enabled PersianSMS launcher.");
+      console.error("Could not resolve the enabled PALIN launcher.");
       process.exit(1);
     }
     run("adb", ["shell", "am", "start", "-n", launcher, "-a", main, "-c", category]);
     break;
   }
   case "build":
-    gradle(":app:assembleDebug");
+    assembleDebug();
     break;
   case "install":
-    gradle(":app:assembleDebug");
+    assembleDebug();
     android("install", `--apks=${debugApk}`);
     break;
   case "release":
     gradle(":app:assembleRelease");
+    copyFileSync(
+      new URL("../app/build/outputs/apk/release/app-release-unsigned.apk", import.meta.url),
+      new URL(`../${releaseApk}`, import.meta.url),
+    );
     console.log(`Unsigned APK: ${releaseApk}`);
     break;
   case "lint":
@@ -84,7 +93,7 @@ switch (process.argv[2]) {
   case "logs": {
     const pid = run("adb", ["shell", "pidof", "-s", "org.persiansms.app"], true).trim();
     if (!/^[0-9]+$/.test(pid)) {
-      console.error("PersianSMS is not running on the connected Android device.");
+      console.error("PALIN is not running on the connected Android device.");
       process.exit(1);
     }
     run("adb", ["logcat", `--pid=${pid}`]);
@@ -92,7 +101,7 @@ switch (process.argv[2]) {
   }
   case "screenshot":
     mkdirSync(new URL("../artifacts", import.meta.url), { recursive: true });
-    android("screen", "capture", "-o", "artifacts/persiansms.png");
+    android("screen", "capture", "-o", "artifacts/palin.png");
     break;
   case "clean":
     gradle(":app:clean");

@@ -42,8 +42,8 @@ import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
 import org.persiansms.app.sms.classification.HistoryDecision
-import org.persiansms.app.sms.classification.PalayAssessment
-import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.PalinAssessment
+import org.persiansms.app.sms.classification.PalinRoutingClassifier
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.analyzeOrNull
@@ -63,11 +63,11 @@ internal class AdaptiveSpamRepository(
     private val dao = database.adaptiveSpam()
     private val metadata = database.metadata()
     private val changes = Channel<Unit>(Channel.CONFLATED)
-    val palay = (classifier as? PalayRoutingClassifier)?.let {
-        PalayLearningRepository(database, provider, access, contacts, classificationLock, it, scheduler, scope)
+    val palin = (classifier as? PalinRoutingClassifier)?.let {
+        PalinLearningRepository(database, provider, access, contacts, classificationLock, it, scheduler, scope)
     }
-    val palayRouting = palay?.let { learning ->
-        PalayRoutingStore(database, learning, contacts) { results ->
+    val palinRouting = palin?.let { learning ->
+        PalinRoutingStore(database, learning, contacts) { results ->
             matchingBatch(results.mapNotNull { it.pattern?.candidate(it.row.id) })
                 .filterValues { rules -> rules.any { it.protects } }.keys
         }.also { routing ->
@@ -76,7 +76,7 @@ internal class AdaptiveSpamRepository(
             }
         }
     }
-    val usesPalay get() = palay != null && classifier.version == PalayRoutingClassifier.ROUTING_REVISION
+    val usesPalin get() = palin != null && classifier.version == PalinRoutingClassifier.ROUTING_REVISION
 
     private val legacyState = combine(
         dao.observePreferences(),
@@ -89,12 +89,12 @@ internal class AdaptiveSpamRepository(
     }
 
     val state = flow {
-        val learning = palay?.takeIf { usesPalay }
+        val learning = palin?.takeIf { usesPalin }
         if (learning == null) emitAll(legacyState) else emitAll(
             combine(dao.observePreferences(), learning.overview) { prefs, summary ->
                 AdaptiveSpamState(
                     learning = prefs?.learning ?: true, history = prefs?.history ?: true,
-                    canUndo = summary.positive + summary.negative > 0, palay = summary,
+                    canUndo = summary.positive + summary.negative > 0, palin = summary,
                 )
             },
         )
@@ -115,17 +115,17 @@ internal class AdaptiveSpamRepository(
     }
 
     fun schedule() {
-        if (usesPalay) palay?.schedule() else changes.trySend(Unit)
+        if (usesPalin) palin?.schedule() else changes.trySend(Unit)
     }
 
     suspend fun setLearning(enabled: Boolean) {
-        if (usesPalay) palay?.configure(learning = enabled) else change {
+        if (usesPalin) palin?.configure(learning = enabled) else change {
             dao.savePreferences(preferences().copy(learning = enabled))
         }
     }
 
     suspend fun setHistory(enabled: Boolean) {
-        if (usesPalay) palay?.configure(history = enabled) else change {
+        if (usesPalin) palin?.configure(history = enabled) else change {
             dao.savePreferences(preferences().copy(history = enabled))
         }
     }
@@ -142,7 +142,7 @@ internal class AdaptiveSpamRepository(
     }
 
     suspend fun reset() {
-        if (usesPalay) palay?.reset() else change {
+        if (usesPalin) palin?.reset() else change {
             dao.recheckRules()
             dao.clearFeedback()
             dao.clearRules()
@@ -150,7 +150,7 @@ internal class AdaptiveSpamRepository(
     }
 
     suspend fun undo() {
-        if (usesPalay) palay?.undo() else change {
+        if (usesPalin) palin?.undo() else change {
             dao.latestFeedback()?.let { vote ->
                 dao.removeFeedback(vote.id)
                 dao.recheck(vote.fingerprint)
@@ -270,11 +270,11 @@ internal class AdaptiveSpamRepository(
         recoveredAt: Long? = null,
         operation: Long = 0,
         classifierVersion: Int = OfflineMessageClassifier.VERSION,
-        palayDecision: HistoryDecision? = null,
+        palinDecision: HistoryDecision? = null,
         body: String = "",
     ): Boolean {
-        if (usesPalay) {
-            return checkNotNull(palayRouting).complete(receipt, palayDecision, sender, body, insertedAt ?: recoveredAt, insertedAt != null)
+        if (usesPalin) {
+            return checkNotNull(palinRouting).complete(receipt, palinDecision, sender, body, insertedAt ?: recoveredAt, insertedAt != null)
         }
         val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
         if (senderRule && (analysis != null || classifierVersion == OfflineMessageClassifier.VERSION)) {
@@ -289,13 +289,13 @@ internal class AdaptiveSpamRepository(
         }
         val builtIn = analysis?.decision
         val pattern = if (analysis != null && !analysis.decision.keywordFiltered && analysis.decision.protection.isEmpty()) {
-            traceSmsWork("PersianSMS.incomingAdaptiveTemplate") {
+            traceSmsWork("PALIN.incomingAdaptiveTemplate") {
                 val salt = dao.preferences()?.takeIf { it.version == AdaptiveTemplate.VERSION }?.salt
                 salt?.let { withContext(Dispatchers.Default) { analysis.template(it) } }
             }
         } else null
         val rules = if (pattern == null) emptyList() else {
-            traceSmsWork("PersianSMS.incomingAdaptiveLookup") { matchingRules(pattern) }
+            traceSmsWork("PALIN.incomingAdaptiveLookup") { matchingRules(pattern) }
         }
         val origin = builtIn?.let { adaptiveArchiveOrigin(it, rules) }
         val staleArchive = recoveredAt != null && metadata.datedRouting(listOf(receipt.smsId))
@@ -313,7 +313,7 @@ internal class AdaptiveSpamRepository(
                 DiagnosticMetric.ROUTE_REPLIED
             else -> null
         }
-        return traceSmsWork("PersianSMS.incomingRoom") {
+        return traceSmsWork("PALIN.incomingRoom") {
             Diagnostics.measure(DiagnosticKind.DATABASE_OPERATION, DiagnosticComponent.DATABASE, DiagnosticStage.ROUTE, operation) {
                 database.withTransaction {
                     if (routeAt != null) metadata.clearReusedMessageRouting(receipt.smsId)
@@ -341,10 +341,10 @@ internal class AdaptiveSpamRepository(
 
     data class HistoryResult(
         val row: ScanSms, val decision: ClassificationDecision, val pattern: AdaptiveTemplate?,
-        val palay: PalayAssessment? = null,
+        val palin: PalinAssessment? = null,
     )
 
-    suspend fun scanSalt(): String? = if (usesPalay) null else dao.historyScanSalt(AdaptiveTemplate.VERSION)
+    suspend fun scanSalt(): String? = if (usesPalin) null else dao.historyScanSalt(AdaptiveTemplate.VERSION)
 
     data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val matchedIds: Set<Long> = emptySet(), val added: Int = 0)
 
@@ -365,7 +365,7 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun reclassifyHistory() {
-        if (usesPalay) return
+        if (usesPalin) return
         if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {
@@ -533,7 +533,7 @@ internal class AdaptiveSpamRepository(
                 old == null && target != null && rules.any { it.filters } ->
                     added += ArchivedMessage(row.id, now, row.date, target)
                 target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) &&
-                    (classifier.version != PalayRoutingClassifier.ROUTING_REVISION ||
+                    (classifier.version != PalinRoutingClassifier.ROUTING_REVISION ||
                         base.supportsRestoration || rules.any { it.protects }) -> removed += row.id
                 old == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN -> builtIn += row.id
                 old == ArchivedMessage.BUILT_IN && target == ArchivedMessage.LEARNED -> learned += row.id

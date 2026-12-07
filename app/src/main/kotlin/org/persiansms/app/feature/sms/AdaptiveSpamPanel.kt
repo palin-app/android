@@ -57,8 +57,8 @@ internal fun AdaptiveSpamPanel(
     onManagePatterns: () -> Unit,
     onAction: (SmsAction) -> Unit,
 ) {
-    if (state?.palay != null) {
-        PalayLearningPanel(state, state.palay, ui, showPatterns, onManagePatterns, onAction)
+    if (state?.palin != null) {
+        PalinLearningPanel(state, state.palin, ui, showPatterns, onManagePatterns, onAction)
         return
     }
     val colors = MaterialTheme.colorScheme

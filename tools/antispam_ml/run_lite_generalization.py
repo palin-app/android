@@ -18,7 +18,7 @@ from phase3_data import file_hash
 from phase6_diagnostics import operating_curve
 from run_full_approved_lite import portable_scores, prepare
 from train_approved_lite import MAX_FPR, best_at_budget
-from train_lite_v2_continuation import probability
+from train_palin_continuation import probability
 
 
 def exact_cutoff(scores, point):

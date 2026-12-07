@@ -64,7 +64,7 @@ import org.persiansms.app.feature.sms.DailyInboxSection
 import org.persiansms.app.feature.sms.DailyInboxSheet
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsBackupSettings
-import org.persiansms.app.feature.sms.PalayTrainingDialog
+import org.persiansms.app.feature.sms.PalinTrainingDialog
 import org.persiansms.app.feature.sms.SmsPagingPresentation
 import org.persiansms.app.feature.sms.SmsPermissionSettings
 import org.persiansms.app.feature.sms.SmsRoute
@@ -322,7 +322,7 @@ internal fun AppShell(
                 }
             }
             smsState.classificationReport?.let { report -> ClassificationReportSheet(report, onSmsAction) }
-            smsState.palayExport?.let { PalayTrainingDialog(it, onSmsAction) }
+            smsState.palinExport?.let { PalinTrainingDialog(it, onSmsAction) }
         }
     }
 }

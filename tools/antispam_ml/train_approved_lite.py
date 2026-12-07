@@ -11,7 +11,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from approved_data import APPROVED, SEED
 from evaluation import outcomes
 from phase6_diagnostics import operating_curve
-from train_lite_v2_continuation import Trial, block_design, calibrated, probability
+from train_palin_continuation import Trial, block_design, calibrated, probability
 
 MAX_FPR = .001
 MIN_PRECISION = .99

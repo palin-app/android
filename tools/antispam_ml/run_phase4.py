@@ -12,10 +12,10 @@ import numpy as np
 from dataset import digest, group, json_file, Message, read_snapshot, reviewed_records, sanitize, signature
 from evaluation import report, save, threshold
 from lite_inference import LiteModel
-from lite_v2_review import semantic_review, sanitize_v2_continuation
+from palin_review import semantic_review, sanitize_v2_continuation
 from phase3_data import communication, file_hash
 from run_phase3 import ERROR_CONTEXTS, load, partition
-from train_lite_v2_continuation import MAX_FPR, SPLITS, fit, portable_evaluate, benchmark_history
+from train_palin_continuation import MAX_FPR, SPLITS, fit, portable_evaluate, benchmark_history
 
 
 def freeze_baseline(args, out, phase3, evidence):

@@ -22,7 +22,7 @@ from run_full_approved_lite import portable_scores, prepare
 from synthetic_lite_training import OUTPUT_MODEL, export_candidate, fit_candidates, practical_cost
 from synthetic_persian_data import SOURCES, signature
 from synthetic_regression import by_category, gates, load_benchmark, score
-from train_lite_v2_continuation import input_transform
+from train_palin_continuation import input_transform
 
 BASELINE = "a8b9091_immutable"
 PRIOR = "19d8834_immutable_candidate"

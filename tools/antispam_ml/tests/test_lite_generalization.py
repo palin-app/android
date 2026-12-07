@@ -5,7 +5,7 @@ from scipy.sparse import csr_matrix
 
 from full_lite_cv import Recipe, pick_cutoff
 from lite_generalization_experiment import family_membership, family_paired_delta, family_support, forced_budget_threshold, weighted_design
-from train_lite_v2_continuation import Trial
+from train_palin_continuation import Trial
 
 
 class LiteGeneralizationTests(unittest.TestCase):

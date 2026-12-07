@@ -2,7 +2,7 @@ package org.persiansms.app.sms.classification
 
 import java.util.regex.Pattern
 
-internal object PalayProtection {
+internal object PalinProtection {
     private val negated = phrase("""(?:نشد(?:ه(?: است)?)?|نگردید)$""")
     private val caseReference = phrase("""(?:شماره|کد|شناسه) (?:سفارش|پیگیری|رهگیری|تراکنش|پرداخت|پرونده|حساب|مشترک|خط) *[:=：]? *[0-9][0-9 -]{2,24}|(?:سفارش|سرویس|اشتراک|عضویت|حساب|بسته)(?: (?:قبلی|فعلی|جاری|موجود|فعال|ثبت شده))?(?: (?:شما|تان|تون)|تان|تون)(?![\p{L}])|(?:سفارش|اشتراک|سرویس|بسته) (?:قبلی|فعلی|جاری|موجود|ثبت شده)(?![\p{L}])""")
     private val prospectService = phrase("""(?<![\p{L}])(?:(?:الان|هنوز|فعلا|تا الان|در حال حاضر) )?(?:(?:هیچ|هر|یک) )?(?:سرویس|اشتراک|عضویت|حساب)(?:ی| ها(?:ی)?ی?)? [^.!؟؛;\n]{0,62}?(?:فعال|تمدید|تایید|ثبت) (?:نشد(?:ه(?: است)?)?|نگردید)$""")
@@ -63,9 +63,9 @@ internal object PalayProtection {
             Result(dedicated, full, veto, action, observed, message, auth, notice, restore)
 
         if (aboveThreshold && auth != null) {
-            val purchaseCode = auth.generic && auth.code?.let { PalayCommercialEvidence.usesGenericCodeForPurchase(message, it) } == true
+            val purchaseCode = auth.generic && auth.code?.let { PalinCommercialEvidence.usesGenericCodeForPurchase(message, it) } == true
             val promotionalCode = !auth.credentialPresent && auth.reason == ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE &&
-                PalayCommercialEvidence.redeemsPromotionalCode(message)
+                PalinCommercialEvidence.redeemsPromotionalCode(message)
             if ((purchaseCode || promotionalCode) && EssentialDetector.detect(message) == null &&
                 !EssentialDetector.isRestorableNotice(message)
             ) return result(false, Action.PURCHASE_CODE)
@@ -73,22 +73,22 @@ internal object PalayProtection {
         if (auth != null && !full && aboveThreshold && auth.reason == ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE &&
             !auth.credentialPresent && !message.hasRetrieverPrefix && !message.hasRetrieverHash &&
             ((solicitation(message) && commercialCredentialDescription(message)) ||
-                PalayCommercialEvidence.sellsCodeDelivery(message) ||
-                PalayCommercialEvidence.advertisesPaymentCapability(message)) &&
+                PalinCommercialEvidence.sellsCodeDelivery(message) ||
+                PalinCommercialEvidence.advertisesPaymentCapability(message)) &&
             EssentialDetector.detect(message) == null
         ) return result(false, Action.COMMERCIAL_AUTHENTICATION_MENTION)
         if (aboveThreshold && notice?.signal == ProtectionSignal.FINANCIAL &&
             notice.reason == ClassificationReason.FINANCIAL_TRANSACTION &&
-            PalayCommercialEvidence.conditionalTradingReward(message)
+            PalinCommercialEvidence.conditionalTradingReward(message)
         ) return result(false, Action.CONDITIONAL_TRADING_REWARD)
         if (aboveThreshold && auth == null && !full &&
-            notice?.reason in publicCatalogReasons && PalayCommercialEvidence.publicServiceCatalog(message)
+            notice?.reason in publicCatalogReasons && PalinCommercialEvidence.publicServiceCatalog(message)
         ) return result(false, Action.PUBLIC_SERVICE_CATALOG)
         if (aboveThreshold && !full && notice?.reason == ClassificationReason.MOBILE_SERVICE &&
-            PalayCommercialEvidence.unclaimedServiceGift(message)
+            PalinCommercialEvidence.unclaimedServiceGift(message)
         ) return result(false, Action.UNCLAIMED_SERVICE_GIFT)
         if (aboveThreshold && !full && notice?.reason == ClassificationReason.ACCOUNT_STATUS &&
-            PalayCommercialEvidence.loanAcquisition(message)
+            PalinCommercialEvidence.loanAcquisition(message)
         ) return result(false, Action.LOAN_ACQUISITION)
         if (full || auth != null) {
             return result(dedicated || full, restore = auth?.code != null ||

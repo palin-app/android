@@ -146,7 +146,7 @@ private fun EmojiSearchResults(results: List<EmojiSearchEntry>?, columns: Int, o
 private fun EmojiPickerGrid(columns: Int, onPick: (String) -> Unit) {
     val pickEmoji by rememberUpdatedState(onPick)
     val dark = LocalAppDarkTheme.current
-    val theme = if (dark) R.style.ThemeOverlay_PersianSms_EmojiPicker_Dark else R.style.ThemeOverlay_PersianSms_EmojiPicker_Light
+    val theme = if (dark) R.style.ThemeOverlay_Palin_EmojiPicker_Dark else R.style.ThemeOverlay_Palin_EmojiPicker_Light
     key(theme) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),

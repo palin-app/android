@@ -20,7 +20,7 @@ from phase6_diagnostics import operating_curve
 from phase7_dataset import CRITICAL, DEVELOPMENT, HISTORICAL, SEED, TEST, cohort_rows, freeze_dataset, guard_results
 from phase7_review import MANIFEST_NAME, checkpoint, encode, hash_outputs, private_directory, read_rows, write_json, write_rows
 from run_phase6_review import load_weights
-from train_lite_v2_continuation import (MAX_FPR, PortableScorer, Trial, anchored_fit, block_design, calibrated,
+from train_palin_continuation import (MAX_FPR, PortableScorer, Trial, anchored_fit, block_design, calibrated,
                                        input_transform)
 
 MODEL_NAME = "persiansms-lite-v2-phase7.json.gz"

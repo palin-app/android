@@ -33,6 +33,7 @@ identity.key
 private/
 exports/
 backups/
+app/src/main/assets/palin.pack
 app/src/main/assets/palay.pack
 sms.xml
 sms_*.xml

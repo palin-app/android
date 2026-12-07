@@ -8,7 +8,7 @@ from sklearn.linear_model import LogisticRegression
 from dataset import sanitize
 from evaluation import outcomes, report, threshold
 from phase5_data import CONTENT_REVIEW, SPLITS
-from train_lite_v2_continuation import (MAX_FPR, PortableScorer, Trial, anchored_fit, baseline_export,
+from train_palin_continuation import (MAX_FPR, PortableScorer, Trial, anchored_fit, baseline_export,
                                        block_design, calibrated, input_transform, probability)
 
 

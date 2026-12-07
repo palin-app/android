@@ -366,7 +366,7 @@ internal class SmsTransport(
             val receiptId = if (recover) metadata.receivedSmsId(message.key) else null
             val recovered = if (recover) provider.recoverIncoming(message) else null
             if (receiptId != null && recovered?.id != receiptId) return@withLock true
-            val id = recovered?.id ?: traceSmsWork("PersianSMS.incomingTelephony") {
+            val id = recovered?.id ?: traceSmsWork("PALIN.incomingTelephony") {
                 Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TELEPHONY, DiagnosticStage.PREPARE, operation) {
                     provider.insertIncoming(message)
                 }
@@ -377,12 +377,12 @@ internal class SmsTransport(
                 if (receiptId != null) {
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
-                    val palay = adaptiveSpam.palay?.takeIf { adaptiveSpam.usesPalay }
-                    val history = palay?.let {
+                    val palin = adaptiveSpam.palin?.takeIf { adaptiveSpam.usesPalin }
+                    val history = palin?.let {
                         val snapshot = it.ready()
                         withContext(Dispatchers.Default) { it.inspect(message.body, snapshot) }
                     }
-                    val analysis = if (palay == null) traceSmsWork("PersianSMS.incomingClassifier") {
+                    val analysis = if (palin == null) traceSmsWork("PALIN.incomingClassifier") {
                         analyzeIncoming(message.body, message.address)
                     } else null
                     val decision = history?.decision ?: analysis?.decision
@@ -398,7 +398,7 @@ internal class SmsTransport(
                         recoveredAt = message.receivedAt.takeUnless { inserted },
                         operation = operation,
                         classifierVersion = classifier.version,
-                        palayDecision = history,
+                        palinDecision = history,
                         body = message.body,
                     )
                     if (decision != null) Diagnostics.record(
@@ -414,7 +414,7 @@ internal class SmsTransport(
                 null
             }
             if (excluded == false || (excluded == null && inserted)) {
-                traceSmsWork("PersianSMS.incomingNotification") {
+                traceSmsWork("PALIN.incomingNotification") {
                     (recovered ?: provider.get(id))?.takeUnless(SmsMessageRow::read)?.let { notifications.incoming(it, operation) }
                 }
             }

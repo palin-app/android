@@ -108,7 +108,7 @@ def review_batch(out, codex, batch_ids, inputs, prior, batch_id, review_pass, tr
 def add_development_priorities(out, inputs, args):
     from phase7_dataset import DEVELOPMENT
     from run_phase6_review import load_weights
-    from train_lite_v2_continuation import PortableScorer, input_transform
+    from train_palin_continuation import PortableScorer, input_transform
 
     target = out / PRIORITY_NAME
     if target.is_file():

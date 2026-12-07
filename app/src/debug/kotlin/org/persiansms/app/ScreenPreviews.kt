@@ -35,7 +35,7 @@ import org.persiansms.app.sms.SmsMessageRow
 private fun OnboardingPreview() {
     val settings = AppSettings(theme = ThemeMode.Light)
     PersianTheme(settings) {
-        PersianSmsApp(AppUiState(settings, loading = false), onAction = {})
+        PalinApp(AppUiState(settings, loading = false), onAction = {})
     }
 }
 
@@ -45,7 +45,7 @@ private fun OnboardingPreview() {
 private fun InboxPreview() {
     val settings = AppSettings(onboardingComplete = true, theme = ThemeMode.Light)
     PersianTheme(settings) {
-        PersianSmsApp(AppUiState(settings, loading = false), onAction = {})
+        PalinApp(AppUiState(settings, loading = false), onAction = {})
     }
 }
 

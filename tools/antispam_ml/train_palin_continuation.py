@@ -18,7 +18,7 @@ from sklearn.preprocessing import normalize
 from dataset import sanitize
 from evaluation import benchmark, outcomes, report, threshold
 from lite_transfer_normalization import V2_TRANSFER, normalize_transfer
-from lite_v2_review import sanitize_v2_continuation
+from palin_review import sanitize_v2_continuation
 
 MAX_FPR = .001
 SPLITS = ("train","calibration","validation","screened_new","screened_regression","historical","critical")

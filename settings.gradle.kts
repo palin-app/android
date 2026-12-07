@@ -28,5 +28,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PersianSMS"
+rootProject.name = "PALIN"
 include(":app")

@@ -1,6 +1,6 @@
 import re
 
-from lite_v2_review import sanitize_v2_continuation
+from palin_review import sanitize_v2_continuation
 
 V2_TRANSFER = "v2-transfer"
 TERMS = {

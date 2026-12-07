@@ -6,7 +6,7 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal class PalayFingerprints(salt: String) {
+internal class PalinFingerprints(salt: String) {
     private val key = SecretKeySpec(salt.toByteArray(Charsets.UTF_8), "HmacSHA256")
     private val mac = object : ThreadLocal<Mac>() {
         override fun initialValue(): Mac = Mac.getInstance("HmacSHA256").apply { init(key) }
@@ -39,7 +39,7 @@ internal class PalayFingerprints(salt: String) {
     }
 }
 
-internal data class PalayCampaign(val family: Int, val action: Int, val details: Int) {
+internal data class PalinCampaign(val family: Int, val action: Int, val details: Int) {
     companion object {
         private val offers = listOf(
             Regex("تخفیف|حراج|کوپن|فروش ویژه|discount|coupon|clearance"),
@@ -56,7 +56,7 @@ internal data class PalayCampaign(val family: Int, val action: Int, val details:
         private val code = Regex("کد (?:تخفیف|خرید)|کوپن|coupon|promo code")
         private val terms = Regex("درصد|تومان|تومن|ریال|[%٪]|percent")
 
-        fun find(text: ClassificationText): PalayCampaign? {
+        fun find(text: ClassificationText): PalinCampaign? {
             val content = text.marketingText
             for ((index, offer) in offers.withIndex()) {
                 for (benefit in offer.findAll(content)) {
@@ -70,7 +70,7 @@ internal data class PalayCampaign(val family: Int, val action: Int, val details:
                             text.hasLink, time.containsMatchIn(content), code.containsMatchIn(content), terms.containsMatchIn(content),
                         ).foldIndexed(0) { bit, mask, present -> if (present) mask or (1 shl bit) else mask }
                         if (details != 0 || text.promotionEvidence.archive) {
-                            return PalayCampaign(index + 1, actionIndex + 1, details)
+                            return PalinCampaign(index + 1, actionIndex + 1, details)
                         }
                     }
                 }
@@ -80,7 +80,7 @@ internal data class PalayCampaign(val family: Int, val action: Int, val details:
     }
 }
 
-internal class PalayAdaptiveVector private constructor(val logit: Double, val features: List<PalayModel.SparseFeature>) {
+internal class PalinAdaptiveVector private constructor(val logit: Double, val features: List<PalinModel.SparseFeature>) {
     fun encode(): ByteArray = ByteBuffer.allocate(8 + features.size * 8).apply {
         putDouble(logit)
         for (feature in features) {
@@ -94,55 +94,55 @@ internal class PalayAdaptiveVector private constructor(val logit: Double, val fe
         private const val MAX_TERMS = 96
         private const val SEMANTIC = 210042
 
-        fun from(evaluation: PalayModel.Evaluation, campaign: PalayCampaign?): PalayAdaptiveVector {
+        fun from(evaluation: PalinModel.Evaluation, campaign: PalinCampaign?): PalinAdaptiveVector {
             val values = evaluation.features.sortedWith(
-                compareByDescending<PalayModel.SparseFeature> { it.value }.thenBy { it.index },
+                compareByDescending<PalinModel.SparseFeature> { it.value }.thenBy { it.index },
             ).take(MAX_TERMS).toMutableList()
             if (campaign != null) {
-                values += PalayModel.SparseFeature(SEMANTIC + campaign.action, 0.6)
+                values += PalinModel.SparseFeature(SEMANTIC + campaign.action, 0.6)
                 for (bit in 0..3) {
                     if (campaign.details and (1 shl bit) == 0) continue
-                    values += PalayModel.SparseFeature(SEMANTIC + 4 + bit, 0.44)
-                    values += PalayModel.SparseFeature(SEMANTIC + 8 + campaign.action * 4 + bit, 0.72)
+                    values += PalinModel.SparseFeature(SEMANTIC + 4 + bit, 0.44)
+                    values += PalinModel.SparseFeature(SEMANTIC + 8 + campaign.action * 4 + bit, 0.72)
                 }
             }
             val norm = sqrt(values.sumOf { it.value * it.value }).coerceAtLeast(1.0)
-            return PalayAdaptiveVector(evaluation.logit, values.map {
+            return PalinAdaptiveVector(evaluation.logit, values.map {
                 it.copy(value = (it.value / norm).toFloat().toDouble())
             })
         }
 
-        fun decode(bytes: ByteArray): PalayAdaptiveVector {
+        fun decode(bytes: ByteArray): PalinAdaptiveVector {
             check(bytes.size in 8..(8 + (MAX_TERMS + 9) * 8) && bytes.size % 8 == 0)
             val source = ByteBuffer.wrap(bytes)
             val logit = source.double.also { check(it.isFinite()) }
-            return PalayAdaptiveVector(logit, List(source.remaining() / 8) {
+            return PalinAdaptiveVector(logit, List(source.remaining() / 8) {
                 val index = source.int.also { check(it in 0..SEMANTIC + 23) }
                 val value = source.float.toDouble().also { check(it.isFinite() && it in 0.0..1.0) }
-                PalayModel.SparseFeature(index, value)
+                PalinModel.SparseFeature(index, value)
             })
         }
     }
 }
 
-internal data class PalayAdaptiveExample(
+internal data class PalinAdaptiveExample(
     val family: Int,
     val sample: String,
     val spam: Boolean,
-    val vector: PalayAdaptiveVector,
+    val vector: PalinAdaptiveVector,
 )
 
-internal data class PalayAdaptiveModel(
+internal data class PalinAdaptiveModel(
     val weights: Map<Int, Map<Int, Double>> = emptyMap(),
     val negativeSamples: Set<String> = emptySet(),
     val effective: Int = 0,
 ) {
-    fun delta(family: Int, vector: PalayAdaptiveVector?): Double {
+    fun delta(family: Int, vector: PalinAdaptiveVector?): Double {
         val group = weights[family] ?: return 0.0
         return vector?.features.orEmpty().sumOf { it.value * (group[it.index] ?: 0.0) }.coerceIn(-MAX_DELTA, MAX_DELTA)
     }
 
-    fun changedKeys(previous: PalayAdaptiveModel): Set<String> = buildSet {
+    fun changedKeys(previous: PalinAdaptiveModel): Set<String> = buildSet {
         for (key in weights.keys + previous.weights.keys) {
             if (key != 0 && weights[key] != previous.weights[key]) add("campaign:$key")
         }
@@ -171,18 +171,18 @@ internal data class PalayAdaptiveModel(
         private const val MAX_FEATURES = 768
         private const val GROUP_LIMIT = 128
 
-        fun train(examples: List<PalayAdaptiveExample>): PalayAdaptiveModel {
-            val negatives = examples.filterNot { it.spam }.mapTo(linkedSetOf(), PalayAdaptiveExample::sample)
+        fun train(examples: List<PalinAdaptiveExample>): PalinAdaptiveModel {
+            val negatives = examples.filterNot { it.spam }.mapTo(linkedSetOf(), PalinAdaptiveExample::sample)
             val unique = examples.asReversed().filterNot { it.spam && it.sample in negatives }
-                .distinctBy(PalayAdaptiveExample::sample)
-                .groupBy(PalayAdaptiveExample::family)
+                .distinctBy(PalinAdaptiveExample::sample)
+                .groupBy(PalinAdaptiveExample::family)
                 .mapValues { (_, rows) -> rows.sortedBy { it.spam }.take(GROUP_LIMIT).asReversed() }
             val weights = unique.mapValues { (_, rows) ->
                 val group = mutableMapOf<Int, Double>()
                 repeat(2) {
                     for (row in rows) {
                         val current = row.vector.features.sumOf { it.value * (group[it.index] ?: 0.0) }
-                        val probability = PalayModel.probability(row.vector.logit + current.coerceIn(-MAX_DELTA, MAX_DELTA))
+                        val probability = PalinModel.probability(row.vector.logit + current.coerceIn(-MAX_DELTA, MAX_DELTA))
                         val gradient = 0.95 * ((if (row.spam) 1.0 else 0.0) - probability)
                         for ((index, value) in row.vector.features) {
                             val estimate = 0.985 * (group[index] ?: 0.0) + gradient * value
@@ -194,7 +194,7 @@ internal data class PalayAdaptiveModel(
                 retainStrongest(group)
                 group.toSortedMap()
             }
-            return PalayAdaptiveModel(weights, negatives, unique.values.sumOf { it.count { row -> row.vector.features.isNotEmpty() } })
+            return PalinAdaptiveModel(weights, negatives, unique.values.sumOf { it.count { row -> row.vector.features.isNotEmpty() } })
         }
 
         private fun retainStrongest(group: MutableMap<Int, Double>) {
@@ -204,7 +204,7 @@ internal data class PalayAdaptiveModel(
             }
         }
 
-        fun decode(bytes: ByteArray): PalayAdaptiveModel {
+        fun decode(bytes: ByteArray): PalinAdaptiveModel {
             val buffer = ByteBuffer.wrap(bytes)
             val effective = buffer.int.also { check(it in 0..MAX_EXAMPLES) }
             val groups = buffer.int.also { check(it in 0..4 + 1) }
@@ -228,7 +228,7 @@ internal data class PalayAdaptiveModel(
                     })
                 }
             }
-            return PalayAdaptiveModel(weights, negatives, effective)
+            return PalinAdaptiveModel(weights, negatives, effective)
         }
     }
 }

@@ -1,4 +1,4 @@
-# PersianSMS performance
+# PALIN performance
 
 The [real-device audit](PERFORMANCE_AUDIT.md) is the before-optimization baseline. It recorded 33.3% archive jank and 370% app CPU during scanning at 120 Hz, compared with 18.3–19.4% jank during archive scrolling alone. Cold startup had a 1,815 ms median on the installed Debug build. Compare future measurements on the same handset, corpus, refresh rate, startup path, and thermal conditions. Use a profileable release-like build with controlled ART compilation for release conclusions.
 

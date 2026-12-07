@@ -1,12 +1,14 @@
-# PALAY model tooling
+# PALIN model tooling
 
-PALAY 1.0 is the active Android model. Android routes with the fixed `71688a2` checkpoint and the audited Kotlin protection policy. V58 remains available for emergency routing. The archived training workflows and their original names are recorded below.
+PALIN 1.0 is the active Android model. Android routes with the fixed `71688a2` checkpoint and the audited Kotlin protection policy. V58 remains available for emergency routing. The archived training workflows and their original names are recorded below.
 
 ## Fixed-checkpoint essential protection
 
-`LiteV2Protection.java` is the evaluation reference for the frozen `71688a2` model. It retains V58's structured and authenticated protections. It relaxes a generic negated account or order match only when prospect eligibility describes an independently supported sale and no bound case, structured notice, or other essential evidence survives. It also retains direct personal home invitations and dated feedback about an already referenced case when commercial solicitation is absent.
+`PalinProtectionReference.java` is the evaluation reference for the frozen `71688a2` model. It retains V58's structured and authenticated protections. It relaxes a generic negated account or order match only when prospect eligibility describes an independently supported sale and no bound case, structured notice, or other essential evidence survives. It also retains direct personal home invitations and dated feedback about an already referenced case when commercial solicitation is absent.
 
-`pack_android_palay.py` validates the frozen model digest and serializes its exact floating-point values and vocabulary to the local Android asset `app/src/main/assets/palay.pack`. The packed file is a local build input and stays outside Git. `prepare_android_palay_parity.py` derives comparison rows from the existing benchmarks for the Kotlin unit test. Production Android history scanning applies the model with the same routing policy as new messages.
+`pack_android_palin.py` validates the frozen model digest and serializes its exact floating-point values and vocabulary to the local Android asset `app/src/main/assets/palin.pack`. The packed file is a local build input and stays outside Git. `prepare_android_palin_parity.py` derives comparison rows from the existing benchmarks for the Kotlin unit test. Production Android history scanning applies the model with the same routing policy as new messages.
+
+Existing local checkouts can rename the byte-identical `palay.pack` asset to `palin.pack`. The packer still accepts the original frozen checkpoint with its published digest. Use `read_palin_training.py` to open either version 1 training export schema and print group counts without printing message text. Review these examples before adding them to a training dataset.
 
 Run `verify_lite_protection.py` with the immutable checkpoint, historical synthetic benchmarks, approved sources, and the locally compiled V58 class directory. The comparison replays old and revised guards with the same model scores, checks all approved records for loss of existing ham protection, tests the authored contrast families, and measures full-history scoring with the JVM guard invoked only for model-positive candidates. The reviewed real records are regression evidence and were already used in model fitting.
 

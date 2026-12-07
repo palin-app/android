@@ -55,7 +55,7 @@ internal enum class SpamToolsPage(@StringRes val title: Int, val parent: SpamToo
     Menu(R.string.sms_spam_tools),
     History(R.string.sms_scan_title, Menu),
     Adaptive(R.string.sms_adaptive_title, Menu),
-    Patterns(R.string.sms_palay_history, Adaptive),
+    Patterns(R.string.sms_palin_history, Adaptive),
     Unsubscribe(R.string.sms_unsubscribe_title, Menu),
 }
 

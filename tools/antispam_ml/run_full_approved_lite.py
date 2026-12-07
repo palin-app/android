@@ -16,7 +16,7 @@ from full_lite_cv import MODEL, Corpus, cross_validate, refit
 from phase3_data import families, file_hash, sanitize_v3
 from phase5_data import combined_families
 from run_approved_lite import score_chunks
-from train_lite_v2_continuation import PortableScorer, input_transform
+from train_palin_continuation import PortableScorer, input_transform
 
 
 def family_ids(approved, text, prior_membership):

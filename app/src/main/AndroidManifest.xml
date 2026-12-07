@@ -15,7 +15,7 @@
         </intent>
     </queries>
     <application
-        android:name=".diagnostics.PersianSmsApplication"
+        android:name=".diagnostics.PalinApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -24,7 +24,7 @@
         android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PersianSms">
+        android:theme="@style/Theme.Palin">
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTop"

@@ -10,7 +10,7 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "palay_learning")
-internal data class PalayLearningState(
+internal data class PalinLearningState(
     @PrimaryKey val id: Int = 1,
     val revision: Long = 0,
     val trainedRevision: Long = -1,
@@ -25,7 +25,7 @@ internal data class PalayLearningState(
 )
 
 @Entity(tableName = "palay_feedback", indices = [Index(value = ["smsId", "smsDate", "fingerprint", "active"])])
-internal data class PalayFeedback(
+internal data class PalinFeedback(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val smsId: Long,
     val smsDate: Long,
@@ -41,9 +41,9 @@ internal data class PalayFeedback(
     val featureSpace: String? = null,
 )
 
-internal data class PalayFeedbackStats(val positive: Int, val negative: Int, val atCapacity: Boolean)
+internal data class PalinFeedbackStats(val positive: Int, val negative: Int, val atCapacity: Boolean)
 
-internal data class PalayLearningSummary(
+internal data class PalinLearningSummary(
     val revision: Long,
     val trainedRevision: Long,
     val effective: Int,
@@ -51,7 +51,7 @@ internal data class PalayLearningSummary(
 )
 
 @Entity(tableName = "palay_decision")
-internal data class PalayDecisionRecord(
+internal data class PalinDecisionRecord(
     @PrimaryKey val smsId: Long,
     val smsDate: Long,
     val fingerprint: String,
@@ -74,18 +74,18 @@ internal data class PalayDecisionRecord(
     primaryKeys = ["matchKey", "smsId"],
     indices = [Index(value = ["smsId"]), Index(value = ["pending", "smsId"])],
 )
-internal data class PalayCandidate(val matchKey: String, val smsId: Long, val pending: Boolean = false)
+internal data class PalinCandidate(val matchKey: String, val smsId: Long, val pending: Boolean = false)
 
 @Dao
-internal abstract class PalayLearningDao {
+internal abstract class PalinLearningDao {
     @Query("SELECT * FROM palay_learning WHERE id = 1")
-    abstract suspend fun state(): PalayLearningState?
+    abstract suspend fun state(): PalinLearningState?
 
     @Query("SELECT revision, trainedRevision, effective, trainedAt FROM palay_learning WHERE id = 1")
-    abstract fun summary(): Flow<PalayLearningSummary?>
+    abstract fun summary(): Flow<PalinLearningSummary?>
 
     @Upsert
-    abstract suspend fun saveState(state: PalayLearningState)
+    abstract suspend fun saveState(state: PalinLearningState)
 
     @Query("UPDATE palay_learning SET indexedThrough = :id WHERE id = 1")
     abstract suspend fun advanceIndex(id: Long)
@@ -99,28 +99,28 @@ internal abstract class PalayLearningDao {
             COUNT(CASE WHEN active THEN 1 END) >= :limit AS atCapacity
             FROM palay_feedback""",
     )
-    abstract fun feedbackStats(limit: Int): Flow<PalayFeedbackStats>
+    abstract fun feedbackStats(limit: Int): Flow<PalinFeedbackStats>
 
     @Query("SELECT COUNT(*) FROM palay_decision WHERE influenced")
     abstract fun influenced(): Flow<Int>
 
     @Query("SELECT * FROM palay_feedback WHERE active ORDER BY id DESC LIMIT :limit")
-    abstract suspend fun feedback(limit: Int): List<PalayFeedback>
+    abstract suspend fun feedback(limit: Int): List<PalinFeedback>
 
     @Query("SELECT * FROM palay_feedback WHERE active AND id < :before ORDER BY id DESC LIMIT :limit")
-    abstract suspend fun feedbackPage(before: Long, limit: Int): List<PalayFeedback>
+    abstract suspend fun feedbackPage(before: Long, limit: Int): List<PalinFeedback>
 
     @Query("SELECT * FROM palay_feedback WHERE active AND (featureSpace IS NULL OR featureSpace <> :space) AND id > :after ORDER BY id LIMIT :limit")
-    abstract suspend fun pending(space: String, after: Long, limit: Int): List<PalayFeedback>
+    abstract suspend fun pending(space: String, after: Long, limit: Int): List<PalinFeedback>
 
     @Query("SELECT * FROM palay_feedback WHERE id = :id")
-    abstract suspend fun feedbackById(id: Long): PalayFeedback?
+    abstract suspend fun feedbackById(id: Long): PalinFeedback?
 
     @Query("SELECT * FROM palay_feedback WHERE smsId IN (:ids) AND active")
-    abstract suspend fun activeFeedback(ids: List<Long>): List<PalayFeedback>
+    abstract suspend fun activeFeedback(ids: List<Long>): List<PalinFeedback>
 
     @Insert
-    abstract suspend fun insertFeedback(feedback: PalayFeedback)
+    abstract suspend fun insertFeedback(feedback: PalinFeedback)
 
     @Query("UPDATE palay_feedback SET active = :active WHERE id = :id")
     abstract suspend fun setActive(id: Long, active: Boolean)
@@ -144,10 +144,10 @@ internal abstract class PalayLearningDao {
     abstract suspend fun clearFeedback()
 
     @Query("SELECT * FROM palay_decision WHERE smsId IN (:ids)")
-    abstract suspend fun decisions(ids: List<Long>): List<PalayDecisionRecord>
+    abstract suspend fun decisions(ids: List<Long>): List<PalinDecisionRecord>
 
     @Upsert
-    abstract suspend fun saveDecisions(rows: List<PalayDecisionRecord>)
+    abstract suspend fun saveDecisions(rows: List<PalinDecisionRecord>)
 
     @Query("DELETE FROM palay_decision WHERE smsId IN (:ids)")
     abstract suspend fun clearDecisions(ids: List<Long>)
@@ -159,7 +159,7 @@ internal abstract class PalayLearningDao {
     abstract suspend fun clearInfluence()
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
-    abstract suspend fun index(rows: List<PalayCandidate>)
+    abstract suspend fun index(rows: List<PalinCandidate>)
 
     @Query("UPDATE palay_candidate SET pending = 1 WHERE matchKey IN (:keys)")
     abstract suspend fun enqueue(keys: List<String>)

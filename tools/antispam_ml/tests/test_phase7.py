@@ -9,7 +9,7 @@ from dataset import digest, json_file, sanitize
 from phase3_data import file_hash
 from phase7_dataset import TEST, cohorts
 from phase7_review import MANIFEST_NAME, anonymize_body, checkpoint, read_rows, write_json, write_rows
-from train_lite_v2_continuation import Trial, block_design
+from train_palin_continuation import Trial, block_design
 from train_phase7 import final_score, lock_model, portable_config, report_metrics
 
 

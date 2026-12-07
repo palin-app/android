@@ -9,7 +9,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from dataset import Message, digest, group, identity, json_file, read_snapshot, signature
 from phase3_data import families, file_hash, sanitize_v3
 from phase5_data import combined_families, load_content_review
-from train_lite_v2_continuation import input_transform
+from train_palin_continuation import input_transform
 
 SEED = 58026
 APPROVED = "USER_APPROVED"

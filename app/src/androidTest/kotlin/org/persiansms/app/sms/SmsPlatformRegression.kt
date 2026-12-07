@@ -105,7 +105,7 @@ internal class SmsPlatformRegression(private val context: Context) {
         val resolver = context.contentResolver
         val columns = Sms.Inbox.CONTENT_URI
         val address = "+15550100102"
-        val body = "PersianSMS large synthetic history fixture"
+        val body = "PALIN large synthetic history fixture"
         val size = 4_096
         val batchSize = 128
         try {

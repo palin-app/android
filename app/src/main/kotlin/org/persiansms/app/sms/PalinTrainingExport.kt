@@ -9,46 +9,46 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.persiansms.app.data.sms.PalayFeedback
+import org.persiansms.app.data.sms.PalinFeedback
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
-import org.persiansms.app.sms.classification.PalayCommercialEvidence
-import org.persiansms.app.sms.classification.PalayProtection
-import org.persiansms.app.sms.classification.PalayText
+import org.persiansms.app.sms.classification.PalinCommercialEvidence
+import org.persiansms.app.sms.classification.PalinProtection
+import org.persiansms.app.sms.classification.PalinText
 import org.persiansms.app.sms.classification.ProtectionSignal
 import org.persiansms.app.sms.classification.classificationOrNull
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-internal data class PalayTrainingPreview(
-    val samples: List<PalayTrainingSample>,
+internal data class PalinTrainingPreview(
+    val samples: List<PalinTrainingSample>,
     val privacyExcluded: Int,
 )
 
-internal data class PalayTrainingSample(
+internal data class PalinTrainingSample(
     val id: Long,
     val spam: Boolean,
     val text: String,
-    val kind: PalayTrainingKind,
+    val kind: PalinTrainingKind,
     val before: String?,
 )
 
-internal enum class PalayTrainingKind { FALSE_NEGATIVE, FALSE_POSITIVE, HUMAN_LABEL }
+internal enum class PalinTrainingKind { FALSE_NEGATIVE, FALSE_POSITIVE, HUMAN_LABEL }
 
-internal class PalayTrainingExport(
+internal class PalinTrainingExport(
     private val context: Context,
-    private val learning: PalayLearningRepository,
+    private val learning: PalinLearningRepository,
     private val access: SmsAccessManager,
     private val contacts: SmsContacts,
     private val provider: SmsProvider,
 ) {
-    suspend fun preview(): PalayTrainingPreview = withContext(Dispatchers.IO) {
+    suspend fun preview(): PalinTrainingPreview = withContext(Dispatchers.IO) {
         check(access.canReadSms())
         val revision = contacts.revision.value
         val saved = checkNotNull(contacts.savedNumbers())
-        val prepared = ArrayList<PalayTrainingSample>()
+        val prepared = ArrayList<PalinTrainingSample>()
         var excluded = 0
         var before = Long.MAX_VALUE
         while (true) {
@@ -65,21 +65,21 @@ internal class PalayTrainingExport(
             before = labels.last().id
         }
         check(access.canReadContacts() && access.canReadSms() && revision == contacts.revision.value)
-        PalayTrainingPreview(prepared, excluded)
+        PalinTrainingPreview(prepared, excluded)
     }
 
-    suspend fun save(uri: Uri, reviewed: PalayTrainingPreview, selected: Set<Long>) = withContext(Dispatchers.IO) {
+    suspend fun save(uri: Uri, reviewed: PalinTrainingPreview, selected: Set<Long>) = withContext(Dispatchers.IO) {
         require(uri.scheme == "content")
         val bytes = document(reviewed, selected)
         checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
     }
 
-    suspend fun share(reviewed: PalayTrainingPreview, selected: Set<Long>): Uri = withContext(Dispatchers.IO) {
+    suspend fun share(reviewed: PalinTrainingPreview, selected: Set<Long>): Uri = withContext(Dispatchers.IO) {
         val bytes = document(reviewed, selected)
-        val folder = File(context.cacheDir, "palay-training").apply { mkdirs() }
+        val folder = File(context.cacheDir, "palin-training").apply { mkdirs() }
         val stale = System.currentTimeMillis() - DAY_MILLIS
         folder.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
-        val output = File.createTempFile("palay-training-", ".json", folder)
+        val output = File.createTempFile("palin-training-", ".json", folder)
         try {
             output.writeBytes(bytes)
             FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", output)
@@ -89,30 +89,30 @@ internal class PalayTrainingExport(
         }
     }
 
-    private suspend fun document(reviewed: PalayTrainingPreview, selected: Set<Long>): ByteArray {
+    private suspend fun document(reviewed: PalinTrainingPreview, selected: Set<Long>): ByteArray {
         val current = preview()
         val chosen = reviewed.samples.filter { it.id in selected }
-        val currentById = current.samples.associateBy(PalayTrainingSample::id)
+        val currentById = current.samples.associateBy(PalinTrainingSample::id)
         check(chosen.isNotEmpty() && chosen.all { currentById[it.id] == it })
         val samples = chosen.distinctBy { it.text to it.spam }
         return JSONObject().apply {
-            put("schema", "palay-human-feedback")
+            put("schema", "palin-human-feedback")
             put("schemaVersion", 1)
             put("summary", JSONObject().apply {
                 put("sampleCount", samples.size)
-                put("spamCount", samples.count(PalayTrainingSample::spam))
+                put("spamCount", samples.count(PalinTrainingSample::spam))
                 put("hamCount", samples.count { !it.spam })
                 put("privacyExcluded", current.privacyExcluded)
                 put("excludedByUser", reviewed.samples.size - chosen.size)
                 put("duplicatesRemoved", chosen.size - samples.size)
             })
-            put("falseNegatives", samples.toJson(PalayTrainingKind.FALSE_NEGATIVE))
-            put("falsePositives", samples.toJson(PalayTrainingKind.FALSE_POSITIVE))
-            put("otherHumanLabels", samples.toJson(PalayTrainingKind.HUMAN_LABEL))
+            put("falseNegatives", samples.toJson(PalinTrainingKind.FALSE_NEGATIVE))
+            put("falsePositives", samples.toJson(PalinTrainingKind.FALSE_POSITIVE))
+            put("otherHumanLabels", samples.toJson(PalinTrainingKind.HUMAN_LABEL))
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
-    private fun List<PalayTrainingSample>.toJson(kind: PalayTrainingKind) = JSONArray().apply {
+    private fun List<PalinTrainingSample>.toJson(kind: PalinTrainingKind) = JSONArray().apply {
         for (sample in this@toJson.filter { it.kind == kind }) {
             put(JSONObject().apply {
                 put("text", sample.text)
@@ -120,9 +120,9 @@ internal class PalayTrainingExport(
                 put("label", if (sample.spam) "spam" else "ham")
                 put("feedbackOrigin", "explicit_incoming_message")
                 put("errorType", when (kind) {
-                    PalayTrainingKind.FALSE_NEGATIVE -> "false_negative"
-                    PalayTrainingKind.FALSE_POSITIVE -> "false_positive"
-                    PalayTrainingKind.HUMAN_LABEL -> JSONObject.NULL
+                    PalinTrainingKind.FALSE_NEGATIVE -> "false_negative"
+                    PalinTrainingKind.FALSE_POSITIVE -> "false_positive"
+                    PalinTrainingKind.HUMAN_LABEL -> JSONObject.NULL
                 })
                 val before = sample.before?.let(::JSONObject)
                 put("decisionBeforeFeedback", JSONObject().apply {
@@ -132,30 +132,30 @@ internal class PalayTrainingExport(
         }
     }
 
-    private fun PalayFeedback.toSample(text: String): PalayTrainingSample {
+    private fun PalinFeedback.toSample(text: String): PalinTrainingSample {
         val historical = before?.let(::JSONObject)
         val origin = historical?.optString("decisionOrigin")
         val finalDecision = historical?.optString("finalDecision")
         val kind = when {
-            origin !in verifiedEngineOrigins -> PalayTrainingKind.HUMAN_LABEL
-            spam && finalDecision == "ham" -> PalayTrainingKind.FALSE_NEGATIVE
-            !spam && finalDecision == "spam" -> PalayTrainingKind.FALSE_POSITIVE
-            else -> PalayTrainingKind.HUMAN_LABEL
+            origin !in verifiedEngineOrigins -> PalinTrainingKind.HUMAN_LABEL
+            spam && finalDecision == "ham" -> PalinTrainingKind.FALSE_NEGATIVE
+            !spam && finalDecision == "spam" -> PalinTrainingKind.FALSE_POSITIVE
+            else -> PalinTrainingKind.HUMAN_LABEL
         }
-        return PalayTrainingSample(id, spam, text, kind, before)
+        return PalinTrainingSample(id, spam, text, kind, before)
     }
 
     private fun sanitize(body: String): String? {
         if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) return null
         val text = ClassificationText(body)
         val auth = AuthenticationDetector.detect(text)
-        if (auth != null && !(auth.generic && auth.code?.let { PalayCommercialEvidence.usesGenericCodeForPurchase(text, it) } == true)) return null
+        if (auth != null && !(auth.generic && auth.code?.let { PalinCommercialEvidence.usesGenericCodeForPurchase(text, it) } == true)) return null
         val notice = EssentialDetector.detect(text)
         if (notice?.signal in sensitive || text.hasBankingReference || EssentialDetector.isRestorableNotice(text)) return null
-        if (PalayProtection.evaluate(text).action == PalayProtection.Action.PERSONAL_VISIT) return null
-        val normalized = PalayText.normalize(body).lowercase(Locale.ROOT)
+        if (PalinProtection.evaluate(text).action == PalinProtection.Action.PERSONAL_VISIT) return null
+        val normalized = PalinText.normalize(body).lowercase(Locale.ROOT)
         var preserved = 0
-        val output = PalayText.words.findAll(normalized).take(250).map { match ->
+        val output = PalinText.words.findAll(normalized).take(250).map { match ->
             val word = match.value
             when {
                 word in placeholders -> "[$word]"

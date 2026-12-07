@@ -4,8 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.sms.classification.ClassificationDecision
-import org.persiansms.app.sms.classification.PalayRoutingClassifier
-import org.persiansms.app.sms.classification.PalayModel
+import org.persiansms.app.sms.classification.PalinRoutingClassifier
+import org.persiansms.app.sms.classification.PalinModel
 import java.util.Locale
 
 internal data class ClassificationFeedback(
@@ -16,11 +16,11 @@ internal data class ClassificationFeedback(
 ) {
     fun toJson() = JSONObject().apply {
         put("appVersion", BuildConfig.VERSION_NAME)
-        val revision = PalayRoutingClassifier.activeVersion
+        val revision = PalinRoutingClassifier.activeVersion
         put("classifierVersion", revision)
-        if (revision == PalayRoutingClassifier.ROUTING_REVISION) {
-            put("modelId", PalayModel.ID)
-            put("modelVersion", PalayModel.RELEASE_VERSION)
+        if (revision == PalinRoutingClassifier.ROUTING_REVISION) {
+            put("modelId", PalinModel.ID)
+            put("modelVersion", PalinModel.RELEASE_VERSION)
         }
         put("detectedCategory", decision?.classification?.name ?: "UNAVAILABLE")
         val reasons = decision?.reasons.orEmpty().map { it.name }

@@ -39,7 +39,7 @@ internal fun AboutSettings() {
                     stringResource(R.string.about_project_description),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
-                Text(stringResource(R.string.about_palay_title), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.about_palin_title), style = MaterialTheme.typography.bodyMedium)
             }
         }
         SettingsSection(R.string.about_project_developer) {

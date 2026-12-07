@@ -1,6 +1,6 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.PalinRoutingClassifier
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -83,11 +83,11 @@ internal class SmsServices private constructor(context: Context) {
     val settings = SettingsRepository(context)
     val wallpapers = ConversationWallpapers.get(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val routingClassifier = PalayRoutingClassifier(context)
+    val routingClassifier = PalinRoutingClassifier(context)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
         routingClassifier, historyScanScheduler)
-    val palayTraining by lazy {
-        PalayTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palay), access, contacts, provider)
+    val palinTraining by lazy {
+        PalinTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palin), access, contacts, provider)
     }
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(
@@ -581,8 +581,8 @@ internal class SmsServices private constructor(context: Context) {
     suspend fun changeMessageSpam(threadId: Long, ids: Set<Long>, spam: Boolean): Boolean {
         var archivedMessages = false
         var learningFull = false
-        val palay = adaptiveSpam.palay?.takeIf { adaptiveSpam.usesPalay }
-        palay?.ready()
+        val palin = adaptiveSpam.palin?.takeIf { adaptiveSpam.usesPalin }
+        palin?.ready()
         classificationLock.withLock {
             val now = System.currentTimeMillis()
             for (batch in ids.chunked(100)) {
@@ -597,13 +597,13 @@ internal class SmsServices private constructor(context: Context) {
                     if (spam) metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
                     else metadata.restore(changedIds)
                     adaptiveSpam.recordManual(changedIds, spam)
-                    if (palay?.recordExplicit(eligible, spam, now) == true) learningFull = true
+                    if (palin?.recordExplicit(eligible, spam, now) == true) learningFull = true
                     changedIds
                 }
                 if (changed.isNotEmpty() && spam) archivedMessages = true
-                if (palay == null) adaptiveSpam.learnFrom(changed, spam)
+                if (palin == null) adaptiveSpam.learnFrom(changed, spam)
             }
-            palay?.manualCommitted()
+            palin?.manualCommitted()
             adaptiveSpam.schedule()
         }
         if (archivedMessages) awaitRoutingNotifications(setOf(threadId))

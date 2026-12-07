@@ -45,7 +45,16 @@ internal class SmsBackupEncryption private constructor(
     }
 
     companion object {
-        const val PREFIX = "PersianSMS Backup 2 "
+        private const val PREFIX = "PALIN Backup 2 "
+        private const val LEGACY_PREFIX = "PersianSMS Backup 2 "
+
+        fun recognizes(header: String): Boolean = prefixOf(header) != null
+
+        private fun prefixOf(header: String): String? = when {
+            header.startsWith(PREFIX) -> PREFIX
+            header.startsWith(LEGACY_PREFIX) -> LEGACY_PREFIX
+            else -> null
+        }
 
         fun create(password: CharArray): SmsBackupEncryption {
             val random = SecureRandom()
@@ -55,8 +64,8 @@ internal class SmsBackupEncryption private constructor(
         }
 
         fun open(header: String, password: CharArray): SmsBackupEncryption {
-            require(header.startsWith(PREFIX))
-            val fields = header.removePrefix(PREFIX).split(' ')
+            val prefix = requireNotNull(prefixOf(header))
+            val fields = header.removePrefix(prefix).split(' ')
             require(fields.size == 2 && fields[0].length == 24 && fields[1].length == 12)
             val salt = Base64.decode(fields[0], Base64.NO_WRAP).also { require(it.size == 16) }
             val nonce = Base64.decode(fields[1], Base64.NO_WRAP).also { require(it.size == 8) }

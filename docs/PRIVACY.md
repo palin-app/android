@@ -1,6 +1,6 @@
 # Privacy and permissions
 
-PersianSMS applies deterministic rules on the device. Application code has no network permission. Android can use the mobile network to send SMS through its carrier services. A deliberate link tap can open an external app.
+PALIN applies deterministic rules on the device. Application code has no network permission. Android can use the mobile network to send SMS through its carrier services. A deliberate link tap can open an external app.
 
 | Android permission | Purpose |
 | --- | --- |
@@ -13,13 +13,13 @@ PersianSMS applies deterministic rules on the device. Application code has no ne
 
 Telephony owns SMS bodies. Room holds local indexes and operation metadata. DataStore holds settings and drafts. Pending SMS delivery journals live in private app storage. Previously saved multimedia files remain in private storage after an upgrade. Both backup rule formats exclude app data, including device transfer. Device behavior for system-managed messages and data held by a carrier is outside the app's backup policy.
 
-Android writes manually exported SMS backup files to the destination selected by the user. New exports encrypt message text and sender addresses with the password supplied at export. The app does not retain the password. Existing version 1 backup files remain readable and contain plaintext SMS. The app does not export sender rules, contacts, settings, or adaptive evidence. Explicit sender rules store normalized sender identifiers locally in Room and apply only after user confirmation.
+Android writes manually exported SMS backup files to the destination selected by the user. New exports use the PALIN Backup 2 header and encrypt message text and sender addresses with the password supplied at export. The app does not retain the password. The restore path accepts earlier PersianSMS Backup 2 files as well as the plaintext version 1 format. The app does not export sender rules, contacts, settings, or adaptive evidence. Explicit sender rules store normalized sender identifiers locally in Room and apply only after user confirmation.
 
 The anti-spam training dataset requires access to saved phone numbers for local exclusion. It contains incoming messages after filtering saved contacts and two-way Iranian mobile conversations. The encrypted records retain their original text and may contain sensitive details such as account information and verification codes. The user chooses where to save and whether to share the file.
 
-PALAY learning stores message identities as installation-keyed HMACs along with local IDs, dates, feedback, sparse numeric features and bounded weights in private Room storage. Only explicit incoming-message selections enter the ledger. The learning switch controls the use of personal weights. A separate switch controls background review of related older SMS.
+PALIN learning stores message identities as installation-keyed HMACs along with local IDs, dates, feedback, sparse numeric features and bounded weights in private Room storage. Only explicit incoming-message selections enter the ledger. The learning switch controls the use of personal weights. A separate switch controls background review of related older SMS.
 
-PALAY training export uses active human labels and is separate from the encrypted SMS dataset backup. The preview excludes saved-contact messages, threads with any sent SMS, inaccessible originals, and detected sensitive messages. Its allowlist preserves common training vocabulary and masks unknown words and sensitive fields. The user can exclude individual previews before saving a JSON document or invoking the system share sheet. Sharing gives the chosen app temporary read access to a private cache file. Only a digest of the redacted content is included for dataset review.
+PALIN training export uses active human labels and is separate from the encrypted SMS dataset backup. The preview excludes saved-contact messages, threads with any sent SMS, inaccessible originals, and detected sensitive messages. Its allowlist preserves common training vocabulary and masks unknown words and sensitive fields. The user can exclude individual previews before saving a JSON document or invoking the system share sheet. Sharing gives the chosen app temporary read access to a private cache file. Only a digest of the redacted content is included for dataset review.
 
 Message notifications use private visibility. Android's notification settings control whether private content, such as the sender avatar, appears on the lock screen. The public version contains a generic message notice. Disabling message previews hides the message body and disables the notification's OTP copy action. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.
 

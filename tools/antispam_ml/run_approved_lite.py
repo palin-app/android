@@ -21,7 +21,7 @@ from evaluation import benchmark, kotlin, outcomes, save
 from phase3_data import file_hash
 from run_phase6_review import load_weights
 from train_approved_lite import summarize, train
-from train_lite_v2_continuation import PortableScorer, input_transform, probability
+from train_palin_continuation import PortableScorer, input_transform, probability
 
 NEW = "Lite V2 Approved"
 MODEL_NAME = "persiansms-lite-v2-approved.json.gz"

@@ -15,7 +15,7 @@ import psutil
 from dataset import read_snapshot
 from evaluation import benchmark
 from run_approved_lite import BATCH, score_chunks
-from train_lite_v2_continuation import PortableScorer, baseline_export, input_transform
+from train_palin_continuation import PortableScorer, baseline_export, input_transform
 
 
 def measure(path, snapshot, legacy):

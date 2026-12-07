@@ -95,8 +95,8 @@ class MainActivity : AppCompatActivity() {
     private val exportTraining = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.Training)) }
     }
-    private val exportPalay = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { sms.onAction(SmsAction.PalayExport.Save(it)) }
+    private val exportPalin = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { sms.onAction(SmsAction.PalinExport.Save(it)) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +133,7 @@ class MainActivity : AppCompatActivity() {
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
 
-                PersianSmsApp(
+                PalinApp(
                     state = state,
                     onAction = model::onAction,
                     smsState = smsState,
@@ -212,24 +212,24 @@ class MainActivity : AppCompatActivity() {
             is SmsAction.PickBackupDestination -> {
                 openBackupPicker {
                     when (action.mode) {
-                        SmsBackupMode.All -> exportSms.launch("PersianSMS-all.smsbackup")
-                        SmsBackupMode.Spam -> exportSpam.launch("PersianSMS-spam.smsbackup")
+                        SmsBackupMode.All -> exportSms.launch("PALIN-all.smsbackup")
+                        SmsBackupMode.Spam -> exportSpam.launch("PALIN-spam.smsbackup")
                         SmsBackupMode.Training -> {
                             if (services.access.canReadContacts()) {
                                 val time = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
-                                exportTraining.launch("PersianSMS-training-dataset-$time.smsbackup.txt")
+                                exportTraining.launch("PALIN-training-dataset-$time.smsbackup.txt")
                             } else sms.refreshAccess()
                         }
                     }
                 }
             }
             SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }
-            SmsAction.PalayExport.PickDestination -> openBackupPicker { exportPalay.launch("palay-feedback.json") }
-            SmsAction.PalayExport.Share -> sms.sharePalayTraining { uri ->
+            SmsAction.PalinExport.PickDestination -> openBackupPicker { exportPalin.launch("palin-feedback.json") }
+            SmsAction.PalinExport.Share -> sms.sharePalinTraining { uri ->
                 val share = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                share.clipData = android.content.ClipData.newRawUri("PALAY training", uri)
-                startActivity(Intent.createChooser(share, getString(R.string.sms_palay_export)))
+                share.clipData = android.content.ClipData.newRawUri("PALIN training", uri)
+                startActivity(Intent.createChooser(share, getString(R.string.sms_palin_export)))
             }
             SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
             SmsAction.RequestInitialAccess -> {

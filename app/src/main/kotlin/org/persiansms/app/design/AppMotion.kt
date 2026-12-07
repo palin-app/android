@@ -197,8 +197,8 @@ internal fun AppAlertDialog(
         title = {
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
             SideEffect {
-                if (window != null && window.attributes.windowAnimations != R.style.Animation_PersianSms_Dialog) {
-                    window.setWindowAnimations(R.style.Animation_PersianSms_Dialog)
+                if (window != null && window.attributes.windowAnimations != R.style.Animation_Palin_Dialog) {
+                    window.setWindowAnimations(R.style.Animation_Palin_Dialog)
                 }
             }
             title()

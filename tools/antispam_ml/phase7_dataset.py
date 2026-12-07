@@ -2,7 +2,7 @@ import collections
 
 from dataset import json_file, read_snapshot, sanitize, signature
 from evaluation import kotlin
-from lite_v2_review import sanitize_v2_continuation
+from palin_review import sanitize_v2_continuation
 from phase3_data import file_hash
 from phase7_review import MANIFEST_NAME, checkpoint, read_rows, write_json, write_rows
 

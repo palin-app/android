@@ -13,7 +13,7 @@ from evaluation import save
 from phase3_data import file_hash
 from run_approved_lite import NEW, compare
 from train_approved_lite import Recipe, family_weights, summarize
-from train_lite_v2_continuation import Trial
+from train_palin_continuation import Trial
 
 
 class ApprovedLiteTests(unittest.TestCase):

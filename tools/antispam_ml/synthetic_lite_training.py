@@ -11,7 +11,7 @@ from evaluation import outcomes, save
 from full_lite_cv import Recipe, design, fit_linear, grouped_folds, ham_scale, mine, ranking, row_weights, scale_scores
 from lite_transfer_normalization import V2_TRANSFER
 from phase3_data import file_hash
-from train_lite_v2_continuation import Trial, probability
+from train_palin_continuation import Trial, probability
 
 OUTPUT_MODEL = "persiansms-lite-v2-practical.json.gz"
 OPERATING_COSTS = {"protective": (8., 120.), "balanced": (4., 60.), "recovery": (2., 36.)}

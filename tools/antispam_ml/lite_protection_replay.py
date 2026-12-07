@@ -22,7 +22,7 @@ class GuardDecision:
 def replay_guard(bodies, android_classes):
     cache = Path.home() / ".gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib"
     kotlin = next(cache.glob("2.4.21/*/kotlin-stdlib-2.4.21.jar"))
-    source = Path(__file__).with_name("LiteV2Protection.java")
+    source = Path(__file__).with_name("PalinProtectionReference.java")
     result = subprocess.run(
         ["java", "-Dfile.encoding=UTF-8", "-cp", os.pathsep.join(map(str, (android_classes, kotlin))), str(source)],
         input=b"\n".join(b64encode(body.encode("utf-8")) for body in bodies) + b"\n",

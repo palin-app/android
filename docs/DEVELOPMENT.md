@@ -26,6 +26,6 @@ Add `-e syntheticTelephony true` on a dedicated emulator with an empty SMS provi
 
 Run release verification under a separate, explicit authorization. Validate the merged manifest and variant restrictions, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Keep the default SMS role disabled in release until transport and durable storage have been verified and the developer authorizes the policy change.
 
-The local release APK is unsigned at `app/build/outputs/apk/release/app-release-unsigned.apk`. Use the intended existing release signing identity if one has been established. With Android SDK tools, align the APK before signing with `apksigner`, and verify it after signing. Supply signing credentials outside the repository. Keep signing keys, password files, and signed artifacts private.
+The development scripts produce `app/build/outputs/apk/debug/PALIN-debug.apk` and `app/build/outputs/apk/release/PALIN-release-unsigned.apk`. Use the intended existing release signing identity if one has been established. With Android SDK tools, align the APK before signing with `apksigner`, and verify it after signing. Supply signing credentials outside the repository. Keep signing keys, password files, and signed artifacts private.
 
 References [Android CLI](https://developer.android.com/cli), [Android signing](https://developer.android.com/studio/publish/app-signing), and [Gradle Wrapper checksums](https://gradle.org/release-checksums/).

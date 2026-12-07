@@ -16,7 +16,7 @@ from phase3_data import file_hash
 from phase5_data import CONTENT_REVIEW, TRUSTED, phase5_records
 from phase6_diagnostics import diagnostic_summary, export_curves
 from run_phase3 import ERROR_CONTEXTS
-from train_lite_v2_continuation import PortableScorer, baseline_export, input_transform
+from train_palin_continuation import PortableScorer, baseline_export, input_transform
 
 QUEUE_NAME = "PersianSMS-phase6-review-queue.json"
 DEVELOPMENT = ("train", "calibration", "validation")

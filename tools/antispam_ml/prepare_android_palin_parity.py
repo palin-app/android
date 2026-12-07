@@ -6,7 +6,7 @@ from pathlib import Path
 
 from lite_protection_replay import replay_guard
 from synthetic_regression import score
-from train_lite_v2_continuation import input_transform
+from train_palin_continuation import input_transform
 
 
 def encode(value):

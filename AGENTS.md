@@ -1,9 +1,9 @@
-# PersianSMS development instructions
+# PALIN development instructions
 
 ## Project and workflow
 
 - Read this file before changing the repository. Inspect the affected code, preserve user changes, and make the smallest coherent change. Reuse existing code and keep architecture documentation current.
-- PersianSMS is a native, privacy-first Android SMS project focused on offline Persian spam protection. Keep API 24 as the minimum. Use Kotlin, Jetpack Compose, stable Material 3, ViewModel, read-only StateFlow, Room, DataStore, and Paging 3.
+- PALIN is a native, privacy-first Android SMS project focused on offline Persian spam protection. Keep API 24 as the minimum. Use Kotlin, Jetpack Compose, stable Material 3, ViewModel, read-only StateFlow, Room, DataStore, and Paging 3.
 - Maintain feature packages, unidirectional UI state, and structured concurrency. Keep Android integration out of the rule engine and UI out of data sources. Avoid unrelated rewrites, speculative modules, and permanent workarounds.
 - Reuse existing design components and feature operations before introducing new ones. Give types and functions responsibility-based names, use domain types at internal boundaries, and keep implementation details private where possible.
 - Keep each file and collaborator focused on its feature or platform responsibility. Remove proven dead code and equivalent duplicate implementations. Preserve UI semantics, persistence contracts, ordering, cancellation, privacy and performance when refactoring.

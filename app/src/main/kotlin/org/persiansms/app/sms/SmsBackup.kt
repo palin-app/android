@@ -300,7 +300,7 @@ internal class SmsBackup(
     suspend fun requiresPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         checkNotNull(resolver.openInputStream(uri)).bufferedReader(Charsets.UTF_8).use { reader ->
             val header = checkNotNull(BackupLineReader(reader).readLine(limit = 128))
-            require(header == BACKUP_HEADER || header.startsWith(SmsBackupEncryption.PREFIX))
+            require(header == BACKUP_HEADER || SmsBackupEncryption.recognizes(header))
             header != BACKUP_HEADER
         }
     }

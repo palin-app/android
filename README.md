@@ -1,6 +1,8 @@
-# PersianSMS
+# PALIN
 
-PersianSMS is a native Android SMS app focused on offline Persian spam protection. It keeps corroborated promotional messages in a recoverable Spam folder and preserves access to conversations and essential messages. Persian and English are supported, including right-to-left layouts.
+PALIN is a native Android SMS app focused on offline Persian spam protection. It keeps corroborated promotional messages in a recoverable Spam folder and preserves access to conversations and essential messages. Persian and English are supported, including right-to-left layouts.
+
+The Android repository is named `palin-android`. PALIN AI uses the frozen PALIN 1.0 checkpoint for PALIN Base and learns from explicit feedback on the device through PALIN Adaptive.
 
 | Area | Details |
 | --- | --- |

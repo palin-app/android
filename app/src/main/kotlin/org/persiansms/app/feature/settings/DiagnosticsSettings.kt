@@ -194,7 +194,7 @@ internal fun DiagnosticsSettings() {
                                 pendingExport = filter.toBundle()
                                 try {
                                     val launcher = if (format == DiagnosticFormat.JSON) jsonExport else textExport
-                                    launcher.launch("persiansms-diagnostics.${format.extension}")
+                                    launcher.launch("palin-diagnostics.${format.extension}")
                                 } catch (_: RuntimeException) {
                                     pendingExport = null
                                     notice = R.string.diagnostics_action_failed

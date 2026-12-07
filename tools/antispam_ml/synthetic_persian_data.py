@@ -11,7 +11,7 @@ from evaluation import save
 from phase3_data import file_hash
 from synthetic_persian_scenarios import FRESH_HAM, FRESH_SPAM, TRAIN_HAM, TRAIN_SPAM, VALIDATION_HAM, VALIDATION_SPAM
 from synthetic_regression import load_benchmark
-from train_lite_v2_continuation import input_transform
+from train_palin_continuation import input_transform
 
 SEEDS = {"fresh": 6120704, "calibration": 6120705, "development": 6120706, "training": 6120707}
 COUNTS = {"fresh": 6000, "calibration": 1200, "development": 1200, "training": 30000}

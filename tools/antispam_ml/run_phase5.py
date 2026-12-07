@@ -17,7 +17,7 @@ from lite_inference import LiteModel
 from phase3_data import file_hash
 from phase5_data import CONTENT_REVIEW, SPLITS, phase5_records
 from run_phase3 import ERROR_CONTEXTS
-from train_lite_v2_continuation import MAX_FPR, benchmark_history
+from train_palin_continuation import MAX_FPR, benchmark_history
 from train_phase5 import fit_phase5
 
 

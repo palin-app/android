@@ -5,17 +5,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.IncomingReceipt
-import org.persiansms.app.data.sms.PalayDecisionRecord
+import org.persiansms.app.data.sms.PalinDecisionRecord
 import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.sms.classification.HistoryDecision
-import org.persiansms.app.sms.classification.PalayAssessment
-import org.persiansms.app.sms.classification.PalayModel
-import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.PalinAssessment
+import org.persiansms.app.sms.classification.PalinModel
+import org.persiansms.app.sms.classification.PalinRoutingClassifier
 
-internal class PalayRoutingStore(
+internal class PalinRoutingStore(
     private val database: SmsMetadataDatabase,
-    private val learning: PalayLearningRepository,
+    private val learning: PalinLearningRepository,
     private val contacts: SmsContacts,
     private val legacyProtection: suspend (List<AdaptiveSpamRepository.HistoryResult>) -> Set<Long>,
 ) {
@@ -32,7 +32,7 @@ internal class PalayRoutingStore(
         val row = date?.let { ScanSms(receipt.smsId, sender, body, it) }
         val key = spamSenderKey(sender)
         val records = if (row != null && result != null) {
-            listOf(AdaptiveSpamRepository.HistoryResult(row, result.decision, result.pattern, result.palay))
+            listOf(AdaptiveSpamRepository.HistoryResult(row, result.decision, result.pattern, result.palin))
         } else emptyList()
         val legacy = receipt.smsId in legacyProtection(records)
         val fingerprint = row?.let { identity(it) }
@@ -42,7 +42,7 @@ internal class PalayRoutingStore(
                 metadata.clearReusedMessageRouting(id)
             }
             val plan = plan(
-                result?.palay,
+                result?.palin,
                 key != null && metadata.hasSpamSender(key),
                 !metadata.canAutoArchive(id),
                 saved?.takeIf { contacts.revision.value == revision }?.containsContact(sender),
@@ -51,16 +51,16 @@ internal class PalayRoutingStore(
             learning.index(records)
             val final = metadata.completeIncoming(
                 receipt,
-                result?.decision?.let { SmsClassification(id, it, PalayRoutingClassifier.ROUTING_REVISION) },
+                result?.decision?.let { SmsClassification(id, it, PalinRoutingClassifier.ROUTING_REVISION) },
                 date.takeIf { plan.archive && plan.origin != Origin.RULE },
                 if (plan.origin == Origin.ADAPTIVE) ArchivedMessage.LEARNED else ArchivedMessage.BUILT_IN,
             )
             if (plan.origin == Origin.RULE && date != null) {
                 metadata.archive(ArchivedMessage(id, date, date, ArchivedMessage.SENDER_RULE))
             }
-            if (row != null && fingerprint != null && result?.palay != null && plan.origin != Origin.MANUAL) {
+            if (row != null && fingerprint != null && result?.palin != null && plan.origin != Origin.MANUAL) {
                 val currentlyArchived = plan.archive || metadata.archivedIds(listOf(id)).isNotEmpty()
-                learning.dao.saveDecisions(listOf(record(row, result.palay, fingerprint, plan, currentlyArchived)))
+                learning.dao.saveDecisions(listOf(record(row, result.palin, fingerprint, plan, currentlyArchived)))
             }
             final || plan.origin == Origin.RULE
         }
@@ -73,7 +73,7 @@ internal class PalayRoutingStore(
         if (results.isEmpty()) return HistoryChanges()
         val previous = archives.archives(ids).associateBy(ArchivedMessage::smsId)
         val previousDecisions = if (allowBaseArchive) emptyMap() else
-            learning.dao.decisions(ids).associateBy(PalayDecisionRecord::smsId)
+            learning.dao.decisions(ids).associateBy(PalinDecisionRecord::smsId)
         val manual = metadata.autoArchiveExcludedIds(ids).toHashSet()
         val protected = legacyProtection(results)
         val senderRules = results.mapNotNull { spamSenderKey(it.row.address) }.distinct().let { keys ->
@@ -83,7 +83,7 @@ internal class PalayRoutingStore(
         val now = System.currentTimeMillis()
         val added = ArrayList<ArchivedMessage>()
         val restored = ArrayList<Long>()
-        val records = ArrayList<PalayDecisionRecord>()
+        val records = ArrayList<PalinDecisionRecord>()
         for ((row, _, _, assessment) in results) {
             val id = row.id
             val isSaved = saved?.containsContact(row.address)
@@ -133,7 +133,7 @@ internal class PalayRoutingStore(
 
     private data class Plan(val archive: Boolean, val origin: Origin)
 
-    private fun plan(assessment: PalayAssessment?, senderRule: Boolean, manual: Boolean, saved: Boolean?, legacy: Boolean): Plan {
+    private fun plan(assessment: PalinAssessment?, senderRule: Boolean, manual: Boolean, saved: Boolean?, legacy: Boolean): Plan {
         if (senderRule) return Plan(true, Origin.RULE)
         if (manual) return Plan(false, Origin.MANUAL)
         if (assessment == null) return Plan(false, Origin.UNAVAILABLE)
@@ -145,14 +145,14 @@ internal class PalayRoutingStore(
         return Plan(decision.archive, if (base.archive != decision.archive) Origin.ADAPTIVE else Origin.BASE)
     }
 
-    private fun record(row: ScanSms, assessment: PalayAssessment, fingerprint: String, plan: Plan, archive: Boolean) =
-        PalayDecisionRecord(
+    private fun record(row: ScanSms, assessment: PalinAssessment, fingerprint: String, plan: Plan, archive: Boolean) =
+        PalinDecisionRecord(
             row.id, row.date, fingerprint, assessment.base.classification.name, assessment.base.archive, archive,
             assessment.baseProbability, assessment.delta,
             assessment.decision.reasons.joinToString(",") { it.name },
             assessment.guard.name,
             plan.origin.name.lowercase(java.util.Locale.ROOT),
             plan.origin == Origin.ADAPTIVE && assessment.base.archive != archive,
-            PalayModel.RELEASE_VERSION, PalayModel.SOURCE_SHA256, PalayRoutingClassifier.ROUTING_REVISION,
+            PalinModel.RELEASE_VERSION, PalinModel.SOURCE_SHA256, PalinRoutingClassifier.ROUTING_REVISION,
         )
 }

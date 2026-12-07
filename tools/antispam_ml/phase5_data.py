@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dataset import Message, digest, group, identity, json_file, read_snapshot, reviewed_records, signature
 from evaluation import save
-from lite_v2_review import sanitize_v2_continuation, semantic_review
+from palin_review import sanitize_v2_continuation, semantic_review
 from phase3_data import communication, file_hash
 from run_phase3 import load, partition
 from run_phase4 import pool

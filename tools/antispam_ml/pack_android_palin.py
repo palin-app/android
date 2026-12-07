@@ -13,7 +13,7 @@ THRESHOLD = 0.8296217775156474
 def pack(source, destination):
     raw = source.read_bytes()
     if hashlib.sha256(raw).hexdigest() != SOURCE_SHA256:
-        raise ValueError("The approved PALAY checkpoint digest did not match")
+        raise ValueError("The approved PALIN checkpoint digest did not match")
     model = json.loads(gzip.decompress(raw))
     assert model["normalizer"] == "v2-transfer" and model["representation"] == "vocabulary"
     assert model["norm"] == "l2" and model["sublinear_tf"] and model["spam_threshold"] == THRESHOLD

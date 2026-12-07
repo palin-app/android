@@ -12,7 +12,7 @@ from evaluation import outcomes, save
 from phase3_data import file_hash
 from phase6_diagnostics import operating_curve
 from train_approved_lite import MAX_FPR, MIN_PRECISION, best_at_budget, fit_linear
-from train_lite_v2_continuation import Trial, block_design, calibrated, probability
+from train_palin_continuation import Trial, block_design, calibrated, probability
 
 OUTER_FOLDS = 5
 INNER_FOLDS = 3

@@ -9,7 +9,7 @@ from dataset import json_file
 from full_lite_cv import MODEL, Corpus, Recipe, cross_validate, grouped_folds, refit, row_weights
 from phase3_data import file_hash
 from run_full_approved_lite import portable_scores
-from train_lite_v2_continuation import Trial
+from train_palin_continuation import Trial
 
 
 class FullApprovedLiteTests(unittest.TestCase):

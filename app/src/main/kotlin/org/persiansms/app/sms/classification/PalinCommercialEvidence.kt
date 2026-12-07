@@ -2,7 +2,7 @@ package org.persiansms.app.sms.classification
 
 import org.persiansms.app.sms.classification.ClassificationRules.phrase
 
-internal object PalayCommercialEvidence {
+internal object PalinCommercialEvidence {
     private val checkout = phrase("""ثبت سفارش|حداقل (?:مبلغ )?خرید|سبد خرید|هنگام پرداخت|در خرید بعدی""")
     private val purchaseBenefit = phrase("""تخفیف|کوپن|ارزان ?تر|اعتبار (?:با|خرید)|با تخفیف|رایگان""")
     private val boundPurchaseCode = phrase("""(?:با|همراه) کد *[:：=] *([0-9]{4,10})(?![0-9])""")

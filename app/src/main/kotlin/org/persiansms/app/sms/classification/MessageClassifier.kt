@@ -24,7 +24,7 @@ internal fun MessageClassifier.analyzeForRoutingOrNull(body: String, sender: Str
 internal data class HistoryDecision(
     val decision: ClassificationDecision,
     val pattern: AdaptiveTemplate?,
-    val palay: PalayAssessment? = null,
+    val palin: PalinAssessment? = null,
 )
 
 internal fun MessageClassifier.historyDecision(body: String, salt: String?): HistoryDecision? {
@@ -132,8 +132,8 @@ internal enum class ClassificationReason(val storedCode: String? = null) {
     PUBLIC_ADVISORY,
     COMPARATIVE_OFFER,
     SERVICE_SOLICITATION,
-    PALAY_SCORE("LITE_V2_SCORE"),
-    PALAY_ADAPTIVE,
+    PALIN_SCORE("LITE_V2_SCORE"),
+    PALIN_ADAPTIVE,
 }
 
 internal data class ClassificationDecision(
