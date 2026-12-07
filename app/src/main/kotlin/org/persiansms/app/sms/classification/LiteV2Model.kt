@@ -113,7 +113,7 @@ internal class LiteV2Model private constructor(
     }
 
     companion object {
-        const val ASSET = "lite-v2.bin.gz"
+        const val ASSET = "lite-v2.pack"
         const val THRESHOLD = 0.8296217775156474
         const val SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)

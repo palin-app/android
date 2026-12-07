@@ -33,7 +33,7 @@ identity.key
 private/
 exports/
 backups/
-app/src/main/assets/lite-v2.bin.gz
+app/src/main/assets/lite-v2.pack
 sms.xml
 sms_*.xml
 sms-*.xml

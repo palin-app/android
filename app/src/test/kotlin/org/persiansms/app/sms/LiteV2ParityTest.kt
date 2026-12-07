@@ -17,7 +17,7 @@ class LiteV2ParityTest {
     fun kotlinMatchesFrozenPythonAndJavaCheckpoints() {
         val fixtures = File("build/lite-v2-parity.tsv")
         assumeTrue("Generate the parity inputs with prepare_android_lite_parity.py", fixtures.isFile)
-        val model = LiteV2Model.load(File("src/main/assets/lite-v2.bin.gz").inputStream())
+        val model = LiteV2Model.load(File("src/main/assets/${LiteV2Model.ASSET}").inputStream())
         val decoder = Base64.getDecoder()
         var highestDelta = 0.0
         var rows = 0
