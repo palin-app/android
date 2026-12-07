@@ -61,7 +61,6 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
     Calendar(R.string.calendar_title, R.drawable.ic_calendar),
     Notifications(R.string.notification_settings_title, R.drawable.ic_bell),
     Backup(R.string.sms_backup_title, R.drawable.ic_copy),
-    SpamSenders(R.string.sms_spam_senders_title, R.drawable.ic_spam),
     Access(R.string.sms_access_title, R.drawable.ic_lock),
     About(R.string.about_title, R.drawable.ic_settings),
     Diagnostics(R.string.diagnostics_title, R.drawable.ic_flag),
@@ -73,7 +72,6 @@ internal fun SettingsScreen(
     language: AppLanguage,
     access: SmsAccess,
     notificationsEnabled: Boolean,
-    spamCount: Int,
     modifier: Modifier = Modifier,
     onOpen: (SettingsPage) -> Unit,
 ) {
@@ -145,11 +143,6 @@ internal fun SettingsScreen(
                 SettingsRow(SettingsPage.Backup.title, SettingsPage.Backup.icon, stringResource(R.string.settings_backup_summary)) {
                     onOpen(SettingsPage.Backup)
                 }
-                AppPanelDivider()
-                SettingsRow(
-                    SettingsPage.SpamSenders.title, SettingsPage.SpamSenders.icon,
-                    stringResource(R.string.settings_spam_senders_count, localizedNumber(spamCount)),
-                ) { onOpen(SettingsPage.SpamSenders) }
             }
         }
         item("diagnostics", "settings-section") {

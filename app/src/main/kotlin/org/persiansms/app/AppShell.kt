@@ -71,7 +71,6 @@ import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsSurface
 import org.persiansms.app.feature.sms.SmsTextCache
 import org.persiansms.app.feature.sms.SmsUiState
-import org.persiansms.app.feature.sms.SpamSenderSettings
 import org.persiansms.app.feature.sms.ThreadCustomizationScreen
 import org.persiansms.app.feature.sms.collectSmsPages
 import org.persiansms.app.feature.sms.folderPagingRequest
@@ -255,7 +254,7 @@ internal fun AppShell(
                                     Destination.Inbox -> inbox?.content?.invoke()
                                     Destination.Spam -> spam?.content?.invoke()
                                     Destination.Settings -> SettingsScreen(
-                                        settings, state.language, smsState.access, smsState.notificationsEnabled, smsState.spamSenders.size,
+                                        settings, state.language, smsState.access, smsState.notificationsEnabled,
                                         Modifier.weight(1f),
                                     ) { page ->
                                         selected = Destination.entries.first { it.settingsPage == page }
@@ -274,7 +273,6 @@ internal fun AppShell(
                                                 settings.notifications, smsState, onAction, onSmsAction,
                                             )
                                             SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
-                                            SettingsPage.SpamSenders -> SpamSenderSettings(smsState, onSmsAction)
                                             SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
                                             SettingsPage.About -> AboutSettings()
                                             SettingsPage.Diagnostics -> DiagnosticsSettings()

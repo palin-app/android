@@ -66,7 +66,6 @@ internal enum class Destination(
     Calendar(SettingsPage.Calendar.title, depth = 2, settingsPage = SettingsPage.Calendar),
     Notifications(SettingsPage.Notifications.title, depth = 2, settingsPage = SettingsPage.Notifications),
     Backup(SettingsPage.Backup.title, depth = 2, settingsPage = SettingsPage.Backup),
-    SpamSenders(SettingsPage.SpamSenders.title, depth = 2, settingsPage = SettingsPage.SpamSenders),
     Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
     About(SettingsPage.About.title, depth = 2, settingsPage = SettingsPage.About),
     Diagnostics(SettingsPage.Diagnostics.title, depth = 2, settingsPage = SettingsPage.Diagnostics),

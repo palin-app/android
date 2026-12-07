@@ -99,44 +99,6 @@ internal fun ThreadHeader(
     val titleStyle = MaterialTheme.typography.titleLarge.copy(
         fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold,
     )
-    if (thread.spam) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.small),
-        ) {
-            SmsIconButton(R.drawable.ic_back, R.string.sms_back, { onAction(SmsAction.Back) })
-            SmsAvatar(contact)
-            SmsIdentity(contact, thread.address, Modifier.weight(1f).semantics { heading() }, style = titleStyle)
-            if (state.read) {
-                SmsMenu(
-                    listOfNotNull(
-                        SmsMenuItem(
-                            if (searching) R.string.sms_close_search else R.string.sms_search,
-                            R.drawable.ic_search,
-                            onClick = onSearch,
-                        ),
-                        SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
-                            onAction(SmsAction.StartThreadSelection)
-                        },
-                        if (state.threadPreferencesReady) {
-                            SmsMenuItem(R.string.sms_thread_customization, R.drawable.ic_thread_appearance) {
-                                onAction(SmsAction.OpenThreadCustomization)
-                            }
-                        } else null,
-                        if (senderRule) null else SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
-                            val target = InboxTarget(thread.id, thread.address, 0)
-                            onAction(SmsAction.ApplyInboxOperation(InboxOperation.NotSpam, target))
-                        },
-                        if (sender != null && !state.updatingSpamSender) {
-                            SmsMenuItem(senderLabel, R.drawable.ic_spam) { confirmSender = true }
-                        } else null,
-                    ),
-                )
-            }
-        }
-        return
-    }
     val number = remember(thread.address) { smsDestination(thread.address) }
     val incomingSim = state.incomingSim
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
@@ -197,7 +159,7 @@ internal fun ThreadHeader(
                         )
                     }
                 }
-                if (number != null || state.threadMuted != null) {
+                if (number != null || state.threadMuted != null || state.read && sender != null) {
                     HorizontalDivider(Modifier.padding(horizontal = Space.medium, vertical = Space.tiny))
                 }
                 if (number != null) {
@@ -257,7 +219,29 @@ internal fun ThreadHeader(
                 }
             }
         }
-        if (state.read) {
+        if (state.read && thread.spam) {
+            SmsMenu(
+                listOfNotNull(
+                    SmsMenuItem(
+                        if (searching) R.string.sms_close_search else R.string.sms_search,
+                        R.drawable.ic_search,
+                        onClick = onSearch,
+                    ),
+                    SmsMenuItem(R.string.sms_thread_select_messages, R.drawable.ic_select) {
+                        onAction(SmsAction.StartThreadSelection)
+                    },
+                    if (state.threadPreferencesReady) {
+                        SmsMenuItem(R.string.sms_thread_customization, R.drawable.ic_thread_appearance) {
+                            onAction(SmsAction.OpenThreadCustomization)
+                        }
+                    } else null,
+                    if (senderRule) null else SmsMenuItem(R.string.sms_not_spam, R.drawable.ic_inbox) {
+                        val target = InboxTarget(thread.id, thread.address, 0)
+                        onAction(SmsAction.ApplyInboxOperation(InboxOperation.NotSpam, target))
+                    },
+                ),
+            )
+        } else if (state.read) {
             ThreadOptionsButton(thread.id, current, searching, onSearch, onAction)
         }
     }
@@ -278,6 +262,25 @@ internal fun ThreadHeader(
             },
         )
     }
+}
+
+@Composable
+private fun SpamSenderDialog(address: String, enabling: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val title = if (enabling) R.string.sms_spam_sender_add else R.string.sms_spam_sender_remove
+    val note = if (enabling) R.string.sms_spam_sender_add_note else R.string.sms_spam_sender_remove_note
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        properties = ExplicitDismissDialogProperties,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
+                Text(address, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
+                Text(stringResource(note))
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(title)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
+    )
 }
 
 @Composable

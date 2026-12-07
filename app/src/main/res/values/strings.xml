@@ -104,10 +104,6 @@
     <string name="sms_backup_export_error">Export failed. The file may be incomplete.</string>
     <string name="sms_backup_import_complete">Added: %1$s · Duplicates skipped: %2$s</string>
     <string name="sms_backup_import_error">Restore stopped. Messages added before the error: %1$s</string>
-    <string name="sms_spam_senders_title">Sender rules</string>
-    <string name="sms_spam_sender_new">Add a sender to spam</string>
-    <string name="sms_spam_sender_address">Phone number or sender ID</string>
-    <string name="sms_spam_sender_settings_note">Keep past and future messages from selected senders in Spam.</string>
     <string name="sms_spam_sender_add">Always send to Spam</string>
     <string name="sms_spam_sender_remove">Remove rule</string>
     <string name="sms_spam_sender_add_note">Messages from this sender move to Spam. New messages arrive without an alert, even for saved contacts.</string>
@@ -255,7 +251,6 @@
     <string name="settings_sms_status_incomplete">SMS permissions need attention</string>
     <string name="settings_sms_status_ready">Default SMS app · Permissions granted</string>
     <string name="settings_backup_summary">Encrypted export and restore</string>
-    <string name="settings_spam_senders_count">Rules: %1$s</string>
     <string name="settings_theme_system_hint">Match your device appearance</string>
     <string name="settings_theme_light_hint">Light backgrounds</string>
     <string name="settings_theme_dark_hint">Charcoal surfaces</string>

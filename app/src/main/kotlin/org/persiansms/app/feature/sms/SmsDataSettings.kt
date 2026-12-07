@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import org.persiansms.app.R
@@ -37,7 +36,6 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.LocalAppLocale
 import org.persiansms.app.design.Space
-import org.persiansms.app.sms.spamSenderKey
 import org.persiansms.app.sms.isBackupPasswordCharacter
 import org.persiansms.app.sms.SmsBackupMode
 import org.persiansms.app.sms.TrainingBackupSummary
@@ -250,86 +248,5 @@ private fun BackupPasswordDialog(importing: Boolean, rejected: Boolean, onAction
             ) { Text(stringResource(if (importing) R.string.sms_backup_import else R.string.sms_backup_encrypt)) }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
-    )
-}
-
-@Composable
-internal fun SpamSenderSettings(state: SmsUiState, onAction: (SmsAction) -> Unit) {
-    val enabled = state.access.read && !state.updatingSpamSender
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var address by rememberSaveable { mutableStateOf("") }
-    var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-        AppPanel {
-            DestinationRow(R.string.sms_spam_sender_new, R.string.sms_spam_sender_settings_note, R.drawable.ic_spam, enabled) {
-                address = ""
-                adding = true
-            }
-            state.spamSenders.forEach { sender ->
-                AppPanelDivider()
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.tiny),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        sender, Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                    )
-                    TextButton(onClick = { removing = sender }, enabled = enabled) {
-                        Text(stringResource(R.string.sms_spam_sender_remove))
-                    }
-                }
-            }
-            if (state.updatingSpamSender) InlineLoadingProgress(loading = true, Modifier.padding(horizontal = Space.medium))
-        }
-    }
-    if (adding) {
-        val sender = spamSenderKey(address)
-        AppAlertDialog(
-            onDismissRequest = { adding = false },
-            title = { Text(stringResource(R.string.sms_spam_sender_new)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.medium)) {
-                    Text(stringResource(R.string.sms_spam_sender_add_note))
-                    OutlinedTextField(
-                        value = address, onValueChange = { address = it.take(128) },
-                        label = { Text(stringResource(R.string.sms_spam_sender_address)) },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = enabled && sender != null && sender !in state.spamSenders, onClick = {
-                    adding = false
-                    sender?.let { onAction(SmsAction.SetSpamSender(it, enabled = true)) }
-                }) { Text(stringResource(R.string.sms_spam_sender_add)) }
-            },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text(stringResource(R.string.sms_cancel_send)) } },
-        )
-    }
-    removing?.let { sender ->
-        SpamSenderDialog(sender, enabling = false, onDismiss = { removing = null }) {
-            removing = null
-            onAction(SmsAction.SetSpamSender(sender, enabled = false))
-        }
-    }
-}
-
-@Composable
-internal fun SpamSenderDialog(address: String, enabling: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val title = if (enabling) R.string.sms_spam_sender_add else R.string.sms_spam_sender_remove
-    val note = if (enabling) R.string.sms_spam_sender_add_note else R.string.sms_spam_sender_remove_note
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                Text(address, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
-                Text(stringResource(note))
-            }
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(title)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.sms_cancel_send)) } },
     )
 }

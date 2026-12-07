@@ -104,10 +104,6 @@
     <string name="sms_backup_export_error">ساخت فایل کامل نشد. ممکنه فایل ناقص باشه.</string>
     <string name="sms_backup_import_complete">%1$s پیام اضافه شد · %2$s پیام تکراری بود</string>
     <string name="sms_backup_import_error">بازیابی کامل نشد. تا اینجا %1$s پیام اضافه شد.</string>
-    <string name="sms_spam_senders_title">فرستنده‌های هرزنامه</string>
-    <string name="sms_spam_sender_new">اضافه کردن فرستنده</string>
-    <string name="sms_spam_sender_address">شماره یا شناسه فرستنده</string>
-    <string name="sms_spam_sender_settings_note">پیام‌های قبلی و جدید این فرستنده‌ها توی هرزنامه می‌مونن.</string>
     <string name="sms_spam_sender_add">همیشه بفرست به هرزنامه</string>
     <string name="sms_spam_sender_remove">دیگه خودکار به هرزنامه نره</string>
     <string name="sms_spam_sender_add_note">همه پیام‌های این فرستنده به هرزنامه می‌رن. برای پیام جدیدش هم اعلانی نمی‌آد، حتی اگه توی مخاطب‌هات باشه.</string>
@@ -255,7 +251,6 @@
     <string name="settings_sms_status_incomplete">بعضی دسترسی‌های پیامک هنوز خاموشن.</string>
     <string name="settings_sms_status_ready">برنامه اصلی پیامکه و دسترسی‌ها فعاله.</string>
     <string name="settings_backup_summary">پشتیبان با رمز، بازیابی از فایل</string>
-    <string name="settings_spam_senders_count">فرستنده‌های فعال: %1$s</string>
     <string name="settings_theme_system_hint">هماهنگ با ظاهر گوشی</string>
     <string name="settings_theme_light_hint">پس‌زمینه روشن</string>
     <string name="settings_theme_dark_hint">پس‌زمینه خاکستری تیره</string>
