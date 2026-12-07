@@ -9,7 +9,7 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-internal class LiteV2Model private constructor(
+internal class PalayModel private constructor(
     private val words: Features,
     private val characters: Features,
     private val intercept: Double,
@@ -17,13 +17,13 @@ internal class LiteV2Model private constructor(
     private val offset: Double,
 ) {
     fun score(input: String): Double {
-        val normalized = LiteV2Text.normalize(input).lowercase(Locale.ROOT)
+        val normalized = PalayText.normalize(input).lowercase(Locale.ROOT)
         val raw = intercept + words.dot(wordCounts(normalized)) + characters.dot(characterCounts(normalized))
         return 1.0 / (1.0 + exp(-(slope * raw + offset)))
     }
 
     private fun wordCounts(text: String): Map<Int, Int> {
-        val tokens = LiteV2Text.words.findAll(text).map { it.value }.toList()
+        val tokens = PalayText.words.findAll(text).map { it.value }.toList()
         val counts = HashMap<Int, Int>()
         for (start in tokens.indices) {
             var gram = tokens[start]
@@ -36,7 +36,7 @@ internal class LiteV2Model private constructor(
     }
 
     private fun characterCounts(normalized: String): Map<Int, Int> {
-        val text = LiteV2Text.characters(normalized)
+        val text = PalayText.characters(normalized)
         val counts = HashMap<Int, Int>()
         var start = 0
         while (start < text.length) {
@@ -113,13 +113,15 @@ internal class LiteV2Model private constructor(
     }
 
     companion object {
-        const val ASSET = "lite-v2.pack"
+        const val ASSET = "palay.pack"
+        const val ID = "palay"
+        const val RELEASE_VERSION = "1.0"
         const val THRESHOLD = 0.8296217775156474
         const val SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)
         private val SOURCE_HASH = SOURCE_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-        fun load(input: InputStream): LiteV2Model = input.use { source ->
+        fun load(input: InputStream): PalayModel = input.use { source ->
             DataInputStream(BufferedInputStream(GZIPInputStream(source), 65536)).use { data ->
                 check(ByteArray(MAGIC.size).also(data::readFully).contentEquals(MAGIC))
                 check(ByteArray(SOURCE_HASH.size).also(data::readFully).contentEquals(SOURCE_HASH))
@@ -130,7 +132,7 @@ internal class LiteV2Model private constructor(
                 val words = Features(data, 83855, 1.0)
                 val characters = Features(data, 126187, 0.9)
                 check(data.read() == -1)
-                LiteV2Model(words, characters, intercept, slope, offset)
+                PalayModel(words, characters, intercept, slope, offset)
             }
         }
     }

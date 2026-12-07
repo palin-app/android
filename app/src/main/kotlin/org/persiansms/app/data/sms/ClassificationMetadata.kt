@@ -29,7 +29,7 @@ internal data class SmsClassification(
         decision.classification,
         version,
         decision.confidence,
-        decision.reasons.joinToString(",") { it.name },
+        decision.reasons.joinToString(",") { it.storedCode ?: it.name },
         decision.protection.sumOf { it.mask },
     )
 }

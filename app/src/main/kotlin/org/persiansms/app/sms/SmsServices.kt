@@ -1,6 +1,6 @@
 package org.persiansms.app.sms
 
-import org.persiansms.app.sms.classification.LiteRoutingClassifier
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -83,11 +83,11 @@ internal class SmsServices private constructor(context: Context) {
     val settings = SettingsRepository(context)
     val wallpapers = ConversationWallpapers.get(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val routingClassifier = LiteRoutingClassifier(context)
+    val routingClassifier = PalayRoutingClassifier(context)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
-        routingClassifier, historyWritesAllowed = { liteHistoryDryRun.canApply() })
-    val liteHistoryDryRun: LiteHistoryDryRun by lazy {
-        LiteHistoryDryRun(context.noBackupFilesDir, routingClassifier, provider, database, access, contacts,
+        routingClassifier, historyWritesAllowed = { palayHistoryDryRun.canApply() })
+    val palayHistoryDryRun: PalayHistoryDryRun by lazy {
+        PalayHistoryDryRun(context.noBackupFilesDir, routingClassifier, provider, database, access, contacts,
             adaptiveSpam, historyScanScheduler, classificationLock)
     }
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
@@ -136,7 +136,7 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(provider, metadata, contacts, messageChanges, historyChanges, background, classificationLock)
     val classification = ClassificationRepository(
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
-        routingClassifier, liteHistoryDryRun,
+        routingClassifier, palayHistoryDryRun,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)

@@ -14,15 +14,15 @@ import org.json.JSONObject
 import org.persiansms.app.data.sms.AdaptiveCandidate
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.SmsMetadataDatabase
-import org.persiansms.app.sms.classification.LiteRoutingClassifier
-import org.persiansms.app.sms.classification.LiteV2Model
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.PalayModel
 import org.persiansms.app.sms.classification.classificationOrNull
 import java.io.File
 import java.io.RandomAccessFile
 
-internal class LiteHistoryDryRun(
+internal class PalayHistoryDryRun(
     directory: File,
-    private val classifier: LiteRoutingClassifier,
+    private val classifier: PalayRoutingClassifier,
     private val provider: SmsProvider,
     private val database: SmsMetadataDatabase,
     private val access: SmsAccessManager,
@@ -31,16 +31,20 @@ internal class LiteHistoryDryRun(
     private val scheduler: HistoryScanScheduler,
     private val routingLock: Mutex,
 ) {
-    private val folder = File(directory, "lite-v2-history")
-    private val review = File(folder, "proposed-routing.json")
-    private val journal = AtomicFile(File(folder, "checkpoint.json"))
-    private val changes = File(folder, "routing.ndjson")
+    private val folder by lazy {
+        val legacy = File(directory, "lite-v2-history")
+        val current = File(directory, "palay-history")
+        if (legacy.isDirectory && !current.exists()) legacy else current
+    }
+    private val review get() = File(folder, "proposed-routing.json")
+    private val journal by lazy { AtomicFile(File(folder, "checkpoint.json")) }
+    private val changes get() = File(folder, "routing.ndjson")
     private val scanLock = Mutex()
-    private val apply = File(folder, "history-application-approved")
+    private val apply get() = File(folder, "history-application-approved")
 
     fun completed(): Boolean = review.isFile
 
-    fun canApply(): Boolean = classifier.version != LiteRoutingClassifier.VERSION || apply.isFile
+    fun canApply(): Boolean = classifier.version != PalayRoutingClassifier.ROUTING_REVISION || apply.isFile
 
     fun approveApplication() {
         check(completed())
@@ -51,7 +55,7 @@ internal class LiteHistoryDryRun(
         onProgress: (processed: Int, elapsed: Long) -> Unit = { _, _ -> },
     ): JSONObject = withContext(Dispatchers.IO) {
         scanLock.withLock {
-            check(classifier.version == LiteRoutingClassifier.VERSION)
+            check(classifier.version == PalayRoutingClassifier.ROUTING_REVISION)
             if (completed()) return@withLock JSONObject(review.readText()).getJSONObject("summary")
             check(folder.isDirectory || folder.mkdirs())
             if (!access.canReadSms()) throw SecurityException()
@@ -59,13 +63,14 @@ internal class LiteHistoryDryRun(
                 JSONObject(journal.readFully().toString(Charsets.UTF_8))
             } else {
                 val ceiling = provider.latestSmsId()
-                JSONObject().put("model_sha256", LiteV2Model.SOURCE_SHA256)
-                    .put("threshold", LiteV2Model.THRESHOLD).put("classifier_version", classifier.version)
+                JSONObject().put("model_sha256", PalayModel.SOURCE_SHA256)
+                    .put("threshold", PalayModel.THRESHOLD).put("classifier_version", classifier.version)
                     .put("upper_id", ceiling).put("last_id", 0).put("committed_bytes", 0)
                     .put("total_sms_at_start", provider.backup.countBackupRows(ceiling, includeAllTypes = true))
                     .put("pss_start_kib", Debug.getPss()).also { save(journal, it.toString()) }
             }
-            check(state.getString("model_sha256") == LiteV2Model.SOURCE_SHA256)
+            check(state.getString("model_sha256") == PalayModel.SOURCE_SHA256)
+            state.put("model_id", PalayModel.ID).put("model_version", PalayModel.RELEASE_VERSION)
             var lastSample = SystemClock.elapsedRealtime()
             val started = lastSample
             val elapsedBefore = state.optLong("elapsed_ms")

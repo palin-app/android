@@ -243,6 +243,8 @@
     <string name="about_github_error">گیت‌هاب روی این دستگاه باز نشد.</string>
     <string name="about_version">نسخه %1$s</string>
     <string name="about_spam_filter_version">نسخه ضدهرزنامه %1$s</string>
+    <string name="about_palay_version">پالای %1$s</string>
+    <string name="about_palay_title">پالای — موتور هوشمند تشخیص هرزنامه</string>
     <string name="offline_title">کارکرد آفلاین</string>
     <string name="offline_description">داده‌ها روی همین دستگاه می‌مانند.</string>
     <string name="onboarding_review_title">همه‌چی روی گوشی خودته</string>

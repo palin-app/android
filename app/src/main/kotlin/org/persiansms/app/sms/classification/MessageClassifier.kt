@@ -62,7 +62,7 @@ internal enum class ProtectionSignal(val mask: Int) {
     PERSONAL(16),
 }
 
-internal enum class ClassificationReason {
+internal enum class ClassificationReason(val storedCode: String? = null) {
     AUTHENTICATION_CONTEXT,
     SMS_RETRIEVER_FORMAT,
     STANDALONE_NUMBER,
@@ -128,7 +128,7 @@ internal enum class ClassificationReason {
     PUBLIC_ADVISORY,
     COMPARATIVE_OFFER,
     SERVICE_SOLICITATION,
-    LITE_V2_SCORE,
+    PALAY_SCORE("LITE_V2_SCORE"),
 }
 
 internal data class ClassificationDecision(

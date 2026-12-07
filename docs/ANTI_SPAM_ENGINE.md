@@ -1,12 +1,12 @@
 # Anti-spam engine
 
-Android routing uses the frozen Lite V2 Recalibrated checkpoint from `71688a2` at probability threshold `0.8296217775156474`. Its packed asset preserves the vocabulary, IDF, coefficients, block weights and calibration. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
+PALAY — Persian Spam Detection Engine (پالای — موتور هوشمند تشخیص هرزنامه) powers Android routing. PALAY 1.0 uses model ID `palay`, routing revision `59`, the frozen checkpoint from `71688a2` and probability threshold `0.8296217775156474`. Its packed asset preserves the vocabulary, IDF, coefficients, block weights and calibration. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
 
 Inference and essential matching in `sms/classification` accept one message and return a deterministic decision. The Android adapter handles asset loading and selects the routing version.
 
 1. `ClassificationText` creates a bounded matching copy with the shared Persian normalizer. The original message stays in Telephony.
-2. The revised `LiteV2Protection` preserves essential evidence and evaluates generic negated account or order language in sales terms, direct personal visits and feedback tied to a dated service case. The routing adapter also protects ambiguous authentication messages.
-3. Lite V2 supplies the default promotion decision. The configured broadcast keyword filter remains subject to its existing recipient protections. `PromotionDetector` can corroborate an explicit solicitation for saved contacts.
+2. `PalayProtection` preserves essential evidence and evaluates generic negated account or order language in sales terms, direct personal visits and feedback tied to a dated service case. The routing adapter also protects ambiguous authentication messages.
+3. PALAY supplies the default promotion decision. The configured broadcast keyword filter remains subject to its existing recipient protections. `PromotionDetector` can corroborate an explicit solicitation for saved contacts.
 4. The platform layer checks routing eligibility, saved contacts and manual overrides. The first Lite history run checkpoints a read-only proposal with IDs, counts and policy reasons. Existing routes are retained during that review. New incoming SMS use the active model immediately. Spam remains recoverable.
 
 Rule patterns are compiled at declaration. The classifier caps input at 16,384 UTF-16 code units. Scored rules cap collected matches per rule. The contextual matcher checks separate evidence spans in a bounded window around the offer or call to action. If a recursive regex exhausts the stack, the routing adapter treats it as a classification failure and leaves the message visible. Keep added expressions bounded and consider overlapping branches on long inputs.

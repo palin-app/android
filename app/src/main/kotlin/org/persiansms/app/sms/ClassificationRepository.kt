@@ -55,7 +55,7 @@ internal class ClassificationRepository(
     private val adaptiveSpam: AdaptiveSpamRepository,
     private val scanScheduler: HistoryScanScheduler = HistoryScanScheduler(),
     private val classifier: MessageClassifier = OfflineMessageClassifier,
-    private val dryRun: LiteHistoryDryRun? = null,
+    private val dryRun: PalayHistoryDryRun? = null,
 ) {
     private val version get() = classifier.version
     private val dao = database.classifications()
@@ -122,7 +122,7 @@ internal class ClassificationRepository(
         }
     }
 
-    private suspend fun runDryPreview(dry: LiteHistoryDryRun) {
+    private suspend fun runDryPreview(dry: PalayHistoryDryRun) {
         preview.value = SmsScan(version = version, upperId = 0, addedToSpam = 0)
         try {
             val summary = dry.run { processed, elapsed ->

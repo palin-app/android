@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.regex.Pattern
 
-internal object LiteV2Text {
+internal object PalayText {
     private const val WORD = "[\\p{L}\\p{N}_]"
     private const val SPACE = "[\\p{Z}\\s\\x{001c}-\\x{001f}\\x{0085}]"
     private const val BOUNDARY = "(?:(?<!$WORD)(?=$WORD)|(?<=$WORD)(?!$WORD))"
