@@ -2,6 +2,16 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Approved data and synthetic family evaluation
+
+Use `synthetic_regression.py` to validate the immutable baseline and replay the supplied legacy benchmark with the locally compiled V58 JVM classes. The regression loader checks the published digest. With only the error report, the scorer explicitly reports the subset covered by the available rows.
+
+Use `synthetic_persian_data.py` to author reproducible training, development, calibration, and fresh evaluation corpora. The category-specific Persian clauses and discourse layouts define labels and provenance. The generator rejects normalized duplicates and checks word-trigram similarity against the legacy benchmark and previously frozen synthetic splits. Its manifest records family counts, quality checks, and content hashes. The generator never uses model scores for labelling.
+
+Run `run_synthetic_lite.py fit` against those artifacts and the approved real data. Real-only controls fit their own vocabulary. Augmented trials cap synthetic weight mass separately within each class, retain approved labels, and select regularization, word and character features, hard-example weights, and calibration using family-disjoint development data. The final candidate refits on every approved real record and only the eligible synthetic training split. Its final Platt calibration uses real OOF scores and the separate synthetic calibration families.
+
+Run `run_synthetic_lite.py verify` for the fixed-threshold legacy and fresh comparisons, the essential regressions, and the isolated full-history benchmark. Both models use the same local V58 veto. The Android classifier and prior exported weights remain intact. The fresh benchmark represents synthetic families and does not establish accuracy on unseen real inboxes.
+
 ## Generalization and threshold diagnostics
 
 Run `run_lite_generalization.py diagnose` with the full-data refit inputs and a new private output directory. The diagnostic replays the immutable exported model, reproduces the first nested fold, and compares the original precision-constrained threshold with a threshold based on the same inner FPR budget. It records score distributions before and after the full refit and keeps in-sample measurements distinct from family-held-out measurements.
