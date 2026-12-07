@@ -11,6 +11,8 @@ import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Bundle
+import android.os.Debug
+import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -21,7 +23,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -39,6 +43,7 @@ import org.persiansms.app.data.sms.SmsClassification
 import org.persiansms.app.data.sms.SmsFeedback
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.UnsubscribeAttempt
 import org.persiansms.app.data.sms.UnsubscribeBatch
 import org.persiansms.app.data.sms.UnsubscribeCandidate
@@ -51,6 +56,7 @@ import org.persiansms.app.sms.classification.PalayRoutingClassifier
 import org.persiansms.app.sms.classification.PalayModel
 import org.persiansms.app.sms.classification.PalayProtection
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 class SmsRegressionInstrumentation : Instrumentation() {
     private var selectedTest: String? = null
@@ -64,6 +70,10 @@ class SmsRegressionInstrumentation : Instrumentation() {
     }
 
     override fun onStart() = runBlocking {
+        if (selectedTest == "palayProductionHistory") {
+            runProductionHistory()
+            return@runBlocking
+        }
         val tests = buildList {
             addAll(listOf(
                 "reusedIdClearsRouting" to suspend { reusedIdClearsRouting() },
@@ -104,6 +114,67 @@ class SmsRegressionInstrumentation : Instrumentation() {
             putInt("passed", tests.size - failures.size)
             putString("failures", if (tests.isEmpty()) "No matching test" else failures.joinToString())
         })
+    }
+
+    private suspend fun runProductionHistory() = kotlinx.coroutines.coroutineScope {
+        val result = Bundle()
+        val services = SmsServices.get(targetContext)
+        val peakPss = AtomicLong(Debug.getPss())
+        val memory = launch(Dispatchers.IO) {
+            while (true) {
+                val sample = Debug.getPss()
+                peakPss.updateAndGet { maxOf(it, sample) }
+                delay(4_000)
+            }
+        }
+        val success = try {
+            withTimeout(18 * 60_000L) {
+                verifyPalayRuntime()
+                val classification = services.classification
+                val progress = launch(Dispatchers.IO) {
+                    var last = 0
+                    classification.observeScan().collect { scan ->
+                        if (scan != null && scan.processed - last >= 2_000) {
+                            last = scan.processed
+                            Log.i("PersianSMS.PalayScan", "Processed ${scan.processed} incoming messages")
+                        }
+                    }
+                }
+                try {
+                    classification.start()
+                    val started = classification.observeScan().first {
+                        it != null && (it.processed > 0 || it.status == ScanStatus.FAILED)
+                    }
+                    check(started?.status == ScanStatus.RUNNING)
+                    classification.stop(ScanStatus.PAUSED)
+                    val paused = checkNotNull(classification.observeScan().first { it?.status == ScanStatus.PAUSED })
+                    check(paused.lastId > 0)
+                    classification.start()
+                    val finished = checkNotNull(classification.observeScan().first {
+                        it?.status in setOf(ScanStatus.COMPLETE, ScanStatus.FAILED, ScanStatus.PAUSED) &&
+                            (it?.lastId != paused.lastId || it?.status == ScanStatus.FAILED)
+                    })
+                    check(finished.status == ScanStatus.COMPLETE)
+                    check(finished.version == PalayRoutingClassifier.ROUTING_REVISION)
+                    result.putInt("processed", finished.processed)
+                    result.putInt("addedToSpam", finished.addedToSpam ?: 0)
+                    result.putLong("elapsedMillis", finished.elapsedMillis)
+                    result.putLong("pausedAt", paused.lastId)
+                    result.putLong("endPssKiB", Debug.getPss())
+                    result.putLong("peakPssKiB", maxOf(peakPss.get(), Debug.getPss()))
+                } finally {
+                    progress.cancelAndJoin()
+                }
+            }
+            true
+        } catch (error: Exception) {
+            result.putString("failure", error.javaClass.simpleName)
+            result.putString("location", error.stackTrace.firstOrNull { it.fileName == "SmsRegressionInstrumentation.kt" }?.toString())
+            false
+        } finally {
+            memory.cancelAndJoin()
+        }
+        finish(if (success) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
     }
 
     private suspend fun verifyPalayRuntime() {

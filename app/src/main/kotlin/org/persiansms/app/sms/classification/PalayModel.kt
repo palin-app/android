@@ -104,7 +104,7 @@ internal class PalayModel private constructor(
             var squared = 0.0
             var product = 0.0
             for ((index, count) in counts) {
-                val value = (1 + ln(count.toDouble())) * idf[index]
+                val value = (commonTf.getOrNull(count) ?: (1 + ln(count.toDouble()))) * idf[index]
                 squared += value * value
                 product += value * coefficients[index]
             }
@@ -116,6 +116,7 @@ internal class PalayModel private constructor(
         const val ASSET = "palay.pack"
         const val ID = "palay"
         const val RELEASE_VERSION = "1.0"
+        private val commonTf = DoubleArray(17) { count -> if (count == 0) 0.0 else 1 + ln(count.toDouble()) }
         const val THRESHOLD = 0.8296217775156474
         const val SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)

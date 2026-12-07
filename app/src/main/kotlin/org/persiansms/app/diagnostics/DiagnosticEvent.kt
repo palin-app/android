@@ -111,7 +111,7 @@ internal data class DiagnosticEvent(
         put("component", component.name)
         put("appVersion", appVersion)
         put("classifierVersion", classifierVersion)
-        if (classifierVersion == PalayRoutingClassifier.ROUTING_REVISION) {
+        if (PalayRoutingClassifier.representsPalay(classifierVersion)) {
             put("modelId", PalayModel.ID)
             put("modelVersion", PalayModel.RELEASE_VERSION)
         }

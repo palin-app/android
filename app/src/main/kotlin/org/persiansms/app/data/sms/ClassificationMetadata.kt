@@ -122,9 +122,17 @@ internal abstract class ClassificationDao {
             AND NOT EXISTS(SELECT 1 FROM archive a WHERE a.smsId = p.smsId)
             AND NOT EXISTS(SELECT 1 FROM sms_archive_override o WHERE o.smsId = p.smsId)
             AND NOT EXISTS(SELECT 1 FROM sms_feedback f WHERE f.smsId = p.smsId
-                AND (f.spam IS NOT NULL OR f.category <> 'PROMOTION'))""",
+                AND (:allowReviewedPromotion = 0 OR f.spam IS NOT NULL OR f.category <> 'PROMOTION'))""",
     )
-    abstract suspend fun automaticArchiveCandidates(ids: List<Long>, version: Int): List<Long>
+    abstract suspend fun automaticArchiveCandidates(ids: List<Long>, version: Int, allowReviewedPromotion: Boolean = true): List<Long>
+
+    @Query(
+        """SELECT a.smsId FROM archive a
+            WHERE a.smsId IN (:ids) AND a.origin IN ('built_in', 'learned') AND a.smsDate IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sms_feedback f WHERE f.smsId = a.smsId)
+            AND NOT EXISTS (SELECT 1 FROM sms_archive_override o WHERE o.smsId = a.smsId)""",
+    )
+    abstract suspend fun restorableAutomaticArchives(ids: List<Long>): List<Long>
 
     @Query(
         """SELECT a.smsId FROM archive a JOIN sms_classification p ON p.smsId = a.smsId

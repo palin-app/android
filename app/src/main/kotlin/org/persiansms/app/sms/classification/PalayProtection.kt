@@ -23,6 +23,8 @@ internal object PalayProtection {
         CAMPAIGN_GENERIC_ORDER,
         PERSONAL_VISIT,
         REFERENCED_SERVICE_FEEDBACK,
+        COMMERCIAL_AUTHENTICATION_MENTION,
+        PROSPECTIVE_SERVICE_OFFER,
     }
 
     data class Result(
@@ -31,26 +33,38 @@ internal object PalayProtection {
         val veto: Boolean,
         val action: Action,
         val observed: ClassificationReason,
-        val original: ClassificationDecision,
         val text: ClassificationText,
-    )
+        val authentication: AuthenticationDetector.Match?,
+        val notice: EssentialDetector.Evidence?,
+        val restorationEvidence: Boolean,
+    ) {
+        val original: ClassificationDecision
+            get() = OfflineMessageClassifier.classifyDetected(text, authentication, notice)
+    }
 
     private fun phrase(expression: String): Regex =
         Pattern.compile(expression, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE).toRegex()
 
-    fun evaluate(message: ClassificationText): Result {
+    fun evaluate(message: ClassificationText, aboveThreshold: Boolean = false): Result {
         val auth = AuthenticationDetector.detect(message)
         val notice = if (auth == null) EssentialDetector.detect(message) else null
-        val original = OfflineMessageClassifier.classifyDetected(message, auth, notice)
         val dedicated = auth?.code != null || notice?.let { it.confirmed && it.signal != ProtectionSignal.PERSONAL } == true
-        val full = original.classification == Classification.AUTHENTICATION ||
-            ProtectionSignal.SECURITY in original.protection ||
-            (original.protection.isNotEmpty() && EssentialDetector.isRestorableNotice(message))
+        val structured = if (auth != null || notice != null && notice.signal != ProtectionSignal.SECURITY) {
+            auth?.code == null && EssentialDetector.isRestorableNotice(message)
+        } else false
+        val full = auth?.code != null || notice?.signal == ProtectionSignal.SECURITY || structured
         val observed = auth?.reason ?: notice?.reason ?: ClassificationReason.INSUFFICIENT_EVIDENCE
-        fun result(veto: Boolean, action: Action = Action.UNCHANGED) =
-            Result(dedicated, full, veto, action, observed, original, message)
+        fun result(veto: Boolean, action: Action = Action.UNCHANGED, restore: Boolean = false) =
+            Result(dedicated, full, veto, action, observed, message, auth, notice, restore)
 
-        if (full || auth != null) return result(dedicated || full)
+        if (auth != null && !full && aboveThreshold && auth.reason == ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE &&
+            !auth.credentialPresent && !message.hasRetrieverPrefix && !message.hasRetrieverHash &&
+            solicitation(message) && commercialCredentialDescription(message) && EssentialDetector.detect(message) == null
+        ) return result(false, Action.COMMERCIAL_AUTHENTICATION_MENTION)
+        if (full || auth != null) {
+            return result(dedicated || full, restore = auth?.code != null ||
+                (auth == null && structured && notice?.confirmed == true))
+        }
         if (dedicated) {
             val reason = checkNotNull(notice).reason
             if (reason == ClassificationReason.ACCOUNT_STATUS || reason == ClassificationReason.ORDER_UPDATE) {
@@ -68,22 +82,71 @@ internal object PalayProtection {
                     }
                 }
             }
-            return result(true)
+            if (aboveThreshold && prospectiveNotice(message, notice)) {
+                return result(false, Action.PROSPECTIVE_SERVICE_OFFER)
+            }
+            return result(true, restore = caseReference.containsMatchIn(message.lines))
         }
         val lines = message.lines
         if ((notice == null || notice.signal == ProtectionSignal.PERSONAL) &&
             !message.hasLink && privatePlace.containsMatchIn(lines) && personalMeeting.containsMatchIn(lines) &&
-            !benefit.containsMatchIn(lines) && !PromotionDetector.detect(message).archive
+            !benefit.containsMatchIn(lines) && !message.promotionEvidence.archive
         ) {
-            return result(true, Action.PERSONAL_VISIT)
+            return result(true, Action.PERSONAL_VISIT, restore = true)
         }
         if (caseFollowup.containsMatchIn(lines) && datedCase.containsMatchIn(lines) && feedback.containsMatchIn(lines) &&
             !incentive.containsMatchIn(lines)
         ) {
-            return result(true, Action.REFERENCED_SERVICE_FEEDBACK)
+            return result(true, Action.REFERENCED_SERVICE_FEEDBACK, restore = true)
         }
         return result(false)
     }
+
+    fun solicitation(message: ClassificationText): Boolean {
+        val promotion = message.promotionEvidence
+        if (ClassificationReason.EXPLICIT_SOLICITATION in promotion.reasons) return true
+        if (!promotion.archive) return false
+        val text = message.marketingText
+        val offer = benefit.find(text) ?: return false
+        return solicitationAction.findAll(text).any { action ->
+            !offer.overlaps(action) && minOf(
+                kotlin.math.abs(offer.range.last - action.range.first),
+                kotlin.math.abs(action.range.last - offer.range.first),
+            ) <= 120
+        }
+    }
+
+    private fun commercialCredentialDescription(message: ClassificationText): Boolean =
+        message.advertisesAuthentication || message.hasPaymentFeatureOffer ||
+            (credentialProduct.containsMatchIn(message.lines) && !credentialDelivery.containsMatchIn(message.lines))
+
+    private fun prospectiveNotice(message: ClassificationText, notice: EssentialDetector.Evidence): Boolean {
+        if (notice.reason !in prospectiveServiceReasons || caseReference.containsMatchIn(message.lines) ||
+            message.hasBankingReference || !solicitation(message)
+        ) return false
+        val rules = EssentialRules.notices.filter { it.reason == notice.reason && it.signal == notice.signal }
+        val status = message.clauses.filter { clause -> rules.any { it.confirmed.containsMatchIn(clause) } }
+        if (status.isEmpty() || status.any { !prospectiveCondition.containsMatchIn(it) }) return false
+        val residual = ClassificationText(message.clauses.filterNot(status::contains).joinToString("\n"))
+        return AuthenticationDetector.detect(residual) == null && EssentialDetector.detect(residual) == null
+    }
+
+    private val solicitationAction = phrase(
+        """(?:همین حالا|اکنون)? *(?:بخر(?:ید)?|سفارش (?:دهید|بدهید|بده)|ثبت ?نام (?:کنید|کن)|رزرو (?:کنید|کن)|تهیه کنید|درخواست دهید|(?:این|همین) (?:طرح|پیشنهاد|کوپن) را فعال کنید|checkout|order now|buy now)""",
+    )
+    private val credentialProduct = phrase(
+        """(?:خرید|فروش|ارایه|ارائه|راه اندازی|تعرفه) (?:پنل|سامانه|سرویس|خدمات) (?:ارسال|تولید) (?:رمز|کد)|(?:پنل|سرویس) پیامکی (?:رمز|کد) (?:ورود|تایید|یک ?بار مصرف)""",
+    )
+    private val credentialDelivery = phrase(
+        """(?:رمز|کد) (?:ورود |تایید )?(?:شما|حساب شما)|(?:در اختیار|به اشتراک) نگذار|(?:زمان|مدت) اعتبار (?:کد|رمز)|برای ورود به حساب""",
+    )
+    private val prospectiveCondition = phrase(
+        """^(?:با (?:خرید|ثبت ?نام|سفارش|تمدید)|در صورت (?:خرید|ثبت ?نام|سفارش|تمدید)|برای (?:خرید|ثبت ?نام|سفارش|تمدید)|اگر (?:بخرید|ثبت ?نام کنید|سفارش دهید|تمدید کنید))""",
+    )
+    private val prospectiveServiceReasons = setOf(
+        ClassificationReason.MOBILE_SERVICE, ClassificationReason.ACCOUNT_STATUS,
+        ClassificationReason.ORDER_UPDATE, ClassificationReason.HOSTING_UPDATE, ClassificationReason.FINANCIAL_TRANSACTION,
+    )
 
     private fun withoutWeakCampaignClauses(message: ClassificationText, reason: ClassificationReason): List<String>? {
         if (caseReference.containsMatchIn(message.lines)) return null

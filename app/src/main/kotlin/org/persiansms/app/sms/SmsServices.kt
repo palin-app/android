@@ -85,11 +85,7 @@ internal class SmsServices private constructor(context: Context) {
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val routingClassifier = PalayRoutingClassifier(context)
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
-        routingClassifier, historyWritesAllowed = { palayHistoryDryRun.canApply() })
-    val palayHistoryDryRun: PalayHistoryDryRun by lazy {
-        PalayHistoryDryRun(context.noBackupFilesDir, routingClassifier, provider, database, access, contacts,
-            adaptiveSpam, historyScanScheduler, classificationLock)
-    }
+        routingClassifier)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(
         context, access, provider, database, notifications, classificationLock, adaptiveSpam,
@@ -136,7 +132,7 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(provider, metadata, contacts, messageChanges, historyChanges, background, classificationLock)
     val classification = ClassificationRepository(
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
-        routingClassifier, palayHistoryDryRun,
+        routingClassifier,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)

@@ -7,12 +7,42 @@ import org.junit.Test
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.PalayModel
 import org.persiansms.app.sms.classification.PalayProtection
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
 import org.persiansms.app.sms.classification.PalayText
 import java.io.File
 import java.util.Base64
 import kotlin.math.abs
 
 class PalayParityTest {
+    @Test
+    fun operationalRoutingPreservesReviewedControls() {
+        val fixtures = File("build/palay-reviewed-routing.tsv")
+        assumeTrue("The private routing audit must be available", fixtures.isFile)
+        val model = PalayModel.load(File("src/main/assets/${PalayModel.ASSET}").inputStream())
+        val decoder = Base64.getDecoder()
+        val results = linkedMapOf<String, Int>()
+        fixtures.forEachLine { row ->
+            val (family, encoded) = row.split('\t')
+            val body = decoder.decode(encoded).toString(Charsets.UTF_8)
+            val probability = model.score(body)
+            val (decision, guard) = PalayRoutingClassifier.decisionForScore(ClassificationText(body), probability)
+            fun add(key: String) { results[key] = (results[key] ?: 0) + 1 }
+            add(family)
+            if (decision.archive) add(family + "_archive")
+            if (decision.archiveFromSavedContact) add(family + "_solicitation")
+            if (decision.supportsRestoration) add(family + "_restore")
+            if (guard.action == PalayProtection.Action.COMMERCIAL_AUTHENTICATION_MENTION ||
+                guard.action == PalayProtection.Action.PROSPECTIVE_SERVICE_OFFER
+            ) add(family + "_relaxed")
+        }
+        println("PALAY operational audit: $results")
+        assertEquals(14, results["prior_reply_archive"])
+        assertEquals(0, results["reviewed_ham_archive"] ?: 0)
+        assertEquals(0, results["approved_ham_full_archive"] ?: 0)
+        assertEquals(0, results["held_spam_restore"] ?: 0)
+        assertEquals(0, results["score_only_restore"] ?: 0)
+    }
+
     @Test
     fun kotlinMatchesFrozenPythonAndJavaCheckpoints() {
         val fixtures = File("build/palay-parity.tsv")

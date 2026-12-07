@@ -39,6 +39,7 @@ import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
 import org.persiansms.app.sms.classification.MessageClassifier
 import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.analyzeOrNull
@@ -53,7 +54,6 @@ internal class AdaptiveSpamRepository(
     private val classificationLock: Mutex,
     scope: CoroutineScope,
     private val classifier: MessageClassifier = OfflineMessageClassifier,
-    private val historyWritesAllowed: () -> Boolean = { true },
 ) {
     private val dao = database.adaptiveSpam()
     private val metadata = database.metadata()
@@ -301,13 +301,13 @@ internal class AdaptiveSpamRepository(
 
     data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val matchedIds: Set<Long> = emptySet(), val added: Int = 0)
 
-    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): ScanRouting {
+    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>, apply: Boolean = true): ScanRouting {
         val candidates = results.mapNotNull { it.pattern?.candidate(it.row.id) }
         if (candidates.isEmpty()) return ScanRouting()
         indexCandidates(candidates)
         val matches = matchingBatch(candidates)
         val matching = results.filter { it.row.id in matches }
-        val added = if (matching.isNotEmpty()) {
+        val added = if (apply && matching.isNotEmpty()) {
             val ids = matching.map { it.row.id }
             val reviewed = dao.manuallyReviewed(ids).toHashSet()
             val count = persistReconsidered(matching.filterNot { it.row.id in reviewed }, saved, matches)
@@ -318,7 +318,7 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun reclassifyHistory() {
-        if (!historyWritesAllowed()) return
+        if (classifier.version == PalayRoutingClassifier.ROUTING_REVISION && dao.ruleCount() == 0) return
         if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {
@@ -460,9 +460,6 @@ internal class AdaptiveSpamRepository(
         }
     }
 
-    suspend fun protects(patterns: List<AdaptiveCandidate>): Set<Long> =
-        matchingBatch(patterns).filterValues { matches -> matches.any { it.protects } }.keys
-
     private suspend fun persistReconsidered(
         results: List<HistoryResult>,
         contacts: Set<String>,
@@ -488,7 +485,9 @@ internal class AdaptiveSpamRepository(
             when {
                 old == null && target != null && rules.any { it.filters } ->
                     added += ArchivedMessage(row.id, now, row.date, target)
-                target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) -> removed += row.id
+                target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) &&
+                    (classifier.version != PalayRoutingClassifier.ROUTING_REVISION ||
+                        base.supportsRestoration || rules.any { it.protects }) -> removed += row.id
                 old == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN -> builtIn += row.id
                 old == ArchivedMessage.BUILT_IN && target == ArchivedMessage.LEARNED -> learned += row.id
             }

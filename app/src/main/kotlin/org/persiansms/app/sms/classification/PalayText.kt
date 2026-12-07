@@ -30,6 +30,7 @@ internal object PalayText {
     private val honorific = expression("^($NAME(?:[ \\t]+$NAME){0,3})[ \\t]+(جان|عزیز|گرامی|محترم)\\b")
     private val salutation = expression("\\s+(?:جان|عزیز|گرامی|محترم)$")
     private val nameWord = Regex(NAME)
+    private val nameSeparator = Regex(SPACE + "+")
     private val common = ("ثبت نام باز است الان خرید فروش پیشنهاد مشتری کاربر همکار گرامی عزیز صبح شب به خیر وقت حال خوش " +
         "شما خوبی حالت متشکرم تماس پیام خدمات بسته اعتبار پرداخت لطفا لطفاً بفروش نصب شروع تنها در و امروز کسی رسیدم چطوری " +
         "خریداری شد ثبت دریافت مشتریان عزیزان ما سلام سینمای آنلاین").split(" ").toSet()
@@ -87,7 +88,7 @@ internal object PalayText {
     }, "")
 
     private fun nameLike(input: String): Boolean {
-        val parts = input.split(Regex(SPACE + "+"))
+        val parts = input.split(nameSeparator)
         return parts.size in 1..3 && parts.all { it !in common && nameWord.matches(it) }
     }
 

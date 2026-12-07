@@ -115,6 +115,12 @@ internal class ClassificationText(body: String) {
     }
     val contextualPromotion by lazy(LazyThreadSafetyMode.NONE) { ContextualPromotions.match(this) }
     val scoredPromotion by lazy(LazyThreadSafetyMode.NONE) { PromotionDetector.ScoredEvidence(marketingText) }
+    val promotionEvidence by lazy(LazyThreadSafetyMode.NONE) { PromotionDetector.detect(this) }
+    val transactionNotice by lazy(LazyThreadSafetyMode.NONE) { EssentialDetector.transactionNotice(this) }
+    val structuredServiceNotice by lazy(LazyThreadSafetyMode.NONE) { StructuredServiceNotices.detect(this) }
+    val accountNotice by lazy(LazyThreadSafetyMode.NONE) { AccountNotices.detect(this) }
+    val confirmedFinancialNotice by lazy(LazyThreadSafetyMode.NONE) { EssentialDetector.hasConfirmedFinancialNotice(this) }
+    val mobileFields by lazy(LazyThreadSafetyMode.NONE) { EssentialDetector.hasMobileFields(this) }
     val contextTokens by lazy(LazyThreadSafetyMode.NONE) { ContextualPhraseIndex.tokenize(marketingText) }
     val isRingbackCatalog by lazy(LazyThreadSafetyMode.NONE) { BroadcastCampaigns.isRingbackCatalog(marketingText) }
     val hasRetrieverPrefix = normalized.trimStart().startsWith("<#>")

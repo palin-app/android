@@ -135,6 +135,7 @@ internal data class ClassificationDecision(
     val classification: Classification,
     val reasons: Set<ClassificationReason> = emptySet(),
     val protection: Set<ProtectionSignal> = emptySet(),
+    val supportsRestoration: Boolean = false,
 ) {
     val confidence: ClassificationConfidence
         get() = if (classification == Classification.UNKNOWN || classification == Classification.POSSIBLE_AUTHENTICATION) {
@@ -221,7 +222,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
                 essential.signal == ProtectionSignal.SECURITY -> Classification.ACCOUNT_SECURITY
                 essential.signal == ProtectionSignal.PERSONAL -> Classification.PERSONAL
                 else -> {
-                    val promotion = PromotionDetector.detect(message)
+                    val promotion = message.promotionEvidence
                     if (promotion.archive) {
                         reasons += promotion.reasons
                         Classification.MIXED_SERVICE_PROMOTION
@@ -232,7 +233,7 @@ internal object OfflineMessageClassifier : MessageClassifier {
             }
             return ClassificationDecision(classification, reasons, setOf(essential.signal))
         }
-        val promotion = PromotionDetector.detect(message)
+        val promotion = message.promotionEvidence
         return ClassificationDecision(
             if (promotion.archive) Classification.PROMOTION else Classification.UNKNOWN,
             if (promotion.archive) promotion.reasons else promotion.reasons + ClassificationReason.INSUFFICIENT_EVIDENCE,
