@@ -4,8 +4,9 @@ import numpy as np
 
 from full_lite_cv import Corpus
 from lite_transfer_normalization import normalize_transfer
+from practical_operating_review import reference_cost
 from practical_persian_data import plan
-from synthetic_lite_training import choose_threshold, source_weights, trial_blocks
+from synthetic_lite_training import choose_threshold, practical_cost, source_weights, trial_blocks
 from synthetic_persian_data import ExclusionIndex, FRESH_HAM, FRESH_SPAM, TRAIN_HAM, TRAIN_SPAM, parse_scenarios, signature
 
 
@@ -63,6 +64,15 @@ class SyntheticLiteTests(unittest.TestCase):
             names = [{s.category for s in plan(split, label)[0]}
                      for split in ("training", "development", "calibration", "fresh")]
             self.assertEqual(sum(map(len, names)), len(set.union(*names)))
+
+    def test_reference_cost_uses_the_same_critical_penalty_as_row_level_cost(self):
+        labels = np.array([1, 1, 0, 0, 0, 0])
+        decisions = np.array([True, False, True, True, False, False])
+        critical = np.array([False, False, True, False, True, False])
+        metrics = {"fixed_with_essential_v58": {"tp": 1, "fn": 1, "fp": 2, "tn": 2},
+                   "critical_ham_false_positive": 1}
+        self.assertAlmostEqual(reference_cost(metrics),
+                               practical_cost(labels, decisions, np.ones(6, dtype=bool), critical))
 
 
 if __name__ == "__main__":
