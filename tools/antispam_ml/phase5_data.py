@@ -18,6 +18,20 @@ ESSENTIAL_CATEGORIES = {"authentication", "operational_service", "financial_serv
                         "service_completion", "service_activation", "purchase_confirmation", "actual_service_credit"}
 
 
+@dataclasses.dataclass
+class Phase5Data:
+    examples: list
+    records: dict
+    evidence: dict
+    summaries: dict
+    family: dict
+    chosen: dict
+    uncertain: set
+    conflicts: set
+    prior_exposure: set
+    previous_holdout: set
+
+
 def load_content_review(path, source_directory, records):
     doc = json_file(path)
     source_name = doc.get("source_export")
@@ -105,6 +119,7 @@ def phase5_records(args, out):
     prior_eval = {family[i] for i,m in phase3+phase4 if m.split not in {"train","calibration","validation"}}
     critical_families = {family[i] for i,m in records.items() if m.critical}
     uncertain = {i for i,(label,_) in review.items() if label is None}
+    conflicts = set(excluded)
     all_excluded = excluded | uncertain
     counts = collections.Counter(unresolved_old_conflicts=len(excluded),uncertain=len(uncertain))
     chosen = {}
@@ -120,6 +135,7 @@ def phase5_records(args, out):
             manual = int(rows[i]["manual_spam"])
             if label and label[0] != manual:
                 counts["chatgpt_disagrees_with_manual_withheld"] += 1
+                conflicts.add(i)
                 continue
             item = Message(old.original,texts[i],manual,"historical_manual","GOLD")
         elif label:
@@ -143,6 +159,7 @@ def phase5_records(args, out):
         best = [(i,m) for i,m in members if source_priority[m.tier]==rank]
         if len({m.label for _,m in best}) != 1:
             counts["contradictory_normalized_group"] += 1
+            conflicts.update(i for i,_ in members)
             continue
         i,m = min(best,key=lambda row:row[0])
         reps[group_id].append((i,m))
@@ -201,4 +218,5 @@ def phase5_records(args, out):
          "exposure_policy":"Includes all previously reconstructed training, calibration and evaluation cohorts",
          "independent_labels_human_verified":False,"splits":summaries})
     print("Content review identities verified and Phase 5 family cohorts frozen",flush=True)
-    return examples,records,evidence,summaries
+    return Phase5Data(examples,records,evidence,summaries,family,chosen,uncertain,conflicts,
+                      prior_fit | prior_eval,prior_eval)

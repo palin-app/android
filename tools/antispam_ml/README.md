@@ -2,6 +2,14 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Phase 6 review preparation
+
+`run_phase6_review.py` uses the Phase 5 data arguments plus `--v5` for the previous immutable export and split manifest. Run it from the repository root with a new private `--out` directory. It verifies the models and the earlier partitions, inventories every received message, and compares raw and calibrated scores on the existing calibration and validation families. The precision-recall CSV includes both unguarded and guarded curves. The FPR operating points are diagnostic and do not change any threshold.
+
+The private review queue contains full original SMS bodies, record IDs, family IDs, and body digests. It interleaves source disagreements, high-scoring reviewed ham, missed reviewed spam, previously unexposed families, and other unresolved records. It exposes no model scores, labels, or selection reasons. Keep the queue outside Git. Keep the private exclusion manifest with it and exclude the complete review families from future independent testing.
+
+The future-test manifest reserves a deterministic family sample before this phase scores or exports review records. Earlier holdouts remain outside the queue. The reserved future families require independent labels before scoring. The phase does not fit weights. Use the resulting reviewed labels as input to a later training run with the reserved test families held back.
+
 ## Phase 5 content training
 
 Run `python -B tools/antispam_ml/run_phase5.py --help` from the repository root. Supply the cumulative ChatGPT content review, its source archive, and the same locally verified inputs used in Phase 4. Supply `--v4` for the immutable baseline and earlier exposure manifest. Use an empty private output directory.

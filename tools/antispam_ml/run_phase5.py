@@ -77,7 +77,8 @@ def main():
             file_hash(args.v4/"baseline"/"recalibration.json")!=v4_manifest["baseline/recalibration.json"]):
         raise ValueError("Frozen baseline checksum mismatch")
     baseline = LiteModel(base_path)
-    examples,records,evidence,_ = phase5_records(args,out)
+    dataset = phase5_records(args,out)
+    examples,records,evidence = dataset.examples,dataset.records,dataset.evidence
     messages = [m for _,m in examples]
     guard = np.array([evidence[i][2] for i,_ in examples])
     started = perf_counter()
