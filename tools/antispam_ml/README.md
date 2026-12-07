@@ -2,6 +2,14 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Phase 7 full review and training
+
+`run_phase7_review.py` reconstructs the earlier cohorts and checks the modern exports against the complete device snapshot. It also reconciles older SMS Backup & Restore XML and PersianSMS spam ZIP records by direction, timestamp, address, and original body. The intake writes original received messages in private batches of 2,000, with the final batch carrying the remainder. The SQLite checkpoint records only submitted semantic decisions. Each tranche validates original-body digests, requires contiguous coverage within a batch, and can be replayed safely. The generated JSONL files and coverage reports follow the checkpoint.
+
+`run_phase7_semantic.py` gives independent Codex sessions successive anonymized tranches when processing SMS through Codex is authorized. It preserves the raw input files locally and emits only aggregate process progress. The second pass receives message content without the first review or model scores. Historical snapshots and Phase 6 exposure stay part of the leakage audit. Phase 6 future-test families with earlier ChatGPT review exposure are withheld, and each eligible family keeps its preselected test representative.
+
+`train_phase7.py` requires both review passes to finish before freezing the labelled dataset. Automatic training can run after review when the verified snapshot, guard replay, and Phase 4 and 5 model directories are supplied to the review runner. Calibration chooses the operating threshold, validation selects the candidate, and the runner locks the portable export before scoring the independent test. Use the resulting label provenance and family confidence intervals when interpreting results. The portable benchmark measures Windows performance. The Android scorer and device benchmark require separate implementation and verification as described in the integration plan.
+
 ## Phase 6 review preparation
 
 `run_phase6_review.py` uses the Phase 5 data arguments plus `--v5` for the previous immutable export and split manifest. Run it from the repository root with a new private `--out` directory. It verifies the models and the earlier partitions, inventories every received message, and compares raw and calibrated scores on the existing calibration and validation families. The precision-recall CSV includes both unguarded and guarded curves. The FPR operating points are diagnostic and do not change any threshold.
