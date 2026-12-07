@@ -202,6 +202,12 @@
     </plurals>
     <string name="sms_scan_added_unavailable">تعداد هرزنامه‌های اضافه‌شده در این بررسی ثبت نشده است</string>
     <string name="sms_scan_archive_total">در حال حاضر %1$s پیامک در هرزنامه است</string>
+    <string name="sms_scan_estimating">در حال برآورد زمان باقی‌مانده…</string>
+    <string name="sms_scan_less_than_a_minute">کمتر از یک دقیقه باقی مانده</string>
+    <plurals name="sms_scan_minutes_remaining">
+        <item quantity="one">حدود %1$s دقیقه باقی مانده</item>
+        <item quantity="other">حدود %1$s دقیقه باقی مانده</item>
+    </plurals>
     <string name="settings_title">تنظیمات</string>
     <string name="language_title">زبان برنامه</string>
     <string name="calendar_title">تقویم</string>

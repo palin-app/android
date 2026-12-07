@@ -42,7 +42,7 @@ import androidx.paging.compose.LazyPagingItems
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import org.persiansms.app.data.sms.AdaptiveSpamState
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.PageToolbar
 import org.persiansms.app.design.Space
@@ -94,7 +94,7 @@ internal fun AppShell(
     threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
     spamItems: LazyPagingItems<SmsConversation>?,
     spamThreadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>?,
-    spamScan: Flow<SmsScan?>,
+    spamScan: Flow<HistoryScanProgress?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,

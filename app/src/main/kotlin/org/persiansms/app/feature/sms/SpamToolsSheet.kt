@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.map
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.data.sms.ScanStatus
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.SheetHeader
 import org.persiansms.app.design.AppPanel
@@ -64,7 +64,7 @@ internal fun ScanStatus.label(): Int = when (this) {
 internal fun SpamToolsSheet(
     page: SpamToolsPage,
     state: SmsUiState,
-    scanUpdates: Flow<SmsScan?>,
+    scanUpdates: Flow<HistoryScanProgress?>,
     adaptiveUpdates: Flow<AdaptiveSpamState?>,
     onNavigate: (SpamToolsPage?) -> Unit,
     unsubscribeFromTools: Boolean,
@@ -117,7 +117,7 @@ internal fun SpamToolsSheet(
                     }
                     when (visiblePage) {
                         SpamToolsPage.Menu -> SpamToolsMenu(
-                            remember(scanUpdates) { scanUpdates.map { it?.status }.distinctUntilChanged() }
+                            remember(scanUpdates) { scanUpdates.map { it?.scan?.status }.distinctUntilChanged() }
                                 .collectAsStateWithLifecycle(initialValue = null).value,
                             remember(adaptiveUpdates) { adaptiveUpdates.map { it?.learning }.distinctUntilChanged() }
                                 .collectAsStateWithLifecycle(initialValue = null).value,

@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.first
 import org.persiansms.app.R
 import org.persiansms.app.data.InboxFilters
 import org.persiansms.app.data.sms.AdaptiveSpamState
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.CenterLastItem
@@ -100,7 +100,7 @@ internal fun ConversationList(
     individual: Boolean,
     query: String,
     textScale: Float,
-    spamScan: Flow<SmsScan?>,
+    spamScan: Flow<HistoryScanProgress?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     bottomOverlay: (() -> Dp)?,
     showEmpty: Boolean,
@@ -401,7 +401,7 @@ private fun InboxSpamTools(
     current: State<SmsUiState>,
     spamToolsPage: SpamToolsPage?,
     setToolsPage: (SpamToolsPage?) -> Unit,
-    spamScan: Flow<SmsScan?>,
+    spamScan: Flow<HistoryScanProgress?>,
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     onAction: (SmsAction) -> Unit,
 ) {

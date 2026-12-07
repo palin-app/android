@@ -45,6 +45,9 @@ import org.persiansms.app.sms.classification.HistoryDecision
 import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+
+internal data class HistoryScanProgress(val scan: SmsScan, val remainingMinutes: Int?)
 
 internal class ClassificationRepository(
     private val database: SmsMetadataDatabase,
@@ -65,6 +68,7 @@ internal class ClassificationRepository(
     private val commands = Mutex()
     private var scanner: Job? = null
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)
+    private val estimatedMinutes = MutableStateFlow<Int?>(null)
 
     fun observeArchiveCount() = database.metadata().observeArchiveCount().distinctUntilChanged()
 
@@ -80,6 +84,10 @@ internal class ClassificationRepository(
         if (scan?.status == ScanStatus.RUNNING) delay(PROGRESS_INTERVAL_MILLIS)
     }
 
+    fun observeScanProgress() = combine(observeScan(), estimatedMinutes) { scan, estimate ->
+        scan?.let { HistoryScanProgress(it, estimate.takeIf { scan.status == ScanStatus.RUNNING }) }
+    }
+
     suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
         commands.withLock {
             if (scanner?.isActive == true || !access.canReadSms()) return@withLock
@@ -93,6 +101,7 @@ internal class ClassificationRepository(
                 }
                 SmsScan(version = version, upperId = upper, lastCompletedAt = previous?.lastCompletedAt, addedToSpam = 0)
             }
+            estimatedMinutes.value = null
             dao.saveScan(scan)
             scanFailure.value = null
             scanner = scope.launch(maintenance) { runScan(scan) }
@@ -113,6 +122,14 @@ internal class ClassificationRepository(
         val cache = ScanCache()
         var telemetry = ScanDiagnostics.forSession(null, initial.processed)
         try {
+            scanScheduler.yieldToIncoming()
+            val remainingAtStart = try {
+                provider.countIncomingForScan(initial.lastId, initial.upperId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
             val started = SystemClock.elapsedRealtime()
             do {
                 scanScheduler.yieldToIncoming()
@@ -126,6 +143,12 @@ internal class ClassificationRepository(
                 val batch = prepare(page, adaptiveSpam.scanSalt(), cache)
                 telemetry = ScanDiagnostics.forSession(telemetry, scan.processed)
                 scan = persistBatch(scan, batch, started, initial.elapsedMillis, telemetry, cache)
+                val processed = scan.processed - initial.processed
+                val elapsed = scan.elapsedMillis - initial.elapsedMillis
+                if (remainingAtStart != null && processed > 0 && elapsed >= 2_500) {
+                    val remainingMillis = (remainingAtStart - processed).coerceAtLeast(0) * (elapsed.toDouble() / processed)
+                    estimatedMinutes.value = if (remainingMillis < 60_000) 0 else (remainingMillis / 60_000).roundToInt()
+                }
                 telemetry?.publish(scan.processed, DiagnosticResult.OK.takeIf { scan.status == ScanStatus.COMPLETE })
                 if (scan.status == ScanStatus.RUNNING) yield()
             } while (scan.status == ScanStatus.RUNNING)
@@ -138,6 +161,8 @@ internal class ClassificationRepository(
         } catch (error: Exception) {
             telemetry?.publish(scan.processed, DiagnosticResult.FAILED, error)
             recordStoppedScan(scan, ScanStatus.FAILED)
+        } finally {
+            estimatedMinutes.value = null
         }
     }
 

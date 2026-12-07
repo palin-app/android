@@ -202,6 +202,12 @@
     </plurals>
     <string name="sms_scan_added_unavailable">New spam count was unavailable for this scan</string>
     <string name="sms_scan_archive_total">%1$s total messages in Spam now</string>
+    <string name="sms_scan_estimating">Estimating time remaining…</string>
+    <string name="sms_scan_less_than_a_minute">Less than a minute remaining</string>
+    <plurals name="sms_scan_minutes_remaining">
+        <item quantity="one">About %1$s minute remaining</item>
+        <item quantity="other">About %1$s minutes remaining</item>
+    </plurals>
     <string name="settings_title">Settings</string>
     <string name="language_title">App language</string>
     <string name="calendar_title">Calendar</string>

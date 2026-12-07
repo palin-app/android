@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 import org.persiansms.app.R
 import org.persiansms.app.data.ConversationStyle
 import org.persiansms.app.data.sms.AdaptiveSpamState
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.AppMotion
 import org.persiansms.app.design.LocalAppDarkTheme
@@ -106,7 +106,7 @@ internal fun rememberSmsInboxPresentation(
     defaultTextScale: Float,
     onAction: (SmsAction) -> Unit,
     spam: Boolean = false,
-    spamScan: Flow<SmsScan?> = emptyFlow(),
+    spamScan: Flow<HistoryScanProgress?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     bottomOverlay: (() -> Dp)? = null,
     folderPickerItems: LazyPagingItems<SmsConversation>? = null,

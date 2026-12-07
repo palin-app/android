@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.ScanStatus
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.primaryButtonColors
@@ -33,12 +33,13 @@ import java.util.Date
 
 @Composable
 internal fun SpamHistoryScanCard(
-    scan: SmsScan?,
+    progress: HistoryScanProgress?,
     state: SmsUiState,
     onAction: (SmsAction) -> Unit,
     @StringRes startLabel: Int = R.string.sms_scan_apply,
     showSummary: Boolean = false,
 ) {
+    val scan = progress?.scan
     val running = scan?.status == ScanStatus.RUNNING
     val control = when (scan?.status) {
         ScanStatus.RUNNING -> R.string.sms_scan_pause
@@ -66,6 +67,18 @@ internal fun SpamHistoryScanCard(
                     pluralStringResource(R.plurals.sms_scan_checked, scan.processed, localizedNumber(scan.processed)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (running) {
+                    val minutes = progress?.remainingMinutes
+                    Text(
+                        when (minutes) {
+                            null -> stringResource(R.string.sms_scan_estimating)
+                            0 -> stringResource(R.string.sms_scan_less_than_a_minute)
+                            else -> pluralStringResource(R.plurals.sms_scan_minutes_remaining, minutes, localizedNumber(minutes))
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 scan.lastCompletedAt?.let { completedAt ->
                     Text(
                         lastScanLabel(completedAt),
@@ -124,9 +137,9 @@ private fun lastScanLabel(completedAt: Long): String {
 }
 
 @Composable
-internal fun SpamHistoryPanel(scanUpdates: Flow<SmsScan?>, state: SmsUiState, onAction: (SmsAction) -> Unit) {
+internal fun SpamHistoryPanel(scanUpdates: Flow<HistoryScanProgress?>, state: SmsUiState, onAction: (SmsAction) -> Unit) {
     val scan = scanUpdates.collectAsStateWithLifecycle(initialValue = null)
-    val running = remember(scan) { derivedStateOf { scan.value?.status == ScanStatus.RUNNING } }
+    val running = remember(scan) { derivedStateOf { scan.value?.scan?.status == ScanStatus.RUNNING } }
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),

@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.persiansms.app.data.ThreadTheme
 import org.persiansms.app.data.sms.AdaptiveSpamState
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AnimatedPage
 import org.persiansms.app.design.BrandLockup
 import org.persiansms.app.design.LocalAppDarkTheme
@@ -66,7 +66,7 @@ internal fun PersianSmsApp(
     threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
     spamPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
     spamThreadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
-    spamScan: Flow<SmsScan?> = emptyFlow(),
+    spamScan: Flow<HistoryScanProgress?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,

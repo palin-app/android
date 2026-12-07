@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.persiansms.app.R
-import org.persiansms.app.data.sms.SmsScan
+import org.persiansms.app.sms.HistoryScanProgress
 import org.persiansms.app.design.AppIcon
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.AppMotion
@@ -65,7 +65,7 @@ private enum class OnboardingStep { Spam, Review, Access, History }
 @Composable
 internal fun OnboardingScreen(
     state: SmsUiState,
-    scan: SmsScan?,
+    scan: HistoryScanProgress?,
     onSmsAction: (SmsAction) -> Unit,
     onRequestAccess: () -> Unit,
     onFinish: () -> Unit,

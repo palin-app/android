@@ -84,7 +84,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val state = mutableState.asStateFlow()
     private val backup = SmsBackupActions(services.backup, mutableState, viewModelScope)
-    val spamScan = services.classification.observeScan()
+    val spamScan = services.classification.observeScanProgress()
         .catch { if (it is CancellationException) throw it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val adaptiveSpam = services.adaptiveSpam.state
@@ -819,7 +819,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         services.historyScanScheduler.setHistoryReviewVisible(visible)
         spamArchiveCountJob?.cancel()
         spamArchiveCountJob = if (visible) viewModelScope.launch {
-            spamScan.map { it?.status == ScanStatus.COMPLETE }.distinctUntilChanged().collectLatest { completed ->
+            spamScan.map { it?.scan?.status == ScanStatus.COMPLETE }.distinctUntilChanged().collectLatest { completed ->
                 if (completed) {
                     services.classification.observeArchiveCount()
                         .catch { if (it is CancellationException) throw it }
@@ -1369,7 +1369,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun restoreSpamNotices() {
         val snapshot = state.value
         if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScanUpdating ||
-            spamScan.value?.status == ScanStatus.RUNNING
+            spamScan.value?.scan?.status == ScanStatus.RUNNING
         ) return
         mutableState.update {
             it.copy(restoringSpamNotices = true, restoreSpamNoticesFailed = false, restoredSpamNoticeCount = null)

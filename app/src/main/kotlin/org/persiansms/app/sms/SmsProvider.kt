@@ -554,6 +554,14 @@ internal class SmsProvider(context: Context) {
             ascending = true,
         ).use { it.moveToFirst() }
 
+    suspend fun countIncomingForScan(after: Long, through: Long): Int = withProviderCancellation { signal ->
+        checkNotNull(resolver.query(
+            Sms.Inbox.CONTENT_URI, arrayOf(BaseColumns._ID),
+            "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
+            arrayOf(after.toString(), through.toString()), null, signal,
+        )).use { it.count }
+    }
+
     suspend fun incomingIdPage(after: Long, through: Long, limit: Int): List<Long> = windows.queryWindow(
         arrayOf(BaseColumns._ID), "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
         listOf(after.toString(), through.toString()), "${BaseColumns._ID} ASC", limit, Sms.Inbox.CONTENT_URI,
