@@ -2,6 +2,16 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Full-data refit with nested family validation
+
+Run `run_full_approved_lite.py fit` with the two corrected label files, checkpoint, and existing local replay artifacts. Only labels from the corrected files participate in any fit, operating point, or calibration. The older archive and manifests verify identity, join known template families, and supply essential guard evidence. Duplicate and contradictory records retain positive weight and stay within their families.
+
+Five stratified family folds produce the outer held-out predictions. Within each outer training set, three family folds choose the Lite V2 recipe and derive that outer model's Platt calibration and deployment decision. Hard examples are found through a separate two-fold grouped pilot limited to the rows available to that fit. Portable TF-IDF blocks fit their vocabulary and IDF on the fitting rows. The trial set has no vocabulary size cap.
+
+The final recipe is selected from the mean inner selection scores. Its five fold-held-out score vectors supply the final Platt calibration and operating point. Each fit expresses logits relative to the median and 95th percentile of its training ham. After the cross-validation report is frozen, the final model uses all approved rows and transfers the standardized calibration to its raw logit scale. The full refit records how its score quantiles moved and checks portable parity on every row.
+
+Run `run_full_approved_lite.py verify` with the same inputs and the locally compiled JVM class directory. This stage replays both essential guard paths, checks the frozen predictions, compares the previous Lite models, and measures full-history scoring and sampled peak RSS in isolated processes. The previous baselines may have been exposed to part of this dataset. Post-refit diagnostics on approved data are in-sample, and the historical synthetic cases provide a separate regression check.
+
 ## Direct training from the approved snapshot
 
 Use `run_approved_lite.py` with the two corrected label files, their checkpoint and source archive, and the previous local experiment directories. The runner checks row identity, review index, and body digest against the source. It reads the checkpoint for identity and provenance. The approved files alone determine the labels of the 26,200 rows. Exact duplicate bodies with different approved labels stay together. Previously documented device decisions and settled content-review labels can supplement the files after identity, conflict, and duplicate checks. The fitting recipe weights supplemental content separately.
