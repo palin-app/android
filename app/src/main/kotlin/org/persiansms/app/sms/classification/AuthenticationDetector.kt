@@ -115,7 +115,7 @@ internal object AuthenticationDetector {
                 !isLinkedVoucher(message, text, number) &&
                 !CompactCampaigns.isPurchaseVoucher(message, number)
         }
-        if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT)
+        if (genericCodes.isNotEmpty()) return resolve(genericCodes, ClassificationReason.AUTHENTICATION_CONTEXT, generic = true)
 
         if (message.hasRetrieverHash) {
             val retrieverCodes = candidates.filter { number ->
@@ -186,14 +186,15 @@ internal object AuthenticationDetector {
             '\n' in tail && ClassificationRules.appHash.matches(tail.trimEnd().substringAfterLast('\n').trim())
         }
 
-    private fun resolve(codes: List<MatchResult>, reason: ClassificationReason): Match =
-        codes.map(MatchResult::value).distinct().singleOrNull()?.let { Match(reason, it) }
+    private fun resolve(codes: List<MatchResult>, reason: ClassificationReason, generic: Boolean = false): Match =
+        codes.map(MatchResult::value).distinct().singleOrNull()?.let { Match(reason, it, generic = generic) }
             ?: Match(ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE, credentialPresent = true)
 
     internal class Match(
         val reason: ClassificationReason,
         val code: String? = null,
         val credentialPresent: Boolean = code != null,
+        val generic: Boolean = false,
     )
 
     private const val MAX_CODE_GAP = 48

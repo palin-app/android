@@ -24,6 +24,11 @@ internal object PalayProtection {
         PERSONAL_VISIT,
         REFERENCED_SERVICE_FEEDBACK,
         COMMERCIAL_AUTHENTICATION_MENTION,
+        PURCHASE_CODE,
+        PUBLIC_SERVICE_CATALOG,
+        CONDITIONAL_TRADING_REWARD,
+        UNCLAIMED_SERVICE_GIFT,
+        LOAN_ACQUISITION,
         PROSPECTIVE_SERVICE_OFFER,
     }
 
@@ -57,10 +62,34 @@ internal object PalayProtection {
         fun result(veto: Boolean, action: Action = Action.UNCHANGED, restore: Boolean = false) =
             Result(dedicated, full, veto, action, observed, message, auth, notice, restore)
 
+        if (aboveThreshold && auth != null) {
+            val purchaseCode = auth.generic && auth.code?.let { PalayCommercialEvidence.usesGenericCodeForPurchase(message, it) } == true
+            val promotionalCode = !auth.credentialPresent && auth.reason == ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE &&
+                PalayCommercialEvidence.redeemsPromotionalCode(message)
+            if ((purchaseCode || promotionalCode) && EssentialDetector.detect(message) == null &&
+                !EssentialDetector.isRestorableNotice(message)
+            ) return result(false, Action.PURCHASE_CODE)
+        }
         if (auth != null && !full && aboveThreshold && auth.reason == ClassificationReason.AMBIGUOUS_AUTHENTICATION_CODE &&
             !auth.credentialPresent && !message.hasRetrieverPrefix && !message.hasRetrieverHash &&
-            solicitation(message) && commercialCredentialDescription(message) && EssentialDetector.detect(message) == null
+            ((solicitation(message) && commercialCredentialDescription(message)) ||
+                PalayCommercialEvidence.sellsCodeDelivery(message) ||
+                PalayCommercialEvidence.advertisesPaymentCapability(message)) &&
+            EssentialDetector.detect(message) == null
         ) return result(false, Action.COMMERCIAL_AUTHENTICATION_MENTION)
+        if (aboveThreshold && notice?.signal == ProtectionSignal.FINANCIAL &&
+            notice.reason == ClassificationReason.FINANCIAL_TRANSACTION &&
+            PalayCommercialEvidence.conditionalTradingReward(message)
+        ) return result(false, Action.CONDITIONAL_TRADING_REWARD)
+        if (aboveThreshold && auth == null && !full &&
+            notice?.reason in publicCatalogReasons && PalayCommercialEvidence.publicServiceCatalog(message)
+        ) return result(false, Action.PUBLIC_SERVICE_CATALOG)
+        if (aboveThreshold && !full && notice?.reason == ClassificationReason.MOBILE_SERVICE &&
+            PalayCommercialEvidence.unclaimedServiceGift(message)
+        ) return result(false, Action.UNCLAIMED_SERVICE_GIFT)
+        if (aboveThreshold && !full && notice?.reason == ClassificationReason.ACCOUNT_STATUS &&
+            PalayCommercialEvidence.loanAcquisition(message)
+        ) return result(false, Action.LOAN_ACQUISITION)
         if (full || auth != null) {
             return result(dedicated || full, restore = auth?.code != null ||
                 (auth == null && structured && notice?.confirmed == true))
@@ -108,7 +137,7 @@ internal object PalayProtection {
         if (!promotion.archive) return false
         val text = message.marketingText
         val offer = benefit.find(text) ?: return false
-        return solicitationAction.findAll(text).any { action ->
+        return (solicitationAction.findAll(text) + giftCardAction.findAll(text).filter { message.hasLink }).any { action ->
             !offer.overlaps(action) && minOf(
                 kotlin.math.abs(offer.range.last - action.range.first),
                 kotlin.math.abs(action.range.last - offer.range.first),
@@ -134,6 +163,8 @@ internal object PalayProtection {
     private val solicitationAction = phrase(
         """(?:همین حالا|اکنون)? *(?:بخر(?:ید)?|سفارش (?:دهید|بدهید|بده)|ثبت ?نام (?:کنید|کن)|رزرو (?:کنید|کن)|تهیه کنید|درخواست دهید|(?:این|همین) (?:طرح|پیشنهاد|کوپن) را فعال کنید|checkout|order now|buy now)""",
     )
+    private val giftCardAction = phrase("""(?:ساخت|خرید|تهیه|سفارش) کارت هدیه(?: دیجیتال)? *[:：]""")
+    private val publicCatalogReasons = setOf(ClassificationReason.MOBILE_SERVICE, ClassificationReason.HOSTING_UPDATE)
     private val credentialProduct = phrase(
         """(?:خرید|فروش|ارایه|ارائه|راه اندازی|تعرفه) (?:پنل|سامانه|سرویس|خدمات) (?:ارسال|تولید) (?:رمز|کد)|(?:پنل|سرویس) پیامکی (?:رمز|کد) (?:ورود|تایید|یک ?بار مصرف)""",
     )

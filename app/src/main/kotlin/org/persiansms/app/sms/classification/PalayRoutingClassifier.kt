@@ -82,7 +82,7 @@ internal class PalayRoutingClassifier(context: Context) : MessageClassifier {
             }
             return (if (!above && guard.restorationEvidence) decision.copy(supportsRestoration = true) else decision) to guard
         }
-        const val ROUTING_REVISION = 60
+        const val ROUTING_REVISION = 61
         fun representsPalay(revision: Int) = revision in 59..ROUTING_REVISION
         @Volatile var activeVersion = ROUTING_REVISION
             private set

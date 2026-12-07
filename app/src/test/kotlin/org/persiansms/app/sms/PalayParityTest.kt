@@ -15,6 +15,16 @@ import kotlin.math.abs
 
 class PalayParityTest {
     @Test
+    fun contextualCodesAndOffersKeepConfirmedEssentialEvidence() {
+        fun route(body: String) = PalayRoutingClassifier.decisionForScore(ClassificationText(body), 0.96).first
+
+        assertTrue(route("ارسال رایگان در خرید بعدی، با کد: 284731\nحداقل خرید ۲۰۰ هزار تومان\nثبت سفارش: https://example.invalid").archive)
+        assertTrue(!route("کد ورود شما ۲۸۴۷۳۱ است. این کد را در اختیار دیگران قرار ندهید. تخفیف خرید: https://example.invalid").archive)
+        assertTrue(!route("سفارش شما با شماره پیگیری ۲۸۴۷۳۱ ثبت شد. از تخفیف خرید بعدی استفاده کنید: https://example.invalid").archive)
+        assertTrue(!route("درخواست وام شما با شناسه تراکنش ۲۸۴۷۳۱ ثبت شد. وضعیت وام: https://example.invalid").archive)
+    }
+
+    @Test
     fun operationalRoutingPreservesReviewedControls() {
         val fixtures = File("build/palay-reviewed-routing.tsv")
         assumeTrue("The private routing audit must be available", fixtures.isFile)
