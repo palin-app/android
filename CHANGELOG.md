@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Adopt PALIN branding and retain the installed application identity and compatibility with earlier backup files.
+- Add bilingual onboarding for contributors and a GitHub Actions build for a source checkout without private model files.
+- Document the source publication review and expand exclusions for device data, private exports, and model artifacts.
+
 - Isolate the offline classifier and split SMS presentation and MMS screens into focused files.
 - Restrict public intents to the launcher and validated compose requests. Keep notification navigation private.
 - Bound SMS and MMS input sizes and validate callback paths and attachment sources.

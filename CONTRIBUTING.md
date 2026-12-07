@@ -9,3 +9,5 @@ Read [AGENTS.md](AGENTS.md) and the [development guide](docs/DEVELOPMENT.md) bef
 5. Use English Conventional Commits and follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 Keep message backups, OTPs, phone numbers, contact names, carrier records, private logs, signed artifacts, and local configuration out of issues, pull requests, and Git.
+
+Build a clean checkout with the Gradle wrapper. Device testing uses a dedicated test emulator and synthetic messages. A model change needs a documented license and privacy review before any weights or training artifacts can be shared. English and Persian reports are welcome.

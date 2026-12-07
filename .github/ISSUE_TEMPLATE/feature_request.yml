@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest an improvement to PALIN.
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem and how you would like the app to help.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Example or context
+      description: Use fabricated messages and omit personal data, screenshots of real conversations, and private exports.

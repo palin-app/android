@@ -19,3 +19,9 @@ body:
     attributes:
       label: Context
       description: Include the app revision, observed destination, and whether the sender was saved in Contacts.
+  - type: checkboxes
+    attributes:
+      label: Privacy
+      options:
+        - label: I used a fabricated message and removed real addresses, identifiers, codes, and attachments.
+          required: true

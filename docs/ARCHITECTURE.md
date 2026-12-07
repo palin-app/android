@@ -1,5 +1,7 @@
 # Architecture
 
+The source build compiles independently of production model assets or evaluation corpora. The [development guide](DEVELOPMENT.md) describes that checkout. The [source release checklist](RELEASING_SOURCE.md) covers the separate review needed to distribute a model.
+
 [UI and UX](UI_UX.md) is the source of truth for the design system, component values and screen conventions.
 
 The single `:app` module keeps package boundaries explicit. Compose renders state and sends user actions to ViewModels. ViewModels expose immutable state through StateFlow. The Activity handles system launchers and permission requests. The process-scoped `SmsServices` assembles Android adapters and repositories with the application context.

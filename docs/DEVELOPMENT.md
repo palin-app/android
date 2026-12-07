@@ -16,6 +16,12 @@
 
 On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. `org.persiansms.app` is the stable application ID.
 
+## Build a clean checkout
+
+Install the Android platform and build tools with `sdkmanager "platforms;android-37.2" "build-tools;36.0.0"`. Use SDK Manager or `sdkmanager --licenses` to review and accept the required terms. Then run `./gradlew :app:assembleDebug` or the Windows wrapper. This compiles the source without a private checkpoint, datasets, or signing credentials.
+
+The production `palin.pack` asset is optional at build time and is excluded from Git. A build without it still compiles and uses the existing fail-open path when PALIN inference is unavailable. Use fabricated fixtures for public checks. Parity checks that require independent local inputs are documented in the [model tooling guide](../tools/antispam_ml/README.md).
+
 ## SMS regression tests
 
 Run `./gradlew --parallel :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`. Install the debug and test APKs once on the selected emulator. Run `adb -s SERIAL shell am instrument -w org.persiansms.app.test/org.persiansms.app.sms.SmsRegressionInstrumentation` and check for `INSTRUMENTATION_CODE: -1`. Select a single case with `-e case CASE_NAME`.

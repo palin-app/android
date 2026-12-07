@@ -15,6 +15,8 @@ Keep the classifier version stable for structural refactors. When evidence or de
 
 ## PALIN Base and PALIN Adaptive
 
+The production pack stays outside the public source tree. Its TF-IDF vocabulary includes corpus-derived word and character sequences, so redistribution requires a separate privacy and rights review. Public source builds can exercise the routing code and fabricated regression fixtures without the production pack. [Source release checklist](RELEASING_SOURCE.md)
+
 The base scorer consumes the frozen 210,042 word and character TF-IDF features with the original block scaling and calibration. The residual learner shares those sparse features, retaining up to 96 terms per example, and adds a versioned set of campaign features outside the frozen vocabulary. Campaign features describe acquisition actions and details such as an order link or the presence of a voucher, an expiry or a price. Campaign matches require distinct offer and action spans. The model transfers evidence within four campaign families covering discounts, rewards, financing and offers.
 
 An explicit incoming-message label enters the local ledger in the same transaction as its manual route. Edits replace the active training label for the same verified message. Undo can reinstate the preceding label for the latest correction. Deleting a feedback entry or resetting the learner removes its training effect while preserving manual message routes. Learning can be paused while labels remain available for history and export.
