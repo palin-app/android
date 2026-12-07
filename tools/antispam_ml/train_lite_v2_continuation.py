@@ -17,6 +17,7 @@ from sklearn.preprocessing import normalize
 
 from dataset import sanitize
 from evaluation import benchmark, outcomes, report, threshold
+from lite_transfer_normalization import V2_TRANSFER, normalize_transfer
 from lite_v2_review import sanitize_v2_continuation
 
 MAX_FPR = .001
@@ -44,6 +45,8 @@ class Trial:
 
 
 def input_transform(name):
+    if name == V2_TRANSFER:
+        return normalize_transfer
     return sanitize if name == "v2" else sanitize_v2_continuation
 
 

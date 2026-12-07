@@ -144,22 +144,23 @@ def scenarios_for(split, label):
     return values[offset::2], range(5, 8)
 
 
-def generate_split(split, blocked, real_signatures, generated_signatures):
-    randomizer = random.Random(SEEDS[split])
+def generate_split(split, blocked, real_signatures, generated_signatures, *, scenario_plan=scenarios_for,
+                   render_message=render, stylize=cosmetic, counts=COUNTS, seed=None, namespace=""):
+    randomizer = random.Random(SEEDS[split] if seed is None else seed)
     result = []
     rejected = collections.Counter()
     category_counts, families = collections.Counter(), collections.Counter()
     max_per_family = 160 if split == "training" else 115
     for label in (0, 1):
-        scenarios, templates = scenarios_for(split, label)
+        scenarios, templates = scenario_plan(split, label)
         generators = []
         for scenario, template in itertools.product(scenarios, templates):
             options = list(itertools.product(scenario.openings, scenario.details, scenario.actions, INTRO))
             randomizer.shuffle(options)
-            key = f"{split}.{label}.{scenario.category}.{template}"
+            key = f"{namespace}{split}.{label}.{scenario.category}.{template}"
             generators.append((scenario, template, key, iter(options)))
         count = 0
-        target = COUNTS[split] // 2
+        target = counts[split] // 2
         randomizer.shuffle(generators)
         while count < target and generators:
             remaining = []
@@ -167,7 +168,7 @@ def generate_split(split, blocked, real_signatures, generated_signatures):
                 if count >= target:
                     break
                 for candidate in options:
-                    plain = render(candidate, template, label)
+                    plain = render_message(candidate, template, label)
                     plain_signature = signature(plain)
                     if len(plain_signature) < 4:
                         rejected["too_short_after_normalization"] += 1
@@ -179,7 +180,7 @@ def generate_split(split, blocked, real_signatures, generated_signatures):
                     if collision:
                         rejected[f"legacy_or_other_split_{collision}"] += 1
                         continue
-                    body = cosmetic(plain, label, scenario.category, randomizer)
+                    body = stylize(plain, label, scenario.category, randomizer)
                     final_signature = signature(body)
                     if final_signature in real_signatures or final_signature in generated_signatures:
                         rejected["known_or_generated_normalized_duplicate"] += 1
@@ -189,7 +190,7 @@ def generate_split(split, blocked, real_signatures, generated_signatures):
                         rejected[f"legacy_or_other_split_{collision}"] += 1
                         continue
                     generated_signatures.update((plain_signature, final_signature))
-                    result.append({"id": f"{split}-{len(result) + 1:05d}", "body": body, "label": label,
+                    result.append({"id": f"{namespace}{split}-{len(result) + 1:05d}", "body": body, "label": label,
                                    "category": scenario.category, "critical": scenario.critical,
                                    "family_id": key, "body_sha256": digest(body), "label_source": SOURCES[split]})
                     category_counts[scenario.category] += 1

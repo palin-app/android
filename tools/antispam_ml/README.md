@@ -4,6 +4,10 @@ Lite V2 Recalibrated is the active training baseline. V58 supplies the essential
 
 ## Approved data and synthetic family evaluation
 
+The current practical workflow uses `practical_persian_data.py` to freeze fresh, calibration, development, and focused contrast families after excluding all earlier synthetic corpora and the supplied legacy benchmark. `run_synthetic_lite.py` takes the previous run directory and preserves its full synthetic training set, model, and hash. Targeted samples contrast unsolicited offers with completed transactions, legitimate service updates, and essential messages containing secondary commercial text. The transfer representation normalizes common English and Persian equivalents without declaring a message's label.
+
+The threshold search minimizes weighted error over all tied score boundaries. The three operating policies use different costs for mistaken ordinary ham and mistaken essential ham relative to a missed promotion. Validation compares all policies under the same balanced reference loss and combines operational utility with ranking quality. Precision, recall, and FPR remain reported metrics. No numeric metric target is an acceptance gate. The fresh benchmark is scored only after model and operating policy selection.
+
 Use `synthetic_regression.py` to validate the immutable baseline and replay the supplied legacy benchmark with the locally compiled V58 JVM classes. The regression loader checks the published digest. With only the error report, the scorer explicitly reports the subset covered by the available rows.
 
 Use `synthetic_persian_data.py` to author reproducible training, development, calibration, and fresh evaluation corpora. The category-specific Persian clauses and discourse layouts define labels and provenance. The generator rejects normalized duplicates and checks word-trigram similarity against the legacy benchmark and previously frozen synthetic splits. Its manifest records family counts, quality checks, and content hashes. The generator never uses model scores for labelling.

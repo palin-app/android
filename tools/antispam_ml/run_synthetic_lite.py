@@ -16,14 +16,16 @@ from approved_data import SEED
 from dataset import digest, read_snapshot
 from evaluation import outcomes, save
 from full_lite_cv import MODEL, Corpus, grouped_folds, ranking
+from lite_transfer_normalization import V2_TRANSFER, normalize_transfer
 from phase3_data import file_hash
 from run_full_approved_lite import portable_scores, prepare
-from synthetic_lite_training import OUTPUT_MODEL, export_candidate, fit_candidates
+from synthetic_lite_training import OUTPUT_MODEL, export_candidate, fit_candidates, practical_cost
 from synthetic_persian_data import SOURCES, signature
 from synthetic_regression import by_category, gates, load_benchmark, score
 from train_lite_v2_continuation import input_transform
 
 BASELINE = "a8b9091_immutable"
+PRIOR = "19d8834_immutable_candidate"
 CANDIDATE = "synthetic_candidate"
 LEGACY_ESSENTIAL = {"authentication", "account_security", "actual_credit", "actual_debt_reward",
                     "financial_transaction", "installment_due", "investment_transaction", "medical_results",
@@ -46,11 +48,18 @@ def synthetic_rows(out, manifest, split):
 
 
 def make_fit_inputs(args, out, manifest):
-    original, _, bodies, *_, real_manifest = prepare(args)
+    original, ids, bodies, _, _, _, _, audited_critical, _, _, real_manifest = prepare(args)
     frozen_real = args.history / "lite-v2-full-eb42f89/dataset-manifest.json"
     if real_manifest != json.loads(frozen_real.read_bytes()):
         raise ValueError("Approved messages or family assignments changed")
     splits = {name: synthetic_rows(out, manifest, name) for name in ("training", "development", "calibration")}
+    previous_path = args.prior_run / "synthetic-dataset-manifest.json"
+    previous = json.loads(previous_path.read_bytes())
+    if file_hash(previous_path) != manifest["prior_synthetic_manifest_sha256"]:
+        raise ValueError("The previous synthetic corpus manifest changed")
+    prior_training = synthetic_rows(args.prior_run, previous, "training")
+    prior_count = len(prior_training)
+    splits["training"] = prior_training + splits["training"]
     groups = {name: {r["family_id"] for r in values} for name, values in splits.items()}
     texts = {name: {r["body_sha256"] for r in values} for name, values in splits.items()}
     if any((groups[a] & groups[b]) or (texts[a] & texts[b]) for a in splits for b in splits if a != b):
@@ -64,7 +73,10 @@ def make_fit_inputs(args, out, manifest):
     family = np.r_[original.families, original.families.max() + 1 + synth_family]
     exact = np.r_[original.exact_groups, original.exact_groups.max() + 1 + np.arange(len(rows))]
     normalized = {name: text + [input_transform(name)(b) for b in source_text] for name, text in original.texts.items()}
+    normalized[V2_TRANSFER] = [normalize_transfer(body) for body in bodies + source_text]
     protected = np.r_[original.protected, np.zeros(len(splits["training"]), dtype=bool), guards["union"]]
+    critical = np.r_[(np.isin(ids, sorted(audited_critical)) | original.protected) & (original.labels == 0),
+                      np.array([r["critical"] for r in rows])]
     corpus = Corpus(normalized, y, family, exact, np.r_[original.conflicting, np.zeros(len(rows), dtype=bool)], protected)
     real = np.arange(n_real)
     synth = np.arange(n_real, n_real + len(splits["training"]))
@@ -78,10 +90,12 @@ def make_fit_inputs(args, out, manifest):
     save(out / "fit-input-provenance.json", {
         "approved": real_manifest, "real_development_rows": len(dev_real), "real_calibration_rows": len(cal_real),
         "real_initial_fit_rows": len(real_fit), "synthetic_gate_replay": replay,
+        "preserved_prior_synthetic_training_rows": prior_count, "new_focused_training_rows": len(synth) - prior_count,
+        "real_essential_evidence_rows": int(sum(critical[:n_real])),
         "synthetic_corpora_manifest_sha256": file_hash(out / "synthetic-dataset-manifest.json"),
         "legacy_full_sha256": manifest["legacy_reference_sha256"], "fresh_unread_at_model_selection": True,
     })
-    return corpus, real, synth, real_fit, np.r_[dev_real, dev_synth], np.r_[cal_real, cal_synth], cal_synth
+    return corpus, real, synth, real_fit, np.r_[dev_real, dev_synth], np.r_[cal_real, cal_synth], cal_synth, critical, prior_count
 
 
 def compare_population(rows, model_configs, guard, descriptions):
@@ -103,6 +117,7 @@ def compare_population(rows, model_configs, guard, descriptions):
             "score_elapsed_seconds": elapsed,
             "critical_ham_count": int(sum(critical & (y == 0))),
             "critical_ham_false_positive": int(sum(critical & (y == 0) & guarded)),
+            "synthetic_prior_balanced_error_cost": practical_cost(y, guarded, np.ones(len(y), dtype=bool), critical),
             "ham_recovered_by_guard": int(sum((y == 0) & classified & guard["union"])),
             "spam_vetoed_by_guard": int(sum((y == 1) & classified & guard["union"])),
         }
@@ -134,7 +149,7 @@ def validate_overlap(out, manifest, fresh, legacy_rows):
     return observed
 
 
-def verify(args, out, manifest, original_model):
+def verify(args, out, manifest, original_model, previous_model):
     fit = json.loads((out / "candidate-fit.json").read_bytes())
     candidate_model = out / OUTPUT_MODEL
     if file_hash(candidate_model) != fit["candidate_sha256"]:
@@ -146,9 +161,18 @@ def verify(args, out, manifest, original_model):
         raise ValueError("The original Lite V2 model changed")
     fresh = synthetic_rows(out, manifest, "fresh")
     overlap = validate_overlap(out, manifest, fresh, legacy)
+    old_manifest = json.loads((args.prior_run / "synthetic-dataset-manifest.json").read_bytes())
+    old_training = synthetic_rows(args.prior_run, old_manifest, "training")
+    overlap["prior_training_vs_fresh_bodies"] = len({signature(r["body"]) for r in old_training} &
+                                                    {signature(r["body"]) for r in fresh})
+    overlap["prior_training_vs_fresh_families"] = len({r["family_id"] for r in old_training} &
+                                                      {r["family_id"] for r in fresh})
+    if any(overlap.values()):
+        raise ValueError("A prior training row overlaps the fresh benchmark")
     legacy = [{**r, "critical": r["label"] == 0 and r["category"] in LEGACY_ESSENTIAL} for r in legacy]
     configs = {}
-    for model_name, path in ((BASELINE, original_model), (CANDIDATE, candidate_model)):
+    models = ((BASELINE, original_model), (PRIOR, previous_model), (CANDIDATE, candidate_model))
+    for model_name, path in models:
         with gzip.open(path, "rt", encoding="utf-8") as file:
             configs[model_name] = json.load(file)
     review = json.loads(args.audit.read_bytes())
@@ -180,23 +204,18 @@ def verify(args, out, manifest, original_model):
     before = population["legacy_regression"][BASELINE]["fixed_standalone"]
     if complete and any(before[k] != reference["metrics"][k] for k in ("tp", "tn", "fp", "fn")):
         raise ValueError("Complete old standalone benchmark did not reproduce")
-    holdout = population["fresh_synthetic_holdout"][CANDIDATE]["fixed_with_essential_v58"]
-    critical = population["fresh_synthetic_holdout"][CANDIDATE]["critical_ham_false_positive"]
     save(out / "comparison.json", {"populations": population, "legacy_complete": complete,
                                    "legacy_expected_full_rows": reference["metrics"]["n"],
                                    "legacy_rows_directly_scored": len(legacy), "fresh_rows_scored": len(fresh),
                                    "guard_replay": replay, "overlap": overlap, "new_real_independent_rows_found": 0,
-                                   "model_candidate_only_baseline_preserved": True,
-                                   "fresh_fpr_goal_met": holdout["fpr"] <= .001,
-                                   "fresh_precision_goal_met": (holdout["precision"] or 0.) >= .99,
-                                   "fresh_recall_goal_met": holdout["recall"] >= .95,
-                                   "fresh_zero_critical_fp": not critical})
+                                   "evaluated_operating_profile": fit["chosen_operating_profile"],
+                                   "both_existing_models_preserved": True})
     with (out / "remaining-synthetic-errors.jsonl").open("w", encoding="utf-8", newline="\n") as file:
         for error in errors:
             file.write(json.dumps(error, ensure_ascii=False, separators=(",", ":")) + "\n")
     benchmark_script = Path(__file__).with_name("benchmark_full_lite.py")
     timings = {}
-    for name, path in ((BASELINE, original_model), (CANDIDATE, candidate_model)):
+    for name, path in models:
         started = perf_counter()
         proc = subprocess.run([sys.executable, "-B", str(benchmark_script), str(path), str(args.device_snapshot)],
                               check=True, capture_output=True, timeout=240)
@@ -213,7 +232,7 @@ def main():
     parser.add_argument("stage", choices=("fit", "verify"))
     parser.add_argument("--downloads", type=Path, default=Path.home() / "Downloads")
     for option in ("ham", "spam", "checkpoint", "audit", "device-snapshot", "evidence", "history", "out",
-                   "android-classes", "legacy-report"):
+                   "android-classes", "legacy-report", "prior-run"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--legacy-test", type=Path)
     args = parser.parse_args()
@@ -225,13 +244,23 @@ def main():
     legacy = json.loads(args.legacy_report.read_bytes())
     if file_hash(original_model) != legacy["model_sha256"]:
         raise ValueError("Baseline hash mismatch")
+    previous_model = args.prior_run / "persiansms-lite-v2-synthetic-candidate.json.gz"
+    previous_fit = json.loads((args.prior_run / "candidate-fit.json").read_bytes())
+    if file_hash(previous_model) != previous_fit["candidate_sha256"]:
+        raise ValueError("Previous candidate weights changed")
     if args.stage == "verify":
-        verify(args, out, manifest, original_model)
+        verify(args, out, manifest, original_model, previous_model)
         return
-    corpus, real, synth, real_fit, dev, cal, synth_cal = make_fit_inputs(args, out, manifest)
-    best, c = fit_candidates(corpus, real_fit, synth, dev, cal, len(real), out)
-    print(f"Selected before synthetic test scoring: {best.name}", flush=True)
-    fit = export_candidate(corpus, real, synth, synth_cal, best, c, out / OUTPUT_MODEL, portable_scores)
+    corpus, real, synth, real_fit, dev, cal, synth_cal, critical, prior_count = make_fit_inputs(args, out, manifest)
+    best, c, profile = fit_candidates(corpus, real_fit, synth, dev, cal, len(real), critical, prior_count, out)
+    print(f"Selected before synthetic test scoring: {best.name} at {profile}", flush=True)
+    eligible_synth = synth if best.focused else synth[:prior_count]
+    fit = export_candidate(corpus, real, eligible_synth, synth_cal, best, c, profile, critical,
+                           out / OUTPUT_MODEL, portable_scores)
+    fit["retained_prior_synthetic_training_rows"] = prior_count
+    fit["additional_focused_synthetic_training_rows"] = len(eligible_synth) - prior_count
+    fit["baseline_sha256"] = legacy["model_sha256"]
+    fit["prior_candidate_sha256"] = previous_fit["candidate_sha256"]
     fit["fresh_sha256_frozen_before_candidate_fit"] = manifest["splits"]["fresh"]["sha256"]
     save(out / "candidate-fit.json", fit)
     print("Final candidate fitted and portable predictions verified", flush=True)

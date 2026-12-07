@@ -3,6 +3,8 @@ import unittest
 import numpy as np
 
 from full_lite_cv import Corpus
+from lite_transfer_normalization import normalize_transfer
+from practical_persian_data import plan
 from synthetic_lite_training import choose_threshold, source_weights, trial_blocks
 from synthetic_persian_data import ExclusionIndex, FRESH_HAM, FRESH_SPAM, TRAIN_HAM, TRAIN_SPAM, parse_scenarios, signature
 
@@ -26,25 +28,41 @@ class SyntheticLiteTests(unittest.TestCase):
         y = np.tile([0, 1], 12)
         groups = np.arange(len(y))
         corpus = Corpus({}, y, groups, groups, np.zeros(len(y), dtype=bool), np.zeros(len(y), dtype=bool))
-        config = trial_blocks()[0][2]
+        config = trial_blocks()[0][0]
         weights, totals = source_weights(corpus, np.arange(6), np.arange(6, len(y)), config, (None, None))
         self.assertTrue(np.all(weights > 0))
         for mode in totals.values():
             self.assertLessEqual(mode["synthetic_to_real_ratio"], config.synthetic_budget + 1e-12)
 
-    def test_threshold_uses_separate_source_false_positive_budgets(self):
-        y = np.r_[np.ones(8, dtype=int), np.zeros(2000, dtype=int)]
-        synthetic = np.r_[np.zeros(4, dtype=bool), np.ones(4, dtype=bool),
-                          np.zeros(1000, dtype=bool), np.ones(1000, dtype=bool)]
-        raw = np.r_[.9, .8, .7, .6, .9, .8, .7, .6, .75, .65, np.zeros(998), .75, .65, np.zeros(998)]
-        mask = np.zeros(len(y), dtype=bool)
-        cutoff, detail = choose_threshold(y, raw, mask, synthetic)
-        decision = raw >= cutoff
-        self.assertEqual(detail["allowed_fp"], [1, 1])
-        self.assertFalse(detail["fallback"])
-        self.assertEqual(sum(decision & (y == 0) & synthetic), 1)
-        self.assertEqual(sum(decision & (y == 0) & ~synthetic), 1)
-        self.assertEqual(sum(decision & (y == 1)), 6)
+    def test_operating_cost_can_prefer_more_than_the_old_false_positive_budget(self):
+        labels = np.r_[np.ones(100, dtype=int), np.zeros(1000, dtype=int)]
+        raw = np.r_[.95, np.full(99, .75), np.full(6, .85), np.zeros(994)]
+        synthetic = np.r_[np.zeros(50, dtype=bool), np.ones(50, dtype=bool),
+                          np.zeros(500, dtype=bool), np.ones(500, dtype=bool)]
+        guard = np.zeros(len(labels), dtype=bool)
+        critical = np.zeros(len(labels), dtype=bool)
+        _, balanced = choose_threshold(labels, raw, guard, synthetic, critical)
+        self.assertEqual(balanced["operating"]["fp"], 6)
+        self.assertEqual(balanced["operating"]["tp"], 100)
+        critical[100] = True
+        _, protected = choose_threshold(labels, raw, guard, synthetic, critical)
+        self.assertEqual(protected["operating"]["tp"], 1)
+        self.assertEqual(protected["critical_fp"], 0)
+        guard[100:106] = True
+        _, vetoed = choose_threshold(labels, raw, guard, synthetic, critical)
+        self.assertEqual(vetoed["operating"]["fp"], 0)
+        self.assertEqual(vetoed["operating"]["tp"], 100)
+
+    def test_transfer_normalization_maps_language_without_substring_replacements(self):
+        text = normalize_transfer("برای checkout خرید code و CREDIT بگیرید؛ freedom باقی می‌ماند")
+        self.assertIn("پرداخت خرید کد و اعتبار", text)
+        self.assertIn("freedom باقی می ماند", text)
+
+    def test_focused_scenarios_separate_calibration_and_fresh_families(self):
+        for label in (0, 1):
+            names = [{s.category for s in plan(split, label)[0]}
+                     for split in ("training", "development", "calibration", "fresh")]
+            self.assertEqual(sum(map(len, names)), len(set.union(*names)))
 
 
 if __name__ == "__main__":
