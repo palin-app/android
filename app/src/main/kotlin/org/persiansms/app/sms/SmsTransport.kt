@@ -70,6 +70,10 @@ internal class SmsTransport(
 
     fun originalSubscription(id: Long): Int? = provider.messageSubscription(id)
 
+    suspend fun analyzeIncoming(body: String, sender: String) = withContext(Dispatchers.Default) {
+        classifier.analyzeForRoutingOrNull(body, sender)
+    }
+
     suspend fun receive(intent: Intent): Boolean = withContext(Dispatchers.IO) {
         val rawPdus = IntentCompat.getSerializableExtra(intent, "pdus", Serializable::class.java) as? Array<*>
             ?: return@withContext false
@@ -374,7 +378,7 @@ internal class SmsTransport(
                     metadata.notificationExcludedIds(listOf(id)).isNotEmpty()
                 } else {
                     val analysis = traceSmsWork("PersianSMS.incomingClassifier") {
-                        withContext(Dispatchers.Default) { classifier.analyzeForRoutingOrNull(message.body, message.address) }
+                        analyzeIncoming(message.body, message.address)
                     }
                     if (analysis == null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_FAILED, DiagnosticComponent.CLASSIFIER,
@@ -387,6 +391,7 @@ internal class SmsTransport(
                         message.receivedAt.takeIf { inserted },
                         recoveredAt = message.receivedAt.takeUnless { inserted },
                         operation = operation,
+                        classifierVersion = classifier.version,
                     )
                     if (analysis != null) Diagnostics.record(
                         DiagnosticKind.CLASSIFIER_DECISION, DiagnosticComponent.CLASSIFIER,

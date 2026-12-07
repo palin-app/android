@@ -1,5 +1,7 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -81,11 +83,13 @@ internal class SmsServices private constructor(context: Context) {
     val settings = SettingsRepository(context)
     val wallpapers = ConversationWallpapers.get(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background)
+    val routingClassifier = PalayRoutingClassifier(context)
+    val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
+        routingClassifier)
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(
         context, access, provider, database, notifications, classificationLock, adaptiveSpam,
-        historyScanScheduler = historyScanScheduler,
+        classifier = routingClassifier, historyScanScheduler = historyScanScheduler,
     )
     val bulkUnsubscribe by lazy { BulkUnsubscribeRepository(context, database, access, provider, transport) }
     val blockedNumbers by lazy { SmsBlockedNumbers(context) }
@@ -128,6 +132,7 @@ internal class SmsServices private constructor(context: Context) {
     val paging = SmsPagingRepository(provider, metadata, contacts, messageChanges, historyChanges, background, classificationLock)
     val classification = ClassificationRepository(
         database, access, provider, contacts, classificationLock, background, adaptiveSpam, historyScanScheduler,
+        routingClassifier,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
@@ -149,6 +154,10 @@ internal class SmsServices private constructor(context: Context) {
     }.stateIn(background, SharingStarted.Eagerly, null)
 
     init {
+        background.launch(Dispatchers.Default) {
+            delay(2_500)
+            routingClassifier.warm()
+        }
         background.launch {
             if (observedAccess.value == null) observedAccess.compareAndSet(null, access.snapshot())
         }

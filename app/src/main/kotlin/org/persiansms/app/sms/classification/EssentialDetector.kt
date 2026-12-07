@@ -16,15 +16,15 @@ internal object EssentialDetector {
     }
 
     fun isRestorableNotice(message: ClassificationText): Boolean =
-        transactionNotice(message) != null || StructuredServiceNotices.detect(message) != null ||
-            AccountNotices.detect(message) != null ||
-            hasConfirmedFinancialNotice(message, message.clauses) || hasMobileFields(message) ||
+        message.transactionNotice != null || message.structuredServiceNotice != null ||
+            message.accountNotice != null ||
+            message.confirmedFinancialNotice || message.mobileFields ||
             hasRingtoneStatus(message.clauses) || EssentialRules.transactionAlertDestination.containsMatchIn(message.lines)
 
     fun detect(message: ClassificationText): Evidence? {
-        transactionNotice(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
-        StructuredServiceNotices.detect(message)?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
-        AccountNotices.detect(message)?.let {
+        message.transactionNotice?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
+        message.structuredServiceNotice?.let { return Evidence(it, ProtectionSignal.SERVICE, true) }
+        message.accountNotice?.let {
             val signal = when (it) {
                 ClassificationReason.FINANCIAL_TRANSACTION, ClassificationReason.INSTALLMENT_UPDATE -> ProtectionSignal.FINANCIAL
                 else -> ProtectionSignal.SERVICE
@@ -35,7 +35,7 @@ internal object EssentialDetector {
             return Evidence(ClassificationReason.PUBLIC_SERVICE, ProtectionSignal.SERVICE, true)
         }
         val clauses = message.clauses
-        if (hasConfirmedFinancialNotice(message, clauses)) {
+        if (message.confirmedFinancialNotice) {
             return Evidence(ClassificationReason.FINANCIAL_TRANSACTION, ProtectionSignal.FINANCIAL, true)
         }
         if (EssentialRules.transactionAlertDestination.containsMatchIn(message.lines)) {
@@ -106,7 +106,7 @@ internal object EssentialDetector {
                 uncertain = Evidence(rule.reason, rule.signal, false)
             }
         }
-        if (hasMobileFields(message)) {
+        if (message.mobileFields) {
             return Evidence(ClassificationReason.MOBILE_SERVICE, ProtectionSignal.SERVICE, true)
         }
         if (TopicBroadcasts.isStandaloneGreeting(clauses) && !hasSolicitation(message)) {
@@ -129,10 +129,10 @@ internal object EssentialDetector {
         return uncertain
     }
 
-    private fun hasConfirmedFinancialNotice(message: ClassificationText, clauses: List<String>): Boolean =
-        hasStructuredReceipt(message.lines) || hasBankingFields(clauses) ||
-            clauses.any { clause -> EssentialRules.signedBankAgreement.findAll(clause).any { isActual(clause, it) } } ||
-            hasCompletedBankPayment(clauses) || hasCompletedPaymentRecord(message.lines) || hasPostedWalletCredit(message)
+    fun hasConfirmedFinancialNotice(message: ClassificationText): Boolean =
+        hasStructuredReceipt(message.lines) || hasBankingFields(message.clauses) ||
+            message.clauses.any { clause -> EssentialRules.signedBankAgreement.findAll(clause).any { isActual(clause, it) } } ||
+            hasCompletedBankPayment(message.clauses) || hasCompletedPaymentRecord(message.lines) || hasPostedWalletCredit(message)
 
     private fun hasCompletedPaymentRecord(text: String): Boolean = with(EssentialRules) {
         if (!completedBankPaymentLine.containsMatchIn(text) && !recordedTransactionCost.containsMatchIn(text)) return false
@@ -148,7 +148,7 @@ internal object EssentialDetector {
         }
     }
 
-    private fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
+    fun hasMobileFields(message: ClassificationText): Boolean = with(EssentialRules) {
         val text = message.lines
         if (message.hasDatedCallNotice && hasCompletedDatedCall(text)) return true
         if (completedNetworkSelection.containsMatchIn(text)) return true

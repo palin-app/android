@@ -244,6 +244,8 @@
     <string name="about_github_error">Could not open GitHub on this device.</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_spam_filter_version">Spam filter version %1$s</string>
+    <string name="about_palay_version">PALAY %1$s</string>
+    <string name="about_palay_title">PALAY — Persian Spam Detection Engine</string>
     <string name="offline_title">Works offline</string>
     <string name="offline_description">Your data stays on this device.</string>
     <string name="onboarding_review_title">Entirely offline, on your phone</string>

@@ -1,0 +1,140 @@
+package org.persiansms.app.sms.classification
+
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.InputStream
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sqrt
+
+internal class PalayModel private constructor(
+    private val words: Features,
+    private val characters: Features,
+    private val intercept: Double,
+    private val slope: Double,
+    private val offset: Double,
+) {
+    fun score(input: String): Double {
+        val normalized = PalayText.normalize(input).lowercase(Locale.ROOT)
+        val raw = intercept + words.dot(wordCounts(normalized)) + characters.dot(characterCounts(normalized))
+        return 1.0 / (1.0 + exp(-(slope * raw + offset)))
+    }
+
+    private fun wordCounts(text: String): Map<Int, Int> {
+        val tokens = PalayText.words.findAll(text).map { it.value }.toList()
+        val counts = HashMap<Int, Int>()
+        for (start in tokens.indices) {
+            var gram = tokens[start]
+            for (end in start until minOf(start + 3, tokens.size)) {
+                if (end > start) gram += " " + tokens[end]
+                counts.add(words.indexOf(gram, 0, gram.length, gram.hashCode()))
+            }
+        }
+        return counts
+    }
+
+    private fun characterCounts(normalized: String): Map<Int, Int> {
+        val text = PalayText.characters(normalized)
+        val counts = HashMap<Int, Int>()
+        var start = 0
+        while (start < text.length) {
+            var end = start
+            var hash = 0
+            for (length in 1..5) {
+                if (end >= text.length) break
+                val size = Character.charCount(text.codePointAt(end))
+                repeat(size) { hash = hash * 31 + text[end++].code }
+                if (length >= 2) counts.add(characters.indexOf(text, start, end, hash))
+            }
+            start += Character.charCount(text.codePointAt(start))
+        }
+        return counts
+    }
+
+    private fun MutableMap<Int, Int>.add(index: Int) {
+        if (index >= 0) this[index] = (this[index] ?: 0) + 1
+    }
+
+    private class Features(stream: DataInputStream, expected: Int, expectedScale: Double) {
+        private val scale = stream.readDouble().also { check(it == expectedScale) }
+        private val keys: Array<String>
+        private val idf: DoubleArray
+        private val coefficients: DoubleArray
+        private val table: IntArray
+
+        init {
+            check(stream.readInt() == expected)
+            idf = DoubleArray(expected)
+            coefficients = DoubleArray(expected)
+            val bytes = ByteArray(65535)
+            keys = Array(expected) { index ->
+                val length = stream.readUnsignedShort()
+                check(length > 0)
+                stream.readFully(bytes, 0, length)
+                val token = String(bytes, 0, length, Charsets.UTF_8)
+                idf[index] = stream.readDouble().also { check(it.isFinite() && it > 0) }
+                coefficients[index] = stream.readDouble().also { check(it.isFinite()) }
+                token
+            }
+            table = IntArray(Integer.highestOneBit(expected * 2 - 1) * 2)
+            for ((index, key) in keys.withIndex()) {
+                var cell = slot(key.hashCode())
+                while (table[cell] != 0) cell = (cell + 1) and table.lastIndex
+                table[cell] = index + 1
+            }
+        }
+
+        private fun slot(hash: Int): Int = (hash xor (hash ushr 16)) and table.lastIndex
+
+        fun indexOf(text: String, start: Int, end: Int, hash: Int): Int {
+            var cell = slot(hash)
+            while (table[cell] != 0) {
+                val index = table[cell] - 1
+                val key = keys[index]
+                if (key.length == end - start && text.regionMatches(start, key, 0, key.length)) return index
+                cell = (cell + 1) and table.lastIndex
+            }
+            return -1
+        }
+
+        fun dot(counts: Map<Int, Int>): Double {
+            if (counts.isEmpty()) return 0.0
+            var squared = 0.0
+            var product = 0.0
+            for ((index, count) in counts) {
+                val value = (commonTf.getOrNull(count) ?: (1 + ln(count.toDouble()))) * idf[index]
+                squared += value * value
+                product += value * coefficients[index]
+            }
+            return product * scale / sqrt(squared)
+        }
+    }
+
+    companion object {
+        const val ASSET = "palay.pack"
+        const val ID = "palay"
+        const val RELEASE_VERSION = "1.0"
+        private val commonTf = DoubleArray(17) { count -> if (count == 0) 0.0 else 1 + ln(count.toDouble()) }
+        const val THRESHOLD = 0.8296217775156474
+        const val SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
+        private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)
+        private val SOURCE_HASH = SOURCE_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+        fun load(input: InputStream): PalayModel = input.use { source ->
+            DataInputStream(BufferedInputStream(GZIPInputStream(source), 65536)).use { data ->
+                check(ByteArray(MAGIC.size).also(data::readFully).contentEquals(MAGIC))
+                check(ByteArray(SOURCE_HASH.size).also(data::readFully).contentEquals(SOURCE_HASH))
+                check(data.readDouble() == THRESHOLD)
+                val intercept = data.readDouble().also { check(it.isFinite()) }
+                val slope = data.readDouble().also { check(it.isFinite() && it > 0) }
+                val offset = data.readDouble().also { check(it.isFinite()) }
+                val words = Features(data, 83855, 1.0)
+                val characters = Features(data, 126187, 0.9)
+                check(data.read() == -1)
+                PalayModel(words, characters, intercept, slope, offset)
+            }
+        }
+    }
+}

@@ -39,6 +39,10 @@ import org.persiansms.app.sms.classification.BlockedKeywords
 import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.EssentialDetector
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.MessageClassifier
+import org.persiansms.app.sms.classification.HistoryDecision
+import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -51,7 +55,10 @@ internal class ClassificationRepository(
     private val scope: CoroutineScope,
     private val adaptiveSpam: AdaptiveSpamRepository,
     private val scanScheduler: HistoryScanScheduler = HistoryScanScheduler(),
+    private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
+    private val version get() = classifier.version
+    private val palayRouting get() = version == PalayRoutingClassifier.ROUTING_REVISION
     private val dao = database.classifications()
     private val maintenance = Dispatchers.IO.limitedParallelism(1)
     private val classificationWorkers = Dispatchers.Default.limitedParallelism(scanScheduler.workerLimit)
@@ -62,7 +69,7 @@ internal class ClassificationRepository(
     fun observeArchiveCount() = database.metadata().observeArchiveCount().distinctUntilChanged()
 
     fun observeScan() = combine(dao.observeScan(), scanFailure) { scan, failure ->
-        val current = scan?.takeIf { it.version == VERSION }
+        val current = scan?.takeIf { it.version == version }
         if (current != null && failure != null && current.status == ScanStatus.RUNNING) {
             current.copy(status = failure)
         } else {
@@ -77,14 +84,14 @@ internal class ClassificationRepository(
         commands.withLock {
             if (scanner?.isActive == true || !access.canReadSms()) return@withLock
             val previous = dao.scan()
-            if (recoverOnly && !(previous?.version == VERSION && previous.status == ScanStatus.RUNNING)) return@withLock
-            val scan = if (previous != null && previous.version == VERSION && previous.status in resumable) {
+            if (recoverOnly && !(previous?.version == version && previous.status == ScanStatus.RUNNING)) return@withLock
+            val scan = if (previous != null && previous.version == version && previous.status in resumable) {
                 previous.copy(status = ScanStatus.RUNNING)
             } else {
                 val upper = classificationLock.withLock {
                     maxOf(provider.latestIncomingId(), dao.latestPredictionId() ?: 0)
                 }
-                SmsScan(version = VERSION, upperId = upper, lastCompletedAt = previous?.lastCompletedAt, addedToSpam = 0)
+                SmsScan(version = version, upperId = upper, lastCompletedAt = previous?.lastCompletedAt, addedToSpam = 0)
             }
             dao.saveScan(scan)
             scanFailure.value = null
@@ -96,7 +103,7 @@ internal class ClassificationRepository(
         commands.withLock {
             scanner?.cancelAndJoin()
             scanner = null
-            dao.scan()?.takeIf { it.version == VERSION && it.status in resumable }?.let { dao.saveScan(it.copy(status = status)) }
+            dao.scan()?.takeIf { it.version == version && it.status in resumable }?.let { dao.saveScan(it.copy(status = status)) }
             scanFailure.value = null
         }
     }
@@ -141,8 +148,8 @@ internal class ClassificationRepository(
     private class ScanCache {
         var salt: String? = null
         var contacts: ScanContacts? = null
-        val decisions = object : LruCache<String, OfflineMessageClassifier.HistoryDecision>(SCAN_CACHE_BYTES) {
-            override fun sizeOf(key: String, value: OfflineMessageClassifier.HistoryDecision): Int =
+        val decisions = object : LruCache<String, HistoryDecision>(SCAN_CACHE_BYTES) {
+            override fun sizeOf(key: String, value: HistoryDecision): Int =
                 512 + key.length * 2
         }
     }
@@ -155,7 +162,6 @@ internal class ClassificationRepository(
         val workers: Int,
         val throttled: Boolean,
     ) {
-        val predictions = results.map { SmsClassification(it.row.id, it.decision) }
         val needsContacts = results.any { it.decision.archive || it.pattern != null }
     }
 
@@ -172,12 +178,12 @@ internal class ClassificationRepository(
                 bodies.lastIndex
             }
         }
-        val computed = Array<OfflineMessageClassifier.HistoryDecision?>(bodies.size) { cache.decisions[bodies[it]] }
+        val computed = Array<HistoryDecision?>(bodies.size) { cache.decisions[bodies[it]] }
         if (previous != null && previous.salt == salt) {
             previous.results.forEach { (row, decision, pattern) ->
                 val index = indices[row.body]
                 if (index != null && computed[index] == null) {
-                    computed[index] = OfflineMessageClassifier.HistoryDecision(decision, pattern)
+                    computed[index] = HistoryDecision(decision, pattern)
                 }
             }
         }
@@ -196,7 +202,7 @@ internal class ClassificationRepository(
                                 ensureActive()
                                 if (worker >= scanScheduler.workerCount()) return@launch
                                 val index = missing.getOrNull(next.getAndIncrement()) ?: return@launch
-                                computed[index] = OfflineMessageClassifier.classifyHistory(bodies[index], salt)
+                                computed[index] = classifier.historyDecision(bodies[index], salt)
                             }
                         } finally {
                             Trace.endSection()
@@ -235,7 +241,7 @@ internal class ClassificationRepository(
                 }
                 val currentSalt = adaptiveSpam.scanSalt()
                 if (current == page.rows && currentSalt == batch.salt) {
-                    check(batch.results.size == current.size)
+                    if (!palayRouting) check(batch.results.size == current.size)
                     if (current.isEmpty() && page.through == scan.upperId) {
                         verifyHistoryTail(provider.hasIncomingAfter(page.after, page.through))
                     }
@@ -266,7 +272,8 @@ internal class ClassificationRepository(
                                     metadata.clearReusedMessageRouting(stale)
                                 }
                             }
-                            dao.saveHistoryPredictions(page.through, scan.lastId, ids, batch.predictions)
+                            val predictions = batch.results.map { SmsClassification(it.row.id, it.decision, scan.version) }
+                            dao.saveHistoryPredictions(page.through, scan.lastId, ids, predictions)
                             val routing = archivePromotions(ids, batch.results, routingContacts, telemetry != null)
                             val next = checkpoint.copy(addedToSpam = scan.addedToSpam?.plus(routing.added))
                             dao.saveScan(next)
@@ -353,10 +360,18 @@ internal class ClassificationRepository(
     ): ArchiveResult {
         if (ids.isEmpty()) return ArchiveResult()
         val metadata = database.metadata()
-        val protected = dao.protectedAutomaticArchives(ids, VERSION)
+        val evidenceRouting = saved?.takeIf { palayRouting }?.let {
+            adaptiveSpam.processRequestedScan(results, it, apply = false)
+        }
+        val protected = if (palayRouting) {
+            val evidence = results.mapNotNull { (row, decision) ->
+                row.id.takeIf { decision.supportsRestoration || it in evidenceRouting?.protectedIds.orEmpty() }
+            }
+            if (evidence.isEmpty()) emptyList() else dao.restorableAutomaticArchives(evidence)
+        } else dao.protectedAutomaticArchives(ids, version)
         if (protected.isNotEmpty()) metadata.unarchive(protected)
         var restored = protected.size
-        val routing = saved?.let { adaptiveSpam.processRequestedScan(results, it) }
+        val routing = if (palayRouting) evidenceRouting else saved?.let { adaptiveSpam.processRequestedScan(results, it) }
         val keywordCandidates = if (saved == null) emptyList() else results.mapNotNull { (row, decision) ->
             row.id.takeIf { decision.keywordFiltered && !saved.containsContact(row.address) }
         }
@@ -366,7 +381,9 @@ internal class ClassificationRepository(
                 (!decision.keywordFiltered || row.id in withoutReply) &&
                 (saved == null || !saved.containsContact(row.address) || decision.archiveFromSavedContact)
         }
-        val restoreIds = keepVisible.mapNotNull { (row, _, pattern) -> row.id.takeIf { saved != null || pattern == null } }
+        val restoreIds = if (palayRouting) emptyList() else keepVisible.mapNotNull { (row, _, pattern) ->
+            row.id.takeIf { saved != null || pattern == null }
+        }
         if (restoreIds.isNotEmpty()) {
             val unsupported = dao.builtInArchivesForReclassification(restoreIds)
             if (unsupported.isNotEmpty()) {
@@ -400,7 +417,7 @@ internal class ClassificationRepository(
             }.eachCount()
         } else emptyMap()
         if (saved == null || eligible.isEmpty()) return ArchiveResult(added, restored, blocks)
-        val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, VERSION).toHashSet()
+        val candidates = dao.automaticArchiveCandidates(eligible.map { it.row.id }, version, !palayRouting).toHashSet()
         val now = System.currentTimeMillis()
         val archive = eligible.mapNotNull { (row) ->
             if (row.id in candidates) ArchivedMessage(row.id, now, row.date, ArchivedMessage.BUILT_IN) else null
@@ -410,6 +427,7 @@ internal class ClassificationRepository(
     }
 
     suspend fun restoreSavedContacts(saved: Set<String>) {
+        if (palayRouting) return
         val metadata = database.metadata()
         var after = 0L
         while (access.canReadSms() && access.canReadContacts()) {
@@ -423,8 +441,8 @@ internal class ClassificationRepository(
                 val restore = withContext(Dispatchers.Default) {
                     messages.mapNotNull { message ->
                         currentCoroutineContext().ensureActive()
-                        val decision = OfflineMessageClassifier.classifyOrNull(message.body, message.address)
-                        message.id.takeUnless { decision?.archiveFromSavedContact == true && !BlockedKeywords.matches(message.body) }
+                        val decision = classifier.classifyOrNull(message.body, message.address)
+                        message.id.takeUnless { decision?.archiveFromSavedContact == true && !decision.keywordFiltered }
                     }
                 }
                 if (restore.isNotEmpty()) metadata.unarchive(restore)

@@ -17,6 +17,7 @@ from sklearn.preprocessing import normalize
 
 from dataset import sanitize
 from evaluation import benchmark, outcomes, report, threshold
+from lite_transfer_normalization import V2_TRANSFER, normalize_transfer
 from lite_v2_review import sanitize_v2_continuation
 
 MAX_FPR = .001
@@ -44,6 +45,8 @@ class Trial:
 
 
 def input_transform(name):
+    if name == V2_TRANSFER:
+        return normalize_transfer
     return sanitize if name == "v2" else sanitize_v2_continuation
 
 
@@ -54,23 +57,24 @@ def count_block(part, ngram_range, hashed, vocabulary=None, limit=None, min_df=1
     return CountVectorizer(**settings,vocabulary=vocabulary,max_features=limit,min_df=min_df)
 
 
-def block_design(all_text, train_text, trial):
+def block_design(all_text, train_text, trial, character_analyzer="char", export=True):
     info, training, scoring = [], [], []
-    for analyzer,ranges,weight in (("word",trial.word,1.),("char",trial.char,trial.char_weight)):
+    for analyzer,ranges,weight in (("word",trial.word,1.),(character_analyzer,trial.char,trial.char_weight)):
         counts = count_block(analyzer,ranges,trial.hashed,limit=trial.features,min_df=trial.min_df)
         seen = counts.transform(train_text) if trial.hashed else counts.fit_transform(train_text)
-        full = counts.transform(all_text)
+        full = counts.transform(all_text) if len(all_text) else None
         if trial.hashed:
             bins = np.flatnonzero(seen.getnnz(axis=0)>=trial.min_df)
-            seen, full = seen[:,bins], full[:,bins]
-            features = {"indices":bins.tolist()}
-        else:
-            features = {"vocabulary":{token:int(i) for token,i in counts.vocabulary_.items()}}
+            seen = seen[:,bins]
+            full = full[:,bins] if full is not None else None
         weighting = TfidfTransformer(norm=trial.norm,sublinear_tf=trial.sublinear).fit(seen)
         training.append(weighting.transform(seen)*weight)
-        scoring.append(weighting.transform(full)*weight)
-        info.append({**features,"analyzer":analyzer,"ngram_range":list(ranges),"idf":weighting.idf_.tolist(),"weight":weight})
-    return hstack(training,format="csr"),hstack(scoring,format="csr"),info
+        if full is not None:
+            scoring.append(weighting.transform(full)*weight)
+        if export:
+            features = {"indices":bins.tolist()} if trial.hashed else {"vocabulary":counts.vocabulary_}
+            info.append({**features,"analyzer":analyzer,"ngram_range":list(ranges),"idf":weighting.idf_.tolist(),"weight":weight})
+    return hstack(training,format="csr"), hstack(scoring,format="csr") if scoring else None, info
 
 
 def augment_pairs(messages, texts, labels, weights):

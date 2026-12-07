@@ -39,6 +39,9 @@ import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationDecision
 import org.persiansms.app.sms.classification.MessageAnalysis
 import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.MessageClassifier
+import org.persiansms.app.sms.classification.historyDecision
 import org.persiansms.app.sms.classification.analyzeOrNull
 import org.persiansms.app.sms.classification.classificationOrNull
 import java.util.UUID
@@ -50,6 +53,7 @@ internal class AdaptiveSpamRepository(
     private val contacts: SmsContacts,
     private val classificationLock: Mutex,
     scope: CoroutineScope,
+    private val classifier: MessageClassifier = OfflineMessageClassifier,
 ) {
     private val dao = database.adaptiveSpam()
     private val metadata = database.metadata()
@@ -134,7 +138,7 @@ internal class AdaptiveSpamRepository(
         if (ids.isEmpty()) return
         try {
             val incoming = provider.incomingMessages(ids).values
-            database.withTransaction { saveLearning(incoming, spam) }
+            learnFromRows(incoming, spam)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             Diagnostics.record(
@@ -142,6 +146,10 @@ internal class AdaptiveSpamRepository(
                 stage = DiagnosticStage.LEARN, result = DiagnosticResult.FAILED,
             )
         }
+    }
+
+    suspend fun learnFromRows(incoming: Collection<SmsMessageRow>, spam: Boolean) {
+        database.withTransaction { saveLearning(incoming, spam) }
     }
 
     private suspend fun saveLearning(incoming: Collection<SmsMessageRow>, spam: Boolean) {
@@ -222,9 +230,10 @@ internal class AdaptiveSpamRepository(
         insertedAt: Long?,
         recoveredAt: Long? = null,
         operation: Long = 0,
+        classifierVersion: Int = OfflineMessageClassifier.VERSION,
     ): Boolean {
         val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
-        if (senderRule) {
+        if (senderRule && (analysis != null || classifierVersion == OfflineMessageClassifier.VERSION)) {
             val date = insertedAt ?: recoveredAt
             return database.withTransaction {
                 if (insertedAt != null || date != null && metadata.datedRouting(listOf(receipt.smsId)).any { it.smsDate != date }) {
@@ -277,7 +286,7 @@ internal class AdaptiveSpamRepository(
                     )
                     metadata.completeIncoming(
                         receipt,
-                        builtIn?.let { SmsClassification(receipt.smsId, it) },
+                        builtIn?.let { SmsClassification(receipt.smsId, it, classifierVersion) },
                         routeAt.takeIf { origin != null && blocked == null },
                         origin ?: ArchivedMessage.BUILT_IN,
                     )
@@ -292,13 +301,13 @@ internal class AdaptiveSpamRepository(
 
     data class ScanRouting(val protectedIds: Set<Long> = emptySet(), val matchedIds: Set<Long> = emptySet(), val added: Int = 0)
 
-    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>): ScanRouting {
+    suspend fun processRequestedScan(results: List<HistoryResult>, saved: Set<String>, apply: Boolean = true): ScanRouting {
         val candidates = results.mapNotNull { it.pattern?.candidate(it.row.id) }
         if (candidates.isEmpty()) return ScanRouting()
         indexCandidates(candidates)
         val matches = matchingBatch(candidates)
         val matching = results.filter { it.row.id in matches }
-        val added = if (matching.isNotEmpty()) {
+        val added = if (apply && matching.isNotEmpty()) {
             val ids = matching.map { it.row.id }
             val reviewed = dao.manuallyReviewed(ids).toHashSet()
             val count = persistReconsidered(matching.filterNot { it.row.id in reviewed }, saved, matches)
@@ -309,6 +318,7 @@ internal class AdaptiveSpamRepository(
     }
 
     private suspend fun reclassifyHistory() {
+        if (classifier.version == PalayRoutingClassifier.ROUTING_REVISION && dao.ruleCount() == 0) return
         if (!access.snapshot().read) return
         val initial = dao.preferences() ?: return
         if (initial.version != AdaptiveTemplate.VERSION) {
@@ -400,7 +410,7 @@ internal class AdaptiveSpamRepository(
         withContext(Dispatchers.Default) {
             rows.mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
-                OfflineMessageClassifier.classifyHistory(row.body, salt)?.pattern?.candidate(row.id)
+                classifier.historyDecision(row.body, salt)?.pattern?.candidate(row.id)
             }
         }
 
@@ -414,7 +424,7 @@ internal class AdaptiveSpamRepository(
                 currentCoroutineContext().ensureActive()
                 val row = rows[item.smsId] ?: return@mapNotNull null
                 if (row.id in reviewed) return@mapNotNull null
-                val result = OfflineMessageClassifier.classifyHistory(row.body, salt) ?: return@mapNotNull null
+                val result = classifier.historyDecision(row.body, salt) ?: return@mapNotNull null
                 HistoryResult(ScanSms(row.id, row.address, row.body, row.date), result.decision, result.pattern)
             }
         }
@@ -475,7 +485,9 @@ internal class AdaptiveSpamRepository(
             when {
                 old == null && target != null && rules.any { it.filters } ->
                     added += ArchivedMessage(row.id, now, row.date, target)
-                target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) -> removed += row.id
+                target == null && (old == ArchivedMessage.LEARNED || old == ArchivedMessage.BUILT_IN) &&
+                    (classifier.version != PalayRoutingClassifier.ROUTING_REVISION ||
+                        base.supportsRestoration || rules.any { it.protects }) -> removed += row.id
                 old == ArchivedMessage.LEARNED && target == ArchivedMessage.BUILT_IN -> builtIn += row.id
                 old == ArchivedMessage.BUILT_IN && target == ArchivedMessage.LEARNED -> learned += row.id
             }

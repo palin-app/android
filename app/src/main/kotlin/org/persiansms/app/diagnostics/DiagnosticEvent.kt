@@ -7,7 +7,8 @@ import org.json.JSONObject
 import org.persiansms.app.BuildConfig
 import org.persiansms.app.sms.classification.Classification
 import org.persiansms.app.sms.classification.ClassificationReason
-import org.persiansms.app.sms.classification.OfflineMessageClassifier
+import org.persiansms.app.sms.classification.PalayRoutingClassifier
+import org.persiansms.app.sms.classification.PalayModel
 import java.io.IOException
 
 internal enum class DiagnosticSeverity { INFO, WARNING, ERROR, FATAL }
@@ -110,6 +111,10 @@ internal data class DiagnosticEvent(
         put("component", component.name)
         put("appVersion", appVersion)
         put("classifierVersion", classifierVersion)
+        if (PalayRoutingClassifier.representsPalay(classifierVersion)) {
+            put("modelId", PalayModel.ID)
+            put("modelVersion", PalayModel.RELEASE_VERSION)
+        }
         put("deviceModel", deviceModel)
         put("androidVersion", androidVersion)
         put("apiLevel", apiLevel)
@@ -169,7 +174,7 @@ internal data class DiagnosticEvent(
             metrics: Map<DiagnosticMetric, Long> = emptyMap(),
             failure: DiagnosticError? = error?.let { DiagnosticError.of(it) },
         ) = DiagnosticEvent(
-            timestamp, kind, component, BuildConfig.VERSION_NAME, OfflineMessageClassifier.VERSION,
+            timestamp, kind, component, BuildConfig.VERSION_NAME, PalayRoutingClassifier.activeVersion,
             deviceModel, androidVersion, Build.VERSION.SDK_INT, failure,
             classification, rules.take(24), archived, durationMs, count, null,
             operationId, stage, result, metrics, sanitizedStack(error),
@@ -192,7 +197,11 @@ internal data class DiagnosticEvent(
                 safeMetadata(json.optString("deviceModel")), safeMetadata(json.optString("androidVersion")),
                 json.getInt("apiLevel"), enumValue<DiagnosticError>(json.optString("error")),
                 enumValue<Classification>(json.optString("classification")),
-                (0 until minOf(rules?.length() ?: 0, 24)).mapNotNull { enumValue<ClassificationReason>(rules?.optString(it)) },
+                (0 until minOf(rules?.length() ?: 0, 24)).mapNotNull {
+                    val code = rules?.optString(it)
+                    ClassificationReason.PALAY_SCORE.takeIf { reason -> code == reason.storedCode }
+                        ?: enumValue<ClassificationReason>(code)
+                },
                 if (json.has("archived")) json.optBoolean("archived") else null,
                 json.optLong("durationMs", -1).takeIf { it >= 0 },
                 json.optInt("count", -1).takeIf { it >= 0 },
