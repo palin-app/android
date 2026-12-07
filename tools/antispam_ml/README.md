@@ -2,6 +2,16 @@
 
 Lite V2 Recalibrated is the active training baseline. V58 supplies the essential guards and remains the operational Android classifier. The active requirements list contains only the Lite development dependencies. The archived environment lock records earlier phases.
 
+## Direct training from the approved snapshot
+
+Use `run_approved_lite.py` with the two corrected label files, their checkpoint and source archive, and the previous local experiment directories. The runner checks row identity, review index, and body digest against the source. It reads the checkpoint for identity and provenance. The approved files alone determine the labels of the 26,200 rows. Exact duplicate bodies with different approved labels stay together. Previously documented device decisions and settled content-review labels can supplement the files after identity, conflict, and duplicate checks. The fitting recipe weights supplemental content separately.
+
+The split joins the earlier family manifests with the templates found using the existing Lite normalizers. It preserves the audited essential families for regression and verifies the earlier exposure records. Historical families supply a regression test with both classes. Only families bound to the previously reserved manifest and clear of documented exposure qualify for independent evaluation. Separate family groups supply fitting, calibration, and validation, with approved labels determining calibration and model selection.
+
+All trials use the Lite V2 word and character TF-IDF and logistic regression architecture. The vocabulary grows according to document-frequency settings. Training adjusts the class and family weights, searches feature combinations and regularization, and evaluates hard-negative and hard-positive weights on samples mined with grouped out-of-fold fits. The validation ranking includes guarded and unguarded performance at low false-positive rates. The serialized probability threshold comes from validation and a monotonic calibration fitted on the separate calibration split.
+
+The runner verifies exported scores against the fitted model, replays V58 guards using locally compiled JVM classes, evaluates both frozen baselines on the same cohorts, and benchmarks all three scorers on the same SMS history. Run this from an offline environment with the existing Lite dependencies and local artifacts. The output directory must be outside the repository. Treat the learned lexical vocabulary as private. Review bundles should contain source and aggregate reports without model weights, raw rows, or per-message identifiers.
+
 ## Phase 6 review preparation
 
 `run_phase6_review.py` uses the Phase 5 data arguments plus `--v5` for the previous immutable export and split manifest. Run it from the repository root with a new private `--out` directory. It verifies the models and the earlier partitions, inventories every received message, and compares raw and calibrated scores on the existing calibration and validation families. The precision-recall CSV includes both unguarded and guarded curves. The FPR operating points are diagnostic and do not change any threshold.

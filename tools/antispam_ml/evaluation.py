@@ -95,8 +95,8 @@ def benchmark(predict, samples, corpus=None):
     return result
 
 
-def kotlin(texts, detailed=False, diagnostics=False):
-    classes = Path("app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes").resolve()
+def kotlin(texts, detailed=False, diagnostics=False, classes=None):
+    classes = classes or Path("app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes").resolve()
     cache = Path.home() / ".gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib"
     jar = next(cache.glob("2.4.21/*/kotlin-stdlib-2.4.21.jar"))
     java = """
