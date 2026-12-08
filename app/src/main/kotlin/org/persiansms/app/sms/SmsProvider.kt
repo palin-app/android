@@ -667,28 +667,39 @@ internal class SmsProvider(context: Context) {
     }
 
     suspend fun threadsWithSmsExchange(threadIds: Set<Long>): Set<Long> =
-        threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds, includeUnsubscribeReplies = false)
-            .let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it) }
+        threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds, includeUnsubscribeReplies = false) { body ->
+            val text = org.persiansms.app.text.PersianSearch.normalize(body)
+            text.isNotBlank() && (!text.any(Char::isDigit) || text.any { !it.isDigit() && !it.isWhitespace() && it !in "*#" })
+        }.let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it, acceptsBody = ::isConversationReply) }
 
     private suspend fun threadsWithMessages(
         uri: Uri, threadIds: Set<Long>, includeUnsubscribeReplies: Boolean = true,
+        acceptsBody: ((String) -> Boolean)? = null,
     ): Set<Long> {
         if (threadIds.isEmpty()) return emptySet()
         val scope = smsInClause(Columns.THREAD_ID, threadIds.size)
         val where = if (includeUnsubscribeReplies) scope else "$scope AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
+        val columns = if (acceptsBody == null) arrayOf(Columns.THREAD_ID) else arrayOf(Columns.THREAD_ID, Columns.BODY)
         return withProviderCancellation { signal ->
             checkNotNull(resolver.query(
-                uri, arrayOf(Columns.THREAD_ID), where,
+                uri, columns, where,
                 threadIds.map(Long::toString).toTypedArray(), null, signal,
             )).use { cursor ->
                 buildSet {
                     while (size < threadIds.size && cursor.moveToNext()) {
                         signal.throwIfCanceled()
-                        add(cursor.getLong(0))
+                        val thread = cursor.getLong(0)
+                        if (thread !in this && acceptsBody?.invoke(cursor.getString(1).orEmpty()) != false) add(thread)
                     }
                 }
             }
         }
+    }
+
+    private fun isConversationReply(body: String): Boolean {
+        if (body.isBlank() || confirmsUnsubscribe(body)) return false
+        val text = org.persiansms.app.text.PersianSearch.normalize(body)
+        return !subscriptionCancellation.containsMatchIn(text)
     }
 
     suspend fun incomingIdsWithoutSentReply(ids: List<Long>, includeUnsubscribeReplies: Boolean = false): Set<Long> {
@@ -851,6 +862,9 @@ internal class SmsProvider(context: Context) {
     }
 
     private companion object {
+        val subscriptionCancellation = Regex(
+            """\b(?:عضویت|اشتراک|دریافت پیامک(?: های تبلیغاتی)?) شما (?:با موفقیت )?لغو (?:شد(?:ه(?: است)?)?|گردید(?:ه است)?)\b""",
+        )
         val scanProjection = arrayOf(BaseColumns._ID, Columns.ADDRESS, Columns.BODY, Columns.DATE)
         val replyProjection = arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS, Columns.TYPE, Columns.SUBSCRIPTION_ID)
         val replyProjectionWithBody = replyProjection + Columns.BODY
