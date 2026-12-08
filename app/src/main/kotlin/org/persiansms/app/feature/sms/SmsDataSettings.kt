@@ -57,7 +57,7 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
                 onAction(SmsAction.PickBackupDestination(SmsBackupMode.Spam))
             }
             AppPanelDivider()
-            DestinationRow(R.string.sms_backup_training, R.string.sms_backup_training_note, R.drawable.ic_filter, enabled) {
+            DestinationRow(R.string.sms_backup_training, null, R.drawable.ic_filter, enabled) {
                 confirmTraining = true
             }
             AppPanelDivider()
@@ -66,16 +66,10 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
             }
         }
         AppPanel {
-            DestinationRow(R.string.sms_backup_import, R.string.sms_backup_import_note, R.drawable.ic_inbox, enabled && state.access.held) {
+            DestinationRow(R.string.sms_backup_import, null, R.drawable.ic_inbox, enabled && state.access.held) {
                 confirmImport = true
             }
         }
-        Text(
-            stringResource(R.string.sms_backup_export_note),
-            modifier = Modifier.padding(horizontal = Space.small),
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
         if (state.backupBusy) {
             AppPanel(color = colors.secondaryContainer) {
                 Column(Modifier.padding(Space.medium), verticalArrangement = Arrangement.spacedBy(Space.small)) {
