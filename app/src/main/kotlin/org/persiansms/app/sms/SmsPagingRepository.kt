@@ -86,6 +86,7 @@ internal class SmsPagingRepository(
         folderThreads: Set<Long>? = null,
         excludedFolderThreads: Set<Long> = emptySet(),
         active: StateFlow<Boolean>,
+        contactsOnly: Boolean = false,
     ) = PagingVisibility(active).let { visibility ->
         seekPages(
             visibility.changes(historyChanges.filter { change ->
@@ -100,6 +101,7 @@ internal class SmsPagingRepository(
             val heads = LruCache<Long, SmsKey>(256)
             val unread = LruCache<Long, Int>(256)
             val windows = Mutex()
+            val contactScope = if (contactsOnly) ContactConversationScope() else null
             val visiblePins = if (folderThreads == null) pinned else pinned.intersect(folderThreads)
             val allowedPins = if (excludedFolderThreads.isEmpty()) visiblePins else visiblePins - excludedFolderThreads
             var pinnedRows: List<SmsConversation>? = null
@@ -125,14 +127,14 @@ internal class SmsPagingRepository(
                         val regular: SeekWindow<SmsConversation> = if (towardStart && regularBoundary != null && !filters.pinnedOnly) {
                             conversationWindow(
                                 search, heads, unread, filters, allowedPins, spam,
-                                regularBoundary, chronologicalAscending, false, limit, folderThreads, excludedFolderThreads, visibility,
+                                regularBoundary, chronologicalAscending, false, limit, folderThreads, excludedFolderThreads, visibility, contactScope,
                             )
                         } else {
                             SeekWindow(emptyList())
                         }
                         if (regular.rows.size == limit || regular.hasMore) return@withLock regular
                         val pins = if (towardStart || regularBoundary == null) {
-                            val rows = pinnedRows ?: pinnedConversations(search, filters, allowedPins, spam, visibility).also { pinnedRows = it }
+                            val rows = pinnedRows ?: pinnedConversations(search, filters, allowedPins, spam, visibility, contactScope).also { pinnedRows = it }
                             val pinBoundary = boundary?.takeIf(InboxKey::pinned)?.message
                             val ordered = if (chronologicalAscending) rows.asReversed() else rows
                             ordered.asSequence().filter {
@@ -147,7 +149,7 @@ internal class SmsPagingRepository(
                         if (pins.size == limit || filters.pinnedOnly) return@withLock SeekWindow(pins)
                         val behind = conversationWindow(
                             search, heads, unread, filters, allowedPins, spam,
-                            regularBoundary, chronologicalAscending, inclusive, limit - pins.size, folderThreads, excludedFolderThreads, visibility,
+                            regularBoundary, chronologicalAscending, inclusive, limit - pins.size, folderThreads, excludedFolderThreads, visibility, contactScope,
                         )
                         SeekWindow(pins + behind.rows, behind.hasMore)
                     }
@@ -344,14 +346,16 @@ internal class SmsPagingRepository(
         pinned: Set<Long>,
         spam: Boolean,
         visibility: PagingVisibility,
+        contactScope: ContactConversationScope?,
     ): List<SmsConversation> = buildList {
         for (batch in pinned.chunked(PROVIDER_BATCH)) {
             val heads = LruCache<Long, SmsKey>(PROVIDER_BATCH)
             val unread = LruCache<Long, Int>(PROVIDER_BATCH)
             val messages = ArrayList<SmsMessageRow>(batch.size)
             resolveHeads(search, batch, heads, filters.sim, spam, visibility) { messages.add(it) }
-            countUnread(messages.map(SmsMessageRow::threadId), unread, filters.sim, spam, visibility)
-            for (row in messages) {
+            val eligible = contactScope?.filter(messages) ?: messages
+            countUnread(eligible.map(SmsMessageRow::threadId), unread, filters.sim, spam, visibility)
+            for (row in eligible) {
                 val count = unread[row.threadId] ?: 0
                 if (filters.read.matches(count)) {
                     add(SmsConversation(
@@ -377,6 +381,7 @@ internal class SmsPagingRepository(
         folderThreads: Set<Long>?,
         excludedFolderThreads: Set<Long>,
         visibility: PagingVisibility,
+        contactScope: ContactConversationScope? = null,
     ): SeekWindow<SmsConversation> {
         val result = ArrayList<SmsConversation>(limit)
         val excluded = LinkedHashSet<Long>()
@@ -397,7 +402,8 @@ internal class SmsPagingRepository(
             thread > 0 && thread !in pinned && thread !in excludedFolderThreads &&
                 thread !in excluded && folderThreads?.contains(thread) != false
 
-        suspend fun collectMatches(candidates: List<SmsMessageRow>, closeOnPause: (() -> Unit)? = null) {
+        suspend fun collectMatches(rows: List<SmsMessageRow>, closeOnPause: (() -> Unit)? = null) {
+            val candidates = contactScope?.filter(rows) ?: rows
             if (candidates.isEmpty()) return
             val threads = candidates.mapTo(LinkedHashSet(), SmsMessageRow::threadId)
             if (resolveFromStart) {
@@ -462,6 +468,24 @@ internal class SmsPagingRepository(
             }
         }
         return SeekWindow(result, partial)
+    }
+
+    private inner class ContactConversationScope {
+        private val exchanges = LruCache<Long, Boolean>(256)
+        private var saved: Set<String>? = null
+
+        suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
+            if (rows.isEmpty()) return rows
+            val numbers = saved ?: contacts.savedNumbers().orEmpty().also { saved = it }
+            val mobileRows = rows.filter { trainingMobileNumber(it.address) != null && !numbers.containsContact(it.address) }
+            for (batch in mobileRows.map { it.threadId }.distinct().filter { exchanges[it] == null }.chunked(PROVIDER_BATCH)) {
+                val confirmed = provider.threadsWithSmsExchange(batch.toSet())
+                batch.forEach { exchanges.put(it, it in confirmed) }
+            }
+            return rows.filter {
+                numbers.containsContact(it.address) || trainingMobileNumber(it.address) != null && exchanges[it.threadId] == true
+            }
+        }
     }
 
     private suspend fun resolveHeads(

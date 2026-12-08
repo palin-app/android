@@ -121,6 +121,7 @@ internal data class SmsUiState(
     val notice: Int? = null,
     val openHome: Long = 0,
     val openHomeSpam: Boolean = false,
+    val contactsTab: Boolean = false,
 ) {
     val inboxPagingReady: Boolean
         get() = inboxPreferences?.let { it.filters.sim == null || simsLoaded } == true
@@ -215,6 +216,7 @@ internal sealed interface SmsAction {
     data class EditBody(val body: String) : SmsAction
     data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction
     data class SelectInboxSim(val id: Int?) : SmsAction
+    data object SelectContactsTab : SmsAction
     data class SelectInboxFolder(val name: String) : SmsAction
     data class CreateInboxFolder(val name: String) : SmsAction
     data class RenameInboxFolder(val name: String, val replacement: String) : SmsAction

@@ -50,6 +50,7 @@
     <string name="app_locale">fa</string>
     <string name="tab_inbox">گفت‌وگوها</string>
     <string name="tab_contacts">مخاطبان</string>
+    <string name="sms_contacts_tab">مخاطبین</string>
     <string name="tab_spam">هرزنامه</string>
     <string name="sms_spam_show_messages">تک‌پیام‌ها</string>
     <string name="sms_spam_show_conversations">گفت‌وگوها</string>

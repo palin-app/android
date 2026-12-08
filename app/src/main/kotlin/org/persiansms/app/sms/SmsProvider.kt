@@ -666,6 +666,26 @@ internal class SmsProvider(context: Context) {
         return ScanSms(id, address, body, date, sim)
     }
 
+    suspend fun threadsWithSmsExchange(threadIds: Set<Long>): Set<Long> =
+        threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds).let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it) }
+
+    private suspend fun threadsWithMessages(uri: Uri, threadIds: Set<Long>): Set<Long> {
+        if (threadIds.isEmpty()) return emptySet()
+        return withProviderCancellation { signal ->
+            checkNotNull(resolver.query(
+                uri, arrayOf(Columns.THREAD_ID), smsInClause(Columns.THREAD_ID, threadIds.size),
+                threadIds.map(Long::toString).toTypedArray(), null, signal,
+            )).use { cursor ->
+                buildSet {
+                    while (size < threadIds.size && cursor.moveToNext()) {
+                        signal.throwIfCanceled()
+                        add(cursor.getLong(0))
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun incomingIdsWithoutSentReply(ids: List<Long>, includeUnsubscribeReplies: Boolean = false): Set<Long> {
         if (ids.isEmpty()) return emptySet()
         return try {

@@ -123,7 +123,7 @@ internal fun rememberSmsInboxPresentation(
     val query = if (spam) state.spamQuery else state.query
     val pagingQuery = remember(query) { pagingSearchQuery(query) }
     val individual = spam && state.spamByMessage
-    val folder = state.inboxFolder.takeUnless { spam }
+    val folder = state.inboxFolder.takeUnless { spam || state.contactsTab }
     val inboxScroll = key(state.readAccessGeneration) { rememberLazyListState() }
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
     var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, state.inboxFilters, startRequest, individual, folder) {

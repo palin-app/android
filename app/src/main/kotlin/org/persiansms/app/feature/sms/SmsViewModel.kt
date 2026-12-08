@@ -172,6 +172,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             val conversations = services.paging.conversations(
                 options.query, options.contactsRevision != null, options.filters, options.pinned, options.spam, options.folderThreads,
                 active = active,
+                contactsOnly = options.contactsOnly,
             )
             if (options.folder == null) conversations
             else conversations.map { page -> page.map { it.copy(folder = options.folder) } }
@@ -555,6 +556,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.EditBody -> edit(whileSending = true) { it.copy(body = action.body) }
             is SmsAction.ApplyInboxFilters -> applyInboxFilters(action.filters)
             is SmsAction.SelectInboxSim -> selectInboxSim(action.id)
+            SmsAction.SelectContactsTab -> mutableState.update {
+                it.copy(contactsTab = true, inboxSelection = emptyMap(), inboxDelete = emptyList())
+            }
             is SmsAction.SelectInboxFolder -> openInboxFolder(action.name, create = false)
             is SmsAction.CreateInboxFolder -> openInboxFolder(action.name, create = true)
             is SmsAction.RenameInboxFolder -> renameInboxFolder(action.name, action.replacement)
@@ -859,6 +863,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun selectInboxSim(id: Int?) {
         val current = state.value
         if (current.inboxPreferences == null || id != null && current.sims.none { it.id == id && it.slot >= 0 }) return
+        mutableState.update { it.copy(contactsTab = false) }
         viewModelScope.launch {
             try {
                 services.settings.setInboxSim(id)
@@ -877,6 +882,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             return
         }
         if (!create && folder !in preferences.folderNames) return
+        mutableState.update { it.copy(contactsTab = false) }
         saveInboxFolder { services.settings.openInboxFolder(folder, create) }
     }
 

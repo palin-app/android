@@ -280,7 +280,8 @@ private fun InboxTabs(
     val folderIndex = folders.indexOfFirst { it == selectedFolder }
     val simIndex = sims.indexOfFirst { it.id == selectedSim }
     val selectedIndex = when {
-        folderIndex >= 0 -> 1 + sims.size + folderIndex
+        state.contactsTab -> 1 + sims.size
+        folderIndex >= 0 -> 2 + sims.size + folderIndex
         simIndex >= 0 -> 1 + simIndex
         else -> 0
     }
@@ -305,7 +306,7 @@ private fun InboxTabs(
                     InboxTab(
                         stringResource(R.string.sms_sim_tab_all),
                         stringResource(R.string.sms_filter_all_sims),
-                        selected = selectedSim == null && selectedFolder == null,
+                        selected = !state.contactsTab && selectedSim == null && selectedFolder == null,
                         enabled = enabled,
                     ) { onAction(SmsAction.SelectInboxSim(null)) }
                 }
@@ -313,14 +314,18 @@ private fun InboxTabs(
                     InboxTab(
                         stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
                         simLabel(sim),
-                        selected = selectedFolder == null && selectedSim == sim.id,
+                        selected = !state.contactsTab && selectedFolder == null && selectedSim == sim.id,
                         enabled = enabled,
                     ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
+                }
+                item("contacts", "sim") {
+                    val label = stringResource(R.string.sms_contacts_tab)
+                    InboxTab(label, label, selected = state.contactsTab, enabled = enabled) { onAction(SmsAction.SelectContactsTab) }
                 }
                 items(folders, key = { "folder-$it" }, contentType = { "folder" }) { folder ->
                     InboxFolderTab(
                         folder,
-                        selected = selectedFolder == folder,
+                        selected = !state.contactsTab && selectedFolder == folder,
                         enabled = enabled,
                         onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
                         onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
