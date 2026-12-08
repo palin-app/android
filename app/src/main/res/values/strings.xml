@@ -354,6 +354,8 @@
     <string name="sms_message_actions">Message actions</string>
     <string name="sms_clip_label">Message text</string>
     <string name="sms_copy_message">Copy text</string>
+    <string name="sms_view_full_message">View full message</string>
+    <string name="sms_share_message">Share</string>
     <string name="sms_copy_otp">Copy verification code</string>
     <string name="sms_move_to_spam">Move to Spam</string>
     <string name="sms_not_spam">Not spam</string>

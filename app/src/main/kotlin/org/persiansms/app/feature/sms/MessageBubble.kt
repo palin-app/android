@@ -3,17 +3,21 @@ package org.persiansms.app.feature.sms
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,9 +38,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
@@ -68,12 +74,14 @@ internal fun MessageBubble(
     selectedForAction: Boolean? = null,
     spamActionEnabled: Boolean = true,
     deleteEnabled: Boolean = false,
+    onOpenFullMessage: () -> Unit,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     val codeLabel = stringResource(R.string.sms_copy_otp)
     var menu by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
+    var hasMore by remember(message.body) { mutableStateOf(false) }
     val selection = if (selectedForAction == null || message.retainedSpam) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
@@ -95,17 +103,33 @@ internal fun MessageBubble(
             shape = shape,
         ) {
             Box {
-                SmsBubbleText(
-                    message, textCache, textScale,
-                    if (selectedForAction == null) bubble.link else Color.Unspecified,
-                    (if (selectedForAction == null) Modifier.combinedClickable(
-                        onLongClickLabel = actions,
-                        onLongClick = { menu = true },
-                        onClick = { menu = true },
-                    ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
-                    codeClipboard = clipboard.takeIf { selectedForAction == null },
-                    codeLabel = codeLabel,
-                )
+                Column {
+                    SmsBubbleText(
+                        message, textCache, textScale,
+                        if (selectedForAction == null) bubble.link else Color.Unspecified,
+                        (if (selectedForAction == null) Modifier.combinedClickable(
+                            onLongClickLabel = actions,
+                            onLongClick = { menu = true },
+                            onClick = { if (hasMore) onOpenFullMessage() else menu = true },
+                        ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
+                        codeClipboard = clipboard.takeIf { selectedForAction == null },
+                        codeLabel = codeLabel,
+                        maxLines = 10,
+                        onTextLayout = { hasMore = it.hasVisualOverflow },
+                    )
+                    if (hasMore && selectedForAction == null) {
+                        HorizontalDivider(Modifier.padding(horizontal = Space.compact), color = bubble.content.copy(alpha = 0.22f))
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClick = onOpenFullMessage)
+                                .padding(horizontal = Space.compact).heightIn(min = Space.touch),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.sms_view_full_message), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            Icon(painterResource(R.drawable.ic_arrow_forward), null, Modifier.size(18.dp))
+                        }
+                    }
+                }
                 if (menu != null) AppDropdownMenu(expanded = menu == true && selectedForAction == null, onDismissRequest = { menu = false }) {
                     if (!spam && (message.delivery == SmsDelivery.Failed || message.delivery == SmsDelivery.DeliveryFailed)) {
                         DropdownMenuItem(
@@ -181,6 +205,8 @@ internal fun SmsBubbleText(
     modifier: Modifier = Modifier,
     codeClipboard: ClipboardManager? = null,
     codeLabel: String = "",
+    maxLines: Int = Int.MAX_VALUE,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val base = smsBodyText(message, cache, linkColor)
     val code = message.bodyFormat?.verificationCode
@@ -194,13 +220,16 @@ internal fun SmsBubbleText(
         }
     }
     if (annotated != null) {
-        SmsBubbleText(annotated, textScale, modifier)
+        SmsBubbleText(annotated, textScale, modifier, maxLines, onTextLayout)
     } else {
         Text(
             message.body,
             modifier = modifier,
             style = smsBubbleTextStyle(textScale),
             textAlign = TextAlign.Start,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = onTextLayout,
         )
     }
 }
@@ -212,12 +241,18 @@ private fun smsBubbleTextStyle(textScale: Float): androidx.compose.ui.text.TextS
 }
 
 @Composable
-internal fun SmsBubbleText(body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier) {
+internal fun SmsBubbleText(
+    body: AnnotatedString, textScale: Float, modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE, onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
     Text(
         body,
         modifier = modifier,
         style = smsBubbleTextStyle(textScale),
         textAlign = TextAlign.Start,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = onTextLayout,
     )
 }
 

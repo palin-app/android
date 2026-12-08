@@ -267,6 +267,10 @@ private fun ConversationHistory(
     val timeLabel = rememberMessageTimeLabel(dateContext.zone)
     val incomingOnStart = LocalAppLocale.current.language != AppLanguage.Persian.tag
     val textScale = visual.textScale ?: defaultTextScale
+    var fullMessage by remember(thread.id) { mutableStateOf<SmsMessageRow?>(null) }
+    fullMessage?.let { message ->
+        FullMessageReader(message, textCache, textScale, dateContext, clipboard) { fullMessage = null }
+    }
     val incomingColors = conversationBubbleColors(visual, incoming = true)
     val outgoingColors = conversationBubbleColors(visual, incoming = false)
     val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
@@ -328,6 +332,7 @@ private fun ConversationHistory(
                     selectedForAction = selectedIds?.contains(message.id),
                     spamActionEnabled = spamActionEnabled,
                     deleteEnabled = deleteEnabled,
+                    onOpenFullMessage = { fullMessage = message },
                 )
             }
         }

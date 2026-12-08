@@ -353,6 +353,8 @@
     <string name="sms_message_actions">گزینه‌های پیام</string>
     <string name="sms_clip_label">متن پیام</string>
     <string name="sms_copy_message">کپی متن</string>
+    <string name="sms_view_full_message">مشاهده کامل پیام</string>
+    <string name="sms_share_message">اشتراک‌گذاری</string>
     <string name="sms_copy_otp">کپی کد تأیید</string>
     <string name="sms_move_to_spam">انتقال به هرزنامه</string>
     <string name="sms_not_spam">هرزنامه نیست</string>
