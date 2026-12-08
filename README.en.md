@@ -23,15 +23,27 @@ A sales offer and a bank receipt can both include an amount and a link. PALIN co
 
 - **⚡ Switch tabs without starting over.** PALIN preloads the first page of conversations, contacts, SIMs, folders, and Spam so ready tabs can reuse their loaded messages.
 - **🗂️ Stay organized.** Swipe between tabs, pin a thread, sort conversations into folders, or review Spam by conversation or individual message.
+- **🔎 Find what you need.** Search the inbox, Spam, or a conversation. Filter for unread texts, check today's incoming messages, or view and send messages by SIM.
 - **🔢 Copy codes and read longer texts.** Tap a recognized verification code to copy it, or open a long message in a full-screen reader.
+- **🔔 Choose what notifications show.** Set the sound and vibration, mute individual conversations, or turn off message previews.
 - **🎨 Make it yours.** Set a light, dark, or AMOLED theme, choose Solar Hijri or Gregorian dates, and customize chat colors, text size, and wallpaper.
-- **🔐 Lock and back up your messages.** Protect the app with a PIN or your phone's security and export or restore encrypted SMS backups.
 
-## 📵 What stays on your phone
+## 📥 Manage spam on your terms
 
-PALIN has no internet permission. Classification and adaptive learning run on the device; sending SMS still uses Android's carrier service. You control where exported backups or labeled SMS files are saved and whether they are shared.
+Review old messages with a scan you can pause and resume. Set an explicit rule to archive texts from a sender, and restore messages if they land in Spam by mistake. PALIN can also find unsubscribe instructions for you to review. It sends an unsubscribe text only after you approve the selection and sending SIM.
 
-[Privacy and permissions](docs/PRIVACY.md)
+## 🔐 Security and privacy
+
+PALIN has no internet permission. Classification, search, and adaptive learning run locally, with no cloud AI, tracking, or in-app ads.
+
+- **Storage.** Android's SMS provider holds regular message bodies. PALIN keeps its own settings and learning data in private app storage and excludes its app data from Android cloud backup and device transfer.
+- **App Lock.** Use a PIN or your phone's security and choose when PALIN locks. Enabling App Lock prevents screenshots and recent-app previews of PALIN and removes message previews from notifications.
+- **Backups.** New SMS backups use AES-256-GCM. PALIN does not keep your backup password; you need it to restore the file. Labeled SMS export is separate, **unencrypted**, and may contain original message text.
+- **Diagnostics.** Technical logs are local and exclude SMS bodies, senders, and contacts. You can turn recording off or manually share a report.
+
+App Lock protects PALIN's screens. Carrier SMS is still ordinary SMS and is not end-to-end encrypted.
+
+[Privacy and permissions](docs/PRIVACY.md) · [Security review and scope](docs/SECURITY_REVIEW.md) · [Report a security concern privately](SECURITY.md)
 
 ## ⬇ Install the official app
 
@@ -40,6 +52,12 @@ PALIN has no internet permission. Classification and adaptive learning run on th
 3. Make PALIN your default SMS app to enable sending, receiving, and spam filtering.
 
 [Install and verify the official signature](docs/ANDROID_RELEASE.md)
+
+## ❔ Common questions
+
+- **Can I keep spam filtering on without personal learning?** Yes. Turning adaptive learning off leaves the base filter on in the official app.
+- **What if a message is filtered by mistake?** Find it in Spam and restore it. If learning is on, PALIN can use your choice when it sees similar messages.
+- **Does PALIN support multimedia messages?** PALIN is for text SMS. It does not send MMS.
 
 ## 🛠️ Build from source
 
