@@ -19,11 +19,24 @@ It separates spam from your important messages and learns from your choices.
 [![Persian and English](https://img.shields.io/badge/Language-FA%20%7C%20EN-45618D?style=flat-square)](README.md)
 [![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-49668C?style=flat-square)](LICENSE)
 
-**[Why PALIN?](#why) · [Features](#features) · [AI](#palin-ai) · [Privacy](#privacy) · [Download & install](#download) · [FAQ](#faq) · [Contribute](#contribute)**
+**[Screenshots](#screenshots) · [Why PALIN?](#why) · [Features](#features) · [AI](#palin-ai) · [Privacy](#privacy) · [Download & install](#download) · [FAQ](#faq) · [Contribute](#contribute)**
 
 </div>
 
 ---
+
+<a name="screenshots"></a>
+
+## Screenshots
+
+From left to right: inbox, conversation, spam archive, and conversation customization. These Android emulator screenshots show the Persian interface with fictional messages.
+
+<p align="center">
+  <a href="docs/images/screenshots/inbox-fa.webp"><img src="docs/images/screenshots/inbox-fa.webp" width="180" alt="PALIN inbox with today's message counts and conversation list"></a>
+  <a href="docs/images/screenshots/conversation-fa.webp"><img src="docs/images/screenshots/conversation-fa.webp" width="180" alt="Sample conversation showing incoming and outgoing message bubbles"></a>
+  <a href="docs/images/screenshots/spam-fa.webp"><img src="docs/images/screenshots/spam-fa.webp" width="180" alt="Spam archive containing fictional promotional messages"></a>
+  <a href="docs/images/screenshots/customization-fa.webp"><img src="docs/images/screenshots/customization-fa.webp" width="180" alt="Live conversation preview with background, color, and layout controls"></a>
+</p>
 
 <a name="why"></a>
 

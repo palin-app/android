@@ -19,11 +19,24 @@
 [![Persian and English](https://img.shields.io/badge/Language-FA%20%7C%20EN-45618D?style=flat-square)](README.en.md)
 [![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-49668C?style=flat-square)](LICENSE)
 
-**[چرا پالین؟](#why) · [امکانات](#features) · [هوش مصنوعی](#palin-ai) · [حریم خصوصی](#privacy) · [دانلود و نصب](#download) · [سؤال‌های رایج](#faq) · [مشارکت](#contribute)**
+**[تصاویر برنامه](#screenshots) · [چرا پالین؟](#why) · [امکانات](#features) · [هوش مصنوعی](#palin-ai) · [حریم خصوصی](#privacy) · [دانلود و نصب](#download) · [سؤال‌های رایج](#faq) · [مشارکت](#contribute)**
 
 </div>
 
 ---
+
+<a name="screenshots"></a>
+
+## تصاویر برنامه
+
+از راست به چپ: صندوق پیامک، گفت‌وگو، هرزنامه و شخصی‌سازی گفت‌وگو. تصاویر از شبیه‌ساز اندروید گرفته شده‌اند و پیام‌ها ساختگی‌اند.
+
+<p align="center" dir="rtl">
+  <a href="docs/images/screenshots/inbox-fa.webp"><img src="docs/images/screenshots/inbox-fa.webp" width="180" alt="صندوق پیامک پالین با شمار پیام‌های امروز و گفت‌وگوها"></a>
+  <a href="docs/images/screenshots/conversation-fa.webp"><img src="docs/images/screenshots/conversation-fa.webp" width="180" alt="گفت‌وگوی نمونه با حباب‌های پیام ورودی و خروجی"></a>
+  <a href="docs/images/screenshots/spam-fa.webp"><img src="docs/images/screenshots/spam-fa.webp" width="180" alt="بایگانی هرزنامه با چند پیام تبلیغاتی ساختگی"></a>
+  <a href="docs/images/screenshots/customization-fa.webp"><img src="docs/images/screenshots/customization-fa.webp" width="180" alt="پیش‌نمایش زنده و تنظیمات پس‌زمینه، رنگ و چیدمان گفت‌وگو"></a>
+</p>
 
 <a name="why"></a>
 
