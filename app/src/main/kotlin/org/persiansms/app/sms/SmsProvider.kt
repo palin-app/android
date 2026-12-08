@@ -667,13 +667,18 @@ internal class SmsProvider(context: Context) {
     }
 
     suspend fun threadsWithSmsExchange(threadIds: Set<Long>): Set<Long> =
-        threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds).let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it) }
+        threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds, includeUnsubscribeReplies = false)
+            .let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it) }
 
-    private suspend fun threadsWithMessages(uri: Uri, threadIds: Set<Long>): Set<Long> {
+    private suspend fun threadsWithMessages(
+        uri: Uri, threadIds: Set<Long>, includeUnsubscribeReplies: Boolean = true,
+    ): Set<Long> {
         if (threadIds.isEmpty()) return emptySet()
+        val scope = smsInClause(Columns.THREAD_ID, threadIds.size)
+        val where = if (includeUnsubscribeReplies) scope else "$scope AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
         return withProviderCancellation { signal ->
             checkNotNull(resolver.query(
-                uri, arrayOf(Columns.THREAD_ID), smsInClause(Columns.THREAD_ID, threadIds.size),
+                uri, arrayOf(Columns.THREAD_ID), where,
                 threadIds.map(Long::toString).toTypedArray(), null, signal,
             )).use { cursor ->
                 buildSet {
@@ -696,20 +701,7 @@ internal class SmsProvider(context: Context) {
             ) { it.getLong(0) to it.getLong(1) }
             if (threads.isEmpty()) return emptySet()
             val threadIds = threads.map { it.second }.toSet()
-            val sentThreads = smsInClause(Columns.THREAD_ID, threadIds.size)
-            val where = if (includeUnsubscribeReplies) sentThreads else
-                "$sentThreads AND TRIM(${Columns.BODY}) NOT IN ('', '11', '۱۱', '١١')"
-            val context = currentCoroutineContext()
-            val replied = checkNotNull(resolver.query(
-                Sms.Sent.CONTENT_URI, arrayOf(Columns.THREAD_ID), where, threadIds.map(Long::toString).toTypedArray(), null,
-            )).use { cursor ->
-                buildSet {
-                    while (size < threadIds.size && cursor.moveToNext()) {
-                        context.ensureActive()
-                        add(cursor.getLong(0))
-                    }
-                }
-            }
+            val replied = threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds, includeUnsubscribeReplies)
             threads.mapNotNullTo(HashSet()) { (id, thread) -> id.takeUnless { thread in replied } }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
