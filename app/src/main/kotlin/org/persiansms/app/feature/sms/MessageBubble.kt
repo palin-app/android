@@ -3,7 +3,6 @@ package org.persiansms.app.feature.sms
 import android.content.ClipboardManager
 import android.icu.text.DateFormat as LocalizedDateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,15 +102,18 @@ internal fun MessageBubble(
             shape = shape,
         ) {
             Box {
-                Column {
+                Column(
+                    if (selectedForAction == null) Modifier.combinedClickable(
+                        onClickLabel = if (hasMore) stringResource(R.string.sms_view_full_message) else actions,
+                        onLongClickLabel = actions,
+                        onLongClick = { menu = true },
+                        onClick = { if (hasMore) onOpenFullMessage() else menu = true },
+                    ) else Modifier,
+                ) {
                     SmsBubbleText(
                         message, textCache, textScale,
                         if (selectedForAction == null) bubble.link else Color.Unspecified,
-                        (if (selectedForAction == null) Modifier.combinedClickable(
-                            onLongClickLabel = actions,
-                            onLongClick = { menu = true },
-                            onClick = { if (hasMore) onOpenFullMessage() else menu = true },
-                        ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
+                        Modifier.padding(horizontal = Space.compact, vertical = Space.small),
                         codeClipboard = clipboard.takeIf { selectedForAction == null },
                         codeLabel = codeLabel,
                         maxLines = 10,
@@ -120,8 +122,7 @@ internal fun MessageBubble(
                     if (hasMore && selectedForAction == null) {
                         HorizontalDivider(Modifier.padding(horizontal = Space.compact), color = bubble.content.copy(alpha = 0.22f))
                         Row(
-                            Modifier.fillMaxWidth().clickable(onClick = onOpenFullMessage)
-                                .padding(horizontal = Space.compact).heightIn(min = Space.touch),
+                            Modifier.fillMaxWidth().padding(horizontal = Space.compact).heightIn(min = Space.touch),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
