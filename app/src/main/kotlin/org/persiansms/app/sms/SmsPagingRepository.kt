@@ -147,6 +147,7 @@ internal class SmsPagingRepository(
                         }
                         if (towardStart) return@withLock SeekWindow(regular.rows + pins)
                         if (pins.size == limit || filters.pinnedOnly) return@withLock SeekWindow(pins)
+                        if (boundary == null && pins.isNotEmpty()) return@withLock SeekWindow(pins, hasMore = true)
                         val behind = conversationWindow(
                             search, heads, unread, filters, allowedPins, spam,
                             regularBoundary, chronologicalAscending, inclusive, limit - pins.size, folderThreads, excludedFolderThreads, visibility, contactScope,
@@ -183,6 +184,7 @@ internal class SmsPagingRepository(
                                 if (results.size == limit) break
                             }
                             if (rows.size < PROVIDER_BATCH) break
+                            if (results.isNotEmpty()) return@withContext SeekWindow(results, hasMore = true)
                             cursor = rows.last()
                             include = false
                         }
@@ -410,7 +412,7 @@ internal class SmsPagingRepository(
                 for (row in candidates) {
                     if (heads[row.threadId] == null) heads.put(row.threadId, row.listKey)
                 }
-                resolveFromStart = false
+                if (contactScope == null) resolveFromStart = false
             } else {
                 resolveHeads(search, threads.filter { heads[it] == null }, heads, filters.sim, spam, visibility, closeOnPause)
             }
@@ -432,10 +434,11 @@ internal class SmsPagingRepository(
         }
 
         var partial = false
-        if (!search.isEmpty && !spam) {
+        if (!spam && (!search.isEmpty || contactScope != null)) {
             provider.visitMessageWindows(
                 boundary, newer, inclusive, scanSize, providerThreads, excluded + excludedPins + providerExclusions, filters.sim,
-                visibility = visibility, acceptsThread = ::eligible, matches = search::matches,
+                visibility = visibility, acceptsThread = ::eligible,
+                matches = { address, body -> search.isEmpty || search.matches(address, body) },
             ) { matches, windowFull, closeOnPause ->
                 val scoped = scopedMessages(matches, spam = false)
                 collectMatches(scoped, closeOnPause)
@@ -459,7 +462,7 @@ internal class SmsPagingRepository(
                 }
                 collectMatches(search.filter(scoped.filter { eligible(it.threadId) }))
                 if (rows.size < scanSize) break
-                if (!search.isEmpty && result.isNotEmpty()) {
+                if (result.isNotEmpty()) {
                     partial = true
                     break
                 }

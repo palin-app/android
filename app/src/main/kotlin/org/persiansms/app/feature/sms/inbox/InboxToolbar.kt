@@ -214,7 +214,7 @@ internal fun InboxToolbar(
                                 .focusProperties { canFocus = active?.value != false }.fillMaxWidth(),
                             autoFocus = enabled && focusSearch,
                         )
-                        InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter))
+                        InlineLoadingProgress(updatingResults, Modifier.align(Alignment.BottomCenter), delayMillis = INBOX_LOADING_DELAY_MILLIS)
                     }
                 }
             }

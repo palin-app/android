@@ -265,7 +265,7 @@ internal fun ConversationList(
                 item("inbox-error", "error") { ErrorRow(conversations::retry) }
             rows.read && conversations.itemCount == 0 && (waitingForSearch || conversations.isLoadingFirstPage()) -> {
                 if (!searching) item("inbox-loading", "loading") {
-                    InlineLoadingProgress(loading = active, modifier = Modifier.padding(vertical = Space.tiny))
+                    InlineLoadingProgress(loading = active, modifier = Modifier.padding(vertical = Space.tiny), delayMillis = INBOX_LOADING_DELAY_MILLIS)
                 }
             }
             showEmpty -> item(key = "inbox-empty", contentType = "empty") {
@@ -387,7 +387,7 @@ internal fun ConversationList(
                 }
                 pagingBoundary(conversations, newer = false)
                 if (conversations.loadState.append is LoadState.Loading) {
-                    item("inbox-older-loading", "loading") { InlineLoadingProgress(loading = true) }
+                    item("inbox-older-loading", "loading") { InlineLoadingProgress(loading = active, delayMillis = INBOX_LOADING_DELAY_MILLIS) }
                 }
             }
         }
@@ -453,6 +453,8 @@ internal data class InboxControlsState(
     val markAllReadRunning: Boolean,
     val contactsTab: Boolean,
 )
+
+internal const val INBOX_LOADING_DELAY_MILLIS = 700L
 
 internal class BottomPadding(
     other: PaddingValues = PaddingValues(),

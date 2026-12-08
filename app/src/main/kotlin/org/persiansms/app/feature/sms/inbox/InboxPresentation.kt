@@ -123,15 +123,16 @@ internal fun rememberSmsInboxPresentation(
     val query = if (spam) state.spamQuery else state.query
     val pagingQuery = remember(query) { pagingSearchQuery(query) }
     val individual = spam && state.spamByMessage
-    val folder = state.inboxFolder.takeUnless { spam || state.contactsTab }
+    val contactsTab = !spam && state.contactsTab
+    val folder = state.inboxFolder.takeUnless { spam || contactsTab }
     val inboxScroll = key(state.readAccessGeneration) { rememberLazyListState() }
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
-    var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, state.inboxFilters, startRequest, individual, folder) {
+    var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, state.inboxFilters, startRequest, individual, folder, contactsTab) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
     val destinationState = key(state.readAccessGeneration) { rememberSaveableStateHolder() }
-    val inboxScope = remember(state.inboxFilters, pagingQuery, startRequest, individual, folder) {
-        "${state.inboxFilters}:$pagingQuery:$startRequest:$individual:$folder"
+    val inboxScope = remember(state.inboxFilters, pagingQuery, startRequest, individual, folder, contactsTab) {
+        "${state.inboxFilters}:$pagingQuery:$startRequest:$individual:$folder:$contactsTab"
     }
     val dateContext = rememberSmsDateContext()
     val inboxVisible = active && route == SmsRoute.Inbox

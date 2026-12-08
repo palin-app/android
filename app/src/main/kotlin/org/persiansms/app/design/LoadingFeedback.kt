@@ -33,11 +33,11 @@ import kotlinx.coroutines.delay
 import org.persiansms.app.R
 
 @Composable
-internal fun showLoadingFeedback(loading: Boolean): Boolean {
-    var visible by remember(loading) { mutableStateOf(false) }
+internal fun showLoadingFeedback(loading: Boolean, delayMillis: Long = 300): Boolean {
+    var visible by remember(loading, delayMillis) { mutableStateOf(false) }
     if (loading) {
-        LaunchedEffect(Unit) {
-            delay(300)
+        LaunchedEffect(delayMillis) {
+            delay(delayMillis)
             visible = true
         }
     }
@@ -49,8 +49,9 @@ internal fun InlineLoadingProgress(
     loading: Boolean,
     modifier: Modifier = Modifier,
     @StringRes label: Int = R.string.app_loading,
+    delayMillis: Long = 300,
 ) {
-    val visible = showLoadingFeedback(loading)
+    val visible = showLoadingFeedback(loading, delayMillis)
     Box(modifier.fillMaxWidth().height(Space.tiny)) {
         if (visible) {
             val description = stringResource(label)
