@@ -775,6 +775,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 openHomeSpam = if (selectHome) nextThread?.spam == true else it.openHomeSpam,
             )
         }
+        if (route is SmsRoute.Thread && route != current.route && current.access.held && current.access.read && foreground.value) {
+            requestOpenedThreadRead(ReadScope(route.id, route.spam))
+        }
         if (entering != null && saved == null) {
             viewModelScope.launch {
                 try {
@@ -1557,14 +1560,16 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 ReadScope(thread.id, thread.spam)
             } else null
         }.distinctUntilChanged().collect { scope ->
-            if (scope != null) {
-                syncReadContext()
-                val pending = readQueue.getOrPut(scope, ::PendingReads)
-                for (entry in pending.keys.entries) entry.setValue(ReadAttempt.Ready)
-                if (!pending.scanning) pending.openRequested = true
-                readWork.trySend(Unit)
-            }
+            if (scope != null) requestOpenedThreadRead(scope)
         }
+    }
+
+    private fun requestOpenedThreadRead(scope: ReadScope) {
+        syncReadContext()
+        val pending = readQueue.getOrPut(scope, ::PendingReads)
+        for (entry in pending.keys.entries) entry.setValue(ReadAttempt.Ready)
+        if (!pending.scanning) pending.openRequested = true
+        readWork.trySend(Unit)
     }
 
     private fun markVisible(action: SmsAction.MessagesVisible) {
@@ -1599,9 +1604,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     readQueue.clear()
                     break
                 }
-                if (!foreground.value || conversationTransition.value) break
+                if (!foreground.value) break
+                val transitioning = conversationTransition.value
                 val (scope, pending) = readQueue.entries.firstOrNull { (_, work) ->
-                    work.openRequested || work.keys.values.any(ReadAttempt::ready)
+                    work.openRequested || !transitioning && work.keys.values.any(ReadAttempt::ready)
                 } ?: break
                 if (pending.openRequested) {
                     pending.openRequested = false
