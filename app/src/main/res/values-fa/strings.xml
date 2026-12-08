@@ -47,13 +47,6 @@
     <string name="diagnostics_classifier_failed">دسته‌بندی انجام نشد</string>
     <string name="diagnostics_history_progress">بررسی پیامک‌های قدیمی</string>
     <string name="diagnostics_slow">کاری که طول کشید</string>
-    <string name="diagnostics_report_classification">گزارش دسته‌بندی اشتباه</string>
-    <string name="diagnostics_expected">به نظرت این پیام باید کجا باشه؟</string>
-    <string name="diagnostics_include_excerpt">اضافه کردن بخشی از متن با پوشوندن جزئیات</string>
-    <string name="diagnostics_edit_excerpt">ویرایش متن گزارش</string>
-    <string name="diagnostics_excerpt_note">فقط کلمه‌های عمومی پیام توی گزارش می‌مونن. قبل از اشتراک‌گذاری، پیش‌نمایش رو ببین.</string>
-    <string name="diagnostics_report_preview">پیش‌نمایش گزارش</string>
-    <string name="diagnostics_share_report">اشتراک‌گذاری گزارش</string>
     <string name="app_locale">fa</string>
     <string name="tab_inbox">گفت‌وگوها</string>
     <string name="tab_contacts">مخاطبان</string>

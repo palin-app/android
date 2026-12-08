@@ -53,8 +53,6 @@ The About page uses the shared app branding and version and opens the developer'
 
 Diagnostics has one setting, enabled by default until the user turns it off. Separate bounded queues prioritize failures, and the I/O worker batches disk writes, deduplicates bursts, and reports suppressed events. Correlation IDs are generated per operation and have no association with SMS or device IDs. History scans publish aggregate throughput, workers, cache reuse, Room commit time, approximate managed heap use, and throttled pages. The settings page filters and pages matching events, then exports only when requested. A best-effort Java crash marker captures app frames with a short deadline on the fatal path. On Android 11 and later, historical process-exit reasons cover native crashes and fatal ANRs without importing system traces.
 
-Classification reports rerun the current built-in classifier without changing the message or training the adaptive filter. The preview distinguishes the current classifier decision, the message's observed location, and the user's expected classification. Only an explicitly opted-in excerpt is included, with all words outside a small common-word allowlist replaced.
-
 Initial list loading can show a static placeholder after a short delay. Inbox, spam, conversation, and folder-picker searches share a compact pill field with a glass surface in dark mode. Opening search from a toolbar or menu focuses the field and requests the software keyboard. Search and user actions show feedback beside their controls, and passive refreshes retain loaded rows. Long-running operations show progress in their own panels and use a measured total when available.
 
 ## Message paths

@@ -47,13 +47,6 @@
     <string name="diagnostics_classifier_failed">Classification failed</string>
     <string name="diagnostics_history_progress">History scan batch</string>
     <string name="diagnostics_slow">Slow operation</string>
-    <string name="diagnostics_report_classification">Report incorrect classification</string>
-    <string name="diagnostics_expected">Expected classification</string>
-    <string name="diagnostics_include_excerpt">Include a sanitized message excerpt</string>
-    <string name="diagnostics_edit_excerpt">Edit excerpt</string>
-    <string name="diagnostics_excerpt_note">Only common words are included. Review the final report before sharing.</string>
-    <string name="diagnostics_report_preview">Report preview</string>
-    <string name="diagnostics_share_report">Share report</string>
     <string name="app_locale">en</string>
     <string name="tab_inbox">Conversations</string>
     <string name="tab_contacts">Contacts</string>

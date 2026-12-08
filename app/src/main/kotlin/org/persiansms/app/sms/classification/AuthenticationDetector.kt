@@ -30,11 +30,22 @@ internal object AuthenticationDetector {
     )
 
     fun codeForCopy(body: String): String? {
-        if (body.length > ClassificationText.MAX_LENGTH) return null
-        val code = detect(ClassificationText(body))?.code ?: return null
-        return ClassificationRules.originalDigits.findAll(body)
-            .firstOrNull { PersianSearch.normalize(it.value) == code }?.value ?: code
+        val code = detectedCode(body) ?: return null
+        return originalCode(body, code)?.value ?: code
     }
+
+    fun codeRangeForCopy(body: String): IntRange? {
+        if (body.length > ClassificationText.MAX_LENGTH || !ClassificationRules.originalDigits.containsMatchIn(body)) return null
+        val code = detectedCode(body) ?: return null
+        return originalCode(body, code)?.range
+    }
+
+    private fun detectedCode(body: String): String? =
+        if (body.length > ClassificationText.MAX_LENGTH) null else detect(ClassificationText(body))?.code
+
+    private fun originalCode(body: String, code: String): MatchResult? =
+        ClassificationRules.originalDigits.findAll(body)
+            .firstOrNull { PersianSearch.normalize(it.value) == code }
 
     fun detect(message: ClassificationText): Match? {
         val rules = ClassificationRules

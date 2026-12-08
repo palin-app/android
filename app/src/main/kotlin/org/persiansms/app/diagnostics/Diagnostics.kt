@@ -248,12 +248,6 @@ internal class Diagnostics private constructor(private val context: Context) {
         shareFile("palin-diagnostics", format) { writeExport(it, format, filter) }
     }
 
-    suspend fun shareClassification(report: ClassificationFeedback): Intent = withContext(worker) {
-        shareFile("palin-classification-report", DiagnosticFormat.JSON) {
-            it.write(report.toJson().toString(2).toByteArray(Charsets.UTF_8))
-        }
-    }
-
     private fun writeExport(output: OutputStream, format: DiagnosticFormat, filter: DiagnosticFilter) {
         val now = System.currentTimeMillis()
         val writer = output.bufferedWriter(Charsets.UTF_8)

@@ -1,17 +1,21 @@
 package org.persiansms.app.sms
 
+import org.persiansms.app.sms.classification.AuthenticationDetector
+import org.persiansms.app.sms.classification.classificationOrNull
+
 private val arabicRun = Regex("""\p{sc=Arabic}[\p{sc=Arabic}\p{M}\u200C\u200D]*""")
 
 internal data class SmsBodyFormat(
     val arabicRuns: List<IntRange>,
     val numericLines: List<IntRange>,
     val links: List<SmsWebLink>,
+    val verificationCode: IntRange? = null,
 )
 
 internal fun SmsMessageRow.prepareBody(withLinks: Boolean, query: String = threadQuery): SmsMessageRow =
-    copy(bodyFormat = prepareSmsBody(body, withLinks), threadQuery = query)
+    copy(bodyFormat = prepareSmsBody(body, withLinks, withLinks && delivery == SmsDelivery.Received), threadQuery = query)
 
-internal fun prepareSmsBody(body: String, withLinks: Boolean): SmsBodyFormat {
+internal fun prepareSmsBody(body: String, withLinks: Boolean, withVerificationCode: Boolean = false): SmsBodyFormat {
     val arabic = arabicRun.findAll(body).map { it.range }.toList()
     val numeric = buildList {
         var start = 0
@@ -31,5 +35,8 @@ internal fun prepareSmsBody(body: String, withLinks: Boolean): SmsBodyFormat {
         }
         if (hasDigit && !hasLetter) add(start until body.length)
     }
-    return SmsBodyFormat(arabic, numeric, if (withLinks) smsWebLinks(body) else emptyList())
+    val links = if (withLinks) smsWebLinks(body) else emptyList()
+    val code = if (withVerificationCode) classificationOrNull { AuthenticationDetector.codeRangeForCopy(body) } else null
+    val tappableCode = code?.takeUnless { range -> links.any { range.first < it.end && range.last >= it.start } }
+    return SmsBodyFormat(arabic, numeric, links, tappableCode)
 }

@@ -47,13 +47,11 @@ import org.persiansms.app.data.InboxPreferences
 import org.persiansms.app.data.ThreadDraft
 import org.persiansms.app.data.ThreadPreferences
 import org.persiansms.app.data.sms.ScanStatus
-import org.persiansms.app.diagnostics.ClassificationFeedback
 import org.persiansms.app.diagnostics.DiagnosticComponent
 import org.persiansms.app.diagnostics.DiagnosticKind
 import org.persiansms.app.diagnostics.DiagnosticResult
 import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
-import org.persiansms.app.diagnostics.sanitizeDiagnosticExcerpt
 import org.persiansms.app.sms.MAX_SMS_CHANGE_IDS
 import org.persiansms.app.sms.SmsChange
 import org.persiansms.app.sms.SmsChangeOrigin
@@ -66,7 +64,6 @@ import org.persiansms.app.sms.SmsReadResult
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsSimUnavailable
 import org.persiansms.app.sms.UnreadSms
-import org.persiansms.app.sms.classification.classifyOrNull
 import org.persiansms.app.sms.declaresNoSmsReplies
 import org.persiansms.app.sms.key
 import org.persiansms.app.sms.prepareBody
@@ -76,9 +73,7 @@ import java.util.UUID
 import org.persiansms.app.feature.sms.unsubscribe.BulkUnsubscribeUiModel
 
 internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
-    private var reportJob: Job? = null
     private var spamArchiveCountJob: Job? = null
-    private var reportSource: SmsMessageRow? = null
     private var dailyOpen: PendingDailyOpen? = null
     private val mutableState = MutableStateFlow(SmsUiState())
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
@@ -331,7 +326,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             )
         }
         services.updateNotificationAccess(access)
-        if (!access.read) dismissClassificationReport()
         if (old.held != access.held || old.read != access.read) {
             cancelDailyOpen()
             clearReadMetadata()
@@ -468,12 +462,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 }
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
-            is SmsAction.ReportClassification -> reportClassification(action.row, action.archived)
-            is SmsAction.IncludeClassificationExcerpt -> {
-                val excerpt = if (action.include) reportSource?.body?.let(::sanitizeDiagnosticExcerpt) else null
-                mutableState.update { it.copy(classificationReport = it.classificationReport?.copy(excerpt = excerpt)) }
-            }
-            SmsAction.DismissClassificationReport -> dismissClassificationReport()
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
             is SmsAction.PalinExport -> palinTools.export(action)
             is SmsAction.ShowPalinHistory -> palinTools.setHistoryVisible(action.visible)
@@ -637,25 +625,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun reportClassification(row: SmsMessageRow, archived: Boolean) {
-        if (!state.value.access.read || row.delivery != SmsDelivery.Received) return
-        dismissClassificationReport()
-        reportSource = row
-        reportJob = viewModelScope.launch {
-            val decision = withContext(Dispatchers.Default) { services.routingClassifier.classifyOrNull(row.body, row.address) }
-            if (reportSource === row) {
-                mutableState.update { it.copy(classificationReport = ClassificationFeedback(decision, archived)) }
-            }
-        }
-    }
-
-    private fun dismissClassificationReport() {
-        reportJob?.cancel()
-        reportJob = null
-        reportSource = null
-        mutableState.update { if (it.classificationReport == null) it else it.copy(classificationReport = null) }
-    }
-
     fun alert(message: Int) {
         mutableState.update { it.copy(notice = message) }
     }
@@ -769,7 +738,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 else -> DiagnosticStage.INBOX
             },
         )
-        if (reportSource != null) dismissClassificationReport()
         val current = state.value
         val leaving = (current.route as? SmsRoute.Thread)?.takeUnless { it.spam }
         val entering = (route as? SmsRoute.Thread)?.takeUnless { it.spam }

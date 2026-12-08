@@ -58,7 +58,6 @@ import org.persiansms.app.feature.settings.LanguageSettings
 import org.persiansms.app.feature.settings.NotificationSettingsScreen
 import org.persiansms.app.feature.settings.SettingsPage
 import org.persiansms.app.feature.settings.SettingsScreen
-import org.persiansms.app.feature.sms.ClassificationReportSheet
 import org.persiansms.app.feature.sms.DailyInboxRequest
 import org.persiansms.app.feature.sms.DailyInboxSection
 import org.persiansms.app.feature.sms.DailyInboxSheet
@@ -321,7 +320,6 @@ internal fun AppShell(
                     )
                 }
             }
-            smsState.classificationReport?.let { report -> ClassificationReportSheet(report, onSmsAction) }
             smsState.palinExport?.let { PalinTrainingDialog(it, onSmsAction) }
         }
     }

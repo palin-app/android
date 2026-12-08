@@ -22,7 +22,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,11 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.persiansms.app.R
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
@@ -45,7 +47,6 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.chatPalette
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
-import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.copySensitive
 import org.persiansms.app.sms.retainedSpam
 import java.util.Date
@@ -70,9 +71,9 @@ internal fun MessageBubble(
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
+    val codeLabel = stringResource(R.string.sms_copy_otp)
     var menu by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
-    val incoming = message.delivery == SmsDelivery.Received
     val selection = if (selectedForAction == null || message.retainedSpam) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
@@ -102,6 +103,8 @@ internal fun MessageBubble(
                         onLongClick = { menu = true },
                         onClick = { menu = true },
                     ) else Modifier).padding(horizontal = Space.compact, vertical = Space.small),
+                    codeClipboard = clipboard.takeIf { selectedForAction == null },
+                    codeLabel = codeLabel,
                 )
                 if (menu != null) AppDropdownMenu(expanded = menu == true && selectedForAction == null, onDismissRequest = { menu = false }) {
                     if (!spam && (message.delivery == SmsDelivery.Failed || message.delivery == SmsDelivery.DeliveryFailed)) {
@@ -119,23 +122,6 @@ internal fun MessageBubble(
                         leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null) },
                         onClick = { menu = false; clipboard?.copySensitive(clipLabel, message.body) },
                     )
-                    if (menu == true && incoming) {
-                        val authCode by produceState<String?>(null, message.body) {
-                            value = withContext(Dispatchers.Default) { AuthenticationDetector.codeForCopy(message.body) }
-                        }
-                        authCode?.let { code ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sms_copy_otp)) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_lock), contentDescription = null) },
-                                onClick = { menu = false; clipboard?.copySensitive(clipLabel, code) },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.diagnostics_report_classification)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_flag), contentDescription = null) },
-                            onClick = { menu = false; onAction(SmsAction.ReportClassification(message, archived = spam)) },
-                        )
-                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },
                         leadingIcon = { Icon(painterResource(if (spam) R.drawable.ic_inbox else R.drawable.ic_spam), null) },
@@ -193,8 +179,20 @@ internal fun SmsBubbleText(
     textScale: Float,
     linkColor: Color,
     modifier: Modifier = Modifier,
+    codeClipboard: ClipboardManager? = null,
+    codeLabel: String = "",
 ) {
-    val annotated = smsBodyText(message, cache, linkColor)
+    val base = smsBodyText(message, cache, linkColor)
+    val code = message.bodyFormat?.verificationCode
+    val annotated = remember(base, message.body, code, codeClipboard, codeLabel, linkColor) {
+        if (code == null || codeClipboard == null) base else buildAnnotatedString {
+            if (base == null) append(message.body) else append(base)
+            val style = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+            addLink(LinkAnnotation.Clickable("copy-verification-code", style) {
+                codeClipboard.copySensitive(codeLabel, message.body.substring(code))
+            }, code.first, code.last + 1)
+        }
+    }
     if (annotated != null) {
         SmsBubbleText(annotated, textScale, modifier)
     } else {
