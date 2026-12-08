@@ -14,6 +14,9 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import org.persiansms.app.R
+import org.persiansms.app.data.sms.ScanStatus
+
+internal const val ONBOARDING_MIN_SCAN_PERCENT = 3
 
 internal data class SmsAccess(
     val available: Boolean = false,
@@ -27,6 +30,11 @@ internal data class SmsAccess(
     val notifications: Boolean = false,
 ) {
     val canSend: Boolean get() = roleReady && held && read && send && receive
+    val canFinishOnboardingWithoutScan: Boolean get() = roleReady && !available && !held
+
+    fun canFinishOnboarding(progress: HistoryScanProgress?): Boolean =
+        canFinishOnboardingWithoutScan || canSend &&
+            (progress?.scan?.status == ScanStatus.COMPLETE || (progress?.percent ?: 0) >= ONBOARDING_MIN_SCAN_PERCENT)
 
     fun missingSmsPermissions(): Array<String> = buildList {
         if (!read) add(Manifest.permission.READ_SMS)

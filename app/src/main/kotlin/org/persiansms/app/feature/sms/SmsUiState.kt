@@ -154,7 +154,7 @@ internal enum class InboxOperation(val requiresRole: Boolean) {
 
 internal sealed interface SmsAction {
     data object RequestRole : SmsAction
-    data object RequestInitialAccess : SmsAction
+    data object RefreshAccess : SmsAction
     data object OpenPermissionSettings : SmsAction
     data object OpenNotificationSettings : SmsAction
     data object OpenNotificationChannel : SmsAction

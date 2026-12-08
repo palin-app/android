@@ -15,7 +15,6 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Intents.Insert
 import android.provider.Settings
-import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
@@ -63,7 +63,7 @@ import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsBackupMode
 
 class MainActivity : AppCompatActivity() {
-    private var initialAccessInProgress = false
+    private var accessPromptInProgress = false
     private val foregroundForUnlock = mutableStateOf(false)
     private val services by lazy { SmsServices.get(applicationContext) }
     private val appLock by viewModels<AppLockViewModel> {
@@ -95,9 +95,8 @@ class MainActivity : AppCompatActivity() {
             DiagnosticKind.PERMISSION_RESULT, DiagnosticComponent.ACCESS, stage = DiagnosticStage.ROLE,
             result = if (sms.state.value.access.held) DiagnosticResult.OK else DiagnosticResult.DENIED,
         )
-        if (initialAccessInProgress) {
-            requestInitialPermissions()
-        } else if (!sms.state.value.access.held) {
+        accessPromptInProgress = false
+        if (!sms.state.value.access.held) {
             sms.alert(R.string.sms_role_denied)
         }
     }
@@ -108,9 +107,8 @@ class MainActivity : AppCompatActivity() {
         )
         sms.refreshAccess()
         if (Manifest.permission.POST_NOTIFICATIONS in result) model.onAction(AppAction.NotificationPermissionRequested)
-        if (initialAccessInProgress) {
-            initialAccessInProgress = false
-        } else if (result.values.any { !it }) {
+        accessPromptInProgress = false
+        if (result.values.any { !it }) {
             sms.alert(R.string.sms_permission_denied)
         }
     }
@@ -137,7 +135,7 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
-        initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
+        accessPromptInProgress = savedInstanceState?.getBoolean(ACCESS_PROMPT_IN_PROGRESS) == true
         enableEdgeToEdge()
         if (savedInstanceState == null) sms.openIntent(intent)
 
@@ -202,6 +200,7 @@ class MainActivity : AppCompatActivity() {
                         spamScan = sms.spamScan,
                         adaptiveSpam = sms.adaptiveSpam,
                         onSmsAction = ::onSmsAction,
+                        onFinishOnboarding = { sms.finishOnboarding(model::completeOnboarding) },
                         contacts = sms.contacts,
                         appLockSettings = { AppLockSettingsScreen(appLock, deviceAuth.available, ::authenticate) },
                     )
@@ -210,27 +209,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        services.historyScanScheduler.windowStarted()
-    }
-
-    override fun onStop() {
-        services.historyScanScheduler.windowStopped()
-        super.onStop()
-    }
-
     override fun onUserInteraction() {
         super.onUserInteraction()
         appLock.interact()
-        services.historyScanScheduler.onUserInteraction()
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_UP) {
-            services.historyScanScheduler.onUserInteraction()
-        }
-        return super.dispatchTouchEvent(event)
     }
 
     override fun onResume() {
@@ -243,7 +224,9 @@ class MainActivity : AppCompatActivity() {
         sms.setForeground(true)
         lifecycleScope.launch {
             try {
-                services.classification.start(recoverOnly = true)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    services.startHistoryScan(recoverOnly = true)
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
             }
@@ -269,7 +252,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(INITIAL_ACCESS_IN_PROGRESS, initialAccessInProgress)
+        outState.putBoolean(ACCESS_PROMPT_IN_PROGRESS, accessPromptInProgress)
         super.onSaveInstanceState(outState)
     }
 
@@ -280,7 +263,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onSmsAction(action: SmsAction) {
-        if (action is SmsAction.Search) services.historyScanScheduler.onUserInteraction()
         when (action) {
             is SmsAction.PickBackupDestination -> {
                 openBackupPicker {
@@ -298,12 +280,7 @@ class MainActivity : AppCompatActivity() {
             }
             SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }
             SmsAction.PickLabeledSpamDestination -> openBackupPicker { exportPalin.launch("palin-feedback.json") }
-            SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
-            SmsAction.RequestInitialAccess -> {
-                if (initialAccessInProgress) return
-                initialAccessInProgress = true
-                if (!requestSmsRole()) requestInitialPermissions()
-            }
+            SmsAction.RequestRole -> if (!accessPromptInProgress && !requestSmsRole()) sms.refreshAccess()
             SmsAction.OpenPermissionSettings -> openPermissionSettings()
             SmsAction.OpenNotificationSettings -> openNotificationSettings(services.notifications.systemSettings())
             SmsAction.OpenNotificationChannel ->
@@ -317,13 +294,27 @@ class MainActivity : AppCompatActivity() {
                 openThreadAction(intent)
             }
             is SmsAction.RequestPermission -> {
+                if (accessPromptInProgress) return
                 val needs = sms.permissions(action.permission)
                 if (action.permission == SmsPermission.Notifications &&
                     (needs.isEmpty() || model.state.value.settings.notificationPermissionRequested &&
                         !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
                 ) {
                     openNotificationSettings(services.notifications.systemSettings())
-                } else if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
+                } else if (needs.isNotEmpty()) {
+                    accessPromptInProgress = true
+                    try {
+                        permissions.launch(needs)
+                    } catch (_: ActivityNotFoundException) {
+                        accessPromptInProgress = false
+                        sms.refreshAccess()
+                        sms.alert(R.string.sms_permission_settings_error)
+                    } catch (_: SecurityException) {
+                        accessPromptInProgress = false
+                        sms.refreshAccess()
+                        sms.alert(R.string.sms_permission_denied)
+                    }
+                } else sms.refreshAccess()
             }
             else -> sms.onAction(action)
         }
@@ -409,21 +400,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestSmsRole(): Boolean {
-        val request = sms.roleRequest() ?: return false
         return try {
+            val request = sms.roleRequest() ?: return false
+            accessPromptInProgress = true
             role.launch(request)
             true
         } catch (_: ActivityNotFoundException) {
+            accessPromptInProgress = false
             sms.alert(R.string.sms_role_unavailable)
             false
+        } catch (_: SecurityException) {
+            accessPromptInProgress = false
+            sms.alert(R.string.sms_role_denied)
+            false
         }
-    }
-
-    private fun requestInitialPermissions() {
-        val needs = sms.permissions(
-            SmsPermission.Messages, SmsPermission.Contacts, SmsPermission.Sim, SmsPermission.Notifications,
-        )
-        if (needs.isEmpty()) initialAccessInProgress = false else permissions.launch(needs)
     }
 
     private fun openPermissionSettings() {
@@ -432,10 +422,12 @@ class MainActivity : AppCompatActivity() {
             startActivity(details)
         } catch (_: ActivityNotFoundException) {
             sms.alert(R.string.sms_permission_settings_error)
+        } catch (_: SecurityException) {
+            sms.alert(R.string.sms_permission_settings_error)
         }
     }
 
     private companion object {
-        const val INITIAL_ACCESS_IN_PROGRESS = "initial_access_in_progress"
+        const val ACCESS_PROMPT_IN_PROGRESS = "access_prompt_in_progress"
     }
 }

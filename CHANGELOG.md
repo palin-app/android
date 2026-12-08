@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Simplify onboarding and group required SMS access and optional permissions into separate panels.
+- Show real SMS history scan progress during setup. Unlock Start at 3% or when the scan completes.
+- Keep the history scan running at the same scheduling budget across PALIN screens and while other apps are open. Show its progress in a notification.
+
+## 1.0.7
+
 - Preload and retain the first page of each home tab, including both Spam views, so switching tabs reuses loaded messages.
 
 - Update PALIN AI to 1.2 using reviewed Persian spam feedback while preserving essential-message safeguards and compatible adaptive weights.

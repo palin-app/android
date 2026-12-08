@@ -7,6 +7,7 @@ import org.persiansms.app.diagnostics.DiagnosticStage
 import org.persiansms.app.diagnostics.Diagnostics
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -61,11 +62,7 @@ internal class SmsNotifications(
         (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    fun showHistoryScan(running: Boolean, percent: Int?) {
-        if (!running || !enabled()) {
-            manager.cancel(HISTORY_SCAN_TAG, ID)
-            return
-        }
+    fun historyScanNotification(percent: Int?): Notification {
         val localized = localizedContext()
         val title = localized.getString(R.string.sms_scan_title)
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(HISTORY_SCAN_TAG) == null) {
@@ -86,18 +83,14 @@ internal class SmsNotifications(
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setSilent(true)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
             builder.setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         }
-        try {
-            manager.notify(HISTORY_SCAN_TAG, ID, builder.build())
-        } catch (_: SecurityException) {
-            manager.cancel(HISTORY_SCAN_TAG, ID)
-        }
+        return builder.build()
     }
 
     fun systemSettings(): Intent = if (Build.VERSION.SDK_INT >= 26) {

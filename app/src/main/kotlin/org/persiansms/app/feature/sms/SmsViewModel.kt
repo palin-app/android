@@ -619,7 +619,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                     send()
                 }
             }
-            SmsAction.RequestRole, SmsAction.RequestInitialAccess,
+            SmsAction.RefreshAccess -> refreshAccess()
+            SmsAction.RequestRole,
             SmsAction.OpenPermissionSettings, SmsAction.OpenNotificationSettings, SmsAction.OpenNotificationChannel, is SmsAction.RequestPermission,
             is SmsAction.DialThreadNumber, is SmsAction.OpenThreadContact, is SmsAction.OpenContactPicker -> Unit
         }
@@ -796,7 +797,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     }
 
     private fun setSpamHistoryVisible(visible: Boolean) {
-        services.historyScanScheduler.setHistoryReviewVisible(visible)
         spamArchiveCountJob?.cancel()
         spamArchiveCountJob = if (visible) viewModelScope.launch {
             spamScan.map { it?.scan?.status == ScanStatus.COMPLETE }.distinctUntilChanged().collectLatest { completed ->
@@ -1302,13 +1302,23 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
+    fun finishOnboarding(complete: suspend () -> Unit) {
+        if (state.value.access.canFinishOnboarding(spamScan.value)) {
+            viewModelScope.launch { complete() }
+        }
+    }
+
     private fun changeSpamScan(pause: Boolean) {
         val snapshot = state.value
         if (!snapshot.access.read || snapshot.restoringSpamNotices || snapshot.spamScanUpdating) return
         mutableState.update { it.copy(spamScanUpdating = true, spamScanCommandFailed = false) }
         viewModelScope.launch {
             try {
-                if (pause) services.classification.stop(ScanStatus.PAUSED) else services.classification.start()
+                if (pause) {
+                    services.classification.stop(ScanStatus.PAUSED)
+                } else if (!services.startHistoryScan()) {
+                    mutableState.update { it.copy(spamScanCommandFailed = true) }
+                }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(spamScanCommandFailed = true) }

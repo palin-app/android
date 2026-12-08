@@ -71,6 +71,7 @@ internal fun PalinApp(
     spamScan: Flow<HistoryScanProgress?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     onSmsAction: (SmsAction) -> Unit = {},
+    onFinishOnboarding: () -> Unit = {},
     contacts: SmsContacts? = null,
     appLockSettings: @Composable () -> Unit = {},
 ) {
@@ -153,8 +154,7 @@ internal fun PalinApp(
                             state = smsState,
                             scan = spamScan.collectAsStateWithLifecycle(initialValue = null).value,
                             onSmsAction = onSmsAction,
-                            onRequestAccess = { onSmsAction(SmsAction.RequestInitialAccess) },
-                            onFinish = { onAction(AppAction.CompleteOnboarding) },
+                            onFinish = onFinishOnboarding,
                         )
                         AppPage.Main -> AppShell(
                             state = state,

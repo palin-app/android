@@ -32,7 +32,6 @@ internal data class AppUiState(
 )
 
 internal sealed interface AppAction {
-    data object CompleteOnboarding : AppAction
     data class ChooseTheme(val theme: ThemeMode) : AppAction
     data class ChooseLanguage(val language: AppLanguage) : AppAction
     data class ChooseCalendar(val calendar: CalendarMode) : AppAction
@@ -70,7 +69,6 @@ internal class AppViewModel(
 
     fun onAction(action: AppAction) {
         when (action) {
-            AppAction.CompleteOnboarding -> save(repository::completeOnboarding)
             is AppAction.ChooseTheme -> save { repository.setTheme(action.theme) }
             is AppAction.ChooseCalendar -> save { repository.setCalendar(action.calendar) }
             is AppAction.SaveConversationStyle -> saveConversationStyle(action.style)
@@ -126,15 +124,19 @@ internal class AppViewModel(
     }
 
     private fun save(write: suspend () -> AppSettings) {
-        viewModelScope.launch {
-            settingsMutex.withLock {
-                try {
-                    val settings = write()
-                    mutableState.update { it.copy(settings = settings) }
-                } catch (error: IOException) {
-                    Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
-                    mutableState.update { it.copy(notice = R.string.settings_write_error) }
-                }
+        viewModelScope.launch { saveSettings(write) }
+    }
+
+    suspend fun completeOnboarding() = saveSettings(repository::completeOnboarding)
+
+    private suspend fun saveSettings(write: suspend () -> AppSettings) {
+        settingsMutex.withLock {
+            try {
+                val settings = write()
+                mutableState.update { it.copy(settings = settings) }
+            } catch (error: IOException) {
+                Diagnostics.record(DiagnosticKind.APP_ERROR, DiagnosticComponent.SETTINGS, error)
+                mutableState.update { it.copy(notice = R.string.settings_write_error) }
             }
         }
     }

@@ -108,6 +108,14 @@
         </receiver>
         <receiver android:name=".sms.SmsStatusReceiver" android:exported="false" />
         <service
+            android:name=".sms.HistoryScanService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continues a user-started, offline SMS history scan with visible progress." />
+        </service>
+        <service
             android:name=".sms.BulkUnsubscribeService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

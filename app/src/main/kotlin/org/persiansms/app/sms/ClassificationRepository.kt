@@ -95,11 +95,12 @@ internal class ClassificationRepository(
         }
     }
 
-    suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
+    suspend fun start(recoverOnly: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         commands.withLock {
-            if (scanner?.isActive == true || !access.canReadSms()) return@withLock
+            if (!access.canReadSms()) return@withLock false
+            if (scanner?.isActive == true) return@withLock true
             val previous = dao.scan()
-            if (recoverOnly && !(previous?.version == version && previous.status == ScanStatus.RUNNING)) return@withLock
+            if (recoverOnly && !(previous?.version == version && previous.status == ScanStatus.RUNNING)) return@withLock false
             val scan = if (previous != null && previous.version == version && previous.status in resumable) {
                 previous.copy(status = ScanStatus.RUNNING)
             } else {
@@ -113,6 +114,7 @@ internal class ClassificationRepository(
             dao.saveScan(scan)
             scanFailure.value = null
             scanner = scope.launch(maintenance) { runScan(scan) }
+            true
         }
     }
 
@@ -478,7 +480,7 @@ internal class ClassificationRepository(
         var after = 0L
         while (access.canReadSms() && access.canReadContacts()) {
             scanScheduler.yieldToIncoming()
-            val limit = scanScheduler.pageSize
+            val limit = minOf(64, scanScheduler.pageSize)
             if (palin != null) {
                 if (revision != contacts.revision.value) return
                 val batch = metadata.automaticArchiveIdsForContactReview(after, limit)

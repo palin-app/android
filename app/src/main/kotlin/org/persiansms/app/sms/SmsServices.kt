@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,7 +63,6 @@ import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
 import org.persiansms.app.data.sms.RetainedSpam
-import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SmsMetadataDatabase
@@ -75,11 +73,11 @@ internal data class DailyInboxSummary(val dayStart: Long, val counts: DailyInbox
 internal const val MAX_INBOX_UNREAD_BADGE = 999
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-internal class SmsServices private constructor(context: Context) {
+internal class SmsServices private constructor(private val context: Context) {
     val access = SmsAccessManager(context)
     private val database = SmsMetadataDatabase.open(context)
     private val classificationLock = Mutex()
-    val historyScanScheduler = HistoryScanScheduler(context)
+    private val historyScanScheduler = HistoryScanScheduler(context)
     val metadata = database.metadata()
     val provider = SmsProvider(context)
     val contacts = SmsContacts(context)
@@ -167,16 +165,14 @@ internal class SmsServices private constructor(context: Context) {
         awaitClose { context.unregisterReceiver(receiver) }
     }.stateIn(background, SharingStarted.Eagerly, null)
 
+    suspend fun startHistoryScan(recoverOnly: Boolean = false): Boolean {
+        if (!classification.start(recoverOnly)) return false
+        ContextCompat.startForegroundService(context, Intent(context, HistoryScanService::class.java))
+        return true
+    }
+
     init {
         adaptiveSpam.palin?.senderLearning?.reconcileNotifications = ::awaitRoutingNotifications
-        background.launch {
-            combine(classification.observeScanProgress(), observedAccess) { progress, permissions ->
-                val running = progress?.scan?.status == ScanStatus.RUNNING && permissions?.notifications == true
-                running to progress?.percent?.takeIf { running }
-            }.distinctUntilChanged().collect { (running, percent) ->
-                notifications.showHistoryScan(running, percent)
-            }
-        }
         background.launch(Dispatchers.Default) {
             delay(2_500)
             routingClassifier.warm()
