@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preload and retain the first page of each home tab, including both Spam views, so switching tabs reuses loaded messages.
+
 - Update PALIN AI to 1.2 using reviewed Persian spam feedback while preserving essential-message safeguards and compatible adaptive weights.
 
 - Update PALIN AI to 1.1 for better detection of recurring Persian promotional campaigns. Preserve essential-message protections and existing adaptive feedback.
