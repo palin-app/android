@@ -1,14 +1,31 @@
 # Android APK releases
 
-PALIN ships five standalone APKs from a single minified Release build. Use Universal by default. A device-specific APK carries the native libraries for one ABI and is smaller. On a device connected through ADB, `adb shell getprop ro.product.cpu.abilist` lists supported ABIs in preference order. All five outputs share `org.persiansms.app`, API 24 minimum, the same version name and code, and the same release signer.
+The PALIN release tooling supports a Universal APK and four smaller standalone ABI-specific APKs. Use Universal by default. On a device connected through ADB, `adb shell getprop ro.product.cpu.abilist` lists supported ABIs in preference order. The outputs share `org.persiansms.app`, API 24 minimum, the same version name and code, and the same release signer.
 
 The Release build keeps R8 and resource shrinking enabled. PALIN AI is loaded from `assets/palin.pack`. Official builds require the file to match the digest in [release.properties](../config/release.properties) and recheck it inside every APK. The production pack contains weights that can be extracted from the APK. Keep it off GitHub until the owner has approved the model's rights and privacy review. The APK never needs user learning weights, SMS corpora, or backups as build inputs.
 
 ## Local release
 
-Update `APP_VERSION_NAME` and `APP_VERSION_CODE` in [branding.properties](../config/branding.properties). Use a new stable semantic version and increase the code. PALIN AI has its own version. The first proposed distribution build is `1.0.2`, code `3`, following the installed development build `1.0.1`, code `2`. Update the Unreleased section of [CHANGELOG.md](../CHANGELOG.md) with the changes for the new version. Fetch existing release tags before building so the version check can compare against prior published codes.
+Set a new stable `APP_VERSION_NAME` and increase `APP_VERSION_CODE` in [branding.properties](../config/branding.properties). Summarize the changes in the Unreleased section of [CHANGELOG.md](../CHANGELOG.md), commit the release source, and fetch the existing release tags. Place the approved model at `app/src/main/assets/palin.pack`.
 
-Place the approved model at `app/src/main/assets/palin.pack` locally. Set the following values outside the repository. Supply passwords through the local process environment using a password manager or a secure prompt.
+| Command | Result |
+| --- | --- |
+| `pnpm release:signed --universal` | Build and sign one Universal APK for all four ABIs |
+| `pnpm release:signed` | Build and sign Universal and the four ABI-specific APKs |
+| `pnpm release:unsigned [--universal]` | Build and inspect unsigned outputs |
+| `pnpm release:verify [APK]` | Check the official signature, version, SMS permissions, supported ABIs, and model, then print the APK's SHA-256 |
+| `pnpm release:install [APK]` | Verify a signed APK and install it through ADB with `install -r` |
+| `pnpm release:key` | Show the keystore location, alias, and public certificate fingerprint |
+
+On Windows, the local commands use `%LOCALAPPDATA%\PALIN\Signing\palin-release.p12`. On other platforms they use `$XDG_DATA_HOME/palin/Signing/palin-release.p12`, with `~/.local/share` as the default data directory. Set `PALIN_KEYSTORE` to an absolute path outside the checkout to use a different local copy of the official key. The alias and fingerprint are pinned in [release.properties](../config/release.properties). Enter the existing PKCS#12 password in the terminal when prompted. Command output and Gradle do not receive the password.
+
+Signed outputs, checksums, release notes, and the verification report go to `Releases/v<version>` within the same local application data directory. Unsigned outputs go to `UnsignedReleases/v<version>` and end in `-unsigned.apk`. Existing output folders are preserved. When the APK path is omitted, verification and installation use the Universal APK for the version in `branding.properties`. Pass a path to verify or install another signed output. Set `ANDROID_SERIAL` if multiple devices are connected. Install updates require the same signer and a compatible version code.
+
+Keep an encrypted offline copy of the official keystore, store the password in a password manager, and test recovery before publishing. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
+
+## Non-interactive builds
+
+`pnpm release:build` accepts signing inputs from the environment and writes to `artifacts/release/v<version>/`. The GitHub workflow uses this entry point. Its `--unsigned` option writes to `artifacts/release-unsigned/v<version>/`.
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -17,10 +34,6 @@ Place the approved model at `app/src/main/assets/palin.pack` locally. Set the fo
 | `PALIN_STORE_PASSWORD` | Keystore password |
 | `PALIN_KEY_PASSWORD` | Key password |
 | `PALIN_RELEASE_CERT_SHA256` | SHA-256 fingerprint of the permanent Release certificate |
-
-Use the existing release identity if one has been established. Otherwise, the project owner should create a permanent release key once using the standard Android signing workflow. Store an encrypted offline copy in a separate location, keep the passwords in a password manager, and test recovery before publishing. Use the same key for each distribution build. [Android signing guide](https://developer.android.com/studio/publish/app-signing)
-
-Run `pnpm release:build` for signed files in `artifacts/release/v<version>/`. Run `pnpm release:build --unsigned` for local verification without a signer. Those files have an `-unsigned.apk` suffix and live in `artifacts/release-unsigned/v<version>/`. An unsigned APK cannot be installed. The script verifies the application identity, version, minimum SDK, native ABI contents, model hash and standalone packaging. Signed builds also verify APK signatures against the pinned fingerprint. Both modes produce checksums, release notes and a verification report.
 
 ## Draft release on GitHub
 

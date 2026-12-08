@@ -12,8 +12,11 @@
 | `pnpm install` | Install JavaScript dependencies through the package manager |
 | `pnpm run install` | Assemble and install the debug APK on Android |
 | `pnpm release` | Assemble a minimized, unsigned release APK |
-| `pnpm release:build` | Build and verify five signed Release APKs with the approved model and permanent keystore |
-| `pnpm release:build --unsigned` | Build and inspect all five outputs locally without a signing key |
+| `pnpm release:signed [--universal]` | Build and verify signed APKs using the official keystore and a hidden password prompt |
+| `pnpm release:unsigned [--universal]` | Build and inspect unsigned APKs in the local application data directory |
+| `pnpm release:verify [APK]` | Verify an existing signed APK |
+| `pnpm release:install [APK]` | Verify and update the app on a connected device |
+| `pnpm release:key` | Show the location and public identity of the official signing key |
 | `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
 
 On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. `org.persiansms.app` is the stable application ID.
