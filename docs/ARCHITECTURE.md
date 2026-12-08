@@ -1,5 +1,7 @@
 # Architecture
 
+[نسخه فارسی](ARCHITECTURE.fa.md)
+
 The source build compiles independently of production model assets or evaluation corpora. The [development guide](DEVELOPMENT.md) describes that checkout. The [source release checklist](RELEASING_SOURCE.md) covers the separate review needed to distribute a model.
 
 [UI and UX](UI_UX.md) is the source of truth for the design system, component values and screen conventions.

@@ -1,5 +1,7 @@
 # PALIN UI and UX
 
+[نسخه فارسی](UI_UX.fa.md)
+
 This is the canonical design reference for the Android app. It records the current Jetpack Compose and Material 3 implementation. Source links are relative to this document. Read this guide before changing UI, reuse the existing tokens and components, and update this guide in the same change when a design-system value or behavior changes.
 
 ## Theme and design tokens

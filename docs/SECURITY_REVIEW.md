@@ -1,5 +1,7 @@
 # Security review
 
+[نسخه فارسی](SECURITY_REVIEW.fa.md)
+
 ## 2 December 2026 follow-up
 
 The review used MASVS-PLATFORM, STORAGE, PRIVACY, NETWORK and CODE for the source and build checks. The review included the merged manifests, SMS permission boundaries, notification actions, provider queries, inbound parsing, the unsubscribe queue and recovery, and app-owned storage. [OWASP MASVS](https://mas.owasp.org/MASVS/) [OWASP MASTG](https://mas.owasp.org/MASTG/) [Android security risks](https://developer.android.com/privacy-and-security/risks/)

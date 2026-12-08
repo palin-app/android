@@ -1,5 +1,7 @@
 # Privacy and permissions
 
+[نسخه فارسی](PRIVACY.fa.md)
+
 PALIN applies deterministic rules on the device. Application code has no network permission. Android can use the mobile network to send SMS through its carrier services. A deliberate link tap can open an external app.
 
 | Android permission | Purpose |

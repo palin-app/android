@@ -1,5 +1,7 @@
 # Anti-spam engine
 
+[نسخه فارسی](ANTI_SPAM_ENGINE.fa.md)
+
 PALIN AI powers Android routing. PALIN 1.2 uses model ID `palin`, routing revision `66`, and probability threshold `0.8296217775156474`. It continues PALIN 1.1 with coefficients fitted to reviewed Persian spam feedback. The vocabulary, IDF, block weights, calibration, and essential-message protections are unchanged. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
 
 The routing revision lets a requested history scan revisit previously classified messages while preserving manual decisions.

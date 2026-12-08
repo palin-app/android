@@ -1,5 +1,7 @@
 # Preparing the public source repository
 
+[نسخه فارسی](RELEASING_SOURCE.fa.md)
+
 The official destination is [palin-app/android](https://github.com/palin-app/android). Confirm repository ownership, access and visibility while signed in. An unauthenticated response cannot establish whether the private repository exists.
 
 ## Review before publishing

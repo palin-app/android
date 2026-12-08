@@ -1,5 +1,7 @@
 # Android APK releases
 
+[نسخه فارسی](ANDROID_RELEASE.fa.md)
+
 The PALIN release tooling supports a Universal APK and four smaller standalone ABI-specific APKs. Use Universal by default. On a device connected through ADB, `adb shell getprop ro.product.cpu.abilist` lists supported ABIs in preference order. The outputs share `org.persiansms.app`, API 24 minimum, the same version name and code, and the same release signer.
 
 The Release build keeps R8 and resource shrinking enabled. PALIN AI is loaded from `assets/palin.pack`. Official builds require the file to match the digest in [release.properties](../config/release.properties) and recheck it inside every APK. The production pack contains weights that can be extracted from the APK. Keep it off GitHub until the owner has approved the model's rights and privacy review. The APK never needs user learning weights, SMS corpora, or backups as build inputs.

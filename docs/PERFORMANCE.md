@@ -1,16 +1,14 @@
 # PALIN performance
 
-The [real-device audit](PERFORMANCE_AUDIT.md) is the before-optimization baseline. It recorded 33.3% archive jank and 370% app CPU during scanning at 120 Hz, compared with 18.3–19.4% jank during archive scrolling alone. Cold startup had a 1,815 ms median on the installed Debug build. Compare future measurements on the same handset, corpus, refresh rate, startup path, and thermal conditions. Use a profileable release-like build with controlled ART compilation for release conclusions.
+[نسخه فارسی](PERFORMANCE.fa.md)
 
-The [before/after comparison](PERFORMANCE_COMPARISON.md) is the baseline for Phase 2. Its inbox trace shows main-thread execution during scroll and separate app deadline misses and late presentations. Keep these measures separate when attributing frame delays. Compare warm launch paths independently and measure first message rendering, search readiness, and IME readiness independently of the first frame and accessibility observation.
+## Measurement
 
-The [Phase 3 controlled replay](PERFORMANCE_PHASE3.md) compares the Phase 1 and Phase 2 builds on the same handset. Repeat transitions across builds before assigning a regression to a code change. Sample Graphics PSS before opening a surface, during the transition, and after closing it so retained buffers from earlier surfaces are visible in the comparison.
+Compare measurements on the same handset, corpus, refresh rate, startup path, and thermal conditions. Use a profileable release-like build with controlled ART compilation for release conclusions. Keep diagnostic probes in an isolated build and use uninstrumented captures to compare frame times.
 
-The [Phase 4 subtree audit](PERFORMANCE_PHASE4.md) maps Compose work to individual UI components. Keep diagnostic probes in an isolated build and use uninstrumented captures to compare frame times.
+Distinguish app deadline misses from late presentations. Compare warm launch paths independently. Measure first message rendering, search readiness, and IME readiness separately from the first frame and accessibility observation. Separate forward scrolling into new rows, flings, reverse motion, and Paging append traces.
 
-The [Phase 5 component replay](PERFORMANCE_PHASE5.md) isolates archive overflow from the search layout and records the before, candidate, and repeat-baseline runs.
-
-The [scrolling replay](PERFORMANCE_SCROLLING.md) separates forward motion into new rows, flings, reverse motion, and Paging append traces at measured handset refresh rates.
+Repeat transitions across builds before attributing a regression. Sample Graphics PSS before, during, and after a transition to account for buffers retained from earlier surfaces.
 
 ## Scheduling and storage
 
@@ -41,9 +39,9 @@ The [scrolling replay](PERFORMANCE_SCROLLING.md) separates forward motion into n
 - For a repeated row action with a fixed icon, use the fixed icon rendering path while retaining the shared press feedback, ripple, and accessibility behavior.
 - Use the first eligible descending inbox window to resolve conversation heads. Keep the ordered lookup for subsequent windows and other sort directions. Use narrow initial reply queries and broaden the window only when the leading messages are archived. Cancel in-flight provider queries when their paging source or search request becomes obsolete. Preserve Persian matching, sort order, and routing scope. In conversation searches, match within bounded provider windows before acquiring the routing lock and joining matching rows with Room. Skip Room lookups for empty match batches and check visibility even when a window has no matches. Close provider cursors before waiting for visibility and resume exclusively after the last scanned row. Keep the same cursor across windows while active.
 
-## Memory evidence
+## Memory
 
-The audit's raw samples showed native heap allocations falling from about 186 MiB after the scan to about 54 MiB during later scrolling on the same process, while concurrent GC activity spiked during the scan. The traces have no native allocation stacks. Keep image cache limits tied to feature-specific allocation evidence. Compare peak and cooled-down memory under the same workload before drawing conclusions about retention.
+Keep image cache limits tied to feature-specific allocation evidence. Compare peak and cooled-down memory under the same workload before drawing conclusions about retention.
 
 - Limit concurrent contact avatar loads. Release private decode buffers after drawing the final thumbnail into its own bitmap. Preserve the lifetime of images held by caches and the UI.
 - Keep wallpaper color processing keyed to the selected effect values. Recalculate crop geometry when the drawing area changes and reuse the drawing modifier when the image and its effects stay the same.
