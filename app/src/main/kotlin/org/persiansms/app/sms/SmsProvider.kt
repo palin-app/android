@@ -512,6 +512,13 @@ internal class SmsProvider(context: Context) {
         arrayOf(BaseColumns._ID), null, emptyList(), "${BaseColumns._ID} DESC", 1,
     ) { it.getLong(0) }.firstOrNull() ?: 0
 
+    suspend fun hasSmsAfter(after: Long, through: Long): Boolean = withProviderCancellation { signal ->
+        checkNotNull(resolver.query(
+            Sms.CONTENT_URI, arrayOf(BaseColumns._ID), "${BaseColumns._ID} > ? AND ${BaseColumns._ID} <= ?",
+            arrayOf(after.toString(), through.toString()), null, signal,
+        )).use { it.moveToFirst() }
+    }
+
     suspend fun senderPositions(after: Long, through: Long, limit: Int): List<Pair<ArchivedPosition, String>> =
         windows.queryWindow(
             arrayOf(BaseColumns._ID, Columns.DATE, Columns.ADDRESS),

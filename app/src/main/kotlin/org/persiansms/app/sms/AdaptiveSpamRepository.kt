@@ -115,7 +115,8 @@ internal class AdaptiveSpamRepository(
     }
 
     fun schedule() {
-        if (usesPalin) palin?.schedule() else changes.trySend(Unit)
+        palin?.schedule()
+        if (!usesPalin) changes.trySend(Unit)
     }
 
     suspend fun setLearning(enabled: Boolean) {
@@ -276,16 +277,23 @@ internal class AdaptiveSpamRepository(
         if (usesPalin) {
             return checkNotNull(palinRouting).complete(receipt, palinDecision, sender, body, insertedAt ?: recoveredAt, insertedAt != null)
         }
-        val senderRule = spamSenderKey(sender)?.let { metadata.hasSpamSender(it) } == true
-        if (senderRule && (analysis != null || classifierVersion == OfflineMessageClassifier.VERSION)) {
+        val blockedSender = spamSenderKey(sender)?.takeIf { metadata.hasSpamSender(it) }
+        if (blockedSender != null) {
             val date = insertedAt ?: recoveredAt
-            return database.withTransaction {
+            val archived = database.withTransaction {
                 if (insertedAt != null || date != null && metadata.datedRouting(listOf(receipt.smsId)).any { it.smsDate != date }) {
                     metadata.clearReusedMessageRouting(receipt.smsId)
                 }
-                if (date != null) metadata.archive(ArchivedMessage(receipt.smsId, date, date, ArchivedMessage.SENDER_RULE))
+                if (date != null) {
+                    palin?.senderLearning?.queueSample(blockedSender, receipt.smsId, date)
+                    if (metadata.canAutoArchive(receipt.smsId)) {
+                        metadata.archive(ArchivedMessage(receipt.smsId, date, date, ArchivedMessage.SENDER_RULE))
+                    }
+                }
                 metadata.completeIncoming(receipt, null, null, ArchivedMessage.SENDER_RULE)
             }
+            if (date != null) palin?.schedule()
+            return archived
         }
         val builtIn = analysis?.decision
         val pattern = if (analysis != null && !analysis.decision.keywordFiltered && analysis.decision.protection.isEmpty()) {

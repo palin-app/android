@@ -36,14 +36,16 @@ internal class PalinRoutingStore(
         } else emptyList()
         val legacy = receipt.smsId in legacyProtection(records)
         val fingerprint = row?.let { identity(it) }
-        return database.withTransaction {
+        val (archived, queued) = database.withTransaction {
             val id = receipt.smsId
             if (inserted || date != null && metadata.datedRouting(listOf(id)).any { it.smsDate != date }) {
                 metadata.clearReusedMessageRouting(id)
             }
+            val blockedSender = key?.takeIf { metadata.hasSpamSender(it) }
+            if (blockedSender != null && date != null) learning.senderLearning.queueSample(blockedSender, id, date)
             val plan = plan(
                 result?.palin,
-                key != null && metadata.hasSpamSender(key),
+                blockedSender != null,
                 !metadata.canAutoArchive(id),
                 saved?.takeIf { contacts.revision.value == revision }?.containsContact(sender),
                 legacy,
@@ -62,8 +64,10 @@ internal class PalinRoutingStore(
                 val currentlyArchived = plan.archive || metadata.archivedIds(listOf(id)).isNotEmpty()
                 learning.dao.saveDecisions(listOf(record(row, result.palin, fingerprint, plan, currentlyArchived)))
             }
-            final || plan.origin == Origin.RULE
+            (final || plan.origin == Origin.RULE) to (blockedSender != null && date != null)
         }
+        if (queued) learning.schedule()
+        return archived
     }
 
     suspend fun applyHistory(
@@ -91,9 +95,7 @@ internal class PalinRoutingStore(
             val old = previous[id]
             if (old?.smsDate != null && old.smsDate != row.date) continue
             val automatic = old?.origin == ArchivedMessage.BUILT_IN || old?.origin == ArchivedMessage.LEARNED
-            val exactHam = assessment?.match?.exact == true && !assessment.match.spam
-            val replaceable = automatic || (old?.origin == ArchivedMessage.SENDER_RULE && exactHam)
-            val restore = replaceable && old.smsDate == row.date && !plan.archive && when (plan.origin) {
+            val restore = automatic && old.smsDate == row.date && !plan.archive && when (plan.origin) {
                 Origin.PROTECTION -> old.origin == ArchivedMessage.LEARNED || assessment?.base?.supportsRestoration == true
                 Origin.ADAPTIVE -> assessment?.match?.spam == false
                 Origin.LEGACY_FEEDBACK -> true
@@ -115,7 +117,7 @@ internal class PalinRoutingStore(
                 added += ArchivedMessage(id, now, row.date, origin)
             }
             if (restore) restored += id
-            if (assessment != null && plan.origin != Origin.MANUAL && (old == null || replaceable || plan.origin == Origin.RULE)) {
+            if (assessment != null && plan.origin != Origin.MANUAL && (old == null || automatic || plan.origin == Origin.RULE)) {
                 if (allowBaseArchive || archive || assessment.base.archive != assessment.decision.archive || restore || automatic) {
                     val applied = if (old != null && !restore && !plan.archive) Origin.RETAINED else plan.origin
                     records += record(row, assessment, fingerprint, plan.copy(origin = applied),
@@ -138,9 +140,9 @@ internal class PalinRoutingStore(
 
     private fun plan(assessment: PalinAssessment?, senderRule: Boolean, manual: Boolean, saved: Boolean?, legacy: Boolean): Plan {
         if (manual) return Plan(false, Origin.MANUAL)
+        if (senderRule) return Plan(true, Origin.RULE)
         val match = assessment?.match
         if (match?.exact == true) return Plan(match.spam, Origin.ADAPTIVE)
-        if (senderRule) return Plan(true, Origin.RULE)
         if (assessment == null) return Plan(false, Origin.UNAVAILABLE)
         val (base, decision) = assessment
         if (base.protection.isNotEmpty() || base.supportsRestoration) return Plan(false, Origin.PROTECTION)

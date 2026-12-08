@@ -76,8 +76,70 @@ internal data class PalinDecisionRecord(
 )
 internal data class PalinCandidate(val matchKey: String, val smsId: Long, val pending: Boolean = false)
 
+@Entity(tableName = "palin_sender_scan", indices = [Index(value = ["sender"], unique = true)])
+internal data class PalinSenderScan(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sender: String,
+    val enabled: Boolean,
+    val afterId: Long = 0,
+    val throughId: Long? = null,
+)
+
+@Entity(tableName = "palin_sender_sample", indices = [Index(value = ["sender"]), Index(value = ["sample", "smsId"])])
+internal data class PalinSenderSample(
+    @PrimaryKey val smsId: Long,
+    val smsDate: Long,
+    val sender: String,
+    val sample: String? = null,
+    val vector: ByteArray? = null,
+)
+
+internal data class PalinSenderPattern(val sample: String, val vector: ByteArray)
+
 @Dao
 internal abstract class PalinLearningDao {
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    abstract suspend fun scheduleSender(scan: PalinSenderScan)
+
+    @Query("SELECT * FROM palin_sender_scan ORDER BY enabled, id LIMIT 1")
+    abstract suspend fun nextSenderScan(): PalinSenderScan?
+
+    @Query("SELECT * FROM palin_sender_scan WHERE id = :id")
+    abstract suspend fun senderScan(id: Long): PalinSenderScan?
+
+    @Query("UPDATE palin_sender_scan SET afterId = :after, throughId = :through WHERE id = :id")
+    abstract suspend fun advanceSenderScan(id: Long, after: Long, through: Long)
+
+    @Query("DELETE FROM palin_sender_scan WHERE id = :id")
+    abstract suspend fun finishSenderScan(id: Long)
+
+    @Upsert
+    abstract suspend fun saveSenderSamples(samples: List<PalinSenderSample>)
+
+    @Query("SELECT * FROM palin_sender_sample WHERE sample IS NULL ORDER BY smsId LIMIT :limit")
+    abstract suspend fun pendingSenderSamples(limit: Int): List<PalinSenderSample>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM palin_sender_sample WHERE smsId IN (:ids))")
+    abstract suspend fun hasSenderSamples(ids: List<Long>): Boolean
+
+    @Query("DELETE FROM palin_sender_sample WHERE smsId IN (:ids)")
+    abstract suspend fun removeSenderSamples(ids: List<Long>)
+
+    @Query("DELETE FROM palin_sender_sample WHERE sender = :sender")
+    abstract suspend fun removeSenderSamples(sender: String)
+
+    @Query("DELETE FROM palin_sender_sample")
+    abstract suspend fun clearSenderSamples()
+
+    @Query("""SELECT s.sample, s.vector FROM palin_sender_sample s
+        JOIN sms_spam_sender r ON r.sender = s.sender
+        LEFT JOIN sms_feedback f ON f.smsId = s.smsId
+        LEFT JOIN sms_archive_override o ON o.smsId = s.smsId
+        WHERE s.sample IS NOT NULL AND s.vector IS NOT NULL AND LENGTH(s.vector) >= 48
+        AND (f.spam = 1 OR (f.spam IS NULL AND o.smsId IS NULL))
+        GROUP BY s.sample ORDER BY MAX(s.smsId) DESC LIMIT :limit""")
+    abstract suspend fun senderPatterns(limit: Int): List<PalinSenderPattern>
+
     @Query("SELECT * FROM palay_learning WHERE id = 1")
     abstract suspend fun state(): PalinLearningState?
 
@@ -166,6 +228,10 @@ internal abstract class PalinLearningDao {
 
     @Query("SELECT DISTINCT smsId FROM palay_candidate WHERE pending ORDER BY smsId LIMIT :limit")
     abstract suspend fun scheduled(limit: Int): List<Long>
+
+    @Query("""SELECT DISTINCT c.smsId FROM palay_candidate c JOIN archive a ON a.smsId = c.smsId
+        WHERE c.pending AND a.origin = 'learned' ORDER BY c.smsId LIMIT :limit""")
+    abstract suspend fun scheduledLearned(limit: Int): List<Long>
 
     @Query("UPDATE palay_candidate SET pending = 0 WHERE smsId IN (:ids) AND pending")
     abstract suspend fun complete(ids: List<Long>)

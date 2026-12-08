@@ -330,6 +330,8 @@ internal abstract class SmsMetadataDao {
         PalinFeedback::class,
         PalinDecisionRecord::class,
         PalinCandidate::class,
+        PalinSenderScan::class,
+        PalinSenderSample::class,
         UnsubscribeCandidate::class,
         UnsubscribeScanState::class,
         UnsubscribeScanRow::class,
@@ -340,7 +342,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 22,
+    version = 23,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -357,8 +359,21 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addMigrations(MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
-                .addMigrations(MIGRATION_21_22)
+                .addMigrations(MIGRATION_21_22, MIGRATION_22_23)
                 .build()
+
+        private val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE palin_sender_scan (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    sender TEXT NOT NULL, enabled INTEGER NOT NULL, afterId INTEGER NOT NULL, throughId INTEGER)""")
+                db.execSQL("CREATE UNIQUE INDEX index_palin_sender_scan_sender ON palin_sender_scan (sender)")
+                db.execSQL("""CREATE TABLE palin_sender_sample (smsId INTEGER NOT NULL PRIMARY KEY,
+                    smsDate INTEGER NOT NULL, sender TEXT NOT NULL, sample TEXT, vector BLOB)""")
+                db.execSQL("CREATE INDEX index_palin_sender_sample_sender ON palin_sender_sample (sender)")
+                db.execSQL("CREATE INDEX index_palin_sender_sample_sample_smsId ON palin_sender_sample (sample, smsId)")
+                db.execSQL("INSERT INTO palin_sender_scan (sender, enabled, afterId) SELECT sender, 1, 0 FROM sms_spam_sender")
+            }
+        }
 
         private val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {

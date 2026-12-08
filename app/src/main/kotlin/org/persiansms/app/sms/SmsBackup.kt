@@ -93,6 +93,7 @@ internal class SmsBackup(
     private val classificationLock: Mutex,
     private val contacts: SmsContacts,
     private val cacheDir: File,
+    private val learning: PalinLearningRepository,
 ) {
     suspend fun export(
         uri: Uri, mode: SmsBackupMode, password: CharArray, onProgress: (Int) -> Unit,
@@ -383,17 +384,22 @@ internal class SmsBackup(
                     onRestored(false)
                     continue
                 }
-                val senderRule = spamSenderKey(message.address)?.let { sender ->
-                    senderRules.getOrPut(sender) { metadata.hasSpamSender(sender) }
-                } == true
+                val blockedSender = spamSenderKey(message.address)?.takeIf { sender ->
+                    message.type == TextBasedSmsColumns.MESSAGE_TYPE_INBOX &&
+                        senderRules.getOrPut(sender) { metadata.hasSpamSender(sender) }
+                }
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                     access.requireSmsWrite()
                     val id = provider.backup.insertBackedUpSms(message)
                     if (metadata.hasRouting(id)) metadata.clearReusedMessageRouting(id)
-                    if (message.spam || senderRule) {
-                        val origin = if (senderRule) ArchivedMessage.SENDER_RULE else ArchivedMessage.MANUAL
+                    if (message.spam || blockedSender != null) {
+                        val origin = if (message.spam) ArchivedMessage.MANUAL else ArchivedMessage.SENDER_RULE
                         metadata.archive(ArchivedMessage(id, System.currentTimeMillis(), message.date, origin))
+                    }
+                    if (blockedSender != null) {
+                        learning.senderLearning.queueSample(blockedSender, id, message.date)
+                        learning.schedule()
                     }
                     onRestored(true)
                 }

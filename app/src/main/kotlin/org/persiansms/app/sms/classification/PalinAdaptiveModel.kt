@@ -48,6 +48,11 @@ internal data class PalinAdaptiveVector(val phrases: Set<Long>) {
         return common >= 4 && common * 5 >= (phrases.size + other.phrases.size - common) * 4
     }
 
+    fun matchesSenderPattern(other: PalinAdaptiveVector): Boolean {
+        val common = phrases.count(other.phrases::contains)
+        return common >= 6 && common * 10 >= (phrases.size + other.phrases.size - common) * 9
+    }
+
     fun encode(): ByteArray = ByteBuffer.allocate(phrases.size * Long.SIZE_BYTES).apply {
         phrases.forEach(::putLong)
     }.array()
@@ -83,16 +88,23 @@ internal data class PalinAdaptiveExample(val sample: String, val spam: Boolean, 
 
 internal enum class PalinFeedbackMatch(val spam: Boolean, val exact: Boolean) {
     EXACT_SPAM(true, true), EXACT_HAM(false, true), SIMILAR_SPAM(true, false), SIMILAR_HAM(false, false),
+    SENDER_PATTERN(true, false),
 }
 
 internal data class PalinAdaptiveModel(
     val examples: Map<String, PalinAdaptiveExample> = emptyMap(),
     private val legacyKeys: Set<String> = emptySet(),
+    val senderExamples: Map<String, PalinAdaptiveVector> = emptyMap(),
 ) {
-    val effective: Int get() = examples.size
+    val effective: Int get() = examples.size + senderExamples.keys.count { it !in examples }
     private val indexed = buildMap<Long, MutableList<PalinAdaptiveExample>> {
         for (example in examples.values) {
             for (anchor in example.vector.anchors) getOrPut(anchor) { ArrayList() }.add(example)
+        }
+    }
+    private val senderIndex = buildMap<Long, MutableList<PalinAdaptiveVector>> {
+        for (vector in senderExamples.values.toSet()) {
+            for (anchor in vector.anchors) getOrPut(anchor) { ArrayList() }.add(vector)
         }
     }
 
@@ -106,7 +118,11 @@ internal data class PalinAdaptiveModel(
                 matchesSpam = true
             }
         }
-        return PalinFeedbackMatch.SIMILAR_SPAM.takeIf { matchesSpam }
+        if (matchesSpam) return PalinFeedbackMatch.SIMILAR_SPAM
+        for (anchor in vector.anchors) {
+            if (senderIndex[anchor].orEmpty().any { it.matchesSenderPattern(vector) }) return PalinFeedbackMatch.SENDER_PATTERN
+        }
+        return null
     }
 
     fun changedKeys(previous: PalinAdaptiveModel): Set<String> = buildSet {
@@ -119,49 +135,75 @@ internal data class PalinAdaptiveModel(
             add("exact:$sample")
             for (anchor in before?.vector?.anchors.orEmpty() + after?.vector?.anchors.orEmpty()) add("phrase:$anchor")
         }
+        for (sample in senderExamples.keys + previous.senderExamples.keys) {
+            val before = previous.senderExamples[sample]
+            val after = senderExamples[sample]
+            if (before == after) continue
+            for (anchor in before?.anchors.orEmpty() + after?.anchors.orEmpty()) add("phrase:$anchor")
+        }
     }
 
     fun encode(): ByteArray {
         val entries = examples.values.map { it to it.vector.encode() }
-        return ByteBuffer.allocate(8 + entries.sumOf { HASH_LENGTH + 5 + it.second.size }).apply {
+        val senderEntries = senderExamples.map { (sample, vector) -> sample to vector.encode() }
+        val size = 12 + entries.sumOf { HASH_LENGTH + 5 + it.second.size } +
+            senderEntries.sumOf { HASH_LENGTH + 4 + it.second.size }
+        return ByteBuffer.allocate(size).apply {
             putInt(FORMAT).putInt(entries.size)
             for ((example, encoded) in entries) {
                 put(example.sample.toByteArray(Charsets.US_ASCII))
                 put(if (example.spam) 1 else 0)
                 putInt(encoded.size).put(encoded)
             }
+            putInt(senderEntries.size)
+            for ((sample, encoded) in senderEntries) {
+                put(sample.toByteArray(Charsets.US_ASCII))
+                putInt(encoded.size).put(encoded)
+            }
         }.array()
     }
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
+        const val PREVIOUS_VERSION = 2
         const val MAX_EXAMPLES = 4096
-        private const val FORMAT = -2
+        private const val FORMAT = -3
+        private const val PREVIOUS_FORMAT = -2
         private const val HASH_LENGTH = 64
 
-        fun train(examples: List<PalinAdaptiveExample>): PalinAdaptiveModel {
+        fun train(
+            examples: List<PalinAdaptiveExample>, senderExamples: Map<String, PalinAdaptiveVector> = emptyMap(),
+        ): PalinAdaptiveModel {
             val latest = LinkedHashMap<String, PalinAdaptiveExample>()
             for (example in examples) latest[example.sample] = example
-            return PalinAdaptiveModel(latest)
+            return PalinAdaptiveModel(latest, senderExamples = senderExamples)
         }
 
         fun decode(bytes: ByteArray): PalinAdaptiveModel {
             val buffer = ByteBuffer.wrap(bytes)
             val magic = buffer.int
             val count = buffer.int
-            if (magic != FORMAT) return decodeLegacy(magic, count, buffer)
+            if (magic != FORMAT && magic != PREVIOUS_FORMAT) return decodeLegacy(magic, count, buffer)
             check(count in 0..MAX_EXAMPLES)
             val examples = buildMap {
                 repeat(count) {
                     val sample = readHash(buffer)
                     val spam = buffer.get().toInt().also { check(it in 0..1) } == 1
-                    val size = buffer.int.also { check(it in 0..384 && it <= buffer.remaining()) }
-                    val vector = PalinAdaptiveVector.decode(ByteArray(size).also(buffer::get))
+                    val vector = readVector(buffer)
                     check(put(sample, PalinAdaptiveExample(sample, spam, vector)) == null)
                 }
             }
+            val senderExamples = if (magic == FORMAT) buildMap {
+                val senderCount = buffer.int.also { check(it in 0..MAX_EXAMPLES) }
+                repeat(senderCount) { check(put(readHash(buffer), readVector(buffer)) == null) }
+            } else emptyMap()
             check(!buffer.hasRemaining())
-            return PalinAdaptiveModel(examples)
+            return PalinAdaptiveModel(examples, senderExamples = senderExamples)
+        }
+
+        private fun readVector(buffer: ByteBuffer): PalinAdaptiveVector {
+            val size = buffer.int.also { check(it in 0..384 && it <= buffer.remaining()) }
+            return PalinAdaptiveVector.decode(ByteArray(size).also(buffer::get))
         }
 
         private fun decodeLegacy(effective: Int, groups: Int, buffer: ByteBuffer): PalinAdaptiveModel {

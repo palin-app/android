@@ -62,6 +62,7 @@ internal class PalinLearningRepository(
     private val initialization = Mutex()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val featureSpace = "text:${PalinAdaptiveVector.VERSION}"
+    val senderLearning = PalinSenderLearning(database, provider, access, lock, scheduler, ::bump)
 
     data class Runtime(val personalization: PalinPersonalization, val epoch: Long, val legacySalt: String?)
 
@@ -81,8 +82,8 @@ internal class PalinLearningRepository(
         scope.launch {
             for (ignored in changes) {
                 try {
+                    senderLearning.process(ready().personalization.fingerprints)
                     if (classifier.version != PalinRoutingClassifier.ROUTING_REVISION) continue
-                    ready()
                     rebuild()
                     reviewHistory()
                 } catch (error: Exception) {
@@ -148,7 +149,7 @@ internal class PalinLearningRepository(
             dao.insertFeedback(row)
             stored++
         }
-        if (stored > 0) bump()
+        if (stored > 0 || dao.hasSenderSamples(ids)) bump()
         return additions.size > stored
     }
 
@@ -158,6 +159,10 @@ internal class PalinLearningRepository(
             publish(null)
             schedule()
         }
+    }
+
+    fun senderRuleRevoked() {
+        publish(runtime?.personalization?.model?.copy(senderExamples = emptyMap()))
     }
 
     suspend fun configure(learning: Boolean? = null, history: Boolean? = null) = withContext(Dispatchers.IO) {
@@ -199,6 +204,7 @@ internal class PalinLearningRepository(
                 val state = dao.state() ?: PalinLearningState()
                 decode(state)?.changedKeys(PalinAdaptiveModel())?.let { enqueue(it) }
                 dao.clearFeedback()
+                dao.clearSenderSamples()
                 dao.clearInfluence()
                 dao.saveState(state.copy(
                     revision = state.revision + 1, trainedRevision = state.revision + 1,
@@ -239,7 +245,8 @@ internal class PalinLearningRepository(
     }
 
     private fun compatible(state: PalinLearningState) =
-        state.featureVersion == PalinAdaptiveVector.VERSION && state.adaptiveVersion == PalinAdaptiveModel.VERSION
+        state.featureVersion == PalinAdaptiveVector.VERSION &&
+            state.adaptiveVersion in PalinAdaptiveModel.PREVIOUS_VERSION..PalinAdaptiveModel.VERSION
 
     private fun decode(state: PalinLearningState): PalinAdaptiveModel? =
         state.weights?.let { runCatching { PalinAdaptiveModel.decode(it) }.getOrNull() }
@@ -254,6 +261,7 @@ internal class PalinLearningRepository(
         if (access.canReadSms()) materialize(snapshot.personalization.fingerprints)
         else if (dao.pending(featureSpace, 0, 1).isNotEmpty()) return
         val feedback = dao.feedback(MAX_LEDGER)
+        val senderPatterns = dao.senderPatterns(PalinAdaptiveModel.MAX_EXAMPLES)
         val model = withContext(Dispatchers.Default) {
             val examples = feedback.asReversed().mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
@@ -263,7 +271,10 @@ internal class PalinLearningRepository(
                     ?: return@mapNotNull null
                 PalinAdaptiveExample(sample, row.spam, vector)
             }
-            PalinAdaptiveModel.train(examples)
+            val senderExamples = senderPatterns.mapNotNull { pattern ->
+                runCatching { PalinAdaptiveVector.decode(pattern.vector) }.getOrNull()?.let { pattern.sample to it }
+            }.toMap()
+            PalinAdaptiveModel.train(examples, senderExamples)
         }
         val old = decode(state) ?: PalinAdaptiveModel()
         val changed = model.changedKeys(old)
@@ -336,16 +347,17 @@ internal class PalinLearningRepository(
     }
 
     private suspend fun reviewHistory() {
-        if (!access.canReadSms() || legacy.preferences()?.history != true) return
+        if (!access.canReadSms()) return
+        val fullHistory = legacy.preferences()?.history == true
         val start = ready()
         val model = start.personalization.model
         val keys = model?.changedKeys(PalinAdaptiveModel()).orEmpty()
         if (keys.isEmpty() && start.legacySalt == null && dao.scheduled(1).isEmpty()) return
-        val upper = if (keys.isEmpty()) 0L else provider.latestIncomingId()
+        val upper = if (!fullHistory || keys.isEmpty()) 0L else provider.latestIncomingId()
         var savedRevision = contacts.revision.value
         var saved = contacts.savedNumbers()
         var retries = 0
-        while (legacy.preferences()?.history == true && access.canReadSms()) {
+        while (access.canReadSms() && (legacy.preferences()?.history == true) == fullHistory) {
             scheduler.yieldToIncoming()
             val revision = contacts.revision.value
             if (savedRevision != revision) {
@@ -354,8 +366,8 @@ internal class PalinLearningRepository(
             }
             val snapshot = ready()
             if (snapshot.epoch != start.epoch) return
-            val scheduled = dao.scheduled(HISTORY_BATCH)
-            val legacyPending = if (scheduled.isEmpty() && snapshot.legacySalt != null) {
+            val scheduled = if (fullHistory) dao.scheduled(HISTORY_BATCH) else dao.scheduledLearned(HISTORY_BATCH)
+            val legacyPending = if (fullHistory && scheduled.isEmpty() && snapshot.legacySalt != null) {
                 legacy.pending(HISTORY_BATCH).map { it.smsId }
             } else emptyList()
             val cursor = dao.state()?.indexedThrough ?: 0
@@ -375,7 +387,7 @@ internal class PalinLearningRepository(
             }
             val prepared = if (bootstrap) results.filter { row -> row.palin?.candidateKeys.orEmpty().any { it in keys } } else results
             val applied = lock.withLock {
-                if (scheduler.hasIncoming || snapshot.epoch != ready().epoch || legacy.preferences()?.history != true ||
+                if (scheduler.hasIncoming || snapshot.epoch != ready().epoch || (legacy.preferences()?.history == true) != fullHistory ||
                     !access.canReadSms() || contacts.revision.value != savedRevision
                 ) return@withLock false
                 if (provider.incomingMessages(ids) != rows) return@withLock false

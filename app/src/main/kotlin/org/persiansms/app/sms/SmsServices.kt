@@ -64,7 +64,6 @@ import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SmsMetadataDatabase
-import org.persiansms.app.data.sms.SpamSender
 import org.persiansms.app.data.sms.seekPages
 
 internal data class DailyInboxCounts(val messages: Int, val spam: Int)
@@ -80,7 +79,10 @@ internal class SmsServices private constructor(context: Context) {
     val metadata = database.metadata()
     val provider = SmsProvider(context)
     val contacts = SmsContacts(context)
-    val backup by lazy { SmsBackup(context.contentResolver, provider, metadata, access, classificationLock, contacts, context.cacheDir) }
+    val backup by lazy {
+        SmsBackup(context.contentResolver, provider, metadata, access, classificationLock, contacts, context.cacheDir,
+            checkNotNull(adaptiveSpam.palin))
+    }
     val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
     val wallpapers = ConversationWallpapers.get(context)
@@ -159,6 +161,7 @@ internal class SmsServices private constructor(context: Context) {
     }.stateIn(background, SharingStarted.Eagerly, null)
 
     init {
+        adaptiveSpam.palin?.senderLearning?.reconcileNotifications = ::awaitRoutingNotifications
         background.launch {
             combine(classification.observeScanProgress(), observedAccess) { progress, permissions ->
                 val running = progress?.scan?.status == ScanStatus.RUNNING && permissions?.notifications == true
@@ -526,34 +529,13 @@ internal class SmsServices private constructor(context: Context) {
 
     suspend fun setSpamSender(address: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         val sender = requireNotNull(spamSenderKey(address))
-        var affectedMessages = false
+        val learning = checkNotNull(adaptiveSpam.palin)
+        learning.ready()
         classificationLock.withLock {
-            check(access.snapshot().read)
-            database.withTransaction {
-                if (enabled) metadata.addSpamSender(SpamSender(sender)) else metadata.removeSpamSender(sender)
-                val through = provider.latestSmsId()
-                val now = System.currentTimeMillis()
-                var after = 0L
-                while (after < through) {
-                    val page = provider.senderPositions(after, through, 100)
-                    if (page.isEmpty()) break
-                    val matching = page.filter { spamSenderKey(it.second) == sender }.map { it.first }
-                    if (matching.isNotEmpty()) {
-                        affectedMessages = true
-                        if (enabled) {
-                            val manual = metadata.autoArchiveExcludedIds(matching.map(ArchivedPosition::smsId)).toHashSet()
-                            metadata.archiveAll(matching.filterNot { it.smsId in manual }.map {
-                                ArchivedMessage(it.smsId, now, it.smsDate, ArchivedMessage.SENDER_RULE)
-                            })
-                        } else {
-                            metadata.unarchiveSenderRows(matching.map(ArchivedPosition::smsId))
-                        }
-                    }
-                    after = page.last().first.smsId
-                }
-            }
+            check(access.canReadSms())
+            if (learning.senderLearning.setRule(sender, enabled) && !enabled) learning.senderRuleRevoked()
         }
-        if (affectedMessages) awaitRoutingNotifications(threads = null)
+        learning.schedule()
     }
 
     suspend fun changeConversationSpam(threads: Set<Long>, spam: Boolean): Boolean {
