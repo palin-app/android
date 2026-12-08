@@ -81,11 +81,8 @@ internal fun InboxConversationMenu(
             InboxOperationItem(if (muted) InboxOperation.Unmute else InboxOperation.Mute, actionsEnabled, hasRole, apply)
         }
         InboxOperationItem(if (spam) InboxOperation.NotSpam else InboxOperation.MoveToSpam, actionsEnabled, hasRole, apply)
-        if (!spam) {
-            InboxOperationItem(
-                if (blocked == true) InboxOperation.Unblock else InboxOperation.Block,
-                actionsEnabled && blocked != null, hasRole, apply,
-            )
+        if (!spam && blocked == true) {
+            InboxOperationItem(InboxOperation.Unblock, actionsEnabled, hasRole, apply)
         }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.sms_inbox_select)) },
@@ -149,9 +146,8 @@ internal fun InboxSelectionToolbar(state: InboxControlsState, spam: Boolean, flo
                             val muted = state.muted
                             InboxOperationItem(if (pinned.containsAll(ids)) InboxOperation.Unpin else InboxOperation.Pin, actionsEnabled, hasRole, apply)
                             InboxOperationItem(if (muted.containsAll(ids)) InboxOperation.Unmute else InboxOperation.Mute, actionsEnabled, hasRole, apply)
-                            val canBlock = state.inboxSelection.values.all { smsDestination(it.address) != null }
-                            InboxOperationItem(InboxOperation.Block, actionsEnabled && canBlock, hasRole, apply)
-                            InboxOperationItem(InboxOperation.Unblock, actionsEnabled && canBlock, hasRole, apply)
+                            val canUnblock = state.inboxSelection.values.all { smsDestination(it.address) != null }
+                            InboxOperationItem(InboxOperation.Unblock, actionsEnabled && canUnblock, hasRole, apply)
                         }
                     }
                 }
@@ -177,7 +173,6 @@ private fun InboxOperationItem(
         InboxOperation.Unmute -> R.string.sms_unmute_thread to R.drawable.ic_bell
         InboxOperation.MoveToSpam -> R.string.sms_move_conversation_to_spam to R.drawable.ic_spam
         InboxOperation.NotSpam -> R.string.sms_not_spam to R.drawable.ic_inbox
-        InboxOperation.Block -> R.string.sms_thread_block to R.drawable.ic_block
         InboxOperation.Unblock -> R.string.sms_thread_unblock to R.drawable.ic_block
         InboxOperation.Delete -> R.string.sms_inbox_delete to R.drawable.ic_delete
     }

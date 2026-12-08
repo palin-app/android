@@ -101,7 +101,6 @@ internal fun ThreadHeader(
     val number = remember(thread.address) { smsDestination(thread.address) }
     val incomingSim = state.incomingSim
     var expanded by rememberSaveable(thread.id) { mutableStateOf(false) }
-    var confirmBlock by rememberSaveable(thread.id, number) { mutableStateOf(false) }
     LaunchedEffect(expanded, number, state.held) {
         if (expanded && number != null && state.held) onAction(SmsAction.ShowThreadDetails)
     }
@@ -203,16 +202,14 @@ internal fun ThreadHeader(
                         },
                     )
                 }
-                if (number != null) {
-                    val blocked = state.threadBlocked
-                    val label = if (blocked == true) R.string.sms_thread_unblock else R.string.sms_thread_block
+                if (number != null && state.threadBlocked == true) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(label)) },
+                        text = { Text(stringResource(R.string.sms_thread_unblock)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_block), contentDescription = null) },
-                        enabled = blocked != null && !state.threadBlockUpdating,
+                        enabled = !state.threadBlockUpdating,
                         onClick = {
                             expanded = false
-                            if (blocked == true) onAction(SmsAction.SetThreadBlocked(false)) else confirmBlock = true
+                            onAction(SmsAction.UnblockThreadNumber)
                         },
                     )
                 }
@@ -243,23 +240,6 @@ internal fun ThreadHeader(
         } else if (state.read) {
             ThreadOptionsButton(thread.id, current, searching, onSearch, onAction)
         }
-    }
-    if (confirmBlock && number != null && state.threadBlocked == false) {
-        AppAlertDialog(
-            onDismissRequest = { confirmBlock = false },
-            properties = ExplicitDismissDialogProperties,
-            title = { Text(stringResource(R.string.sms_thread_block)) },
-            text = { Text(stringResource(R.string.sms_thread_block_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmBlock = false
-                    onAction(SmsAction.SetThreadBlocked(true))
-                }) { Text(stringResource(R.string.sms_thread_block)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmBlock = false }) { Text(stringResource(R.string.sms_cancel_send)) }
-            },
-        )
     }
 }
 

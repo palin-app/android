@@ -316,9 +316,7 @@
     <string name="sms_thread_call">Call</string>
     <string name="sms_thread_add_contact">Add to contacts</string>
     <string name="sms_thread_view_contact">View contact</string>
-    <string name="sms_thread_block">Block number</string>
     <string name="sms_thread_unblock">Unblock number</string>
-    <string name="sms_thread_block_description">Android will block incoming calls and text messages from this number.</string>
     <string name="sms_thread_action_error">Could not complete the action.</string>
     <string name="sms_back">Back</string>
     <string name="sms_scroll_to_top">Back to top</string>

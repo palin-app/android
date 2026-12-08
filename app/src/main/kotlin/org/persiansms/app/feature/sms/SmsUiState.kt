@@ -150,7 +150,7 @@ internal fun SmsConversation.inboxTarget() = InboxTarget(latest.threadId, latest
 
 internal enum class InboxOperation(val requiresRole: Boolean) {
     Read(true), Unread(true), Pin(false), Unpin(false), Mute(false), Unmute(false),
-    MoveToSpam(false), NotSpam(false), Block(true), Unblock(true), Delete(true),
+    MoveToSpam(false), NotSpam(false), Unblock(true), Delete(true),
 }
 
 internal sealed interface SmsAction {
@@ -190,7 +190,7 @@ internal sealed interface SmsAction {
     data object ShowThreadDetails : SmsAction
     data class DialThreadNumber(val number: String) : SmsAction
     data class OpenThreadContact(val number: String, val lookupUri: Uri?) : SmsAction
-    data class SetThreadBlocked(val blocked: Boolean) : SmsAction
+    data object UnblockThreadNumber : SmsAction
     data class SetThreadMuted(val muted: Boolean) : SmsAction
     data object ToggleThreadPin : SmsAction
     data class SetThreadSound(val threadId: Long, val sound: Uri?) : SmsAction

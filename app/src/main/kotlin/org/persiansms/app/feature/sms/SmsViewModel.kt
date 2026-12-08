@@ -479,7 +479,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.MarkAllRead -> markAllRead()
             SmsAction.ShowThreadDetails -> refreshThreadBlock()
-            is SmsAction.SetThreadBlocked -> setThreadBlocked(action.blocked)
+            SmsAction.UnblockThreadNumber -> unblockThreadNumber()
             is SmsAction.SetThreadMuted -> setThreadMuted(action.muted)
             SmsAction.ToggleThreadPin -> {
                 val thread = state.value.route as? SmsRoute.Thread ?: return
@@ -988,10 +988,9 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                                 alert(if (operation == InboxOperation.MoveToSpam) spamContactProtectionMessage() else R.string.sms_spam_sender_active)
                             }
                         }
-                        InboxOperation.Block, InboxOperation.Unblock -> {
-                            val blocked = operation == InboxOperation.Block
+                        InboxOperation.Unblock -> {
                             for (number in targets.map { requireNotNull(smsDestination(it.address)) }.distinct()) {
-                                check(services.blockedNumbers.setBlocked(number, blocked) == blocked)
+                                services.blockedNumbers.unblock(number)
                             }
                         }
                         InboxOperation.Delete -> {
@@ -1158,19 +1157,18 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    private fun setThreadBlocked(blocked: Boolean) {
+    private fun unblockThreadNumber() {
         val current = state.value
-        if (!current.access.held || current.threadBlockUpdating || current.threadBlocked != !blocked) return
+        if (!current.access.held || current.threadBlockUpdating || current.threadBlocked != true) return
         val thread = current.route as? SmsRoute.Thread ?: return
         val number = smsDestination(thread.address) ?: return
         blockStatusLoad?.cancel()
         mutableState.update { it.copy(threadBlockUpdating = true) }
         viewModelScope.launch {
             try {
-                val result = services.blockedNumbers.setBlocked(number, blocked)
-                check(result == blocked)
+                services.blockedNumbers.unblock(number)
                 mutableState.update {
-                    if (it.route == thread && it.access.held) it.copy(threadBlocked = result) else it
+                    if (it.route == thread && it.access.held) it.copy(threadBlocked = false) else it
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error

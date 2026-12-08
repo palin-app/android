@@ -315,9 +315,7 @@
     <string name="sms_thread_call">تماس</string>
     <string name="sms_thread_add_contact">افزودن به مخاطبان</string>
     <string name="sms_thread_view_contact">مشاهده مخاطب</string>
-    <string name="sms_thread_block">مسدود کردن شماره</string>
     <string name="sms_thread_unblock">رفع مسدودی شماره</string>
-    <string name="sms_thread_block_description">اندروید تماس‌ها و پیامک‌های ورودی این شماره را مسدود می‌کند.</string>
     <string name="sms_thread_action_error">انجام این کار ممکن نشد.</string>
     <string name="sms_back">بازگشت</string>
     <string name="sms_scroll_to_top">بازگشت به بالای فهرست</string>
