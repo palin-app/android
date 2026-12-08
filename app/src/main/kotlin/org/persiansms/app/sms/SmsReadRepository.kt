@@ -115,6 +115,29 @@ internal class SmsReadRepository(
         markThreadsRead(threads, spam = false, mutations)
     }
 
+    suspend fun markArchivedMessagesRead(scheduler: HistoryScanScheduler) = collectReadMutations { mutations ->
+        var before = Long.MAX_VALUE
+        while (true) {
+            scheduler.yieldToIncoming()
+            val next = classificationLock.withLock {
+                access.requireSmsWrite()
+                val batch = metadata.pendingArchiveReads(before, READ_BATCH_SIZE)
+                if (batch.isEmpty()) return@withLock null
+                val dates = batch.associate { it.smsId to it.smsDate }
+                val unread = provider.unreadByIds(dates.keys.toList()).filter { it.date == dates[it.id] }
+                val changed = if (unread.isEmpty()) 0 else provider.markReadIdentities(unread)
+                mutations.add(changed, unread.map(UnreadSms::id), unread.map(UnreadSms::threadId))
+                val remaining = if (changed == unread.size) emptySet() else {
+                    provider.unreadByIds(unread.map(UnreadSms::id)).filter { it.date == dates[it.id] }.mapTo(HashSet(), UnreadSms::id)
+                }
+                val completed = dates.keys.filterNot { it in remaining }
+                if (completed.isNotEmpty()) metadata.completeArchiveReads(completed)
+                batch.last().smsId
+            } ?: break
+            before = next
+        }
+    }
+
     private suspend fun markThreadsRead(
         threads: Set<Long>, spam: Boolean, mutations: ReadMutations, tracked: Set<SmsKey> = emptySet(),
     ): Set<SmsKey> {

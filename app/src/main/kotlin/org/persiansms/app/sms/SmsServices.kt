@@ -213,6 +213,19 @@ internal class SmsServices private constructor(context: Context) {
             }
         }
         background.launch {
+            observedAccess.filterNotNull().map { it.held && it.read }.distinctUntilChanged().flatMapLatest { writable ->
+                if (writable) metadata.observePendingArchiveReads() else flowOf(false)
+            }.conflate().collect { pending ->
+                if (pending) {
+                    try {
+                        reads.markArchivedMessagesRead(historyScanScheduler)
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                    }
+                }
+            }
+        }
+        background.launch {
             var contactRevision = contacts.revision.value
             val automaticRefresh = observedAccess.filterNotNull().map { it.held && it.read }
                 .distinctUntilChanged().flatMapLatest { readable ->

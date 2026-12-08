@@ -5,6 +5,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -35,6 +36,14 @@ internal data class ArchivedMessage(
 
 internal data class ArchivedPosition(val smsId: Long, val smsDate: Long)
 internal data class ArchiveListPosition(val smsId: Long, val archivedAt: Long)
+
+@Entity(
+    tableName = "archive_read_pending",
+    foreignKeys = [ForeignKey(
+        entity = ArchivedMessage::class, parentColumns = ["smsId"], childColumns = ["smsId"], onDelete = ForeignKey.CASCADE,
+    )],
+)
+internal data class PendingArchiveRead(@PrimaryKey val smsId: Long, val smsDate: Long)
 
 @Entity(tableName = "sms_spam_sender")
 internal data class SpamSender(@PrimaryKey val sender: String)
@@ -140,10 +149,38 @@ internal abstract class SmsMetadataDao {
     abstract suspend fun archiveListPositions(ids: List<Long>): List<ArchiveListPosition>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun archive(row: ArchivedMessage)
+    protected abstract suspend fun insertArchive(row: ArchivedMessage): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract suspend fun archiveAll(rows: List<ArchivedMessage>)
+    protected abstract suspend fun insertArchives(rows: List<ArchivedMessage>): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun enqueueArchiveReads(rows: List<PendingArchiveRead>)
+
+    @Transaction
+    open suspend fun archive(row: ArchivedMessage) {
+        if (insertArchive(row) != -1L && row.smsDate != null) {
+            enqueueArchiveReads(listOf(PendingArchiveRead(row.smsId, row.smsDate)))
+        }
+    }
+
+    @Transaction
+    open suspend fun archiveAll(rows: List<ArchivedMessage>) {
+        val inserted = insertArchives(rows)
+        val pending = rows.mapIndexedNotNull { index, row ->
+            row.smsDate?.takeIf { inserted[index] != -1L }?.let { PendingArchiveRead(row.smsId, it) }
+        }
+        if (pending.isNotEmpty()) enqueueArchiveReads(pending)
+    }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM archive_read_pending)")
+    abstract fun observePendingArchiveReads(): Flow<Boolean>
+
+    @Query("SELECT * FROM archive_read_pending WHERE smsId < :before ORDER BY smsId DESC LIMIT :limit")
+    abstract suspend fun pendingArchiveReads(before: Long, limit: Int): List<PendingArchiveRead>
+
+    @Query("DELETE FROM archive_read_pending WHERE smsId IN (:ids)")
+    abstract suspend fun completeArchiveReads(ids: List<Long>)
 
     @Query("DELETE FROM archive WHERE smsId IN (:ids)")
     abstract suspend fun unarchive(ids: List<Long>)
@@ -314,6 +351,7 @@ internal abstract class SmsMetadataDao {
 @Database(
     entities = [
         ArchivedMessage::class,
+        PendingArchiveRead::class,
         SpamSender::class,
         SmsClassification::class,
         IncomingReceipt::class,
@@ -342,7 +380,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 23,
+    version = 24,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -359,8 +397,16 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addMigrations(MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
-                .addMigrations(MIGRATION_21_22, MIGRATION_22_23)
+                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
                 .build()
+
+        private val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE archive_read_pending (smsId INTEGER NOT NULL PRIMARY KEY, smsDate INTEGER NOT NULL,
+                    FOREIGN KEY(smsId) REFERENCES archive(smsId) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+                db.execSQL("INSERT INTO archive_read_pending (smsId, smsDate) SELECT smsId, smsDate FROM archive WHERE smsDate IS NOT NULL")
+            }
+        }
 
         private val MIGRATION_22_23 = object : Migration(22, 23) {
             override fun migrate(db: SupportSQLiteDatabase) {

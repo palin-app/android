@@ -430,6 +430,12 @@ internal class SmsProvider(context: Context) {
         return updateReadStatus(uri, true, where, args.toTypedArray())
     }
 
+    suspend fun unreadByIds(ids: List<Long>): List<UnreadSms> = windows.queryWindow(
+        arrayOf(BaseColumns._ID, Columns.THREAD_ID, Columns.DATE),
+        "${Columns.READ}=0 AND ${smsInClause(BaseColumns._ID, ids.size)}", ids.map(Long::toString),
+        "${BaseColumns._ID} ASC", ids.size,
+    ) { row -> UnreadSms(row.getLong(0), row.getLong(1).takeUnless { row.isNull(1) }, row.getLong(2).takeUnless { row.isNull(2) }, true) }
+
     suspend fun hasUnreadIdentities(rows: List<UnreadSms>): Boolean {
         if (rows.isEmpty()) return false
         val (where, args) = unreadIdentityQuery(rows)
