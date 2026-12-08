@@ -39,6 +39,7 @@ import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.AppIconButton
 import org.persiansms.app.design.LocalAppDarkTheme
 import org.persiansms.app.sms.SmsContact
+import org.persiansms.app.sms.smsDisplayIdentity
 
 @Composable
 internal fun SmsIconButton(
@@ -134,13 +135,13 @@ internal fun SmsIdentity(
     color: Color = Color.Unspecified,
     phoneStyle: TextStyle? = null,
 ) {
-    val name = contact?.name.orEmpty()
-    val phone = name.isBlank() && address.isNotBlank()
+    val label = contact?.name.orEmpty().ifBlank { address }
+    val display = remember(label) { smsDisplayIdentity(label) }
     Text(
-        name.ifBlank { address.ifBlank { stringResource(R.string.sms_unknown_sender) } },
+        display.text.ifBlank { stringResource(R.string.sms_unknown_sender) },
         modifier = modifier,
         color = color,
-        style = if (phone) phoneStyle ?: remember(style) { style.copy(textDirection = TextDirection.Ltr) } else style,
+        style = if (display.numeric) phoneStyle ?: remember(style) { style.copy(textDirection = TextDirection.Ltr) } else style,
         textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

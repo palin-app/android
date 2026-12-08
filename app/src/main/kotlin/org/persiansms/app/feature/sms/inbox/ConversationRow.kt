@@ -79,6 +79,7 @@ import org.persiansms.app.feature.sms.title
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.smsDisplayIdentity
 
 internal data class ConversationRowStyles(val title: TextStyle, val phone: TextStyle, val date: TextStyle, val preview: TextStyle)
 
@@ -375,9 +376,11 @@ private fun ConversationPreview(
 ) {
     val alignment = if (rtl) TextAlign.Right else TextAlign.Left
     val preview = preparedPreview ?: remember(textCache, row.body) { textCache.preview(row.body) }
-    val annotated = if (baseUsesVazirmatn) null else smsPreviewText(preview, textCache)
+    val display = remember(preview) { smsDisplayIdentity(preview) }
+    val annotated = if (baseUsesVazirmatn || display.numeric) null else smsPreviewText(preview, textCache)
     if (annotated == null) {
-        Text(preview, modifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(if (display.numeric) display.text else preview, modifier, color = color, style = style,
+            textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
     } else {
         Text(annotated, modifier, color = color, style = style, textAlign = alignment, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
@@ -145,9 +144,9 @@ internal fun ThreadHeader(
                 ) {
                     SmsIdentity(contact, thread.address, Modifier.fillMaxWidth())
                     if (!contact?.name.isNullOrBlank() && thread.address.isNotBlank()) {
-                        Text(
-                            thread.address,
-                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                        SmsIdentity(
+                            null, thread.address,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -274,7 +273,7 @@ private fun SpamSenderDialog(address: String, enabling: Boolean, onDismiss: () -
         title = { Text(stringResource(title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                Text(address, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
+                SmsIdentity(null, address, style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(note))
             }
         },

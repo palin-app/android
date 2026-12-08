@@ -45,7 +45,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -103,8 +102,7 @@ internal fun FullMessageReader(
                     ) {
                         AppIconButton(R.drawable.ic_back, R.string.sms_back, onClose, tonalContainerColor = colors.surfaceContainerHigh)
                         Column(Modifier.weight(1f)) {
-                            Text(sender, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SmsIdentity(null, sender, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                             Text(timestamp, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }

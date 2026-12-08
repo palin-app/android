@@ -3,6 +3,14 @@ package org.persiansms.app.sms
 import org.persiansms.app.text.PersianSearch
 import java.util.Locale
 
+internal data class SmsDisplayIdentity(val text: String, val numeric: Boolean)
+
+internal fun smsDisplayIdentity(value: String): SmsDisplayIdentity {
+    val visible = value.filterNot { it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' || it in "\u061C\u200E\u200F" }
+    val numeric = visible.any(Char::isDigit) && visible.all { it.isDigit() || it in "+ -().\u00A0\u202F–—−" }
+    return SmsDisplayIdentity(if (numeric) "\u200E\u202D$visible\u202C\u200E" else visible, numeric)
+}
+
 internal fun spamSenderKey(address: String): String? {
     val name = address.trim()
     if (name.isEmpty() || name.length > 128 || name.any(Char::isISOControl)) return null

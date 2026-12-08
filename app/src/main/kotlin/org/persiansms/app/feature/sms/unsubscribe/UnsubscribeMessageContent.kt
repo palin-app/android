@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import org.persiansms.app.R
 import org.persiansms.app.feature.sms.rememberMessageClock
+import org.persiansms.app.feature.sms.SmsIdentity
 import org.persiansms.app.feature.sms.rememberSmsDateFormatter
 import org.persiansms.app.sms.UnsubscribeMessage
 import java.util.Date
@@ -69,6 +70,5 @@ internal fun UnsubscribeMessageBody(
 
 @Composable
 internal fun UnsubscribeAddress(address: String, style: TextStyle = MaterialTheme.typography.titleSmall) {
-    val visible = remember(address) { address.filterNot { Character.getType(it) == Character.FORMAT.toInt() } }
-    Text(visible, style = style.copy(textDirection = TextDirection.Ltr))
+    SmsIdentity(null, address, style = style)
 }

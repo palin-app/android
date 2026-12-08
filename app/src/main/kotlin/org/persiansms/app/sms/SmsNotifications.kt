@@ -32,8 +32,6 @@ import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
-import androidx.core.text.BidiFormatter
-import androidx.core.text.TextDirectionHeuristicsCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -280,10 +278,8 @@ internal class SmsNotifications(
             return false
         }
         val contact = contacts.find(latest.address)
-        val name = contact?.name?.takeIf(String::isNotBlank) ?: latest.address.takeIf(String::isNotBlank)?.let {
-            if (smsDestination(it) == null) it else BidiFormatter.getInstance(localized.resources.configuration.locales[0])
-                .unicodeWrap(it, TextDirectionHeuristicsCompat.LTR)
-        } ?: localized.getString(R.string.sms_notification_unknown_sender)
+        val name = smsDisplayIdentity(contact?.name.orEmpty().ifBlank { latest.address }).text
+            .ifBlank { localized.getString(R.string.sms_notification_unknown_sender) }
         val avatar = contact?.photo ?: fallbackAvatar(contact?.name.orEmpty())
         val sender = Person.Builder().setName(name).setKey(threadId.toString())
             .setUri(contact?.lookupUri?.toString())
@@ -476,7 +472,7 @@ internal class SmsNotifications(
         if (standard.sound == null || standard.importance == NotificationManager.IMPORTANCE_NONE) return base
         val soundId = fingerprint(listOf(sound.toString().toByteArray())).take(16)
         val id = "${base}_thread_${threadId}_$soundId"
-        val name = localized.getString(R.string.sms_thread_notification_channel, address)
+        val name = localized.getString(R.string.sms_thread_notification_channel, smsDisplayIdentity(address).text)
         val channel = NotificationChannel(id, name, standard.importance)
         channel.setSound(sound, standard.audioAttributes)
         standard.vibrationPattern?.let { channel.vibrationPattern = it }
