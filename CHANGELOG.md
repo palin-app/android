@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update PALIN AI to 1.2 using reviewed Persian spam feedback while preserving essential-message safeguards and compatible adaptive weights.
+
 - Update PALIN AI to 1.1 for better detection of recurring Persian promotional campaigns. Preserve essential-message protections and existing adaptive feedback.
 
 - Enable the default SMS role in release builds so users can access conversations and spam filtering after selecting PALIN as their default SMS app.

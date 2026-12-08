@@ -10,6 +10,11 @@ from pathlib import Path
 
 SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
 PACK_SHA256 = "77ca99f261ecbbc93b095cd498430c5d23789405dc392d11ee8988a691570078"
+CONTINUATION_SOURCES = {
+    PACK_SHA256: SOURCE_SHA256,
+    "ae8043e2aaff3b9c675c2929950054624366b3816bf7e7803faf281675f2ea67":
+        "5b5c70bb6bdfd76f1193ea7605f87c3e74071e4fe04d735cd81d33e3585dcff5",
+}
 THRESHOLD = 0.8296217775156474
 
 
@@ -47,14 +52,16 @@ def pack_continuation(source, checkpoint, destination):
     import numpy as np
 
     raw = source.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != PACK_SHA256:
-        raise ValueError("The continuation requires the original PALIN 1.0 pack")
+    base_digest = hashlib.sha256(raw).hexdigest()
+    base_checkpoint = CONTINUATION_SOURCES.get(base_digest)
+    if base_checkpoint is None:
+        raise ValueError("The continuation requires a reviewed PALIN base pack")
     candidate_raw = checkpoint.read_bytes()
     payload = bytearray(gzip.decompress(raw))
     threshold, intercept, slope, offset = struct.unpack_from(">dddd", payload, 37)
     with np.load(io.BytesIO(candidate_raw), allow_pickle=False) as candidate:
-        if (candidate["source_pack_sha256"].item() != PACK_SHA256 or
-                candidate["source_checkpoint_sha256"].item() != SOURCE_SHA256 or
+        if (candidate["source_pack_sha256"].item() != base_digest or
+                candidate["source_checkpoint_sha256"].item() != base_checkpoint or
                 (candidate["threshold"].item(), candidate["intercept"].item(),
                  candidate["slope"].item(), candidate["offset"].item()) != (threshold, intercept, slope, offset)):
             raise ValueError("The continuation changed the source, threshold or calibration")

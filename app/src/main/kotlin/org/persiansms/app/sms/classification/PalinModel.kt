@@ -134,12 +134,15 @@ internal class PalinModel private constructor(
     companion object {
         const val ASSET = "palin.pack"
         const val ID = "palin"
-        const val RELEASE_VERSION = "1.1"
+        const val RELEASE_VERSION = "1.2"
         private const val WORD_FEATURES = 83855
         private val commonTf = DoubleArray(17) { count -> if (count == 0) 0.0 else 1 + ln(count.toDouble()) }
         const val THRESHOLD = 0.8296217775156474
-        const val SOURCE_SHA256 = "5b5c70bb6bdfd76f1193ea7605f87c3e74071e4fe04d735cd81d33e3585dcff5"
-        const val PREVIOUS_SOURCE_SHA256 = "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11"
+        const val SOURCE_SHA256 = "bed55618e852227ff4ccc6b6c28dad9d6be189d22786025d714b453e250fa1d0"
+        val previousCompatibleSourceHashes = setOf(
+            "9a3353c7fd2fff0ba163af83818ce7b1a513a5c68ffbfe74a1970e4de40d9e11",
+            "5b5c70bb6bdfd76f1193ea7605f87c3e74071e4fe04d735cd81d33e3585dcff5",
+        )
         fun probability(logit: Double): Double = 1.0 / (1.0 + exp(-logit))
         private val MAGIC = byteArrayOf(80, 83, 76, 50, 1)
         private val SOURCE_HASH = SOURCE_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()

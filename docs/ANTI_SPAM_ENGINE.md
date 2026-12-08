@@ -1,8 +1,8 @@
 # Anti-spam engine
 
-PALIN AI powers Android routing. PALIN 1.1 uses model ID `palin`, routing revision `63`, and probability threshold `0.8296217775156474`. It continues the frozen PALIN 1.0 checkpoint from `71688a2` with revised coefficients for recurring Persian promotional campaigns. The vocabulary, IDF, block weights, calibration, and essential-message protections are unchanged. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
+PALIN AI powers Android routing. PALIN 1.2 uses model ID `palin`, routing revision `64`, and probability threshold `0.8296217775156474`. It continues PALIN 1.1 with coefficients fitted to reviewed Persian spam feedback. The vocabulary, IDF, block weights, calibration, and essential-message protections are unchanged. Kotlin loads the asset once, off Main, and evaluates word and character TF-IDF blocks offline. Classification failures leave the message visible. An app-private `no_backup/use-v58` marker selects emergency V58 routing at process startup.
 
-The shared feature coordinates keep PALIN 1.0 adaptive weights compatible with 1.1. When adaptive training runs again, it refreshes the stored logits from messages it can still verify and retains the earlier vectors for unavailable messages. The new routing revision lets a requested history scan revisit previously classified messages while preserving manual decisions.
+The shared feature coordinates keep PALIN 1.0 and 1.1 adaptive weights compatible with 1.2. When adaptive training runs again, it refreshes the stored logits from messages it can still verify and retains the earlier vectors for unavailable messages. The new routing revision lets a requested history scan revisit previously classified messages while preserving manual decisions.
 
 Inference and essential matching in `sms/classification` accept one message and return a deterministic decision. The Android adapter handles asset loading and selects the routing version.
 

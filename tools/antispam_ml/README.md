@@ -1,12 +1,12 @@
 # PALIN model tooling
 
-PALIN 1.1 is the active Android model. It updates the coefficients of the PALIN 1.0 checkpoint from `71688a2` and uses the existing Kotlin protection policy. V58 remains available for emergency routing. The archived training workflows and their original names are recorded below.
+PALIN 1.2 is the active Android model. It continues PALIN 1.1 using reviewed spam feedback and uses the existing Kotlin protection policy. V58 remains available for emergency routing. The archived training workflows and their original names are recorded below.
 
 ## Fixed-checkpoint essential protection
 
 `PalinProtectionReference.java` is the evaluation reference for the frozen `71688a2` model. It retains V58's structured and authenticated protections. It relaxes a generic negated account or order match only when prospect eligibility describes an independently supported sale and no bound case, structured notice, or other essential evidence survives. It also retains direct personal home invitations and dated feedback about an already referenced case when commercial solicitation is absent.
 
-`pack_android_palin.py` validates the frozen checkpoint digest and serializes the PALIN 1.0 pack. For PALIN 1.1, run `python -B tools/antispam_ml/pack_android_palin.py BASE_PACK OUTPUT_PACK --continuation PRIVATE_CHECKPOINT.npz` with that original pack. The continuation changes only the coefficient table and checkpoint identity. The resulting digest must match `config/release.properties` before using it as `app/src/main/assets/palin.pack` in a private local checkout. Checkpoints, packs, and evaluation messages stay outside Git. Production Android history scanning applies the model with the same routing policy as new messages.
+`pack_android_palin.py` validates the frozen checkpoint digest and serializes the PALIN 1.0 pack. For a continuation, run `python -B tools/antispam_ml/pack_android_palin.py BASE_PACK OUTPUT_PACK --continuation PRIVATE_CHECKPOINT.npz` with the reviewed base pack named by the checkpoint. The continuation changes only the coefficient table and checkpoint identity. The resulting digest must match `config/release.properties` before using it as `app/src/main/assets/palin.pack` in a private local checkout. Checkpoints, packs, and evaluation messages stay outside Git. Production Android history scanning applies the model with the same routing policy as new messages.
 
 Existing local checkouts can rename the byte-identical `palay.pack` asset to `palin.pack`. The packer still accepts the original frozen checkpoint with its published digest. Use `read_palin_training.py` to open either version 1 training export schema and print group counts without printing message text. Review these examples before adding them to a training dataset.
 
