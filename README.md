@@ -47,7 +47,7 @@
     <li><strong>گزارش خطای محلی:</strong> گزارش‌های فنی در خود گوشی ذخیره می‌شوند و متن پیامک، شماره فرستنده یا مخاطبین را ثبت نمی‌کنند. می‌توانی ثبت گزارش‌ها را خاموش کنی یا خودت تصمیم بگیری فایلی را به اشتراک بگذاری.</li>
   </ul>
   <p><strong>یک نکته مهم:</strong> قفل برنامه از صفحه پالین محافظت می‌کند؛ خود پیامک معمولی هنوز از طریق اپراتور ارسال می‌شود و رمزگذاری سرتاسری ندارد.</p>
-  <p><a href="docs/PRIVACY.md">حریم خصوصی و کاربرد هر مجوز</a> · <a href="docs/SECURITY_REVIEW.md">مرور فنی امنیت و محدودیت بررسی‌ها</a> · <a href="SECURITY.md">گزارش خصوصی مشکل امنیتی</a></p>
+  <p><a href="docs/PRIVACY.md">حریم خصوصی و کاربرد هر مجوز</a> · <a href="docs/SECURITY_REVIEW.md">مرور فنی امنیت و محدودیت بررسی‌ها</a></p>
 
   <h2>⬇ نصب نسخه اصلی</h2>
   <ol>
@@ -69,5 +69,5 @@
 
   <h2>🛠️ برای توسعه‌دهنده‌ها</h2>
   <p>پالین با <bdi dir="ltr">Kotlin</bdi>، <bdi dir="ltr">Jetpack Compose</bdi>، <bdi dir="ltr">Material 3</bdi> و <bdi dir="ltr">Paging 3</bdi> ساخته شده. برای ساخت نسخه آزمایشی از کد پروژه، به پیام واقعی، اطلاعات ورود یا فایل مدل خصوصی نیاز نداری. برای گزارش باگ هم لطفا به‌جای پیامک شخصی، از نمونه ساختگی استفاده کن.</p>
-  <p><a href="docs/DEVELOPMENT.md">ساخت از سورس</a> · <a href="docs/ARCHITECTURE.md">معماری</a> · <a href="CONTRIBUTING.md">مشارکت</a> · <a href="SECURITY.md">گزارش امنیتی</a> · <a href="LICENSE">مجوز Apache-2.0</a></p>
+  <p><a href="docs/DEVELOPMENT.md">ساخت از سورس</a> · <a href="docs/ARCHITECTURE.md">معماری</a> · <a href="CONTRIBUTING.md">مشارکت</a> · <a href="LICENSE">مجوز Apache-2.0</a></p>
 </div>

@@ -43,7 +43,7 @@ PALIN has no internet permission. Classification, search, and adaptive learning 
 
 App Lock protects PALIN's screens. Carrier SMS is still ordinary SMS and is not end-to-end encrypted.
 
-[Privacy and permissions](docs/PRIVACY.md) · [Security review and scope](docs/SECURITY_REVIEW.md) · [Report a security concern privately](SECURITY.md)
+[Privacy and permissions](docs/PRIVACY.md) · [Security review and scope](docs/SECURITY_REVIEW.md)
 
 ## ⬇ Install the official app
 
@@ -65,6 +65,6 @@ PALIN uses Kotlin, Jetpack Compose, Material 3, and Paging 3. Install Android SD
 
 The source build needs no private corpus, credentials, or model weights. Without the production checkpoint, production scoring and personal learning are unavailable; messages stay visible. Use fabricated SMS examples when reporting issues or writing tests. Source code is licensed under [Apache-2.0](LICENSE); the license does not cover private datasets, weights, or SMS exports.
 
-[Development](docs/DEVELOPMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
+[Development](docs/DEVELOPMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.en.md)
 
 [Vazirmatn font license](app/src/main/res/raw/vazirmatn_ofl.txt) · [Unicode data license](app/src/main/assets/emoji/UNICODE-LICENSE.txt)

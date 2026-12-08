@@ -1,13 +1,14 @@
-# Contributing
-
-Read [AGENTS.md](AGENTS.md) and the [development guide](docs/DEVELOPMENT.md) before making changes.
-
-1. Describe the affected behavior and the proposed scope. Use a private reporting channel for security issues.
-2. Keep patches focused. Preserve Persian and English resources, RTL/LTR layout, accessibility, API 24 support, and data compatibility.
-3. Use fabricated, minimized examples for spam reports and rule changes. Include the expected decision and a nearby example that should stay in Inbox.
-4. Describe static and runtime verification separately. Include environment details for checks you ran and identify unavailable checks.
-5. Use English Conventional Commits and follow the [code of conduct](CODE_OF_CONDUCT.md).
-
-Keep message backups, OTPs, phone numbers, contact names, carrier records, private logs, signed artifacts, and local configuration out of issues, pull requests, and Git.
-
-Build a clean checkout with the Gradle wrapper. Device testing uses a dedicated test emulator and synthetic messages. A model change needs a documented license and privacy review before any weights or training artifacts can be shared. English and Persian reports are welcome.
+<div dir="rtl" lang="fa">
+  <p><a href="CONTRIBUTING.en.md" lang="en" dir="ltr">English</a></p>
+  <h1>مشارکت در پالین</h1>
+  <p>اگر مشکلی پیدا کرده‌ای یا پیشنهادی برای بهتر شدن پالین داری، خوشحال می‌شویم آن را بخوانیم. گزارش‌ها را می‌توانی به فارسی یا انگلیسی بنویسی. قبل از تغییر کد، <a href="AGENTS.md">دستورالعمل پروژه</a> و <a href="docs/DEVELOPMENT.md">راهنمای توسعه</a> را بخوان.</p>
+  <ol>
+    <li>بنویس الان چه اتفاقی می‌افتد و پیشنهادت چیست. جزئیات مشکلات امنیتی را عمومی منتشر نکن؛ برای گزارش خصوصی با نگه‌دارنده پروژه هماهنگ کن.</li>
+    <li>هر تغییر را به همان مسئله محدود کن. پشتیبانی از فارسی و انگلیسی، چیدمان راست‌چین و چپ‌چین، دسترس‌پذیری، اندروید ۷ و سازگاری داده‌های قبلی را حفظ کن.</li>
+    <li>برای گزارش خطای فیلتر یا تغییر قوانین هرزنامه، نمونه کوتاه و ساختگی بفرست. بگو انتظار داری پالین با آن پیام چه کند و یک نمونه مشابه هم بده که باید در صندوق بماند.</li>
+    <li>بررسی کد را جدا از تست روی نسخه در حال اجرا گزارش کن. بگو بررسی‌ها را در چه محیطی انجام دادی و چه چیزهایی را نتوانستی بررسی کنی.</li>
+    <li>پیام کامیت را به انگلیسی و با قالب <bdi dir="ltr">Conventional Commits</bdi> بنویس.</li>
+  </ol>
+  <p>در گزارش، درخواست ادغام یا فایل‌های گیت، پشتیبان پیامک، کد ورود، شماره تلفن، نام مخاطب، سوابق اپراتور، گزارش خصوصی، فایل امضاشده یا تنظیمات محلی نگذار.</p>
+  <p>برای ساخت پروژه از <bdi dir="ltr">Gradle Wrapper</bdi> استفاده کن. تست پیامک را با پیام‌های ساختگی و روی شبیه‌ساز مخصوص تست انجام بده. قبل از اشتراک‌گذاری وزن‌های مدل یا داده‌های آموزشی، بررسی مجوز و حریم خصوصی را ثبت کن.</p>
+</div>
