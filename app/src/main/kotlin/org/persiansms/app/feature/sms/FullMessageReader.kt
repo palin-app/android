@@ -24,11 +24,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -100,27 +109,50 @@ internal fun FullMessageReader(
                         }
                     }
                     HorizontalDivider(color = colors.outlineVariant)
-                    SelectionContainer(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        SmsBubbleText(
-                            message, cache, textScale, colors.primary,
-                            Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small),
-                            codeClipboard = clipboard, codeLabel = codeLabel,
-                        )
-                    }
-                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    Surface(
-                        modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 320.dp * fontScale)
-                            .fillMaxWidth().padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
-                            .lightFloatingShadow().glassSurface(CircleShape, floatingBarTint()),
-                        color = Color.Transparent,
-                        shape = CircleShape,
-                    ) {
-                        Row(Modifier.padding(Space.tiny), horizontalArrangement = Arrangement.spacedBy(Space.small)) {
-                            ReaderAction(R.drawable.ic_copy, stringResource(R.string.sms_copy_message), Modifier.weight(1f),
-                                enabled = clipboard != null) { clipboard?.copySensitive(copyLabel, message.body) }
-                            ReaderAction(R.drawable.ic_send, shareLabel, Modifier.weight(1f)) {
-                                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message.body)
-                                context.startActivity(Intent.createChooser(intent, shareLabel))
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val density = LocalDensity.current
+                        var barHeight by remember { mutableIntStateOf(0) }
+                        val bottomSpace = with(density) { barHeight.toDp() }
+                        SelectionContainer(
+                            Modifier.fillMaxSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithCache {
+                                    val fadeHeight = barHeight.toFloat().coerceIn(1f, size.height.coerceAtLeast(1f))
+                                    val fade = Brush.verticalGradient(
+                                        listOf(Color.Black, Color.Transparent),
+                                        startY = size.height - fadeHeight,
+                                        endY = size.height,
+                                    )
+                                    onDrawWithContent {
+                                        drawContent()
+                                        drawRect(fade, blendMode = BlendMode.DstIn)
+                                    }
+                                }
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            SmsBubbleText(
+                                message, cache, textScale, colors.primary,
+                                Modifier.fillMaxWidth().padding(horizontal = Space.medium, vertical = Space.small)
+                                    .padding(bottom = bottomSpace),
+                                codeClipboard = clipboard, codeLabel = codeLabel,
+                            )
+                        }
+                        val fontScale = density.fontScale.coerceAtLeast(1f)
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 320.dp * fontScale)
+                                .fillMaxWidth().onSizeChanged { barHeight = it.height }
+                                .padding(start = Space.medium, top = Space.small, end = Space.medium, bottom = 20.dp)
+                                .lightFloatingShadow().glassSurface(CircleShape, floatingBarTint()),
+                            color = Color.Transparent,
+                            shape = CircleShape,
+                        ) {
+                            Row(Modifier.padding(Space.tiny), horizontalArrangement = Arrangement.spacedBy(Space.small)) {
+                                ReaderAction(R.drawable.ic_copy, stringResource(R.string.sms_copy_message), Modifier.weight(1f),
+                                    enabled = clipboard != null) { clipboard?.copySensitive(copyLabel, message.body) }
+                                ReaderAction(R.drawable.ic_send, shareLabel, Modifier.weight(1f)) {
+                                    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message.body)
+                                    context.startActivity(Intent.createChooser(intent, shareLabel))
+                                }
                             }
                         }
                     }
