@@ -4,7 +4,7 @@ PALIN AI powers Android routing. PALIN 1.2 uses model ID `palin`, routing revisi
 
 The routing revision lets a requested history scan revisit previously classified messages while preserving manual decisions.
 
-PALIN Debug can evaluate the private PALIN 1.3 review checkpoint from the ignored `app/src/debug/assets/palin.pack` path. It uses routing revision 66 with the same base threshold and protection policy. The Release build uses the PALIN 1.2 checkpoint.
+PALIN Debug can evaluate the private PALIN 1.4 review checkpoint from the ignored `app/src/debug/assets/palin.pack` path. Routing revision 67 uses the same feature vocabulary, threshold, calibration, and protections. The continuation deduplicates confirmed spam and evaluates similar-text groups in separate folds. Its local evaluation routed 52 of 108 unique feedback messages to Spam, with 34 recognized when their groups were held out. Across 828 labeled normal controls and 1,666 previously routed spam controls, it added no false positives and preserved the previous spam routes. The Release build uses PALIN 1.2 and routing revision 66.
 
 Inference and essential matching in `sms/classification` accept one message and return a deterministic decision. The Android adapter handles asset loading and selects the routing version.
 
