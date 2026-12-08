@@ -273,8 +273,7 @@ private fun ConversationHistory(
     }
     val incomingColors = conversationBubbleColors(visual, incoming = true)
     val outgoingColors = conversationBubbleColors(visual, incoming = false)
-    val startShape = remember(visual.radius) { messageBubbleShape(true, visual.radius) }
-    val endShape = remember(visual.radius) { messageBubbleShape(false, visual.radius) }
+    val bubbleShape = remember(visual.radius) { messageBubbleShape(visual.radius) }
     val revealSpec = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
     if (historyPositioned && preview == null && selectedIds == null && request != null) {
         ObserveVisibleMessages(request, messages, listState, confirmedReads, onAction)
@@ -326,7 +325,7 @@ private fun ConversationHistory(
                     alignToStart = received == incomingOnStart,
                     textScale = textScale,
                     bubble = if (received) incomingColors else outgoingColors,
-                    shape = if (received == incomingOnStart) startShape else endShape,
+                    shape = bubbleShape,
                     stampColor = footerColor,
                     stampBackground = backplate,
                     selectedForAction = selectedIds?.contains(message.id),

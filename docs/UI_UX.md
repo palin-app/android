@@ -88,7 +88,7 @@ Persian uses bundled Vazirmatn Regular and Medium. English uses `FontFamily.Defa
 | `TonalIcon` and default `BrandIcon` | 40 dp outer size |
 | `DestinationRow` unframed leading icon and trailing arrow | 20 dp and 18 dp |
 | `SettingsChoice` check, `SettingsArrow`, theme preview | 20 dp, 18 dp, 56 × 40 dp |
-| `messageBubbleShape` defaults | 20 dp corners and a 6 dp bottom corner on the aligned side |
+| `messageBubbleShape` defaults | 20 dp on all four corners |
 | `AppDropdownMenu` | 208–288 dp wide, 4 dp vertical offset, large shape, hairline border |
 | `glassSurface` and `lightFloatingShadow` | 1 dp rim in light and 1.5 dp in dark. Light shadow has a 5 dp blur and a 2 dp vertical offset |
 

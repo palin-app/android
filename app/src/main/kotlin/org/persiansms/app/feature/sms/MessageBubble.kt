@@ -190,12 +190,7 @@ internal fun MessageBubble(
     }
 }
 
-internal fun messageBubbleShape(leading: Boolean, radius: Int = 20) = RoundedCornerShape(
-    topStart = radius.dp,
-    topEnd = radius.dp,
-    bottomStart = if (leading) (radius * 0.3f).dp else radius.dp,
-    bottomEnd = if (leading) radius.dp else (radius * 0.3f).dp,
-)
+internal fun messageBubbleShape(radius: Int = 20) = RoundedCornerShape(radius.dp)
 
 @Composable
 internal fun SmsBubbleText(

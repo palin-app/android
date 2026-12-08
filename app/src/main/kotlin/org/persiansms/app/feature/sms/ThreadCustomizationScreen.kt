@@ -463,7 +463,7 @@ private fun StylePreview(
                             val bubble = conversationBubbleColors(style, incoming)
                             Surface(
                                 Modifier.align(if (leading) Alignment.Start else Alignment.End),
-                                shape = messageBubbleShape(leading, style.radius),
+                                shape = messageBubbleShape(style.radius),
                                 color = bubble.background,
                                 contentColor = bubble.content,
                             ) {

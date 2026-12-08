@@ -50,7 +50,7 @@ import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.retainedSpam
 
 internal val defaultArchiveMessageStyle = ConversationStyle()
-private val archiveMessageBubbleShape = messageBubbleShape(leading = true)
+private val archiveMessageBubbleShape = messageBubbleShape()
 
 @Composable
 internal fun SpamMessageListRow(
