@@ -555,7 +555,10 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             is SmsAction.EditAddress -> edit { it.copy(address = action.address) }
             is SmsAction.EditBody -> edit(whileSending = true) { it.copy(body = action.body) }
             is SmsAction.ApplyInboxFilters -> applyInboxFilters(action.filters)
-            is SmsAction.SelectInboxSim -> selectInboxSim(action.id)
+            SmsAction.SelectAllConversations -> {
+                mutableState.update { it.copy(contactsTab = false) }
+                if (state.value.inboxFolder != null) saveInboxFolder { services.settings.clearInboxFolder() }
+            }
             SmsAction.SelectContactsTab -> mutableState.update {
                 it.copy(contactsTab = true, inboxSelection = emptyMap(), inboxDelete = emptyList())
             }
@@ -853,20 +856,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         viewModelScope.launch {
             try {
                 services.settings.setInboxFilters(filters)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                alert(R.string.settings_write_error)
-            }
-        }
-    }
-
-    private fun selectInboxSim(id: Int?) {
-        val current = state.value
-        if (current.inboxPreferences == null || id != null && current.sims.none { it.id == id && it.slot >= 0 }) return
-        mutableState.update { it.copy(contactsTab = false) }
-        viewModelScope.launch {
-            try {
-                services.settings.setInboxSim(id)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 alert(R.string.settings_write_error)

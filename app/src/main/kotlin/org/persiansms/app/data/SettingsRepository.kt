@@ -171,17 +171,15 @@ internal class SettingsRepository(
 
     suspend fun setInboxFilters(filters: InboxFilters) {
         store.edit {
+            if (filters.sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = filters.sim
             it[inboxOrderKey] = filters.order.name
             it[inboxReadKey] = filters.read.name
             it[inboxPinnedOnlyKey] = filters.pinnedOnly
         }
     }
 
-    suspend fun setInboxSim(sim: Int?) {
-        store.edit {
-            if (sim == null) it.remove(inboxSimKey) else it[inboxSimKey] = sim
-            it.remove(inboxFolderKey)
-        }
+    suspend fun clearInboxFolder() {
+        store.edit { it.remove(inboxFolderKey) }
     }
 
     suspend fun openInboxFolder(name: String, create: Boolean) {
@@ -195,7 +193,6 @@ internal class SettingsRepository(
                 name
             }
             it[inboxFolderKey] = folder
-            it.remove(inboxSimKey)
         }
     }
 

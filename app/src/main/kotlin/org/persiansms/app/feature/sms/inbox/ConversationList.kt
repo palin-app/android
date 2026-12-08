@@ -281,9 +281,7 @@ internal fun ConversationList(
                         icon = R.drawable.ic_filter,
                         title = stringResource(R.string.sms_inbox_filters_empty),
                         actionLabel = R.string.sms_inbox_reset_filters,
-                        onAction = if (rows.filters.copy(sim = null).hasRestrictions) {
-                            { onAction(SmsAction.ApplyInboxFilters(InboxFilters())) }
-                        } else null,
+                        onAction = { onAction(SmsAction.ApplyInboxFilters(InboxFilters())) },
                     )
                     folder != null -> EmptyState(
                         icon = R.drawable.ic_thread_category,

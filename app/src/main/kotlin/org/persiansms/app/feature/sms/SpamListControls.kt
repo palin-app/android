@@ -74,7 +74,7 @@ internal fun SpamListControls(
                 if (searching) R.string.sms_close_search else R.string.sms_search,
                 onSearch,
             )
-            InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction, showOrder = false)
+            InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction, sims = state.sims, showOrder = false)
             SmsIconButton(R.drawable.ic_tools, R.string.sms_spam_tools, onTools)
         }
     }

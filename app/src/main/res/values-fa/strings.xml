@@ -399,7 +399,6 @@
     <string name="sms_unread_badge_overflow">%1$s+</string>
     <string name="sms_unread_badge_more">بیش از %1$s پیام خوانده‌نشده</string>
     <string name="sms_sim_tab_all">همه</string>
-    <string name="sms_sim_tab_slot">سیم %1$s</string>
     <string name="sms_sim_slot_carrier">سیم‌کارت %1$s — %2$s</string>
     <string name="sms_inbox_filters">فیلتر گفت‌وگوها</string>
     <string name="sms_inbox_row_actions">عملیات گفت‌وگو</string>

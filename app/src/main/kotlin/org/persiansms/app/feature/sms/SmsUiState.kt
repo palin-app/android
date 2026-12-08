@@ -215,7 +215,7 @@ internal sealed interface SmsAction {
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
     data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction
-    data class SelectInboxSim(val id: Int?) : SmsAction
+    data object SelectAllConversations : SmsAction
     data object SelectContactsTab : SmsAction
     data class SelectInboxFolder(val name: String) : SmsAction
     data class CreateInboxFolder(val name: String) : SmsAction

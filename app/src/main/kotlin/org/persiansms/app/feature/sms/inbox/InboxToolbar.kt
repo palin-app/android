@@ -82,8 +82,6 @@ import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsIconButton
 import org.persiansms.app.feature.sms.SpamListControls
 import org.persiansms.app.feature.sms.inboxOverlayActive
-import org.persiansms.app.feature.sms.localizedNumber
-import org.persiansms.app.feature.sms.simLabel
 import org.persiansms.app.feature.sms.title
 
 @Composable
@@ -113,7 +111,7 @@ internal fun InboxToolbar(
     )
     val actions: @Composable () -> Unit = {
         InboxFilterMenu(
-            state.inboxFilters, state.foldersEnabled, onAction,
+            state.inboxFilters, state.foldersEnabled, onAction, sims = state.sims,
             markAllRead = when {
                 state.markAllReadRunning -> MarkAllReadState.Running
                 state.hasRole -> MarkAllReadState.Available
@@ -271,21 +269,17 @@ private fun InboxTabs(
     onRenameFolder: (String) -> Unit,
     onDeleteFolder: (String) -> Unit,
 ) {
-    val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
     val folders = state.folderNames
     val enabled = state.foldersEnabled
-    val selectedSim = state.inboxFilters.sim
     val selectedFolder = state.inboxFolder
     val tabs = rememberLazyListState()
     val folderIndex = folders.indexOfFirst { it == selectedFolder }
-    val simIndex = sims.indexOfFirst { it.id == selectedSim }
     val selectedIndex = when {
-        state.contactsTab -> 1 + sims.size
-        folderIndex >= 0 -> 2 + sims.size + folderIndex
-        simIndex >= 0 -> 1 + simIndex
+        state.contactsTab -> 1
+        folderIndex >= 0 -> 2 + folderIndex
         else -> 0
     }
-    LaunchedEffect(selectedFolder, selectedSim, selectedIndex) {
+    LaunchedEffect(selectedFolder, selectedIndex) {
         val layout = tabs.layoutInfo
         val selected = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
         if (selected == null || selected.offset < layout.viewportStartOffset ||
@@ -302,23 +296,15 @@ private fun InboxTabs(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                item("all", "sim") {
+                item("all", "tab") {
+                    val label = stringResource(R.string.sms_sim_tab_all)
                     InboxTab(
-                        stringResource(R.string.sms_sim_tab_all),
-                        stringResource(R.string.sms_filter_all_sims),
-                        selected = !state.contactsTab && selectedSim == null && selectedFolder == null,
+                        label, label,
+                        selected = !state.contactsTab && selectedFolder == null,
                         enabled = enabled,
-                    ) { onAction(SmsAction.SelectInboxSim(null)) }
+                    ) { onAction(SmsAction.SelectAllConversations) }
                 }
-                items(sims, key = { "sim-${it.id}" }, contentType = { "sim" }) { sim ->
-                    InboxTab(
-                        stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                        simLabel(sim),
-                        selected = !state.contactsTab && selectedFolder == null && selectedSim == sim.id,
-                        enabled = enabled,
-                    ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
-                }
-                item("contacts", "sim") {
+                item("contacts", "tab") {
                     val label = stringResource(R.string.sms_contacts_tab)
                     InboxTab(label, label, selected = state.contactsTab, enabled = enabled) { onAction(SmsAction.SelectContactsTab) }
                 }

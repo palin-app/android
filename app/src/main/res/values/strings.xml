@@ -400,7 +400,6 @@
     <string name="sms_unread_badge_overflow">%1$s+</string>
     <string name="sms_unread_badge_more">More than %1$s unread messages</string>
     <string name="sms_sim_tab_all">All</string>
-    <string name="sms_sim_tab_slot">SIM %1$s</string>
     <string name="sms_sim_slot_carrier">SIM %1$s — %2$s</string>
     <string name="sms_inbox_filters">Filter conversations</string>
     <string name="sms_inbox_row_actions">Conversation actions</string>
