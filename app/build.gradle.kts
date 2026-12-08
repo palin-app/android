@@ -1,4 +1,5 @@
 import org.gradle.api.tasks.CacheableTask
+import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.util.Properties
 import javax.imageio.ImageIO
@@ -154,17 +155,25 @@ abstract class GenerateBranding : DefaultTask() {
             "APP_ICON must be a square PNG with transparency"
         }
         val output = outputDirectory.dir("drawable-xxxhdpi").get().asFile.apply { mkdirs() }
-        source.copyTo(output.resolve("ic_launcher_art.png"), overwrite = true)
+        val size = minOf(artwork.width, 432)
+        val icon = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+        val graphics = icon.createGraphics()
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            graphics.drawImage(artwork, 0, 0, size, size, null)
+        } finally {
+            graphics.dispose()
+        }
+        check(ImageIO.write(icon, "png", output.resolve("ic_launcher_art.png")))
 
-        val size = artwork.width
-        val pixels = artwork.getRGB(0, 0, size, size, null, 0, size)
+        val pixels = icon.getRGB(0, 0, size, size, null, 0, size)
         for (index in pixels.indices) {
             val pixel = pixels[index]
             val red = (pixel ushr 16) and 255
             val green = (pixel ushr 8) and 255
             val blue = pixel and 255
-            val luminance = (54 * red + 183 * green + 19 * blue) / 256
-            val opacity = ((luminance - 75) * 255 / 130).coerceIn(0, 255)
+            val brightness = minOf(red, green, blue)
+            val opacity = ((brightness - 170) * 255 / 55).coerceIn(0, 255)
             val alpha = (pixel ushr 24) * opacity / 255
             pixels[index] = (alpha shl 24) or 0x00FFFFFF
         }
