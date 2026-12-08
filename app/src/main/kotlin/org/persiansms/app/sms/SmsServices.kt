@@ -93,7 +93,7 @@ internal class SmsServices private constructor(context: Context) {
     val adaptiveSpam = AdaptiveSpamRepository(database, access, provider, contacts, classificationLock, background,
         routingClassifier, historyScanScheduler)
     val palinTraining by lazy {
-        PalinTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palin), access, contacts, provider)
+        PalinTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palin), access, metadata, provider)
     }
     val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
     val transport = SmsTransport(

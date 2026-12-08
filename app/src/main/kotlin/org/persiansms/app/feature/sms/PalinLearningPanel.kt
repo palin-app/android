@@ -173,7 +173,7 @@ internal fun PalinTrainingDialog(state: PalinExportUi, onAction: (SmsAction) -> 
                 if (state.failed) Text(stringResource(R.string.sms_palin_export_failed), color = MaterialTheme.colorScheme.error)
                 if (preview != null) {
                     Text(stringResource(R.string.sms_palin_export_review))
-                    Text(stringResource(R.string.sms_palin_export_counts, localizedNumber(state.selected.size), localizedNumber(preview.privacyExcluded)))
+                    Text(stringResource(R.string.sms_palin_export_counts, localizedNumber(state.selected.size)))
                     if (preview.samples.isEmpty()) Text(stringResource(R.string.sms_palin_export_empty))
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(preview.samples, key = { it.id }) { sample ->
@@ -190,8 +190,8 @@ internal fun PalinTrainingDialog(state: PalinExportUi, onAction: (SmsAction) -> 
                                 Column(Modifier.weight(1f)) {
                                     val label = when (sample.kind) {
                                         PalinTrainingKind.FALSE_NEGATIVE -> R.string.sms_palin_false_negative
-                                        PalinTrainingKind.FALSE_POSITIVE -> R.string.sms_palin_false_positive
-                                        PalinTrainingKind.HUMAN_LABEL -> palinLabel(sample.spam)
+                                        PalinTrainingKind.HUMAN_LABEL -> R.string.sms_palin_label_spam
+                                        PalinTrainingKind.ADAPTIVE_SPAM -> R.string.sms_palin_adaptive_spam
                                     }
                                     Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
                                     Text(sample.text, style = MaterialTheme.typography.bodyMedium)

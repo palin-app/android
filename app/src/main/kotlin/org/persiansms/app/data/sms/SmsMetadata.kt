@@ -127,12 +127,35 @@ internal abstract class SmsMetadataDao {
     @Query("DELETE FROM archive WHERE smsId = :id AND (smsDate = :date OR smsDate IS NULL)")
     protected abstract suspend fun removeRetainedSource(id: Long, date: Long)
 
+    @Query("SELECT origin FROM archive WHERE smsId = :id AND smsDate = :date AND origin IN ('manual', 'learned', 'sender_rule')")
+    protected abstract suspend fun retainedExportOrigin(id: Long, date: Long): String?
+
     @Transaction
     open suspend fun activateRetainedSpam(row: RetainedSpam) {
+        val origin = retainedExportOrigin(row.sourceId, row.smsDate) ?: ArchivedMessage.RETAINED
         finishRetainedSpam(row.id)
         removeRetainedSource(row.sourceId, row.smsDate)
-        insertArchive(ArchivedMessage(-row.id, row.archivedAt, row.smsDate, ArchivedMessage.RETAINED))
+        insertArchive(ArchivedMessage(-row.id, row.archivedAt, row.smsDate, origin))
     }
+
+    @Query(
+        """SELECT a.* FROM archive a
+            WHERE a.smsId < :before AND
+            (a.origin IN ('manual', 'learned', 'sender_rule')
+            OR EXISTS (SELECT 1 FROM palay_feedback f
+                WHERE f.smsId = a.smsId AND f.smsDate = a.smsDate AND f.active AND f.spam)
+            OR (a.origin = 'retained' AND EXISTS (
+                SELECT 1 FROM retained_spam r WHERE r.id = -a.smsId AND NOT r.pending
+                AND (EXISTS (SELECT 1 FROM palay_feedback f
+                    WHERE f.smsId = r.sourceId AND f.smsDate = r.smsDate AND f.active AND f.spam)
+                OR EXISTS (SELECT 1 FROM palay_decision d
+                    WHERE d.smsId = r.sourceId AND d.smsDate = r.smsDate AND d.finalSpam AND d.origin IN ('adaptive', 'rule'))
+                OR EXISTS (SELECT 1 FROM palin_sender_sample s
+                    WHERE s.smsId = r.sourceId AND s.smsDate = r.smsDate))
+            )))
+            ORDER BY a.smsId DESC LIMIT :limit""",
+    )
+    abstract suspend fun labeledSpamPage(before: Long, limit: Int): List<ArchivedMessage>
 
     @Query("SELECT sender FROM sms_spam_sender ORDER BY sender")
     abstract fun observeSpamSenders(): Flow<List<String>>

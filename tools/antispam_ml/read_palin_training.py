@@ -21,6 +21,14 @@ def read_training_data(path):
             for sample in samples
         ):
             raise ValueError(f"Invalid feedback group: {group}")
+    adaptive = document.get("adaptiveSpam", [])
+    if not isinstance(adaptive, list) or any(
+        not isinstance(sample, dict)
+        or not isinstance(sample.get("text"), str)
+        or sample.get("label") != "spam"
+        for sample in adaptive
+    ):
+        raise ValueError("Invalid feedback group: adaptiveSpam")
     return document
 
 
@@ -28,4 +36,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Read PALIN Training Data and print group counts.")
     parser.add_argument("export", type=Path)
     document = read_training_data(parser.parse_args().export)
-    print(json.dumps({group: len(document[group]) for group in GROUPS}))
+    print(json.dumps({group: len(document[group]) for group in GROUPS + ("adaptiveSpam",) if group in document}))
