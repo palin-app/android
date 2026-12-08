@@ -1,27 +1,46 @@
-# PALIN
+<div align="center" dir="rtl" lang="fa">
+  <a href="README.en.md" lang="en" dir="ltr">English</a>
+  <br><br>
+  <img src="config/app-icon.png" width="92" height="92" alt="آیکن پالین">
+  <h1>پالین؛ پیام‌های مهم، دور از شلوغی</h1>
+  <p>برنامه پیامک اندروید که تبلیغات را از پیام‌های مهم جدا می‌کند؛ با هوش مصنوعی فارسی که روی خود گوشی کار می‌کند.</p>
+  <p><a href="https://github.com/palin-app/android/releases/latest"><strong>⬇ دانلود نسخه رسمی برای اندروید</strong></a></p>
+  <p>📱 اندروید ۷ به بالا　•　🛡️ بدون دسترسی به اینترنت　•　💬 فارسی و انگلیسی</p>
+  <img src="docs/images/palin-readme-hero.svg" width="960" alt="سپر آبی پالین؛ پیام مهم در دید می‌ماند و پیام تبلیغاتی جدا می‌شود">
+</div>
 
-[فارسی](README.fa.md)
+<div dir="rtl" lang="fa">
+  <h2>🧠 پالین چگونه پیام تبلیغاتی را می‌شناسد؟</h2>
+  <p>هم یک پیشنهاد خرید و هم یک رسید بانکی ممکن است مبلغ و لینک داشته باشند. پالین به یک کلمه یا لینک اکتفا نمی‌کند؛ مدل فارسی و قواعد محافظتی را کنار هم به کار می‌گیرد تا نشانه‌های تبلیغ را از نشانه‌های یک رویداد واقعی، مثل خرید انجام‌شده یا ورود به حساب، جدا کند.</p>
+  <ul>
+    <li><strong>🛡️ محافظت از پیام‌های مهم:</strong> برای کدهای ورود، رسیدهای بانکی، هشدارهای امنیتی، پیام‌های خدماتی و پیام‌های مخاطبین قواعد محافظتی دارد. اگر تشخیص انجام نشود، پیام در دید می‌ماند.</li>
+    <li><strong>🎯 یادگیری از انتخاب تو:</strong> اگر یادگیری را فعال کنی، پالین از علامت‌های «هرزنامه» و «هرزنامه نیست» روی همین گوشی یاد می‌گیرد و می‌تواند از آن‌ها برای پیام‌های یکسان یا به‌اندازه کافی مشابه استفاده کند. تصمیم دستی تو برای هر پیام اولویت دارد.</li>
+    <li><strong>↩️ فیلتر، نه حذف:</strong> پیام‌های فیلترشده در بخش هرزنامه قابل‌دیدن و بازگرداندن‌اند. می‌توانی سابقه پیام‌ها را هم بررسی کنی؛ پالین خودکار فرستنده‌ای را مسدود یا پیامی را برای همیشه حذف نمی‌کند.</li>
+  </ul>
+  <p><a href="docs/ANTI_SPAM_ENGINE.md">جزئیات موتور هوش مصنوعی پالین</a></p>
 
-PALIN is a native Android SMS app for Persian and English with on-device spam filtering. You can review or restore filtered messages, organize conversations in folders, and make encrypted SMS backups. Android 7.0 (API 24) and later are supported, including right-to-left layouts.
+  <h2>💬 امکاناتی که هر روز به کار می‌آیند</h2>
+  <ul>
+    <li><strong>⚡ جابه‌جایی سریع بین تب‌ها:</strong> صفحه اول تب‌های گفت‌وگو، مخاطبین، سیم‌کارت‌ها، پوشه‌ها و هرزنامه پیش‌خوانی می‌شود تا بعد از آماده‌شدن، لازم نباشد هر بار از نو بارگیری شود.</li>
+    <li><strong>🗂️ صندوق مرتب‌تر:</strong> بین تب‌ها با کشیدن صفحه جابه‌جا شو، گفت‌وگوها را پوشه‌بندی یا سنجاق کن و بین نماهای گفت‌وگوها و تک‌پیام‌ها در هرزنامه انتخاب کن.</li>
+    <li><strong>🔢 دسترسی سریع به کد ورود:</strong> کدهای شناسایی‌شده را با لمس متن پیام کپی کن. پیام‌های بلند را هم می‌توانی در نمای تمام‌صفحه بخوانی.</li>
+    <li><strong>🎨 ظاهر دلخواه:</strong> تم روشن، تیره یا آمولد، اندازه متن، تقویم شمسی یا میلادی و رنگ و پس‌زمینه هر گفت‌وگو را انتخاب کن.</li>
+    <li><strong>🔐 قفل برنامه و پشتیبان رمزدار:</strong> پالین را با رمز عددی یا روش امنیتی گوشی قفل کن و برای پیامک‌ها نسخه پشتیبان رمزدار بگیر یا آن را بازیابی کن.</li>
+  </ul>
 
-## How it works
+  <h2>📵 هوش مصنوعی بدون ارسال پیام‌ها به اینترنت</h2>
+  <p>برنامه مجوز اینترنت ندارد. تحلیل متن و یادگیری روی دستگاه انجام می‌شوند و برای فیلتر تبلیغات به سرویس ابری نیازی نیست. ارسال خود پیامک همچنان از طریق سرویس پیامک اندروید و اپراتور انجام می‌شود. اگر از فایل پشتیبان یا داده‌های آموزشی خروجی بگیری، محل ذخیره و اشتراک‌گذاری آن با خودت است.</p>
+  <p><a href="docs/PRIVACY.md">حریم خصوصی و مجوزها</a></p>
 
-PALIN AI combines a fixed PALIN Base checkpoint, protections for essential messages and saved contacts, and explicit choices about individual messages. PALIN Adaptive learns locally when you mark individual messages as spam or safe. Training data export is optional and lets you review redacted samples before saving or sharing.
+  <h2>⬇ نصب نسخه اصلی</h2>
+  <ol>
+    <li>از <a href="https://github.com/palin-app/android/releases/latest">آخرین نسخه در گیت‌هاب</a> فایل <bdi dir="ltr">universal.apk</bdi> را بگیر.</li>
+    <li>فایل را روی اندروید ۷ یا بالاتر نصب کن.</li>
+    <li>پالین را به‌عنوان برنامه پیش‌فرض پیامک انتخاب کن تا دریافت، ارسال و فیلتر پیامک فعال شوند.</li>
+  </ol>
+  <p><a href="docs/ANDROID_RELEASE.md">راهنمای نصب و بررسی امضای رسمی</a></p>
 
-The app has no Internet permission. Telephony stores SMS bodies. Room stores routing metadata and bounded learning state, and DataStore stores preferences. The UI uses Kotlin, Jetpack Compose, Material 3, and Paging 3. App data is excluded from Android backup and device transfer. [Architecture](docs/ARCHITECTURE.md) · [PALIN AI](docs/ANTI_SPAM_ENGINE.md) · [Privacy and permissions](docs/PRIVACY.md)
-
-## Build from source
-
-Install Android SDK Platform 37.2, JDK 17 for compilation, and JDK 25 for the Gradle daemon. From the repository root, build a debug APK with `./gradlew :app:assembleDebug` on Linux or macOS, or `.\gradlew.bat :app:assembleDebug` on Windows. The [development guide](docs/DEVELOPMENT.md) covers SDK setup, pnpm, device installation, and signing.
-
-The source build needs no private corpus, credentials, or model weights. The production checkpoint is distributed separately only if cleared for distribution. Without the checkpoint, production PALIN scoring and personal learning are unavailable and the app keeps messages visible through its existing failure handling. Some model-parity tests need local evaluation inputs and skip when those inputs are absent. Select PALIN as Android's default SMS app to use messaging and spam protection.
-
-## Download PALIN
-
-Choose **Universal** from the [latest GitHub release](https://github.com/palin-app/android/releases/latest) when an official release is available. The smaller `arm64-v8a`, `armeabi-v7a`, `x86_64` and `x86` files are standalone alternatives for matching devices. All require Android 7.0 or later. Compare your APK with its entry in `SHA256SUMS.txt` and verify the Release certificate with `apksigner`. Upgrading requires a compatible signing certificate. [Installation, verification and model distribution](docs/ANDROID_RELEASE.md)
-
-## Contribute
-
-Use fabricated SMS examples in reports and tests. See [Contributing](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), and [Security](SECURITY.md) for private vulnerability reports. The intended GitHub repository is [palin-app/android](https://github.com/palin-app/android).
-
-Source code is licensed under [Apache-2.0](LICENSE). Bundled Vazirmatn fonts and Unicode data have their own notices. The source license does not grant rights to private datasets, learned weights, or SMS exports. [Font license](app/src/main/res/raw/vazirmatn_ofl.txt) · [Unicode license](app/src/main/assets/emoji/UNICODE-LICENSE.txt)
+  <h2>🛠️ برای توسعه‌دهنده‌ها</h2>
+  <p>پالین با <bdi dir="ltr">Kotlin</bdi>،‏ <bdi dir="ltr">Jetpack Compose</bdi>،‏ <bdi dir="ltr">Material 3</bdi> و <bdi dir="ltr">Paging 3</bdi> ساخته شده. برای ساخت نسخه دیباگ از سورس، نیازی به پیام‌های واقعی، اطلاعات ورود یا فایل مدل خصوصی نیست.</p>
+  <p><a href="docs/DEVELOPMENT.md">ساخت از سورس</a> · <a href="docs/ARCHITECTURE.md">معماری</a> · <a href="CONTRIBUTING.md">مشارکت</a> · <a href="SECURITY.md">گزارش امنیتی</a> · <a href="LICENSE">مجوز Apache-2.0</a></p>
+</div>

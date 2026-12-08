@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">PALIN message shield</title>
+  <desc id="desc">A blue chat bubble with a shield keeps an important message in view while a muted promotion moves aside.</desc>
+  <defs>
+    <linearGradient id="bubble" x1="330" y1="53" x2="564" y2="276" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8DDEFC"/>
+      <stop offset="1" stop-color="#4B9EFF"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.25" fill="#8DDEFC" fill-opacity=".28"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="320" rx="36" fill="#111E36"/>
+  <rect x="25" y="25" width="910" height="270" rx="22" fill="url(#grid)"/>
+  <rect x="25" y="25" width="910" height="270" rx="22" stroke="#304768"/>
+  <path d="M244 133h96m266 44h135M480 43v234" stroke="#4B9EFF" stroke-opacity=".5" stroke-width="2" stroke-dasharray="4 8"/>
+  <circle cx="480" cy="160" r="111" stroke="#304768" stroke-width="2"/>
+  <circle cx="480" cy="160" r="132" stroke="#304768" stroke-dasharray="4 8"/>
+  <path d="M83 103a16 16 0 0 1 16-16h150a16 16 0 0 1 16 16v54a16 16 0 0 1-16 16h-98l-20 15v-15H99a16 16 0 0 1-16-16z" fill="#172B49" stroke="#4B9EFF" stroke-width="2"/>
+  <path d="M110 118h92m-92 24h61" stroke="#8DDEFC" stroke-width="6" stroke-linecap="round"/>
+  <path d="m224 133 7 7 14-16" stroke="#8DDEFC" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M695 153a16 16 0 0 1 16-16h150a16 16 0 0 1 16 16v54a16 16 0 0 1-16 16h-24v15l-20-15H711a16 16 0 0 1-16-16z" fill="#14233F" stroke="#607A9D" stroke-width="2" stroke-dasharray="5 5"/>
+  <path d="M720 168h95m-95 24h55m64 0h16" stroke="#8198B7" stroke-width="6" stroke-linecap="round"/>
+  <path d="M358 111c0-24 20-44 44-44h156c24 0 44 20 44 44v89c0 24-20 44-44 44h-95l-57 30v-30h-4c-24 0-44-20-44-44z" fill="#0A1529"/>
+  <path d="M358 103c0-24 20-44 44-44h156c24 0 44 20 44 44v89c0 24-20 44-44 44h-95l-57 30v-30h-4c-24 0-44-20-44-44z" fill="url(#bubble)" stroke="#B8E9FF" stroke-width="2"/>
+  <path d="M480 89c18 12 37 16 56 18v39c0 35-22 59-56 74-34-15-56-39-56-74v-39c19-2 38-6 56-18z" fill="#111E36" stroke="#F4F8FF" stroke-width="4" stroke-linejoin="round"/>
+  <path d="m455 153 16 16 34-36" stroke="#8DDEFC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M314 209v24m-12-12h24M644 83v24m-12-12h24" stroke="#8DDEFC" stroke-width="3" stroke-linecap="round"/>
+</svg>
