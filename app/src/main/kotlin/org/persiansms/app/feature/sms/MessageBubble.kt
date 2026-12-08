@@ -33,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -268,23 +271,34 @@ private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Mod
     val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
     val bodySmall = MaterialTheme.typography.bodySmall
     val style = remember(bodySmall) { bodySmall.copy(lineHeight = 18.sp) }
-    val label = deliveryLabel(delivery)
-    if (label == null) {
-        Text(time, modifier = stamp, style = style, color = textColor)
-    } else {
-        Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(time, style = style, color = textColor)
-            Text(stringResource(label), style = style, color = textColor, textAlign = TextAlign.Center)
+    when (delivery) {
+        SmsDelivery.Failed, SmsDelivery.DeliveryFailed -> {
+            val colors = MaterialTheme.colorScheme
+            val label = if (delivery == SmsDelivery.Failed) R.string.sms_failed else R.string.sms_delivery_failed
+            Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(time, style = style, color = textColor)
+                Box(
+                    Modifier.size(20.dp).background(colors.errorContainer, CircleShape)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_message_error),
+                        contentDescription = stringResource(label),
+                        modifier = Modifier.size(14.dp),
+                        tint = colors.onErrorContainer,
+                    )
+                }
+            }
         }
+        SmsDelivery.Sending -> Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(time, style = style, color = textColor)
+            Text(stringResource(R.string.sms_sending), style = style, color = textColor, textAlign = TextAlign.Center)
+        }
+        else -> Text(time, modifier = stamp, style = style, color = textColor)
     }
 }
 
 internal fun metadataBackplate(color: Color?): Modifier =
     if (color == null) Modifier else Modifier.background(color, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp)
 
-private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
-    SmsDelivery.Received, SmsDelivery.Draft, SmsDelivery.Sent, SmsDelivery.DeliveryPending, SmsDelivery.Delivered -> null
-    SmsDelivery.Sending -> R.string.sms_sending
-    SmsDelivery.Failed -> R.string.sms_failed
-    SmsDelivery.DeliveryFailed -> R.string.sms_delivery_failed
-}
