@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
@@ -60,6 +61,7 @@ import org.persiansms.app.data.ConversationWallpapers
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
+import org.persiansms.app.data.sms.RetainedSpam
 import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
@@ -209,7 +211,14 @@ internal class SmsServices private constructor(context: Context) {
         }
         background.launch {
             observedAccess.filterNotNull().map { it.read }.distinctUntilChanged().collectLatest { read ->
-                if (read) messageChanges.collect {}
+                if (read) {
+                    try {
+                        classificationLock.withLock { recoverRetainedSpam() }
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                    }
+                    messageChanges.collect {}
+                }
             }
         }
         background.launch {
@@ -631,17 +640,67 @@ internal class SmsServices private constructor(context: Context) {
 
     suspend fun deleteInboxThreads(threads: Set<Long>) = classificationLock.withLock {
         access.requireSmsWrite()
-        forEachThreadBatch(threads, inSpam = false) {
-            access.requireSmsWrite()
-            provider.deleteMessages(it.map(ArchivedPosition::smsId))
+        recoverRetainedSpam()
+        val through = provider.latestSmsId()
+        for (chunk in threads.chunked(100)) {
+            var after = 0L
+            while (after < through) {
+                val positions = provider.threadPositions(chunk, after, through, 100)
+                if (positions.isEmpty()) break
+                val dates = positions.associate { it.smsId to it.smsDate }
+                val rows = provider.messagesByIds(dates.keys.toList()).filterValues { it.threadId in chunk && dates[it.id] == it.date }
+                deletePhoneMessages(rows)
+                after = positions.last().smsId
+            }
         }
     }
 
-    suspend fun deleteInboxMessages(threadId: Long, ids: Set<Long>) = classificationLock.withLock {
-        for (batch in ids.chunked(100)) {
-            val archived = metadata.archivedIds(batch).toHashSet()
+    suspend fun deleteThreadMessages(threadId: Long, ids: Set<Long>) = classificationLock.withLock {
+        access.requireSmsWrite()
+        recoverRetainedSpam()
+        for (batch in ids.filter { it > 0 }.chunked(100)) {
+            deletePhoneMessages(provider.messagesByIds(batch).filterValues { it.threadId == threadId })
+        }
+    }
+
+    private suspend fun deletePhoneMessages(rows: Map<Long, SmsMessageRow>) {
+        if (rows.isEmpty()) return
+        val learning = checkNotNull(adaptiveSpam.palin)
+        learning.ready()
+        val archived = database.adaptiveSpam().archives(rows.keys.toList())
+        val retained = archived.mapNotNull { archive ->
+            val row = rows[archive.smsId]?.takeIf { archive.smsDate == null || archive.smsDate == it.date }
+                ?: return@mapNotNull null
+            RetainedSpam(sourceId = row.id, threadId = row.threadId, address = row.address, body = row.body,
+                smsDate = row.date, archivedAt = archive.archivedAt, delivery = row.delivery.name, sim = provider.messageSubscription(row.id))
+        }
+        database.withTransaction {
+            learning.preserveFeedback(rows)
+            if (retained.isNotEmpty()) metadata.stageRetainedSpam(retained)
+        }
+        try {
             access.requireSmsWrite()
-            provider.deleteMessages(threadId, batch.filterNot(archived::contains).toSet())
+            provider.deleteMessages(rows.values)
+        } finally {
+            withContext(NonCancellable) {
+                recoverRetainedSpam()
+                learning.schedule()
+            }
+        }
+        val remaining = provider.datesByIds(rows.keys.toList())
+        check(rows.values.none { remaining[it.id] == it.date })
+    }
+
+    private suspend fun recoverRetainedSpam() {
+        while (true) {
+            val pending = metadata.pendingRetainedSpam(100)
+            if (pending.isEmpty()) return
+            val dates = provider.datesByIds(pending.map(RetainedSpam::sourceId))
+            database.withTransaction {
+                val (restored, intact) = pending.partition { dates[it.sourceId] != it.smsDate }
+                for (row in restored) metadata.activateRetainedSpam(row)
+                if (intact.isNotEmpty()) metadata.discardRetainedSpam(intact.map(RetainedSpam::id))
+            }
         }
     }
 

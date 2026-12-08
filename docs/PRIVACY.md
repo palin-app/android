@@ -15,6 +15,8 @@ Telephony owns SMS bodies. Room holds local indexes and operation metadata. Data
 
 Android writes manually exported SMS backup files to the destination selected by the user. New exports use the PALIN Backup 2 header and encrypt message text and sender addresses with the password supplied at export. The app does not retain the password. The restore path accepts earlier PersianSMS Backup 2 files as well as the plaintext version 1 format. The app does not export sender rules, contacts, settings, or adaptive evidence. Confirmed sender rules store normalized sender identifiers and salted content fingerprints locally in Room. Their learning samples stay on the device and are removed when the rule is revoked.
 
+When a user confirms removal from the phone, existing Spam messages stay visible through an app-private copy. The copy keeps the body and sender on the device and is excluded from Telephony-based exports. Existing learning fingerprints remain available after removal.
+
 The anti-spam training dataset requires access to saved phone numbers for local exclusion. It contains incoming messages after filtering saved contacts and two-way Iranian mobile conversations. The encrypted records retain their original text and may contain sensitive details such as account information and verification codes. The user chooses where to save and whether to share the file.
 
 PALIN learning stores message identities as installation-keyed HMACs along with local IDs, dates, feedback, sparse numeric features and bounded weights in private Room storage. Only explicit incoming-message selections enter the ledger. The learning switch controls the use of personal weights. A separate switch controls background review of related older SMS.

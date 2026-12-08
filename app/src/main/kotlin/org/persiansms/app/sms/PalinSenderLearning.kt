@@ -44,6 +44,15 @@ internal class PalinSenderLearning(
         dao.saveSenderSamples(listOf(PalinSenderSample(id, date, sender)))
     }
 
+    suspend fun preservePendingSamples(rows: Map<Long, SmsMessageRow>, fingerprints: PalinFingerprints) {
+        val pending = dao.pendingSenderSamples(rows.keys.toList())
+        val samples = featuresForReceipts(pending, rows, fingerprints)
+        if (samples.isNotEmpty()) {
+            dao.saveSenderSamples(samples)
+            samplesChanged()
+        }
+    }
+
     suspend fun process(fingerprints: PalinFingerprints) {
         while (access.canReadSms()) {
             scheduler.yieldToIncoming()
@@ -62,12 +71,7 @@ internal class PalinSenderLearning(
     private suspend fun processReceipts(pending: List<PalinSenderSample>, fingerprints: PalinFingerprints) {
         val ids = pending.map(PalinSenderSample::smsId)
         val rows = provider.incomingMessages(ids)
-        val samples = withContext(Dispatchers.Default) {
-            pending.mapNotNull { item ->
-                rows[item.smsId]?.takeIf { it.date == item.smsDate && spamSenderKey(it.address) == item.sender }
-                    ?.let { features(it, item.sender, fingerprints) }
-            }
-        }
+        val samples = featuresForReceipts(pending, rows, fingerprints)
         lock.withLock {
             if (scheduler.hasIncoming || !access.canReadSms() || provider.incomingMessages(ids) != rows) return
             database.withTransaction {
@@ -80,6 +84,16 @@ internal class PalinSenderLearning(
                     samplesChanged()
                 }
             }
+        }
+    }
+
+    private suspend fun featuresForReceipts(
+        pending: List<PalinSenderSample>, rows: Map<Long, SmsMessageRow>, fingerprints: PalinFingerprints,
+    ) = withContext(Dispatchers.Default) {
+        pending.mapNotNull { item ->
+            rows[item.smsId]?.takeIf {
+                it.delivery == SmsDelivery.Received && it.date == item.smsDate && spamSenderKey(it.address) == item.sender
+            }?.let { features(it, item.sender, fingerprints) }
         }
     }
 

@@ -4,6 +4,7 @@ import android.text.SpannableString
 import android.text.style.URLSpan
 import android.text.util.Linkify
 import org.persiansms.app.data.InboxFilters
+import org.persiansms.app.data.sms.RetainedSpam
 
 private val previewWhitespace = Regex("""[\s\p{Z}\u0085]+""")
 
@@ -52,6 +53,10 @@ internal data class SmsReplyContext(val address: String, val incomingBody: Strin
 internal data class SmsKey(val date: Long, val id: Long)
 internal val SmsMessageRow.key: SmsKey get() = SmsKey(date, id)
 internal val SmsMessageRow.listKey: SmsKey get() = SmsKey(archivedAt ?: date, id)
+internal val SmsMessageRow.retainedSpam: Boolean get() = id < 0
+internal fun RetainedSpam.messageRow(): SmsMessageRow = SmsMessageRow(
+    -id, threadId, address, body, smsDate, true, SmsDelivery.valueOf(delivery), archivedAt = archivedAt,
+)
 internal data class UnreadSms(
     val id: Long,
     val threadId: Long?,

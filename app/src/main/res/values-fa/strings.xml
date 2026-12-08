@@ -422,8 +422,8 @@
         <item quantity="other">%1$s گفت‌وگو انتخاب شده</item>
     </plurals>
     <plurals name="sms_inbox_delete_confirm">
-        <item quantity="one">پیامک‌های صندوق ورودی در گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
-        <item quantity="other">پیامک‌های صندوق ورودی در %1$s گفت‌وگوی انتخاب‌شده برای همیشه حذف شوند؟</item>
+        <item quantity="one">همه پیامک‌های این گفتگو از گوشی پاک بشن؟ هرزنامه‌ها توی پالین می‌مونن.</item>
+        <item quantity="other">همه پیامک‌های %1$s گفتگوی انتخاب‌شده از گوشی پاک بشن؟ هرزنامه‌ها توی پالین می‌مونن.</item>
     </plurals>
     <string name="sms_thread_options">گزینه‌های گفت‌وگو</string>
     <string name="sms_thread_style_summary">تم، رنگ‌ها و پس‌زمینه</string>
@@ -525,8 +525,8 @@
         <item quantity="other">%1$s پیام انتخاب شده</item>
     </plurals>
     <plurals name="sms_thread_delete_confirm">
-        <item quantity="one">پیام انتخاب‌شده برای همیشه حذف شود؟</item>
-        <item quantity="other">%1$s پیام انتخاب‌شده برای همیشه حذف شوند؟</item>
+        <item quantity="one">این پیام از گوشی پاک بشه؟ اگه هرزنامه باشه، یه نسخه‌اش توی پالین می‌مونه.</item>
+        <item quantity="other">%1$s پیام انتخاب‌شده از گوشی پاک بشن؟ هرزنامه‌ها توی پالین می‌مونن.</item>
     </plurals>
     <string name="sms_inbox_filters_active">تعداد فیلترهای فعال: %1$s</string>
     <string name="sms_inbox_sort_order">ترتیب بر اساس آخرین پیام</string>

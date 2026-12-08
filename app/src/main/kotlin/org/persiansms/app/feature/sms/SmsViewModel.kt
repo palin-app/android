@@ -537,7 +537,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 mutableState.update { it.copy(threadSelectionMode = false, selectedMessageIds = emptySet(), threadDeleteConfirm = false) }
             }
             is SmsAction.SelectThreadMessage -> mutableState.update {
-                if (!it.access.read || it.threadActionRunning || (it.route as? SmsRoute.Thread)?.id != action.threadId) it
+                if (!it.access.read || it.threadActionRunning || action.id <= 0 || (it.route as? SmsRoute.Thread)?.id != action.threadId) it
                 else {
                     val ids = it.selectedMessageIds
                     it.copy(threadSelectionMode = true, selectedMessageIds = if (action.id in ids) ids - action.id else ids + action.id)
@@ -545,6 +545,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.RequestThreadDelete -> if (state.value.selectedMessageIds.isNotEmpty() && !state.value.threadActionRunning) {
                 mutableState.update { it.copy(threadDeleteConfirm = true) }
+            }
+            is SmsAction.RequestMessageDelete -> mutableState.update {
+                if (!it.access.read || !it.access.held || it.threadActionRunning || action.id <= 0 ||
+                    (it.route as? SmsRoute.Thread)?.id != action.threadId
+                ) it else it.copy(threadSelectionMode = true, selectedMessageIds = setOf(action.id), threadDeleteConfirm = true)
             }
             SmsAction.DismissThreadDelete -> mutableState.update { it.copy(threadDeleteConfirm = false) }
             SmsAction.ConfirmThreadDelete -> deleteThreadMessages()
@@ -1022,6 +1027,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                                 services.deleteInboxThreads(ids)
                             }
                             services.forgetRemovedThreads(ids)
+                            services.notifications.reconcile(threads = ids)
                         }
                     }
                     if (operation == InboxOperation.Mute) services.notifications.reconcile(threads = ids)
@@ -1122,7 +1128,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private fun deleteThreadMessages() {
         val snapshot = state.value
         val thread = snapshot.route as? SmsRoute.Thread ?: return
-        if (thread.spam || !snapshot.access.held || !snapshot.access.read || !snapshot.threadDeleteConfirm ||
+        if (!snapshot.access.held || !snapshot.access.read || !snapshot.threadDeleteConfirm ||
             snapshot.selectedMessageIds.isEmpty() || snapshot.threadActionRunning
         ) return
         mutableState.update { it.copy(threadActionRunning = true, threadDeleteConfirm = false) }
@@ -1130,7 +1136,7 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             try {
                 withContext(Dispatchers.IO) {
                     Diagnostics.measure(DiagnosticKind.SMS_OPERATION, DiagnosticComponent.TELEPHONY, DiagnosticStage.DELETE) {
-                        services.deleteInboxMessages(thread.id, snapshot.selectedMessageIds)
+                        services.deleteThreadMessages(thread.id, snapshot.selectedMessageIds)
                     }
                     services.forgetRemovedThreads(setOf(thread.id))
                     services.notifications.reconcile()

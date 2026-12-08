@@ -209,6 +209,7 @@ internal sealed interface SmsAction {
     data object ExitThreadSelection : SmsAction
     data class SelectThreadMessage(val threadId: Long, val id: Long) : SmsAction
     data object RequestThreadDelete : SmsAction
+    data class RequestMessageDelete(val threadId: Long, val id: Long) : SmsAction
     data object DismissThreadDelete : SmsAction
     data object ConfirmThreadDelete : SmsAction
     data object ThreadSettingsUnavailable : SmsAction

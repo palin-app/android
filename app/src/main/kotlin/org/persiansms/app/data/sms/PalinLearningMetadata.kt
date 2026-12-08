@@ -119,6 +119,9 @@ internal abstract class PalinLearningDao {
     @Query("SELECT * FROM palin_sender_sample WHERE sample IS NULL ORDER BY smsId LIMIT :limit")
     abstract suspend fun pendingSenderSamples(limit: Int): List<PalinSenderSample>
 
+    @Query("SELECT * FROM palin_sender_sample WHERE sample IS NULL AND smsId IN (:ids)")
+    abstract suspend fun pendingSenderSamples(ids: List<Long>): List<PalinSenderSample>
+
     @Query("SELECT EXISTS(SELECT 1 FROM palin_sender_sample WHERE smsId IN (:ids))")
     abstract suspend fun hasSenderSamples(ids: List<Long>): Boolean
 
@@ -181,6 +184,9 @@ internal abstract class PalinLearningDao {
     @Query("SELECT * FROM palay_feedback WHERE smsId IN (:ids) AND active")
     abstract suspend fun activeFeedback(ids: List<Long>): List<PalinFeedback>
 
+    @Query("SELECT * FROM palay_feedback WHERE smsId IN (:ids) AND (featureSpace IS NULL OR featureSpace <> :space)")
+    abstract suspend fun missingFeatures(ids: List<Long>, space: String): List<PalinFeedback>
+
     @Insert
     abstract suspend fun insertFeedback(feedback: PalinFeedback)
 
@@ -193,7 +199,7 @@ internal abstract class PalinLearningDao {
     @Query("UPDATE palay_feedback SET vector = :vector, sample = :sample, family = :family, featureSpace = :space WHERE id = :id")
     abstract suspend fun saveFeatures(id: Long, vector: ByteArray, sample: String, family: Int, space: String)
 
-    @Query("UPDATE palay_feedback SET vector = NULL, sample = NULL, featureSpace = :space WHERE id = :id")
+    @Query("UPDATE palay_feedback SET vector = NULL, sample = NULL, featureSpace = :space WHERE id = :id AND featureSpace IS NULL")
     abstract suspend fun markUnavailable(id: Long, space: String)
 
     @Query("DELETE FROM palay_feedback WHERE smsId = :smsId AND smsDate = :date AND fingerprint = :fingerprint")

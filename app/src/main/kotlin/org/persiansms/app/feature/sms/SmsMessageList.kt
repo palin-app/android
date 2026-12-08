@@ -215,6 +215,7 @@ internal fun MessageList(
                         messages, listState, thread, request, preview, dateContext,
                         positioned, showComposer, visual, defaultTextScale,
                         state.selectedMessageIds.takeIf { state.threadSelectionMode }, !state.threadActionRunning,
+                        state.access.held && !state.threadActionRunning,
                         footerColor, backplate, textCache, state.threadReadMetadata?.takeIf { it.request == request }?.settled.orEmpty(), onAction,
                     )
                     if (preview == null && (target == null || positioned)) {
@@ -246,6 +247,7 @@ private fun ConversationHistory(
     defaultTextScale: Float,
     selectedIds: Set<Long>?,
     spamActionEnabled: Boolean,
+    deleteEnabled: Boolean,
     footerColor: Color,
     backplate: Color?,
     textCache: SmsTextCache,
@@ -325,6 +327,7 @@ private fun ConversationHistory(
                     stampBackground = backplate,
                     selectedForAction = selectedIds?.contains(message.id),
                     spamActionEnabled = spamActionEnabled,
+                    deleteEnabled = deleteEnabled,
                 )
             }
         }

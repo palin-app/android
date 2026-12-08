@@ -221,7 +221,29 @@ internal class SmsPagingRepository(
             cursor = rows.last().key
             include = false
         }
-        return result
+        if (!spam) return result
+        val retained = retainedThreadWindow(search, boundary, newer, inclusive, limit, threadId, visibility)
+        val order = compareBy<SmsMessageRow> { it.date }.thenBy { it.id }
+        return (result + retained).sortedWith(if (newer) order else order.reversed()).take(limit)
+    }
+
+    private suspend fun retainedThreadWindow(
+        search: MessageSearch, boundary: SmsKey?, newer: Boolean, inclusive: Boolean,
+        limit: Int, threadId: Long, visibility: PagingVisibility,
+    ): List<SmsMessageRow> = buildList {
+        var date = boundary?.date ?: if (newer) Long.MIN_VALUE else Long.MAX_VALUE
+        var id = boundary?.id?.let { -it } ?: 0L
+        var include = inclusive
+        while (size < limit) {
+            visibility.await()
+            val page = if (newer) metadata.newerRetainedSpam(threadId, date, id, include, limit, null)
+            else metadata.olderRetainedSpam(threadId, date, id, include, limit, null)
+            addAll(search.filter(page.map { it.messageRow() }).take(limit - size))
+            if (page.size < limit) break
+            date = page.last().smsDate
+            id = page.last().id
+            include = false
+        }
     }
 
     private suspend fun hasUndatedArchive(): Boolean? = readArchive {
@@ -247,7 +269,9 @@ internal class SmsPagingRepository(
                 }
             }
             if (positions.isNullOrEmpty()) return emptyList<SmsKey>() to emptyList()
-            positions to provider.messagesByIds(positions.map(ArchiveListPosition::smsId), sim)
+            val (retained, phone) = positions.map(ArchiveListPosition::smsId).partition { it < 0 }
+            val local = metadata.retainedSpam(retained.map { -it }, sim).associate { -it.id to it.messageRow() }
+            positions to (provider.messagesByIds(phone, sim) + local)
         }
         provider.rememberThreads(messages.values)
         return positions.map { it.key } to positions.mapNotNull { position ->
@@ -510,6 +534,25 @@ internal class SmsPagingRepository(
             }
             if (rows.size < PROVIDER_BATCH) break
             after = rows.last().key
+        }
+        for (thread in threads) {
+            var time = Long.MAX_VALUE
+            var id = 0L
+            while (true) {
+                visibility.await()
+                val retained = metadata.retainedSpamHeads(thread, time, id, PROVIDER_BATCH, sim)
+                val match = search.filter(retained.map { it.messageRow() }).firstOrNull()
+                if (match != null) {
+                    val previous = latest[thread]
+                    if (previous == null || compareValuesBy(match.listKey, previous, SmsKey::date, SmsKey::id) > 0) {
+                        latest[thread] = match.listKey
+                    }
+                    break
+                }
+                if (retained.size < PROVIDER_BATCH) break
+                time = retained.last().archivedAt
+                id = retained.last().id
+            }
         }
         latest.forEach { (thread, key) -> heads.put(thread, key) }
     }

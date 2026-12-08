@@ -47,6 +47,7 @@ import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.classification.AuthenticationDetector
 import org.persiansms.app.sms.copySensitive
+import org.persiansms.app.sms.retainedSpam
 import java.util.Date
 
 @Composable
@@ -65,13 +66,14 @@ internal fun MessageBubble(
     stampBackground: Color?,
     selectedForAction: Boolean? = null,
     spamActionEnabled: Boolean = true,
+    deleteEnabled: Boolean = false,
 ) {
     val actions = stringResource(R.string.sms_message_actions)
     val clipLabel = stringResource(R.string.sms_clip_label)
     var menu by remember(message.id) { mutableStateOf<Boolean?>(null) }
     var confirmRetry by rememberSaveable(message.id) { mutableStateOf(false) }
     val incoming = message.delivery == SmsDelivery.Received
-    val selection = if (selectedForAction == null) Modifier else Modifier.selectable(selectedForAction) {
+    val selection = if (selectedForAction == null || message.retainedSpam) Modifier else Modifier.selectable(selectedForAction) {
         onAction(SmsAction.SelectThreadMessage(message.threadId, message.id))
     }
     Row(
@@ -137,15 +139,22 @@ internal fun MessageBubble(
                     DropdownMenuItem(
                         text = { Text(stringResource(if (spam) R.string.sms_not_spam else R.string.sms_move_to_spam)) },
                         leadingIcon = { Icon(painterResource(if (spam) R.drawable.ic_inbox else R.drawable.ic_spam), null) },
-                        enabled = spamActionEnabled,
+                        enabled = spamActionEnabled && !message.retainedSpam,
                         onClick = { menu = false; onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id)) },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.sms_thread_select_messages)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_select), null) },
-                        enabled = spamActionEnabled,
+                        enabled = spamActionEnabled && !message.retainedSpam,
                         onClick = { menu = false; onAction(SmsAction.SelectThreadMessage(message.threadId, message.id)) },
                     )
+                    if (deleteEnabled && !message.retainedSpam) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.sms_inbox_delete_confirm_button), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onAction(SmsAction.RequestMessageDelete(message.threadId, message.id)) },
+                        )
+                    }
                 }
             }
         }

@@ -15,7 +15,7 @@
 - Keep the app offline. Prohibit INTERNET permission, telemetry, tracking, ads, cloud dependencies, and external AI services. Local machine learning experiments are permitted in development tools. Android integration and external publication require separate approval. Keep app cloud backup and device transfer disabled.
 - Treat messages, contacts, backups, links, URIs, and IPC as untrusted. Use least privilege, private app storage, narrowly scoped exported components, explicit intents, immutable callbacks by default, and bounded processing. Verify SMS reception and durable storage before distributing a release with the default SMS role.
 - Keep messaging text-only. The protected WAP receiver exists solely to satisfy Android's default SMS role and performs no work. Preserve legacy multimedia data on upgrade without exposing it through the app.
-- Maintain Telephony as the source for SMS bodies. Keep Room metadata, DataStore preferences, drafts, notification settings, and manual overrides compatible. Use migrations when necessary and preserve data. Require explicit user confirmation for destructive user actions.
+- Maintain Telephony as the source for SMS bodies, with app-private copies of archived spam explicitly removed from Telephony by the user. Keep Room metadata, DataStore preferences, drafts, notification settings, and manual overrides compatible. Use migrations when necessary and preserve data. Require explicit user confirmation for destructive user actions.
 - Keep sensitive content out of logs, exceptions shown to users, Git, screenshots, and reports. Never commit secrets, signing material, private messages, datasets, backups, or generated artifacts. Use the explicit signed release command for official local builds.
 
 ## Spam protection

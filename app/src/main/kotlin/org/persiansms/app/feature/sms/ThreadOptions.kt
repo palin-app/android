@@ -287,7 +287,7 @@ internal fun ThreadSelectionBar(current: State<SmsUiState>, thread: SmsRoute.Thr
         derivedStateOf(structuralEqualityPolicy()) {
             val state = current.value
             ThreadSelectionControls(
-                state.selectedMessageIds.size, state.threadActionRunning, !thread.spam && state.access.held, state.threadDeleteConfirm,
+                state.selectedMessageIds.size, state.threadActionRunning, state.access.held, state.threadDeleteConfirm,
             )
         }
     }

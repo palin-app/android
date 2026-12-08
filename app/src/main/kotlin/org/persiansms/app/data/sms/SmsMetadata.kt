@@ -31,6 +31,7 @@ internal data class ArchivedMessage(
         const val LEARNED = "learned"
         const val MANUAL = "manual"
         const val SENDER_RULE = "sender_rule"
+        const val RETAINED = "retained"
     }
 }
 
@@ -44,6 +45,20 @@ internal data class ArchiveListPosition(val smsId: Long, val archivedAt: Long)
     )],
 )
 internal data class PendingArchiveRead(@PrimaryKey val smsId: Long, val smsDate: Long)
+
+@Entity(tableName = "retained_spam", indices = [Index(value = ["threadId", "smsDate", "id"]), Index(value = ["pending", "id"])])
+internal data class RetainedSpam(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceId: Long,
+    val threadId: Long,
+    val address: String,
+    val body: String,
+    val smsDate: Long,
+    val archivedAt: Long,
+    val delivery: String,
+    val sim: Int?,
+    val pending: Boolean = true,
+)
 
 @Entity(tableName = "sms_spam_sender")
 internal data class SpamSender(@PrimaryKey val sender: String)
@@ -79,6 +94,46 @@ internal data class OutgoingSync(
 
 @Dao
 internal abstract class SmsMetadataDao {
+    @Insert
+    abstract suspend fun stageRetainedSpam(rows: List<RetainedSpam>): List<Long>
+
+    @Query("SELECT * FROM retained_spam WHERE pending ORDER BY id LIMIT :limit")
+    abstract suspend fun pendingRetainedSpam(limit: Int): List<RetainedSpam>
+
+    @Query("SELECT * FROM retained_spam WHERE NOT pending AND id IN (:ids) AND (:sim IS NULL OR sim = :sim)")
+    abstract suspend fun retainedSpam(ids: List<Long>, sim: Int?): List<RetainedSpam>
+
+    @Query("""SELECT * FROM retained_spam WHERE NOT pending AND threadId = :thread
+        AND (:sim IS NULL OR sim = :sim) AND (smsDate < :date OR (smsDate = :date AND
+        (id > :id OR (:inclusive AND id = :id)))) ORDER BY smsDate DESC, id ASC LIMIT :limit""")
+    abstract suspend fun olderRetainedSpam(thread: Long, date: Long, id: Long, inclusive: Boolean, limit: Int, sim: Int?): List<RetainedSpam>
+
+    @Query("""SELECT * FROM retained_spam WHERE NOT pending AND threadId = :thread
+        AND (:sim IS NULL OR sim = :sim) AND (smsDate > :date OR (smsDate = :date AND
+        (id < :id OR (:inclusive AND id = :id)))) ORDER BY smsDate ASC, id DESC LIMIT :limit""")
+    abstract suspend fun newerRetainedSpam(thread: Long, date: Long, id: Long, inclusive: Boolean, limit: Int, sim: Int?): List<RetainedSpam>
+
+    @Query("""SELECT * FROM retained_spam WHERE NOT pending AND threadId = :thread
+        AND (:sim IS NULL OR sim = :sim) AND (archivedAt < :time OR (archivedAt = :time AND id > :id))
+        ORDER BY archivedAt DESC, id ASC LIMIT :limit""")
+    abstract suspend fun retainedSpamHeads(thread: Long, time: Long, id: Long, limit: Int, sim: Int?): List<RetainedSpam>
+
+    @Query("UPDATE retained_spam SET pending = 0 WHERE id = :id")
+    protected abstract suspend fun finishRetainedSpam(id: Long)
+
+    @Query("DELETE FROM retained_spam WHERE pending AND id IN (:ids)")
+    abstract suspend fun discardRetainedSpam(ids: List<Long>)
+
+    @Query("DELETE FROM archive WHERE smsId = :id AND (smsDate = :date OR smsDate IS NULL)")
+    protected abstract suspend fun removeRetainedSource(id: Long, date: Long)
+
+    @Transaction
+    open suspend fun activateRetainedSpam(row: RetainedSpam) {
+        finishRetainedSpam(row.id)
+        removeRetainedSource(row.sourceId, row.smsDate)
+        insertArchive(ArchivedMessage(-row.id, row.archivedAt, row.smsDate, ArchivedMessage.RETAINED))
+    }
+
     @Query("SELECT sender FROM sms_spam_sender ORDER BY sender")
     abstract fun observeSpamSenders(): Flow<List<String>>
 
@@ -352,6 +407,7 @@ internal abstract class SmsMetadataDao {
     entities = [
         ArchivedMessage::class,
         PendingArchiveRead::class,
+        RetainedSpam::class,
         SpamSender::class,
         SmsClassification::class,
         IncomingReceipt::class,
@@ -380,7 +436,7 @@ internal abstract class SmsMetadataDao {
         UnsubscribeProviderSend::class,
     ],
     views = [SmsReview::class, UnsubscribeEligibleCandidate::class],
-    version = 24,
+    version = 25,
     exportSchema = false,
 )
 internal abstract class SmsMetadataDatabase : RoomDatabase() {
@@ -397,8 +453,18 @@ internal abstract class SmsMetadataDatabase : RoomDatabase() {
                 .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addMigrations(MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
-                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+                .addMigrations(MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
                 .build()
+
+        private val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE retained_spam (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sourceId INTEGER NOT NULL,
+                    threadId INTEGER NOT NULL, address TEXT NOT NULL, body TEXT NOT NULL, smsDate INTEGER NOT NULL,
+                    archivedAt INTEGER NOT NULL, delivery TEXT NOT NULL, sim INTEGER, pending INTEGER NOT NULL)""")
+                db.execSQL("CREATE INDEX index_retained_spam_threadId_smsDate_id ON retained_spam (threadId, smsDate, id)")
+                db.execSQL("CREATE INDEX index_retained_spam_pending_id ON retained_spam (pending, id)")
+            }
+        }
 
         private val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(db: SupportSQLiteDatabase) {

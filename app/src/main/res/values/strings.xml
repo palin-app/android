@@ -423,8 +423,8 @@
         <item quantity="other">%1$s conversations selected</item>
     </plurals>
     <plurals name="sms_inbox_delete_confirm">
-        <item quantity="one">Permanently delete the Inbox messages in the selected conversation?</item>
-        <item quantity="other">Permanently delete the Inbox messages in the %1$s selected conversations?</item>
+        <item quantity="one">Delete all messages in this conversation from your phone? Spam will stay in PALIN.</item>
+        <item quantity="other">Delete all messages in the %1$s selected conversations from your phone? Spam will stay in PALIN.</item>
     </plurals>
     <string name="sms_thread_options">Conversation options</string>
     <string name="sms_thread_style_summary">Theme, colors and wallpaper</string>
@@ -526,8 +526,8 @@
         <item quantity="other">%1$s messages selected</item>
     </plurals>
     <plurals name="sms_thread_delete_confirm">
-        <item quantity="one">Permanently delete the selected message?</item>
-        <item quantity="other">Permanently delete the %1$s selected messages?</item>
+        <item quantity="one">Delete this message from your phone? If it’s spam, a copy will stay in PALIN.</item>
+        <item quantity="other">Delete the %1$s selected messages from your phone? Copies of spam will stay in PALIN.</item>
     </plurals>
     <string name="sms_inbox_filters_active">Active filters: %1$s</string>
     <string name="sms_inbox_sort_order">Sort by latest message</string>

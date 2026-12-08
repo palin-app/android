@@ -497,21 +497,11 @@ internal class SmsProvider(context: Context) {
         }
     }
 
-    fun deleteMessages(threadId: Long, ids: Set<Long>) {
-        for (chunk in ids.chunked(100)) {
-            val arguments = listOf(threadId.toString()) + chunk.map(Long::toString)
-            resolver.delete(
-                Sms.CONTENT_URI,
-                "${Columns.THREAD_ID}=? AND ${smsInClause(BaseColumns._ID, chunk.size)}",
-                arguments.toTypedArray(),
-            )
-        }
-    }
-
-    fun deleteMessages(ids: List<Long>) {
-        for (chunk in ids.chunked(100)) {
-            resolver.delete(Sms.CONTENT_URI, smsInClause(BaseColumns._ID, chunk.size), chunk.map(Long::toString).toTypedArray())
-        }
+    fun deleteMessages(rows: Collection<SmsMessageRow>) {
+        if (rows.isEmpty()) return
+        val where = rows.joinToString(" OR ") { "(${BaseColumns._ID}=? AND ${Columns.THREAD_ID}=? AND ${Columns.DATE}=?)" }
+        val args = rows.flatMap { listOf(it.id.toString(), it.threadId.toString(), it.date.toString()) }
+        resolver.delete(Sms.CONTENT_URI, where, args.toTypedArray())
     }
 
     suspend fun latestSmsId(): Long = windows.queryWindow(

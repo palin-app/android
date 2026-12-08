@@ -97,6 +97,17 @@ internal class PalinLearningRepository(
         changes.trySend(Unit)
     }
 
+    suspend fun preserveFeedback(rows: Map<Long, SmsMessageRow>) {
+        val fingerprints = ready().personalization.fingerprints
+        val labels = dao.missingFeatures(rows.keys.toList(), featureSpace)
+        val features = extractFeatures(labels, rows, fingerprints)
+        for ((id, sample, vector) in features) {
+            dao.saveFeatures(id, vector, sample, 0, featureSpace)
+        }
+        if (features.isNotEmpty()) bump()
+        senderLearning.preservePendingSamples(rows, fingerprints)
+    }
+
     suspend fun ready(): Runtime = runtime ?: initialization.withLock {
         runtime ?: database.withTransaction {
             val prefs = legacy.preferences() ?: AdaptivePreferences(
@@ -305,16 +316,7 @@ internal class PalinLearningRepository(
             val page = dao.pending(featureSpace, after, HISTORY_BATCH)
             if (page.isEmpty()) return
             val rows = provider.messagesByIds(page.map(PalinFeedback::smsId))
-            val extracted = withContext(Dispatchers.Default) {
-                page.mapNotNull { feedback ->
-                    currentCoroutineContext().ensureActive()
-                    val row = verified(rows[feedback.smsId], feedback, fingerprints) ?: return@mapNotNull null
-                    val sample = fingerprints.sample(row.body)
-                    val normalized = row.body.takeIf { it.length <= ClassificationText.MAX_LENGTH }?.let(PalinText::normalize).orEmpty()
-                    val vector = PalinAdaptiveVector.from(normalized, fingerprints)
-                    Triple(feedback.id, sample, vector.encode())
-                }
-            }
+            val extracted = extractFeatures(page, rows, fingerprints)
             database.withTransaction {
                 for ((id, sample, training) in extracted) {
                     dao.saveFeatures(id, training, sample, 0, featureSpace)
@@ -330,6 +332,18 @@ internal class PalinLearningRepository(
             }
             after = page.last().id
             yield()
+        }
+    }
+
+    private suspend fun extractFeatures(
+        labels: List<PalinFeedback>, rows: Map<Long, SmsMessageRow>, fingerprints: PalinFingerprints,
+    ) = withContext(Dispatchers.Default) {
+        labels.mapNotNull { feedback ->
+            currentCoroutineContext().ensureActive()
+            val row = verified(rows[feedback.smsId], feedback, fingerprints) ?: return@mapNotNull null
+            val sample = fingerprints.sample(row.body)
+            val normalized = row.body.takeIf { it.length <= ClassificationText.MAX_LENGTH }?.let(PalinText::normalize).orEmpty()
+            Triple(feedback.id, sample, PalinAdaptiveVector.from(normalized, fingerprints).encode())
         }
     }
 

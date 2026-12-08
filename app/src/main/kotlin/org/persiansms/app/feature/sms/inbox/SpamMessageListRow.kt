@@ -47,6 +47,7 @@ import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.feature.sms.messageBubbleShape
 import org.persiansms.app.sms.SmsContact
 import org.persiansms.app.sms.SmsMessageRow
+import org.persiansms.app.sms.retainedSpam
 
 internal val defaultArchiveMessageStyle = ConversationStyle()
 private val archiveMessageBubbleShape = messageBubbleShape(leading = true)
@@ -127,7 +128,7 @@ internal fun SpamMessageListRow(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.sms_not_spam)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_inbox), contentDescription = null) },
-                    enabled = restoreEnabled,
+                    enabled = restoreEnabled && !message.retainedSpam,
                     onClick = {
                         menuOpen = false
                         onAction(SmsAction.ChangeMessageSpam(message.threadId, message.id))
