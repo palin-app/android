@@ -480,13 +480,13 @@ internal class SmsPagingRepository(
         suspend fun filter(rows: List<SmsMessageRow>): List<SmsMessageRow> {
             if (rows.isEmpty()) return rows
             val numbers = saved ?: contacts.savedNumbers().orEmpty().also { saved = it }
-            val mobileRows = rows.filter { trainingMobileNumber(it.address) != null && !numbers.containsContact(it.address) }
+            val mobileRows = rows.filter { !numbers.containsContact(it.address) && isIranianMobileAddress(it.address) }
             for (batch in mobileRows.map { it.threadId }.distinct().filter { exchanges[it] == null }.chunked(PROVIDER_BATCH)) {
                 val confirmed = provider.threadsWithSmsExchange(batch.toSet())
                 batch.forEach { exchanges.put(it, it in confirmed) }
             }
             return rows.filter {
-                numbers.containsContact(it.address) || trainingMobileNumber(it.address) != null && exchanges[it.threadId] == true
+                numbers.containsContact(it.address) || exchanges[it.threadId] == true && isIranianMobileAddress(it.address)
             }
         }
     }

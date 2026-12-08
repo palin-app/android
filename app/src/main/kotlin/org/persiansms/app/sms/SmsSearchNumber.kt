@@ -13,6 +13,12 @@ internal fun spamSenderKey(address: String): String? {
 internal fun trainingMobileNumber(address: String): String? =
     spamSenderKey(address)?.takeIf { it.length == 11 && it.startsWith("09") && it.all { digit -> digit in '0'..'9' } }
 
+internal fun isIranianMobileAddress(address: String): Boolean = iranianMobileAddress.matches(
+    PersianSearch.normalize(address).filterNot { it in " -().–—−" },
+)
+
+private val iranianMobileAddress = Regex("(?:09|\\+989)[0-9]{9}")
+
 internal fun smsSearchNumber(value: String): String? {
     val number = buildString {
         for (character in PersianSearch.normalize(value)) {

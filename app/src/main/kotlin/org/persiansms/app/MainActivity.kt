@@ -245,7 +245,7 @@ class MainActivity : AppCompatActivity() {
             is SmsAction.DialThreadNumber -> openThreadAction(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
             is SmsAction.OpenThreadContact -> {
                 val intent = action.lookupUri?.let { Intent(Intent.ACTION_VIEW, it) }
-                    ?: Intent(Intent.ACTION_INSERT_OR_EDIT).setType(Contacts.CONTENT_ITEM_TYPE)
+                    ?: Intent(Intent.ACTION_INSERT).setDataAndType(Contacts.CONTENT_URI, Contacts.CONTENT_TYPE)
                         .putExtra(Insert.PHONE, action.number)
                 openThreadAction(intent)
             }

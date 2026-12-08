@@ -25,8 +25,12 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import org.persiansms.app.data.sms.ArchivedPosition
+import org.persiansms.app.sms.classification.AuthenticationDetector
+import org.persiansms.app.sms.classification.ClassificationText
+import org.persiansms.app.sms.classification.classificationOrNull
 import org.persiansms.app.sms.provider.SmsBackupProvider
 import org.persiansms.app.sms.provider.SmsWindowReader
+import org.persiansms.app.text.PersianSearch
 
 internal data class UnsubscribeProviderRow(val message: ScanSms, val outgoing: Boolean, val sentAt: Long)
 
@@ -668,7 +672,7 @@ internal class SmsProvider(context: Context) {
 
     suspend fun threadsWithSmsExchange(threadIds: Set<Long>): Set<Long> =
         threadsWithMessages(Sms.Sent.CONTENT_URI, threadIds, includeUnsubscribeReplies = false) { body ->
-            val text = org.persiansms.app.text.PersianSearch.normalize(body)
+            val text = PersianSearch.normalize(body)
             text.isNotBlank() && (!text.any(Char::isDigit) || text.any { !it.isDigit() && !it.isWhitespace() && it !in "*#" })
         }.let { threadsWithMessages(Sms.Inbox.CONTENT_URI, it, acceptsBody = ::isConversationReply) }
 
@@ -697,9 +701,12 @@ internal class SmsProvider(context: Context) {
     }
 
     private fun isConversationReply(body: String): Boolean {
-        if (body.isBlank() || confirmsUnsubscribe(body)) return false
-        val text = org.persiansms.app.text.PersianSearch.normalize(body)
-        return !subscriptionCancellation.containsMatchIn(text)
+        if (body.isBlank() || body.length > ClassificationText.MAX_LENGTH || confirmsUnsubscribe(body)) return false
+        return classificationOrNull {
+            val message = ClassificationText(body)
+            !message.hasUnsubscribe && !subscriptionCancellation.containsMatchIn(PersianSearch.normalize(body)) &&
+                AuthenticationDetector.detect(message)?.code == null
+        } == true
     }
 
     suspend fun incomingIdsWithoutSentReply(ids: List<Long>, includeUnsubscribeReplies: Boolean = false): Set<Long> {
