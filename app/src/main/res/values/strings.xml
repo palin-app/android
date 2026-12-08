@@ -388,7 +388,7 @@
         <item quantity="one">%1$s unread</item>
         <item quantity="other">%1$s unread</item>
     </plurals>
-    <string name="sms_filter_all_sims">All SIM cards</string>
+    <string name="sms_sim_tab_slot">SIM %1$s</string>
     <string name="sms_unread_badge_overflow">%1$s+</string>
     <string name="sms_unread_badge_more">More than %1$s unread messages</string>
     <string name="sms_sim_tab_all">All</string>

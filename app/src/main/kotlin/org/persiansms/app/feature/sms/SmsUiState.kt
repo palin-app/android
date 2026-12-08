@@ -122,16 +122,15 @@ internal data class SmsUiState(
     val openHomeSpam: Boolean = false,
     val contactsTab: Boolean = false,
 ) {
-    val inboxPagingReady: Boolean
-        get() = inboxPreferences?.let { it.filters.sim == null || simsLoaded } == true
+    fun inboxPagingReady(spam: Boolean): Boolean =
+        inboxPreferences?.let { spam || contactsTab || inboxFolder != null || it.filters.sim == null || simsLoaded } == true
 
-    val inboxFilters: InboxFilters
-        get() {
-            val preferences = inboxPreferences ?: return InboxFilters()
-            val saved = preferences.filters
-            val sim = saved.sim ?: return saved
-            return if (sims.any { it.id == sim }) saved else saved.copy(sim = null)
-        }
+    fun inboxFilters(spam: Boolean): InboxFilters {
+        val saved = inboxPreferences?.filters ?: return InboxFilters()
+        val sim = saved.sim ?: return saved
+        return if (!spam && !contactsTab && inboxFolder == null && sims.any { it.id == sim && it.slot >= 0 }) saved
+        else saved.copy(sim = null)
+    }
 
     val canEditWhileSending: Boolean get() = route is SmsRoute.Thread
 
@@ -214,7 +213,7 @@ internal sealed interface SmsAction {
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction
     data class ApplyInboxFilters(val filters: InboxFilters) : SmsAction
-    data object SelectAllConversations : SmsAction
+    data class SelectInboxSim(val id: Int?) : SmsAction
     data object SelectContactsTab : SmsAction
     data class SelectInboxFolder(val name: String) : SmsAction
     data class CreateInboxFolder(val name: String) : SmsAction

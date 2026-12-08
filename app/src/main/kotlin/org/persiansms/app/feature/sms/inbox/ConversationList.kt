@@ -116,7 +116,7 @@ internal fun ConversationList(
             InboxListState(
                 state.access.read, state.access.contacts, state.access.canSend, state.access.held, state.contactRevision,
                 state.inboxSelection.isNotEmpty(), state.inboxPreferences?.muted.orEmpty(), state.inboxBlocked,
-                !state.threadActionRunning, !state.inboxActionRunning, state.inboxFolder.takeUnless { spam || state.contactsTab }, state.inboxFilters,
+                !state.threadActionRunning, !state.inboxActionRunning, state.inboxFolder.takeUnless { spam || state.contactsTab }, state.inboxFilters(spam),
             )
         }
     }
@@ -136,12 +136,12 @@ internal fun ConversationList(
     }
     val access by remember(current) { derivedStateOf { current.value.access } }
     val dailyCounts by remember(current) { derivedStateOf { current.value.dailyInbox?.counts } }
-    val controls by remember(current) {
+    val controls by remember(current, spam) {
         derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
             val state = current.value
             val preferences = state.inboxPreferences
             InboxControlsState(
-                state.inboxFilters, state.inboxFolder, state.sims, preferences?.folderNames.orEmpty(), preferences != null,
+                state.inboxFilters(spam), state.inboxFolder, state.sims, preferences?.folderNames.orEmpty(), preferences != null,
                 state.spamByMessage, state.inboxSelection, preferences?.pinned.orEmpty(), preferences?.muted.orEmpty(),
                 state.inboxActionRunning, state.access.held, state.markAllReadRunning,
                 state.contactsTab,

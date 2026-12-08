@@ -39,13 +39,13 @@ internal data class ThreadOptions(
 internal data class FolderPickerOptions(val query: String, val contactsRevision: Long?, val members: Set<Long>) : SmsPagingRequest
 
 internal fun SmsUiState.inboxPagingRequest(spam: Boolean): InboxOptions? {
-    val preferences = inboxPreferences?.takeIf { access.read && inboxPagingReady } ?: return null
+    val preferences = inboxPreferences?.takeIf { access.read && inboxPagingReady(spam) } ?: return null
     val contactsOnly = !spam && contactsTab
     val folder = inboxFolder.takeUnless { spam || contactsOnly }
     val query = pagingSearchQuery(if (spam) spamQuery else this.query)
     return InboxOptions(
         spam, query, contactRevision.takeIf { access.contacts && (query.isNotBlank() || contactsOnly) },
-        inboxFilters,
+        inboxFilters(spam),
         preferences.pinned, if (spam) spamStartRequest else inboxStartRequest,
         spam && spamByMessage, folder, folder?.let { preferences.threadsByFolder[it].orEmpty() }, contactsOnly,
     )

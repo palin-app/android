@@ -387,7 +387,7 @@
         <item quantity="one">%1$s خوانده‌نشده</item>
         <item quantity="other">%1$s خوانده‌نشده</item>
     </plurals>
-    <string name="sms_filter_all_sims">همه سیم‌کارت‌ها</string>
+    <string name="sms_sim_tab_slot">سیم %1$s</string>
     <string name="sms_unread_badge_overflow">%1$s+</string>
     <string name="sms_unread_badge_more">بیش از %1$s پیام خوانده‌نشده</string>
     <string name="sms_sim_tab_all">همه</string>

@@ -61,10 +61,8 @@ internal fun SpamListControls(
             horizontalArrangement = Arrangement.spacedBy(Space.tiny),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val sim = state.sims.firstOrNull { it.id == state.inboxFilters.sim }
             Text(
-                if (sim == null) stringResource(R.string.sms_spam_list_scope_all)
-                else stringResource(R.string.sms_sim_slot, localizedNumber(sim.slot + 1)),
+                stringResource(R.string.sms_spam_list_scope_all),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.onSurfaceVariant,
@@ -74,7 +72,7 @@ internal fun SpamListControls(
                 if (searching) R.string.sms_close_search else R.string.sms_search,
                 onSearch,
             )
-            InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction, sims = state.sims, showOrder = false)
+            InboxFilterMenu(state.inboxFilters, state.foldersEnabled, onAction, showOrder = false)
             SmsIconButton(R.drawable.ic_tools, R.string.sms_spam_tools, onTools)
         }
     }

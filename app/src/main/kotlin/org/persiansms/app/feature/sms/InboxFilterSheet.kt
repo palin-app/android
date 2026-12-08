@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +56,6 @@ import org.persiansms.app.design.SlidingSheet
 import org.persiansms.app.design.Space
 import org.persiansms.app.design.primaryButtonColors
 import org.persiansms.app.design.unreadBadgeColor
-import org.persiansms.app.sms.SmsSim
 
 internal enum class MarkAllReadState { Available, Running, Unavailable }
 
@@ -66,14 +64,13 @@ internal fun InboxFilterMenu(
     filters: InboxFilters,
     filtersEnabled: Boolean,
     onAction: (SmsAction) -> Unit,
-    sims: List<SmsSim>,
     markAllRead: MarkAllReadState? = null,
     showOrder: Boolean = true,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val count = (if (filters.sim != null) 1 else 0) + (if (showOrder && filters.order != InboxOrder.Newest) 1 else 0) +
+    val count = (if (showOrder && filters.order != InboxOrder.Newest) 1 else 0) +
         (if (filters.read != InboxReadFilter.All) 1 else 0) + (if (filters.pinnedOnly) 1 else 0)
     val active = count > 0
     val number = localizedNumber(count)
@@ -102,14 +99,13 @@ internal fun InboxFilterMenu(
         }
     }
     if (expanded && inboxOverlayActive { expanded = false }) {
-        InboxFilterSheet(filters, sims, filtersEnabled, markAllRead, showOrder, { expanded = false }, onAction)
+        InboxFilterSheet(filters.copy(sim = null), filtersEnabled, markAllRead, showOrder, { expanded = false }, onAction)
     }
 }
 
 @Composable
 private fun InboxFilterSheet(
     applied: InboxFilters,
-    sims: List<SmsSim>,
     filtersEnabled: Boolean,
     markAllRead: MarkAllReadState?,
     showOrder: Boolean,
@@ -119,9 +115,7 @@ private fun InboxFilterSheet(
     var order by rememberSaveable { mutableStateOf(applied.order) }
     var read by rememberSaveable { mutableStateOf(applied.read) }
     var pinnedOnly by rememberSaveable { mutableStateOf(applied.pinnedOnly) }
-    var sim by rememberSaveable { mutableStateOf(applied.sim) }
-    val slots = remember(sims) { sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
-    val draft = InboxFilters(sim = sim?.takeIf { id -> slots.any { it.id == id } }, order = order, read = read, pinnedOnly = pinnedOnly)
+    val draft = InboxFilters(order = order, read = read, pinnedOnly = pinnedOnly)
     val defaults = InboxFilters(order = if (showOrder) InboxOrder.Newest else applied.order)
     val colors = MaterialTheme.colorScheme
 
@@ -132,14 +126,6 @@ private fun InboxFilterSheet(
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.small),
             ) {
-                if (slots.isNotEmpty()) {
-                    FilterGroup(R.string.sms_sim_access_title, R.drawable.ic_sim_card) {
-                        FilterChoice(stringResource(R.string.sms_filter_all_sims), draft.sim == null, enabled) { sim = null }
-                        for (slot in slots) {
-                            FilterChoice(simLabel(slot), draft.sim == slot.id, enabled) { sim = slot.id }
-                        }
-                    }
-                }
                 if (showOrder) {
                     FilterGroup(R.string.sms_inbox_sort_order, R.drawable.ic_filter) {
                         FilterChoice(stringResource(R.string.sms_inbox_newest_first), order == InboxOrder.Newest, enabled) {
@@ -207,7 +193,6 @@ private fun InboxFilterSheet(
                         order = defaults.order
                         read = InboxReadFilter.All
                         pinnedOnly = false
-                        sim = null
                     },
                     enabled = enabled && draft != defaults,
                     modifier = Modifier.weight(1f).heightIn(min = Space.touch),

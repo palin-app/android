@@ -125,14 +125,15 @@ internal fun rememberSmsInboxPresentation(
     val individual = spam && state.spamByMessage
     val contactsTab = !spam && state.contactsTab
     val folder = state.inboxFolder.takeUnless { spam || contactsTab }
+    val filters = state.inboxFilters(spam)
     val inboxScroll = key(state.readAccessGeneration) { rememberLazyListState() }
     val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
-    var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, state.inboxFilters, startRequest, individual, folder, contactsTab) {
+    var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, filters, startRequest, individual, folder, contactsTab) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
     val destinationState = key(state.readAccessGeneration) { rememberSaveableStateHolder() }
-    val inboxScope = remember(state.inboxFilters, pagingQuery, startRequest, individual, folder, contactsTab) {
-        "${state.inboxFilters}:$pagingQuery:$startRequest:$individual:$folder:$contactsTab"
+    val inboxScope = remember(filters, pagingQuery, startRequest, individual, folder, contactsTab) {
+        "$filters:$pagingQuery:$startRequest:$individual:$folder:$contactsTab"
     }
     val dateContext = rememberSmsDateContext()
     val inboxVisible = active && route == SmsRoute.Inbox
@@ -140,14 +141,14 @@ internal fun rememberSmsInboxPresentation(
     val searchFocused = remember(spam, state.readAccessGeneration) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val waitingForSearch = state.access.read && (
-        !state.inboxPagingReady ||
+        !state.inboxPagingReady(spam) ||
             query.isNotBlank() && conversations.isLoadingFirstPage()
         )
     val showEmpty = state.access.read && !waitingForSearch && conversations.itemCount == 0 &&
         conversations.loadState.refresh is LoadState.NotLoading &&
-        (folder == null || query.isNotBlank() || state.inboxFilters.hasRestrictions ||
+        (folder == null || query.isNotBlank() || filters.hasRestrictions ||
             conversations.loadState.append.endOfPaginationReached)
-    val hasInlineAction = showEmpty && query.isBlank() && !state.inboxFilters.hasRestrictions
+    val hasInlineAction = showEmpty && query.isBlank() && !filters.hasRestrictions
     val showCompose = !spam && !hasInlineAction && state.access.canSend && state.inboxSelection.isEmpty()
     val stateHolder = rememberUpdatedState(state)
     val listContent: @Composable () -> Unit = {
