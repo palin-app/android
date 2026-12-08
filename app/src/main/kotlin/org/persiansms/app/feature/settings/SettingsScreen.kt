@@ -57,6 +57,7 @@ internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val ico
     Language(R.string.language_title, R.drawable.ic_language),
     Calendar(R.string.calendar_title, R.drawable.ic_calendar),
     Notifications(R.string.notification_settings_title, R.drawable.ic_bell),
+    AppLock(R.string.app_lock_title, R.drawable.ic_lock),
     Backup(R.string.sms_backup_title, R.drawable.ic_copy),
     Access(R.string.sms_access_title, R.drawable.ic_lock),
     About(R.string.about_title, R.drawable.ic_settings),
@@ -137,6 +138,8 @@ internal fun SettingsScreen(
         }
         item("data", "settings-section") {
             SettingsSection(R.string.settings_data_and_messages) {
+                SettingsRow(SettingsPage.AppLock.title, SettingsPage.AppLock.icon) { onOpen(SettingsPage.AppLock) }
+                AppPanelDivider()
                 SettingsRow(SettingsPage.Backup.title, SettingsPage.Backup.icon, stringResource(R.string.settings_backup_summary)) {
                     onOpen(SettingsPage.Backup)
                 }
@@ -241,17 +244,18 @@ internal fun SettingsRow(@StringRes label: Int, @DrawableRes icon: Int, descript
 }
 
 @Composable
-private fun SettingsChoice(
+internal fun SettingsChoice(
     @StringRes label: Int,
     @StringRes hint: Int? = null,
     selected: Boolean,
     leading: @Composable () -> Unit,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape).selectable(selected, onClick = onClick, role = Role.RadioButton),
+        modifier = Modifier.fillMaxWidth().clip(shape).selectable(selected, enabled = enabled, onClick = onClick, role = Role.RadioButton),
         shape = shape,
         color = if (selected) colors.tertiaryContainer else colors.surfaceContainerLow,
         border = BorderStroke(1.dp, if (selected) colors.outline else colors.outlineVariant),

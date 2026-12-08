@@ -65,6 +65,7 @@ internal enum class Destination(
     Language(SettingsPage.Language.title, depth = 2, settingsPage = SettingsPage.Language),
     Calendar(SettingsPage.Calendar.title, depth = 2, settingsPage = SettingsPage.Calendar),
     Notifications(SettingsPage.Notifications.title, depth = 2, settingsPage = SettingsPage.Notifications),
+    AppLock(SettingsPage.AppLock.title, depth = 2, settingsPage = SettingsPage.AppLock),
     Backup(SettingsPage.Backup.title, depth = 2, settingsPage = SettingsPage.Backup),
     Access(SettingsPage.Access.title, depth = 2, settingsPage = SettingsPage.Access),
     About(SettingsPage.About.title, depth = 2, settingsPage = SettingsPage.About),

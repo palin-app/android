@@ -52,6 +52,7 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
                 else -> DiagnosticStage.READ
             }
             try {
+                if (services.appLock.isEnabled()) return@launch
                 when (intent.action) {
                     COPY -> {
                         if (!services.settings.load().notifications.previews) return@launch

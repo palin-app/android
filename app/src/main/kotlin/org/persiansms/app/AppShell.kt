@@ -96,6 +96,7 @@ internal fun AppShell(
     adaptiveSpam: Flow<AdaptiveSpamState?>,
     onSmsAction: (SmsAction) -> Unit,
     contacts: SmsContacts?,
+    appLockSettings: @Composable () -> Unit,
 ) {
     val settings = state.settings
     var selected by selection
@@ -270,6 +271,7 @@ internal fun AppShell(
                                             SettingsPage.Notifications -> NotificationSettingsScreen(
                                                 settings.notifications, smsState, onAction, onSmsAction,
                                             )
+                                            SettingsPage.AppLock -> appLockSettings()
                                             SettingsPage.Backup -> SmsBackupSettings(smsState, onSmsAction)
                                             SettingsPage.Access -> SmsPermissionSettings(smsState, onSmsAction)
                                             SettingsPage.About -> AboutSettings()

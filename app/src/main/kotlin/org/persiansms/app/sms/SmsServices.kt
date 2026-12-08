@@ -59,6 +59,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.persiansms.app.data.ConversationWallpapers
+import org.persiansms.app.data.AppLockRepository
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
@@ -88,6 +89,7 @@ internal class SmsServices private constructor(context: Context) {
     }
     val spamSenders = metadata.observeSpamSenders()
     val settings = SettingsRepository(context)
+    val appLock = AppLockRepository(context)
     val wallpapers = ConversationWallpapers.get(context)
     val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val routingClassifier = PalinRoutingClassifier(context)
@@ -97,7 +99,7 @@ internal class SmsServices private constructor(context: Context) {
         PalinTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palin), access, metadata, provider)
     }
     private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
-    val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings) {
+    val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings, appLock) {
         notificationRefresh.tryEmit(BADGE_NOTIFICATION_CHANGE)
     }
     val transport = SmsTransport(

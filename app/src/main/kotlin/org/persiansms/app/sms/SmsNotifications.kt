@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.withLock
 import org.persiansms.app.MainActivity
 import org.persiansms.app.R
 import org.persiansms.app.data.NotificationSettings
+import org.persiansms.app.data.AppLockRepository
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.SmsMetadataDao
 import java.io.IOException
@@ -50,6 +51,7 @@ internal class SmsNotifications(
     private val metadata: SmsMetadataDao,
     private val contacts: SmsContacts,
     private val settings: SettingsRepository,
+    private val appLock: AppLockRepository = AppLockRepository(context),
     private val onIncomingPosted: () -> Unit = {},
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -300,8 +302,14 @@ internal class SmsNotifications(
             manager.cancel(tag, ID)
             return null
         }
-        val contact = contacts.find(latest.address)
-        val name = smsDisplayIdentity(contact?.name.orEmpty().ifBlank { latest.address }).text
+        val protected = try {
+            appLock.isEnabled()
+        } catch (_: IOException) {
+            true
+        }
+        val contact = if (protected) null else contacts.find(latest.address)
+        val name = if (protected) localized.getString(R.string.app_name)
+        else smsDisplayIdentity(contact?.name.orEmpty().ifBlank { latest.address }).text
             .ifBlank { localized.getString(R.string.sms_notification_unknown_sender) }
         val avatar = contact?.photo ?: fallbackAvatar(contact?.name.orEmpty())
         val sender = Person.Builder().setName(name).setKey(threadId.toString())
@@ -310,8 +318,9 @@ internal class SmsNotifications(
         val self = Person.Builder().setName(localized.getString(R.string.sms_notification_you)).build()
         val style = NotificationCompat.MessagingStyle(self).setGroupConversation(false)
         val generic = localized.getString(R.string.sms_notification_body)
-        messages.forEach { style.addMessage(if (options.previews) it.body.take(MAX_PREVIEW) else generic, it.date, sender) }
-        val preview = if (options.previews) latest.body.take(MAX_PREVIEW) else generic
+        val showPreview = options.previews && !protected
+        messages.forEach { style.addMessage(if (showPreview) it.body.take(MAX_PREVIEW) else generic, it.date, sender) }
+        val preview = if (showPreview) latest.body.take(MAX_PREVIEW) else generic
         val open = contentIntent("thread", threadId.toString())
         val publicVersion = base(localized, channel).setContentTitle(localized.getString(R.string.app_name))
             .setContentText(generic).setWhen(latest.date).setShowWhen(true).setContentIntent(open)
@@ -341,7 +350,7 @@ internal class SmsNotifications(
         builder.extras.putLong(LAST_DATE, messages.firstOrNull { it.id == unread.recent.last() }?.date ?: 0L)
         val firstId = unread.first.toString()
         val lastId = unread.recent.last().toString()
-        if (smsDestination(latest.address) != null && !declaresNoSmsReplies(latest.body) && access.snapshot().canSend) {
+        if (!protected && smsDestination(latest.address) != null && !declaresNoSmsReplies(latest.body) && access.snapshot().canSend) {
             val label = localized.getString(R.string.sms_notification_reply)
             builder.addAction(
                 action(label, SmsNotificationActionReceiver.REPLY, threadId, firstId, lastId, UUID.randomUUID().toString())
@@ -350,12 +359,14 @@ internal class SmsNotifications(
                     .build(),
             )
         }
-        builder.addAction(
-            action(localized.getString(R.string.sms_notification_mark_read), SmsNotificationActionReceiver.READ, threadId, firstId, lastId)
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                .build(),
-        )
-        if (options.previews && AuthenticationDetector.codeForCopy(latest.body) != null) {
+        if (!protected) {
+            builder.addAction(
+                action(localized.getString(R.string.sms_notification_mark_read), SmsNotificationActionReceiver.READ, threadId, firstId, lastId)
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .build(),
+            )
+        }
+        if (showPreview && AuthenticationDetector.codeForCopy(latest.body) != null) {
             builder.addAction(
                 action(localized.getString(R.string.sms_copy_otp), SmsNotificationActionReceiver.COPY, threadId, latest.id.toString()).build(),
             )

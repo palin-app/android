@@ -9,6 +9,7 @@ PALIN applies deterministic rules on the device. Application code has no network
 | READ_CONTACTS | Show saved recipient details and keep their messages out of Spam |
 | READ_PHONE_STATE | Resolve the active SIM list and explicit sending subscription |
 | POST_NOTIFICATIONS | Request notification access from Android 13 onward |
+| USE_BIOMETRIC | Confirm identity through Android when phone security is selected for App Lock |
 | VIBRATE | Honor the app's notification vibration setting |
 
 Telephony owns SMS bodies. Room holds local indexes and operation metadata. DataStore holds settings and drafts. Pending SMS delivery journals live in private app storage. Previously saved multimedia files remain in private storage after an upgrade. Both backup rule formats exclude app data, including device transfer. Device behavior for system-managed messages and data held by a carrier is outside the app's backup policy.
@@ -22,6 +23,8 @@ The anti-spam training dataset requires access to saved phone numbers for local 
 PALIN learning stores message identities as installation-keyed HMACs along with local IDs, dates, feedback, sparse numeric features and bounded weights in private Room storage. Only explicit incoming-message selections enter the ledger. The learning switch controls the use of personal weights. A separate switch controls background review of related older SMS.
 
 The labeled SMS export includes original text and a digest for incoming spam marked by the user, adaptive learning, or an explicit sender rule. The app writes all eligible messages to an unencrypted JSON document at the destination the user chooses in Android's document picker.
+
+App Lock protects the in-app UI and hides task previews and screenshots while enabled. The app PIN stays on the device as a salted PBKDF2 verifier protected with an Android Keystore HMAC key. PIN attempt limits persist across app restarts. Android verifies phone credentials and biometrics. SMS remains in Android Telephony. With App Lock enabled, SMS notifications use generic previews without inline actions.
 
 Message notifications use private visibility. Android's notification settings control whether private content, such as the sender avatar, appears on the lock screen. The public version contains a generic message notice. Disabling message previews hides the message body and disables the notification's OTP copy action. Explicit copy actions mark message text and OTPs as sensitive for supported Android clipboard previews.
 

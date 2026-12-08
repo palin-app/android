@@ -3,15 +3,20 @@ package org.persiansms.app
 import android.Manifest
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Intents.Insert
 import android.provider.Settings
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,6 +26,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
@@ -33,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.persiansms.app.data.ThemeMode
+import org.persiansms.app.data.AppLockMethod
 import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -44,12 +54,31 @@ import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPermission
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsViewModel
+import org.persiansms.app.feature.lock.AppLockSettingsScreen
+import org.persiansms.app.feature.lock.AppLockViewModel
+import org.persiansms.app.feature.lock.DeviceAppAuthenticator
+import org.persiansms.app.feature.lock.DeviceAuthPurpose
+import org.persiansms.app.feature.lock.LockedApp
 import org.persiansms.app.sms.SmsServices
 import org.persiansms.app.sms.SmsBackupMode
 
 class MainActivity : AppCompatActivity() {
     private var initialAccessInProgress = false
+    private val foregroundForUnlock = mutableStateOf(false)
     private val services by lazy { SmsServices.get(applicationContext) }
+    private val appLock by viewModels<AppLockViewModel> {
+        viewModelFactory { initializer { AppLockViewModel(services.appLock) } }
+    }
+    private val deviceAuth = DeviceAppAuthenticator(this) { verified, failed -> appLock.finishDevice(verified, failed) }
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                foregroundForUnlock.value = false
+                appLock.screenOff()
+                deviceAuth.cancel()
+            }
+        }
+    }
     private val model by viewModels<AppViewModel> {
         viewModelFactory {
             initializer { AppViewModel(services.settings, services.wallpapers) }
@@ -105,6 +134,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        ContextCompat.registerReceiver(this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.CREATE)
         initialAccessInProgress = savedInstanceState?.getBoolean(INITIAL_ACCESS_IN_PROGRESS) == true
         enableEdgeToEdge()
@@ -113,6 +144,18 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
+            val lockState by appLock.state.collectAsStateWithLifecycle()
+            val appContent = rememberSaveableStateHolder()
+            val lockMethod = lockState.settings?.method
+            val foreground = foregroundForUnlock.value
+            LaunchedEffect(lockState.locked, lockMethod, foreground) {
+                if (foreground && appLock.shouldRequestAutomaticUnlock()) authenticate(DeviceAuthPurpose.Unlock)
+            }
+            SideEffect {
+                if (lockMethod == AppLockMethod.Off && !lockState.settingsVisible) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
             LaunchedEffect(state.settings.theme, state.loading) {
                 if (!state.loading) applyLaunchTheme(state.settings.theme)
             }
@@ -121,14 +164,14 @@ class MainActivity : AppCompatActivity() {
                     updateLauncherLanguage(applicationContext, state.language)
                 }
             }
-            LaunchedEffect(state.settings.notifications, state.language, state.loading) {
-                if (!state.loading) refreshNotifications()
+            LaunchedEffect(state.settings.notifications, state.language, state.loading, lockMethod) {
+                if (!state.loading && lockMethod != null) refreshNotifications()
             }
             val appearance = if (state.loading && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 state.settings.copy(theme = ThemeMode.System)
             } else state.settings
             PersianTheme(appearance) { dark ->
-                val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
+                val chromeDark = if (!lockState.locked && smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
                     smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
                 } else dark
                 LaunchedEffect(chromeDark) {
@@ -143,22 +186,27 @@ class MainActivity : AppCompatActivity() {
                     enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
                 }
 
-                PalinApp(
-                    state = state,
-                    onAction = model::onAction,
-                    smsState = smsState,
-                    inboxPages = sms.conversations,
-                    dailyInboxRequest = sms.dailyInboxRequest,
-                    dailyInboxMessages = sms.dailyInboxMessages,
-                    folderPickerPages = sms.folderPickerPages,
-                    threadPages = sms.messages,
-                    spamPages = sms.spamConversations,
-                    spamThreadPages = sms.spamMessages,
-                    spamScan = sms.spamScan,
-                    adaptiveSpam = sms.adaptiveSpam,
-                    onSmsAction = ::onSmsAction,
-                    contacts = sms.contacts,
-                )
+                if (lockState.locked) {
+                    LockedApp(lockState, { appLock.verifyPin(it, edit = false) }) { authenticate(DeviceAuthPurpose.Unlock) }
+                } else appContent.SaveableStateProvider("palin") {
+                    PalinApp(
+                        state = state,
+                        onAction = model::onAction,
+                        smsState = smsState,
+                        inboxPages = sms.conversations,
+                        dailyInboxRequest = sms.dailyInboxRequest,
+                        dailyInboxMessages = sms.dailyInboxMessages,
+                        folderPickerPages = sms.folderPickerPages,
+                        threadPages = sms.messages,
+                        spamPages = sms.spamConversations,
+                        spamThreadPages = sms.spamMessages,
+                        spamScan = sms.spamScan,
+                        adaptiveSpam = sms.adaptiveSpam,
+                        onSmsAction = ::onSmsAction,
+                        contacts = sms.contacts,
+                        appLockSettings = { AppLockSettingsScreen(appLock, deviceAuth.available, ::authenticate) },
+                    )
+                }
             }
         }
     }
@@ -175,6 +223,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        appLock.interact()
         services.historyScanScheduler.onUserInteraction()
     }
 
@@ -187,6 +236,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val screenOn = getSystemService(PowerManager::class.java).isInteractive
+        appLock.onResume(screenOn)
+        foregroundForUnlock.value = screenOn
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.FOREGROUND)
         model.refreshLanguage()
         sms.setForeground(true)
@@ -200,9 +252,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        foregroundForUnlock.value = false
         Diagnostics.record(DiagnosticKind.LIFECYCLE, DiagnosticComponent.APP, stage = DiagnosticStage.BACKGROUND)
         sms.setForeground(false)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(screenOffReceiver)
+        deviceAuth.cancel()
+        appLock.finishDevice(false)
+        super.onDestroy()
+    }
+
+    private fun authenticate(purpose: DeviceAuthPurpose) {
+        if (appLock.startDevice(purpose)) deviceAuth.authenticate()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

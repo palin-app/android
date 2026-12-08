@@ -70,6 +70,7 @@ internal fun PalinApp(
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
     onSmsAction: (SmsAction) -> Unit = {},
     contacts: SmsContacts? = null,
+    appLockSettings: @Composable () -> Unit = {},
 ) {
     val snackbars = remember { SnackbarHostState() }
     val notice = (state.notice ?: smsState.notice)?.let { stringResource(it) }
@@ -166,6 +167,7 @@ internal fun PalinApp(
                             adaptiveSpam = adaptiveSpam,
                             onSmsAction = onSmsAction,
                             contacts = contacts,
+                            appLockSettings = appLockSettings,
                         )
                     }
                 }
