@@ -14,7 +14,7 @@ The app has no Internet permission. Telephony stores SMS bodies. Room stores rou
 
 Install Android SDK Platform 37.2, JDK 17 for compilation, and JDK 25 for the Gradle daemon. From the repository root, build a debug APK with `./gradlew :app:assembleDebug` on Linux or macOS, or `.\gradlew.bat :app:assembleDebug` on Windows. The [development guide](docs/DEVELOPMENT.md) covers SDK setup, pnpm, device installation, and signing.
 
-The source build needs no private corpus, credentials, or model weights. The production checkpoint is distributed separately only if cleared for distribution. Without the checkpoint, production PALIN scoring and personal learning are unavailable and the app keeps messages visible through its existing failure handling. Some model-parity tests need local evaluation inputs and skip when those inputs are absent. The default SMS role is enabled in debug builds only.
+The source build needs no private corpus, credentials, or model weights. The production checkpoint is distributed separately only if cleared for distribution. Without the checkpoint, production PALIN scoring and personal learning are unavailable and the app keeps messages visible through its existing failure handling. Some model-parity tests need local evaluation inputs and skip when those inputs are absent. Select PALIN as Android's default SMS app to use messaging and spam protection.
 
 ## Download PALIN
 

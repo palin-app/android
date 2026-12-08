@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
-import org.persiansms.app.BuildConfig
 import org.persiansms.app.R
 
 internal data class SmsAccess(
@@ -49,7 +48,7 @@ internal fun List<SmsSim>.verifiedSubscriptions(): Map<Int, SmsSim> =
     groupBy(SmsSim::id).mapNotNull { (id, entries) -> entries.singleOrNull()?.let { id to it } }.toMap()
 
 internal class SmsAccessManager(private val context: Context) {
-    private val roleReady = BuildConfig.DEBUG && context.resources.getBoolean(R.bool.sms_role_ready)
+    private val roleReady = context.resources.getBoolean(R.bool.sms_role_ready)
 
     fun isDefault(): Boolean {
         if (!roleReady) return false

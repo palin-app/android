@@ -32,7 +32,7 @@ Add `-e syntheticTelephony true` on a dedicated emulator with an empty SMS provi
 
 ## Release and signing
 
-Run release verification under a separate, explicit authorization. Validate the merged manifest and variant restrictions, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Keep the default SMS role disabled in release until transport and durable storage have been verified and the developer authorizes the policy change.
+Run release verification under a separate, explicit authorization. Validate the merged manifest and SMS role eligibility, then check data migrations, receive/send and crash recovery, notifications, permission loss, and scrolling with a large synthetic history. Verify incoming SMS reception and durable storage before distributing a release.
 
 The development scripts produce `app/build/outputs/apk/debug/PALIN-debug.apk` and the local single-APK output `app/build/outputs/apk/release/PALIN-release-unsigned.apk`. See [Android APK releases](ANDROID_RELEASE.md) for official multi-ABI outputs, local verification, signing inputs, and the draft-only GitHub workflow.
 

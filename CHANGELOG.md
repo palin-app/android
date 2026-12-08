@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Enable the default SMS role in release builds so users can access conversations and spam filtering after selecting PALIN as their default SMS app.
+
 - Add a Release build for Universal and four standalone ABI APKs. Verify the production PALIN model, application identity, shared version, and native libraries in each APK.
 - Add an owner-triggered, draft-only GitHub release workflow with certificate and checksum verification.
 

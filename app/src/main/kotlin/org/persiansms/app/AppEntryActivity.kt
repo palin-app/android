@@ -14,7 +14,7 @@ class AppEntryActivity : Activity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             when (intent.action) {
                 Intent.ACTION_MAIN -> startActivity(target)
-                Intent.ACTION_SENDTO -> if (BuildConfig.DEBUG && resources.getBoolean(R.bool.sms_role_ready)) {
+                Intent.ACTION_SENDTO -> if (resources.getBoolean(R.bool.sms_role_ready)) {
                     SmsComposeRequest.from(intent)?.let { request ->
                         startActivity(request.writeTo(target))
                     }
