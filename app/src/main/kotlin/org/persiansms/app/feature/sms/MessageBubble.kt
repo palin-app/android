@@ -1,7 +1,6 @@
 package org.persiansms.app.feature.sms
 
 import android.content.ClipboardManager
-import android.icu.text.DateFormat as LocalizedDateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,16 +49,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.persiansms.app.R
+import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.design.AppAlertDialog
 import org.persiansms.app.design.AppDropdownMenu
 import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.Space
-import org.persiansms.app.design.chatPalette
+import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsMessageRow
 import org.persiansms.app.sms.copySensitive
 import org.persiansms.app.sms.retainedSpam
-import java.util.Date
 
 @Composable
 internal fun MessageBubble(
@@ -72,7 +73,7 @@ internal fun MessageBubble(
     bubble: BubbleColors,
     shape: RoundedCornerShape,
     stampColor: Color,
-    stampBackground: Color?,
+    stampOnPhoto: Boolean,
     selectedForAction: Boolean? = null,
     spamActionEnabled: Boolean = true,
     deleteEnabled: Boolean = false,
@@ -97,7 +98,7 @@ internal fun MessageBubble(
             enabled = true,
             modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = Space.small),
         )
-        if (!alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
+        if (!alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampOnPhoto)
         Surface(
             modifier = Modifier.weight(0.74f, fill = false),
             color = bubble.background,
@@ -172,7 +173,7 @@ internal fun MessageBubble(
                 }
             }
         }
-        if (alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampBackground)
+        if (alignToStart) MessageStampLabel(time, message.delivery, Modifier.weight(0.24f, fill = false), stampColor, stampOnPhoto)
     }
     if (confirmRetry && selectedForAction == null) {
         AppAlertDialog(
@@ -256,39 +257,25 @@ internal fun SmsBubbleText(
 }
 
 @Composable
-internal fun MessageStamp(
-    message: SmsMessageRow, formatter: LocalizedDateFormat, modifier: Modifier = Modifier,
-    color: Color = Color.Unspecified, background: Color? = null,
-) {
-    val time = remember(message.date, formatter) { formatter.format(Date(message.date)) }
-    MessageStampLabel(time, message.delivery, modifier, color, background)
-}
-
-@Composable
-private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Modifier, color: Color, background: Color?) {
-    val stamp = if (background == null) modifier.padding(horizontal = 2.dp, vertical = Space.tiny)
-    else modifier.then(metadataBackplate(background))
-    val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
+private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Modifier, color: Color, onPhoto: Boolean) {
+    val stamp = modifier.padding(horizontal = 2.dp, vertical = Space.tiny)
+    val textColor = if (onPhoto) Color.White else color
     val bodySmall = MaterialTheme.typography.bodySmall
-    val style = remember(bodySmall) { bodySmall.copy(lineHeight = 18.sp) }
+    val style = remember(bodySmall, onPhoto) {
+        bodySmall.copy(lineHeight = 18.sp, shadow = if (onPhoto) Shadow(Color.Black, Offset(0f, 1f), 5f) else null)
+    }
     when (delivery) {
         SmsDelivery.Failed, SmsDelivery.DeliveryFailed -> {
-            val colors = MaterialTheme.colorScheme
+            val errorColor = if (onPhoto) appColorScheme(ThemeMode.Dark, systemDark = true).error else MaterialTheme.colorScheme.error
             val label = if (delivery == SmsDelivery.Failed) R.string.sms_failed else R.string.sms_delivery_failed
             Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(time, style = style, color = textColor)
-                Box(
-                    Modifier.size(20.dp).background(colors.errorContainer, CircleShape)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_message_error),
-                        contentDescription = stringResource(label),
-                        modifier = Modifier.size(14.dp),
-                        tint = colors.onErrorContainer,
-                    )
-                }
+                Icon(
+                    painterResource(R.drawable.ic_message_error),
+                    contentDescription = stringResource(label),
+                    modifier = Modifier.size(20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    tint = errorColor,
+                )
             }
         }
         SmsDelivery.Sending -> Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {

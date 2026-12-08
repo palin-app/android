@@ -328,7 +328,7 @@ private fun ConversationHistory(
                     bubble = if (received) incomingColors else outgoingColors,
                     shape = bubbleShape,
                     stampColor = footerColor,
-                    stampBackground = backplate,
+                    stampOnPhoto = backplate != null,
                     selectedForAction = selectedIds?.contains(message.id),
                     spamActionEnabled = spamActionEnabled,
                     deleteEnabled = deleteEnabled,
