@@ -349,7 +349,7 @@ internal fun rememberSmsInboxPresentation(
                                 interactionSource = interactions,
                             ) {
                                 Icon(
-                                    painterResource(R.drawable.ic_new_message),
+                                    painterResource(R.drawable.ic_add),
                                     contentDescription = stringResource(R.string.sms_new),
                                     modifier = Modifier.size(Space.large).pressFeedback(interactions, showCompose),
                                 )

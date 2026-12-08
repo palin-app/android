@@ -142,8 +142,9 @@ internal fun MessageList(
     val appearance = visual.appearance
     val scheme = MaterialTheme.colorScheme
     val palette = chatPalette()
-    val footerColor = visual.background?.let { readableColor(Color(it), palette.metadata) } ?: palette.metadata
     val backplate = palette.background.takeIf { visual.photo != null }
+    val footerColor = (backplate ?: visual.background?.let { Color(it) })?.let { readableColor(it, palette.metadata) }
+        ?: palette.metadata
     val paneColor = visual.background?.let(::Color) ?: when (appearance) {
         ThreadAppearance.Default -> null
         ThreadAppearance.Calm -> scheme.surfaceContainerLow
@@ -383,7 +384,7 @@ private fun ConversationScrollDate(
         label,
         modifier = modifier.padding(top = Space.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-            .padding(horizontal = Space.compact, vertical = Space.tiny),
+            .padding(horizontal = Space.compact, vertical = 6.dp),
         color = MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.labelMedium,
     )

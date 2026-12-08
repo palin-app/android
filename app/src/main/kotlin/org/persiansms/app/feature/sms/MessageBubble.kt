@@ -263,7 +263,8 @@ internal fun MessageStamp(
 
 @Composable
 private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Modifier, color: Color, background: Color?) {
-    val stamp = modifier.then(metadataBackplate(background)).padding(horizontal = 2.dp, vertical = Space.tiny)
+    val stamp = if (background == null) modifier.padding(horizontal = 2.dp, vertical = Space.tiny)
+    else modifier.then(metadataBackplate(background))
     val textColor = if (color == Color.Unspecified) chatPalette().metadata else color
     val bodySmall = MaterialTheme.typography.bodySmall
     val style = remember(bodySmall) { bodySmall.copy(lineHeight = 18.sp) }
@@ -271,15 +272,15 @@ private fun MessageStampLabel(time: String, delivery: SmsDelivery, modifier: Mod
     if (label == null) {
         Text(time, modifier = stamp, style = style, color = textColor)
     } else {
-        Column(stamp) {
+        Column(stamp, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(time, style = style, color = textColor)
-            Text(stringResource(label), style = style, color = textColor)
+            Text(stringResource(label), style = style, color = textColor, textAlign = TextAlign.Center)
         }
     }
 }
 
 internal fun metadataBackplate(color: Color?): Modifier =
-    if (color == null) Modifier else Modifier.background(color, CircleShape).padding(horizontal = Space.tiny)
+    if (color == null) Modifier else Modifier.background(color, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp)
 
 private fun deliveryLabel(delivery: SmsDelivery): Int? = when (delivery) {
     SmsDelivery.Received, SmsDelivery.Draft, SmsDelivery.Sent, SmsDelivery.DeliveryPending, SmsDelivery.Delivered -> null
