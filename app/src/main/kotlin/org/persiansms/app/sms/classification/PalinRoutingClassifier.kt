@@ -34,8 +34,6 @@ internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
         if (!fallback) model
     }
 
-    fun canLearn(): Boolean = !fallback && model.isSuccess
-
     override fun classify(body: String, sender: String): ClassificationDecision = inspect(body, sender).analysis.decision
 
     override fun analyzeForRouting(body: String, sender: String): MessageAnalysis = inspect(body, sender).analysis
@@ -49,41 +47,43 @@ internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
     )
 
     fun inspect(
-        body: String, sender: String, personalization: PalinPersonalization? = null, training: Boolean = false,
+        body: String, sender: String, personalization: PalinPersonalization? = null,
         legacySalt: String? = null,
     ): Inspection {
         if (fallback) return Inspection(OfflineMessageClassifier.analyzeForRouting(body, sender), null, null)
-        if (body.length > ClassificationText.MAX_LENGTH || body.isBlank()) return Inspection(
-            MessageAnalysis(body, KEEP, allowTemplate = false), null, null,
-        )
-        val text = ClassificationText(body)
-        val campaign = personalization?.let { classificationOrNull { PalinCampaign.find(text) } }
-        val family = campaign?.family ?: 0
-        val learned = personalization?.model
-        val usesWeights = campaign != null && family in learned?.weights.orEmpty()
-        val evaluation = model.getOrElse { throw IllegalStateException("PALIN asset unavailable") }
-            .evaluate(body, includeFeatures = training || usesWeights)
-        val probability = PalinModel.probability(evaluation.logit)
-        check(probability.isFinite())
-        val (base, guard) = decisionForScore(text, probability)
+        val eligible = body.length <= ClassificationText.MAX_LENGTH && body.isNotBlank()
+        val loaded = if (eligible) model.getOrElse {
+            if (personalization == null) throw IllegalStateException("PALIN asset unavailable")
+            null
+        } else null
+        val evaluation = loaded?.let {
+            if (personalization == null) it.evaluate(body, includeFeatures = false)
+            else classificationOrNull { it.evaluate(body, includeFeatures = false) }
+        }
+        val probability = evaluation?.let { PalinModel.probability(it.logit) }
+        val text = if (eligible) ClassificationText(body) else null
+        val scored = if (probability != null && text != null) {
+            if (personalization == null) {
+                check(probability.isFinite())
+                decisionForScore(text, probability)
+            } else if (probability.isFinite()) classificationOrNull { decisionForScore(text, probability) } else null
+        } else null
+        val (base, guard) = scored ?: (KEEP to null)
+        val baseProbability = probability.takeIf { scored != null }
         val analysis = MessageAnalysis(body, base, text, allowTemplate = base.archive)
-        if (personalization == null) return Inspection(analysis, probability, guard.action)
+        if (personalization == null) return Inspection(analysis, baseProbability, guard?.action)
 
-        val signature = if (training || base.archive) {
-            classificationOrNull { personalization.fingerprints.sample(evaluation.normalized) }
-        } else null
-        val vector = if (training || usesWeights) {
-            classificationOrNull { PalinAdaptiveVector.from(evaluation, campaign) }
-        } else null
-        val delta = learned?.delta(family, vector) ?: 0.0
-        val negative = base.archive && signature != null && signature in learned?.negativeSamples.orEmpty()
-        val decision = personalize(base, guard, evaluation.logit + delta, delta, campaign, negative)
+        val signature = personalization.fingerprints.sample(body)
+        val normalized = if (eligible) evaluation?.normalized ?: PalinText.normalize(body) else ""
+        val vector = PalinAdaptiveVector.from(normalized, personalization.fingerprints)
+        val match = personalization.model?.match(signature, vector)
+        val decision = personalize(base, guard, match)
         return Inspection(
             if (decision == base) analysis else MessageAnalysis(body, decision, text, allowTemplate = false),
-            probability, guard.action,
+            baseProbability, guard?.action,
             PalinAssessment(
-                base, decision, probability, delta, guard.action, negative, family, signature,
-                vector.takeIf { training },
+                base, decision, baseProbability, guard?.action ?: PalinProtection.Action.UNCHANGED, match, signature,
+                vector.anchors,
             ),
             legacySalt?.let(analysis::template),
         )
@@ -91,19 +91,14 @@ internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
 
     companion object {
         fun personalize(
-            base: ClassificationDecision, guard: PalinProtection.Result, logit: Double, delta: Double,
-            campaign: PalinCampaign?, negative: Boolean,
+            base: ClassificationDecision, guard: PalinProtection.Result?, match: PalinFeedbackMatch?,
         ): ClassificationDecision {
-            if (guard.veto || base.protection.isNotEmpty()) return base
-            val above = PalinModel.probability(logit) >= PalinModel.THRESHOLD
-            return when {
-                base.archive && (negative || delta < 0 && !above) ->
-                    KEEP.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE), supportsRestoration = negative)
-                !base.archive && delta > 0 && above && campaign != null &&
-                    guard.authentication == null && guard.notice == null ->
-                    PROMOTION.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE))
-                else -> base
-            }
+            if (match == null) return base
+            if (!match.spam) return KEEP.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE), supportsRestoration = true)
+            if (!match.exact && (guard == null || guard.veto || guard.authentication != null || guard.notice != null ||
+                    base.protection.isNotEmpty() || base.supportsRestoration)
+            ) return base
+            return PROMOTION.copy(reasons = setOf(ClassificationReason.PALIN_ADAPTIVE))
         }
 
         fun decisionForScore(
@@ -129,7 +124,7 @@ internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
             }
             return (if (!above && guard.restorationEvidence) decision.copy(supportsRestoration = true) else decision) to guard
         }
-        val ROUTING_REVISION = if (BuildConfig.PALIN_REVIEW_MODEL) 65 else 64
+        const val ROUTING_REVISION = 66
         fun representsPalin(revision: Int) = revision in 59..ROUTING_REVISION
         @Volatile var activeVersion = ROUTING_REVISION
             private set
@@ -151,17 +146,12 @@ internal data class PalinPersonalization(
 internal data class PalinAssessment(
     val base: ClassificationDecision,
     val decision: ClassificationDecision,
-    val baseProbability: Double,
-    val delta: Double,
+    val baseProbability: Double?,
     val guard: PalinProtection.Action,
-    val negative: Boolean,
-    val family: Int,
-    val signature: String?,
-    val trainingVector: PalinAdaptiveVector?,
+    val match: PalinFeedbackMatch?,
+    val signature: String,
+    val anchors: List<Long>,
 ) {
     val candidateKeys: List<String>
-        get() = listOfNotNull(
-            "campaign:$family".takeIf { family != 0 && base.protection.isEmpty() },
-            signature?.let { "sample:$it" },
-        )
+        get() = listOf("exact:$signature") + anchors.map { "phrase:$it" }
 }

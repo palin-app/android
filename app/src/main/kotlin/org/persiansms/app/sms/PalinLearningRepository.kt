@@ -21,6 +21,7 @@ import org.persiansms.app.data.sms.PalinFeedback
 import org.persiansms.app.data.sms.PalinLearningState
 import org.persiansms.app.data.sms.SmsMetadataDatabase
 import org.persiansms.app.sms.classification.AdaptiveTemplate
+import org.persiansms.app.sms.classification.ClassificationText
 import org.persiansms.app.sms.classification.HistoryDecision
 import org.persiansms.app.sms.classification.PalinAdaptiveExample
 import org.persiansms.app.sms.classification.PalinAdaptiveModel
@@ -29,6 +30,7 @@ import org.persiansms.app.sms.classification.PalinFingerprints
 import org.persiansms.app.sms.classification.PalinModel
 import org.persiansms.app.sms.classification.PalinPersonalization
 import org.persiansms.app.sms.classification.PalinRoutingClassifier
+import org.persiansms.app.sms.classification.PalinText
 import org.persiansms.app.sms.classification.classificationOrNull
 import org.json.JSONObject
 import java.util.UUID
@@ -59,17 +61,14 @@ internal class PalinLearningRepository(
     private val legacy = database.adaptiveSpam()
     private val initialization = Mutex()
     private val changes = Channel<Unit>(Channel.CONFLATED)
-    private val featureSpace = "${PalinModel.SOURCE_SHA256}:${PalinAdaptiveVector.VERSION}"
-    private val previousFeatureSpaces = PalinModel.previousCompatibleSourceHashes.mapTo(HashSet()) {
-        "$it:${PalinAdaptiveVector.VERSION}"
-    }
+    private val featureSpace = "text:${PalinAdaptiveVector.VERSION}"
 
     data class Runtime(val personalization: PalinPersonalization, val epoch: Long, val legacySalt: String?)
 
     @Volatile
     private var runtime: Runtime? = null
 
-    var review: suspend (List<Long>, List<AdaptiveSpamRepository.HistoryResult>, Set<String>) -> Unit = { _, _, _ -> }
+    var review: suspend (List<Long>, List<AdaptiveSpamRepository.HistoryResult>, Set<String>?) -> Unit = { _, _, _ -> }
 
     val overview = combine(dao.feedbackStats(MAX_LEDGER), dao.summary(), dao.influenced()) { stats, state, influenced ->
         PalinLearningOverview(
@@ -117,17 +116,16 @@ internal class PalinLearningRepository(
     }
 
     suspend fun recordExplicit(rows: List<SmsMessageRow>, spam: Boolean, now: Long): Boolean {
-        val incoming = rows.filter { it.delivery == SmsDelivery.Received }
-        if (incoming.isEmpty()) return false
+        if (rows.isEmpty()) return false
         val fingerprints = ready().personalization.fingerprints
         val identities = withContext(Dispatchers.Default) {
-            incoming.associate { it.id to fingerprints.message(it.id, it.date, it.address, it.body) }
+            rows.associate { it.id to fingerprints.message(it.id, it.date, it.address, it.body) }
         }
-        val ids = incoming.map(SmsMessageRow::id)
+        val ids = rows.map(SmsMessageRow::id)
         val past = dao.activeFeedback(ids).groupBy(PalinFeedback::smsId)
         val decisions = dao.decisions(ids).associateBy(PalinDecisionRecord::smsId)
         var available = (MAX_LEDGER - dao.count()).coerceAtLeast(0)
-        val additions = incoming.mapNotNull { row ->
+        val additions = rows.mapNotNull { row ->
             val identity = identities.getValue(row.id)
             val previous = past[row.id].orEmpty().firstOrNull { it.smsDate == row.date && it.fingerprint == identity }
             if (previous?.spam == spam) return@mapNotNull null
@@ -241,8 +239,7 @@ internal class PalinLearningRepository(
     }
 
     private fun compatible(state: PalinLearningState) =
-        (state.baseHash == PalinModel.SOURCE_SHA256 || state.baseHash in PalinModel.previousCompatibleSourceHashes) &&
-            state.featureVersion == PalinAdaptiveVector.VERSION && state.adaptiveVersion == PalinAdaptiveModel.VERSION
+        state.featureVersion == PalinAdaptiveVector.VERSION && state.adaptiveVersion == PalinAdaptiveModel.VERSION
 
     private fun decode(state: PalinLearningState): PalinAdaptiveModel? =
         state.weights?.let { runCatching { PalinAdaptiveModel.decode(it) }.getOrNull() }
@@ -253,7 +250,6 @@ internal class PalinLearningRepository(
         if (compatible(state) && state.revision == state.trainedRevision &&
             (runtime?.personalization?.model != null || state.weights == null && dao.count() == 0)
         ) return
-        if (!withContext(Dispatchers.Default) { classifier.canLearn() }) return
         val snapshot = ready()
         if (access.canReadSms()) materialize(snapshot.personalization.fingerprints)
         else if (dao.pending(featureSpace, 0, 1).isNotEmpty()) return
@@ -261,11 +257,11 @@ internal class PalinLearningRepository(
         val model = withContext(Dispatchers.Default) {
             val examples = feedback.asReversed().mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
-                if (row.featureSpace != featureSpace && row.featureSpace !in previousFeatureSpaces) return@mapNotNull null
+                if (row.featureSpace != featureSpace) return@mapNotNull null
                 val sample = row.sample ?: return@mapNotNull null
                 val vector = row.vector?.let { runCatching { PalinAdaptiveVector.decode(it) }.getOrNull() }
                     ?: return@mapNotNull null
-                PalinAdaptiveExample(row.family, sample, row.spam, vector)
+                PalinAdaptiveExample(sample, row.spam, vector)
             }
             PalinAdaptiveModel.train(examples)
         }
@@ -297,27 +293,25 @@ internal class PalinLearningRepository(
             scheduler.yieldToIncoming()
             val page = dao.pending(featureSpace, after, HISTORY_BATCH)
             if (page.isEmpty()) return
-            val rows = provider.incomingMessages(page.map(PalinFeedback::smsId))
+            val rows = provider.messagesByIds(page.map(PalinFeedback::smsId))
             val extracted = withContext(Dispatchers.Default) {
                 page.mapNotNull { feedback ->
                     currentCoroutineContext().ensureActive()
                     val row = verified(rows[feedback.smsId], feedback, fingerprints) ?: return@mapNotNull null
-                    val assessment = classificationOrNull {
-                        classifier.inspect(row.body, "", PalinPersonalization(fingerprints), training = true).adaptive
-                    } ?: return@mapNotNull null
-                    val sample = assessment.signature ?: return@mapNotNull null
-                    val vector = assessment.trainingVector ?: return@mapNotNull null
-                    Triple(feedback.id, sample, assessment.family to vector.encode())
+                    val sample = fingerprints.sample(row.body)
+                    val normalized = row.body.takeIf { it.length <= ClassificationText.MAX_LENGTH }?.let(PalinText::normalize).orEmpty()
+                    val vector = PalinAdaptiveVector.from(normalized, fingerprints)
+                    Triple(feedback.id, sample, vector.encode())
                 }
             }
             database.withTransaction {
                 for ((id, sample, training) in extracted) {
-                    dao.saveFeatures(id, training.second, sample, training.first, featureSpace)
+                    dao.saveFeatures(id, training, sample, 0, featureSpace)
                 }
                 if (access.canReadSms()) {
                     val complete = extracted.mapTo(HashSet()) { it.first }
                     for (feedback in page) {
-                        if (feedback.id !in complete && feedback.featureSpace !in previousFeatureSpaces) {
+                        if (feedback.id !in complete && feedback.featureSpace == null) {
                             dao.markUnavailable(feedback.id, featureSpace)
                         }
                     }
@@ -342,20 +336,20 @@ internal class PalinLearningRepository(
     }
 
     private suspend fun reviewHistory() {
-        if (!access.canReadSms() || !access.canReadContacts() || legacy.preferences()?.history != true) return
+        if (!access.canReadSms() || legacy.preferences()?.history != true) return
         val start = ready()
         val model = start.personalization.model
         val keys = model?.changedKeys(PalinAdaptiveModel()).orEmpty()
         if (keys.isEmpty() && start.legacySalt == null && dao.scheduled(1).isEmpty()) return
         val upper = if (keys.isEmpty()) 0L else provider.latestIncomingId()
         var savedRevision = contacts.revision.value
-        var saved = contacts.savedNumbers() ?: return
+        var saved = contacts.savedNumbers()
         var retries = 0
-        while (legacy.preferences()?.history == true && access.canReadSms() && access.canReadContacts()) {
+        while (legacy.preferences()?.history == true && access.canReadSms()) {
             scheduler.yieldToIncoming()
             val revision = contacts.revision.value
             if (savedRevision != revision) {
-                saved = contacts.savedNumbers() ?: return
+                saved = contacts.savedNumbers()
                 savedRevision = revision
             }
             val snapshot = ready()
@@ -382,14 +376,14 @@ internal class PalinLearningRepository(
             val prepared = if (bootstrap) results.filter { row -> row.palin?.candidateKeys.orEmpty().any { it in keys } } else results
             val applied = lock.withLock {
                 if (scheduler.hasIncoming || snapshot.epoch != ready().epoch || legacy.preferences()?.history != true ||
-                    !access.canReadSms() || !access.canReadContacts() || contacts.revision.value != savedRevision
+                    !access.canReadSms() || contacts.revision.value != savedRevision
                 ) return@withLock false
                 if (provider.incomingMessages(ids) != rows) return@withLock false
                 if (bootstrap && provider.incomingIdPage(cursor, upper, HISTORY_BATCH) != ids) return@withLock false
                 database.withTransaction {
                     review(ids, prepared, saved)
                     if (bootstrap) {
-                        index(results, replace = false)
+                        index(results)
                         dao.advanceIndex(ids.lastOrNull() ?: upper)
                     }
                     dao.complete(ids)
@@ -409,14 +403,15 @@ internal class PalinLearningRepository(
 
     suspend fun history(before: Long): List<PalinFeedbackEntry> {
         val entries = dao.feedbackPage(before, HISTORY_BATCH)
-        val verified = verifiedRows(entries)
+        val verified = verifiedRows(entries, incomingOnly = false)
         return entries.map { PalinFeedbackEntry(it.id, it.spam, it.reviewedAt, verified[it.id]?.body) }
     }
 
-    suspend fun verifiedRows(feedback: List<PalinFeedback>): Map<Long, SmsMessageRow> {
+    suspend fun verifiedRows(feedback: List<PalinFeedback>, incomingOnly: Boolean = true): Map<Long, SmsMessageRow> {
         if (!access.canReadSms()) return emptyMap()
         val fingerprints = ready().personalization.fingerprints
-        val rows = provider.incomingMessages(feedback.map(PalinFeedback::smsId))
+        val ids = feedback.map(PalinFeedback::smsId)
+        val rows = if (incomingOnly) provider.incomingMessages(ids) else provider.messagesByIds(ids)
         return withContext(Dispatchers.Default) {
             feedback.mapNotNull { label -> verified(rows[label.smsId], label, fingerprints)?.let { label.id to it } }.toMap()
         }

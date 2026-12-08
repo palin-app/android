@@ -91,12 +91,15 @@ internal class PalinRoutingStore(
             val old = previous[id]
             if (old?.smsDate != null && old.smsDate != row.date) continue
             val automatic = old?.origin == ArchivedMessage.BUILT_IN || old?.origin == ArchivedMessage.LEARNED
-            val restore = automatic && old.smsDate == row.date && !plan.archive && when (plan.origin) {
-                Origin.PROTECTION -> assessment?.base?.supportsRestoration == true
-                Origin.ADAPTIVE -> assessment?.negative == true
+            val exactHam = assessment?.match?.exact == true && !assessment.match.spam
+            val replaceable = automatic || (old?.origin == ArchivedMessage.SENDER_RULE && exactHam)
+            val restore = replaceable && old.smsDate == row.date && !plan.archive && when (plan.origin) {
+                Origin.PROTECTION -> old.origin == ArchivedMessage.LEARNED || assessment?.base?.supportsRestoration == true
+                Origin.ADAPTIVE -> assessment?.match?.spam == false
                 Origin.LEGACY_FEEDBACK -> true
                 Origin.CONTACT -> true
-                else -> isSaved == true && old.origin == ArchivedMessage.LEARNED && assessment != null
+                Origin.BASE -> old.origin == ArchivedMessage.LEARNED && assessment?.baseProbability != null
+                else -> false
             }
             val fingerprint = fingerprints.getValue(id)
             val previousAdaptiveKeep = previousDecisions[id]?.let {
@@ -112,7 +115,7 @@ internal class PalinRoutingStore(
                 added += ArchivedMessage(id, now, row.date, origin)
             }
             if (restore) restored += id
-            if (assessment != null && plan.origin != Origin.MANUAL && (old == null || automatic || plan.origin == Origin.RULE)) {
+            if (assessment != null && plan.origin != Origin.MANUAL && (old == null || replaceable || plan.origin == Origin.RULE)) {
                 if (allowBaseArchive || archive || assessment.base.archive != assessment.decision.archive || restore || automatic) {
                     val applied = if (old != null && !restore && !plan.archive) Origin.RETAINED else plan.origin
                     records += record(row, assessment, fingerprint, plan.copy(origin = applied),
@@ -134,8 +137,10 @@ internal class PalinRoutingStore(
     private data class Plan(val archive: Boolean, val origin: Origin)
 
     private fun plan(assessment: PalinAssessment?, senderRule: Boolean, manual: Boolean, saved: Boolean?, legacy: Boolean): Plan {
-        if (senderRule) return Plan(true, Origin.RULE)
         if (manual) return Plan(false, Origin.MANUAL)
+        val match = assessment?.match
+        if (match?.exact == true) return Plan(match.spam, Origin.ADAPTIVE)
+        if (senderRule) return Plan(true, Origin.RULE)
         if (assessment == null) return Plan(false, Origin.UNAVAILABLE)
         val (base, decision) = assessment
         if (base.protection.isNotEmpty() || base.supportsRestoration) return Plan(false, Origin.PROTECTION)
@@ -148,7 +153,7 @@ internal class PalinRoutingStore(
     private fun record(row: ScanSms, assessment: PalinAssessment, fingerprint: String, plan: Plan, archive: Boolean) =
         PalinDecisionRecord(
             row.id, row.date, fingerprint, assessment.base.classification.name, assessment.base.archive, archive,
-            assessment.baseProbability, assessment.delta,
+            assessment.baseProbability ?: 0.0, 0.0,
             assessment.decision.reasons.joinToString(",") { it.name },
             assessment.guard.name,
             plan.origin.name.lowercase(java.util.Locale.ROOT),

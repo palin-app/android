@@ -541,7 +541,10 @@ internal class SmsServices private constructor(context: Context) {
                     if (matching.isNotEmpty()) {
                         affectedMessages = true
                         if (enabled) {
-                            metadata.archiveAll(matching.map { ArchivedMessage(it.smsId, now, it.smsDate, ArchivedMessage.SENDER_RULE) })
+                            val manual = metadata.autoArchiveExcludedIds(matching.map(ArchivedPosition::smsId)).toHashSet()
+                            metadata.archiveAll(matching.filterNot { it.smsId in manual }.map {
+                                ArchivedMessage(it.smsId, now, it.smsDate, ArchivedMessage.SENDER_RULE)
+                            })
                         } else {
                             metadata.unarchiveSenderRows(matching.map(ArchivedPosition::smsId))
                         }
@@ -601,13 +604,12 @@ internal class SmsServices private constructor(context: Context) {
                     val rows = provider.messagesByIds(batch).values.filter {
                         it.threadId == threadId && (it.id in archived) != spam
                     }
-                    val eligible = if (spam) rows else rows.filterNot { hasSpamSender(it.address) }
-                    val changedIds = eligible.map(SmsMessageRow::id)
+                    val changedIds = rows.map(SmsMessageRow::id)
                     if (changedIds.isEmpty()) return@withTransaction changedIds
-                    if (spam) metadata.archiveAll(eligible.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
+                    if (spam) metadata.archiveAll(rows.map { ArchivedMessage(it.id, now, it.date, ArchivedMessage.MANUAL) })
                     else metadata.restore(changedIds)
                     adaptiveSpam.recordManual(changedIds, spam)
-                    if (palin?.recordExplicit(eligible, spam, now) == true) learningFull = true
+                    if (palin?.recordExplicit(rows, spam, now) == true) learningFull = true
                     changedIds
                 }
                 if (changed.isNotEmpty() && spam) archivedMessages = true

@@ -3,8 +3,6 @@ package org.persiansms.app.sms.classification
 import java.nio.ByteBuffer
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
-import kotlin.math.abs
-import kotlin.math.sqrt
 
 internal class PalinFingerprints(salt: String) {
     private val key = SecretKeySpec(salt.toByteArray(Charsets.UTF_8), "HmacSHA256")
@@ -15,7 +13,10 @@ internal class PalinFingerprints(salt: String) {
     fun message(id: Long, date: Long, address: String, body: String): String =
         digest("message", id.toString(), date.toString(), address, body)
 
-    fun sample(normalized: String): String = digest("sample", normalized)
+    fun sample(body: String): String = digest("exact", body)
+
+    fun phrase(text: String): Long = ByteBuffer.wrap(checkNotNull(mac.get())
+        .doFinal(text.toByteArray(Charsets.UTF_8))).long
 
     private fun digest(vararg parts: String): String {
         val hash = checkNotNull(mac.get())
@@ -39,196 +40,149 @@ internal class PalinFingerprints(salt: String) {
     }
 }
 
-internal data class PalinCampaign(val family: Int, val action: Int, val details: Int) {
-    companion object {
-        private val offers = listOf(
-            Regex("تخفیف|حراج|کوپن|فروش ویژه|discount|coupon|clearance"),
-            Regex("جایزه|پاداش|هدیه|کش بک|بازگشت وجه|cashback|reward|bonus|giveaway"),
-            Regex("تسهیلات|وام|اعتبار خرید|خرید اقساطی|loan|installment"),
-            Regex("طرح ویژه|پیشنهاد ویژه|بسته ویژه|رایگان|free trial|special offer"),
-        )
-        private val actions = listOf(
-            Regex("بخری[دیم]|بخر|خرید (?:کن|آنلاین|اینترنتی)|سفارش (?:آنلاین|ثبت|بده|ده|کن)|ثبت سفارش|لینک (?:خرید|سفارش)|buy now|order now|checkout"),
-            Regex("ثبت ?نام (?:کن|از|در)|فعال ?سازی|فعال کنید|درخواست (?:ده|بده)|رزرو (?:کن|از)|apply now|sign up|activate"),
-            Regex("کد.{0,30}(?:وارد|استفاده) (?:کن|شود)|(?:دریافت|گرفتن) (?:کد|کوپن|هدیه|پاداش)|redeem|use (?:this )?code|claim"),
-        )
-        private val time = Regex("مهلت|اعتبار تا|فقط تا|تا پایان|تا امشب|انقضا|expires|until")
-        private val code = Regex("کد (?:تخفیف|خرید)|کوپن|coupon|promo code")
-        private val terms = Regex("درصد|تومان|تومن|ریال|[%٪]|percent")
+internal data class PalinAdaptiveVector(val phrases: Set<Long>) {
+    val anchors: List<Long> = if (phrases.size >= 4) phrases.sorted().take(6) else emptyList()
 
-        fun find(text: ClassificationText): PalinCampaign? {
-            val content = text.marketingText
-            for ((index, offer) in offers.withIndex()) {
-                for (benefit in offer.findAll(content)) {
-                    for ((actionIndex, expression) in actions.withIndex()) {
-                        val action = expression.findAll(content).any {
-                            !it.overlaps(benefit) && maxOf(it.range.first, benefit.range.first) -
-                                minOf(it.range.last, benefit.range.last) <= 180
-                        }
-                        if (!action) continue
-                        val details = listOf(
-                            text.hasLink, time.containsMatchIn(content), code.containsMatchIn(content), terms.containsMatchIn(content),
-                        ).foldIndexed(0) { bit, mask, present -> if (present) mask or (1 shl bit) else mask }
-                        if (details != 0 || text.promotionEvidence.archive) {
-                            return PalinCampaign(index + 1, actionIndex + 1, details)
-                        }
-                    }
-                }
-            }
-            return null
-        }
+    fun similarTo(other: PalinAdaptiveVector): Boolean {
+        val common = phrases.count(other.phrases::contains)
+        return common >= 4 && common * 5 >= (phrases.size + other.phrases.size - common) * 4
     }
-}
 
-internal class PalinAdaptiveVector private constructor(val logit: Double, val features: List<PalinModel.SparseFeature>) {
-    fun encode(): ByteArray = ByteBuffer.allocate(8 + features.size * 8).apply {
-        putDouble(logit)
-        for (feature in features) {
-            putInt(feature.index)
-            putFloat(feature.value.toFloat())
-        }
+    fun encode(): ByteArray = ByteBuffer.allocate(phrases.size * Long.SIZE_BYTES).apply {
+        phrases.forEach(::putLong)
     }.array()
 
     companion object {
-        const val VERSION = 1
-        private const val MAX_TERMS = 96
-        private const val SEMANTIC = 210042
+        const val VERSION = 2
+        private const val MAX_PHRASES = 48
+        private val placeholders = setOf("url", "email", "number", "amount", "percent", "date", "time",
+            "private_code", "private_field", "person_name", "phone_number", "card_number", "iban")
+        private val negation = setOf("نه", "نیست", "نیستند", "نبود", "نشد", "نشده", "نکنید", "نکن",
+            "ندارید", "ندارد", "نمی", "not", "no", "never")
 
-        fun from(evaluation: PalinModel.Evaluation, campaign: PalinCampaign?): PalinAdaptiveVector {
-            val values = evaluation.features.sortedWith(
-                compareByDescending<PalinModel.SparseFeature> { it.value }.thenBy { it.index },
-            ).take(MAX_TERMS).toMutableList()
-            if (campaign != null) {
-                values += PalinModel.SparseFeature(SEMANTIC + campaign.action, 0.6)
-                for (bit in 0..3) {
-                    if (campaign.details and (1 shl bit) == 0) continue
-                    values += PalinModel.SparseFeature(SEMANTIC + 4 + bit, 0.44)
-                    values += PalinModel.SparseFeature(SEMANTIC + 8 + campaign.action * 4 + bit, 0.72)
-                }
-            }
-            val norm = sqrt(values.sumOf { it.value * it.value }).coerceAtLeast(1.0)
-            return PalinAdaptiveVector(evaluation.logit, values.map {
-                it.copy(value = (it.value / norm).toFloat().toDouble())
-            })
+        fun from(normalized: String, fingerprints: PalinFingerprints): PalinAdaptiveVector {
+            val words = PalinText.words.findAll(normalized.lowercase(java.util.Locale.ROOT)).map { it.value }.toList()
+            if (words.any { it in negation }) return PalinAdaptiveVector(emptySet())
+            val phrases = words.windowed(3).asSequence()
+                .filter { phrase -> phrase.count { it.length >= 3 && it !in placeholders } >= 2 &&
+                    phrase.none { it in placeholders } }
+                .map { fingerprints.phrase(it.joinToString(" ")) }
+                .toSortedSet()
+            return PalinAdaptiveVector(phrases.take(MAX_PHRASES).toSet())
         }
 
         fun decode(bytes: ByteArray): PalinAdaptiveVector {
-            check(bytes.size in 8..(8 + (MAX_TERMS + 9) * 8) && bytes.size % 8 == 0)
-            val source = ByteBuffer.wrap(bytes)
-            val logit = source.double.also { check(it.isFinite()) }
-            return PalinAdaptiveVector(logit, List(source.remaining() / 8) {
-                val index = source.int.also { check(it in 0..SEMANTIC + 23) }
-                val value = source.float.toDouble().also { check(it.isFinite() && it in 0.0..1.0) }
-                PalinModel.SparseFeature(index, value)
-            })
+            check(bytes.size % Long.SIZE_BYTES == 0 && bytes.size <= MAX_PHRASES * Long.SIZE_BYTES)
+            val buffer = ByteBuffer.wrap(bytes)
+            return PalinAdaptiveVector(List(bytes.size / Long.SIZE_BYTES) { buffer.long }.toSet())
         }
     }
 }
 
-internal data class PalinAdaptiveExample(
-    val family: Int,
-    val sample: String,
-    val spam: Boolean,
-    val vector: PalinAdaptiveVector,
-)
+internal data class PalinAdaptiveExample(val sample: String, val spam: Boolean, val vector: PalinAdaptiveVector)
+
+internal enum class PalinFeedbackMatch(val spam: Boolean, val exact: Boolean) {
+    EXACT_SPAM(true, true), EXACT_HAM(false, true), SIMILAR_SPAM(true, false), SIMILAR_HAM(false, false),
+}
 
 internal data class PalinAdaptiveModel(
-    val weights: Map<Int, Map<Int, Double>> = emptyMap(),
-    val negativeSamples: Set<String> = emptySet(),
-    val effective: Int = 0,
+    val examples: Map<String, PalinAdaptiveExample> = emptyMap(),
+    private val legacyKeys: Set<String> = emptySet(),
 ) {
-    fun delta(family: Int, vector: PalinAdaptiveVector?): Double {
-        val group = weights[family] ?: return 0.0
-        return vector?.features.orEmpty().sumOf { it.value * (group[it.index] ?: 0.0) }.coerceIn(-MAX_DELTA, MAX_DELTA)
+    val effective: Int get() = examples.size
+    private val indexed = buildMap<Long, MutableList<PalinAdaptiveExample>> {
+        for (example in examples.values) {
+            for (anchor in example.vector.anchors) getOrPut(anchor) { ArrayList() }.add(example)
+        }
+    }
+
+    fun match(sample: String, vector: PalinAdaptiveVector): PalinFeedbackMatch? {
+        examples[sample]?.let { return if (it.spam) PalinFeedbackMatch.EXACT_SPAM else PalinFeedbackMatch.EXACT_HAM }
+        var matchesSpam = false
+        for (anchor in vector.anchors) {
+            for (example in indexed[anchor].orEmpty()) {
+                if (!example.vector.similarTo(vector)) continue
+                if (!example.spam) return PalinFeedbackMatch.SIMILAR_HAM
+                matchesSpam = true
+            }
+        }
+        return PalinFeedbackMatch.SIMILAR_SPAM.takeIf { matchesSpam }
     }
 
     fun changedKeys(previous: PalinAdaptiveModel): Set<String> = buildSet {
-        for (key in weights.keys + previous.weights.keys) {
-            if (key != 0 && weights[key] != previous.weights[key]) add("campaign:$key")
-        }
-        for (sample in negativeSamples + previous.negativeSamples) {
-            if ((sample in negativeSamples) != (sample in previous.negativeSamples)) add("sample:$sample")
+        addAll(previous.legacyKeys)
+        addAll(legacyKeys)
+        for (sample in examples.keys + previous.examples.keys) {
+            val before = previous.examples[sample]
+            val after = examples[sample]
+            if (before == after) continue
+            add("exact:$sample")
+            for (anchor in before?.vector?.anchors.orEmpty() + after?.vector?.anchors.orEmpty()) add("phrase:$anchor")
         }
     }
 
     fun encode(): ByteArray {
-        val buffer = ByteBuffer.allocate(8 + weights.values.sumOf { 8 + it.size * 12 } + negativeSamples.size * HASH_LENGTH)
-        buffer.putInt(effective).putInt(weights.size)
-        for ((family, group) in weights) {
-            buffer.putInt(family).putInt(group.size)
-            for ((feature, weight) in group) buffer.putInt(feature).putDouble(weight)
-        }
-        for (sample in negativeSamples) buffer.put(sample.toByteArray(Charsets.US_ASCII))
-        return buffer.array()
+        val entries = examples.values.map { it to it.vector.encode() }
+        return ByteBuffer.allocate(8 + entries.sumOf { HASH_LENGTH + 5 + it.second.size }).apply {
+            putInt(FORMAT).putInt(entries.size)
+            for ((example, encoded) in entries) {
+                put(example.sample.toByteArray(Charsets.US_ASCII))
+                put(if (example.spam) 1 else 0)
+                putInt(encoded.size).put(encoded)
+            }
+        }.array()
     }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_EXAMPLES = 4096
+        private const val FORMAT = -2
         private const val HASH_LENGTH = 64
-        private const val MAX_DELTA = 1.25
-        private const val MAX_WEIGHT = 1.0
-        private const val MAX_FEATURES = 768
-        private const val GROUP_LIMIT = 128
 
         fun train(examples: List<PalinAdaptiveExample>): PalinAdaptiveModel {
-            val negatives = examples.filterNot { it.spam }.mapTo(linkedSetOf(), PalinAdaptiveExample::sample)
-            val unique = examples.asReversed().filterNot { it.spam && it.sample in negatives }
-                .distinctBy(PalinAdaptiveExample::sample)
-                .groupBy(PalinAdaptiveExample::family)
-                .mapValues { (_, rows) -> rows.sortedBy { it.spam }.take(GROUP_LIMIT).asReversed() }
-            val weights = unique.mapValues { (_, rows) ->
-                val group = mutableMapOf<Int, Double>()
-                repeat(2) {
-                    for (row in rows) {
-                        val current = row.vector.features.sumOf { it.value * (group[it.index] ?: 0.0) }
-                        val probability = PalinModel.probability(row.vector.logit + current.coerceIn(-MAX_DELTA, MAX_DELTA))
-                        val gradient = 0.95 * ((if (row.spam) 1.0 else 0.0) - probability)
-                        for ((index, value) in row.vector.features) {
-                            val estimate = 0.985 * (group[index] ?: 0.0) + gradient * value
-                            group[index] = estimate.coerceIn(-MAX_WEIGHT, MAX_WEIGHT)
-                        }
-                        if (group.size > MAX_FEATURES * 2) retainStrongest(group)
-                    }
-                }
-                retainStrongest(group)
-                group.toSortedMap()
-            }
-            return PalinAdaptiveModel(weights, negatives, unique.values.sumOf { it.count { row -> row.vector.features.isNotEmpty() } })
-        }
-
-        private fun retainStrongest(group: MutableMap<Int, Double>) {
-            if (group.size > MAX_FEATURES) {
-                val excess = group.entries.sortedWith(compareBy({ abs(it.value) }, { it.key })).take(group.size - MAX_FEATURES)
-                for (entry in excess) group.remove(entry.key)
-            }
+            val latest = LinkedHashMap<String, PalinAdaptiveExample>()
+            for (example in examples) latest[example.sample] = example
+            return PalinAdaptiveModel(latest)
         }
 
         fun decode(bytes: ByteArray): PalinAdaptiveModel {
             val buffer = ByteBuffer.wrap(bytes)
-            val effective = buffer.int.also { check(it in 0..MAX_EXAMPLES) }
-            val groups = buffer.int.also { check(it in 0..4 + 1) }
-            val weights = buildMap {
-                repeat(groups) {
-                    val family = buffer.int.also { check(it in 0..4 && it !in this) }
-                    val size = buffer.int.also { check(it in 0..MAX_FEATURES) }
-                    put(family, buildMap {
-                        repeat(size) {
-                            val index = buffer.int.also { check(it in 0..210065 && it !in this) }
-                            put(index, buffer.double.also { check(it.isFinite() && it in -MAX_WEIGHT..MAX_WEIGHT) })
-                        }
-                    })
+            val magic = buffer.int
+            val count = buffer.int
+            if (magic != FORMAT) return decodeLegacy(magic, count, buffer)
+            check(count in 0..MAX_EXAMPLES)
+            val examples = buildMap {
+                repeat(count) {
+                    val sample = readHash(buffer)
+                    val spam = buffer.get().toInt().also { check(it in 0..1) } == 1
+                    val size = buffer.int.also { check(it in 0..384 && it <= buffer.remaining()) }
+                    val vector = PalinAdaptiveVector.decode(ByteArray(size).also(buffer::get))
+                    check(put(sample, PalinAdaptiveExample(sample, spam, vector)) == null)
                 }
             }
-            check(buffer.remaining() % HASH_LENGTH == 0 && buffer.remaining() / HASH_LENGTH <= MAX_EXAMPLES)
-            val negatives = buildSet {
-                while (buffer.hasRemaining()) {
-                    add(ByteArray(HASH_LENGTH).also { buffer.get(it) }.toString(Charsets.US_ASCII).also {
-                        check(it.all { digit -> digit in '0'..'9' || digit in 'a'..'f' })
-                    })
-                }
-            }
-            return PalinAdaptiveModel(weights, negatives, effective)
+            check(!buffer.hasRemaining())
+            return PalinAdaptiveModel(examples)
         }
+
+        private fun decodeLegacy(effective: Int, groups: Int, buffer: ByteBuffer): PalinAdaptiveModel {
+            check(effective in 0..MAX_EXAMPLES && groups in 0..5)
+            val keys = buildSet {
+                repeat(groups) {
+                    val family = buffer.int.also { check(it in 0..4) }
+                    val size = buffer.int.also { check(it in 0..768) }
+                    buffer.position(buffer.position() + size * 12)
+                    if (family != 0) add("campaign:$family")
+                }
+                check(buffer.remaining() % HASH_LENGTH == 0 && buffer.remaining() / HASH_LENGTH <= MAX_EXAMPLES)
+                while (buffer.hasRemaining()) add("sample:${readHash(buffer)}")
+            }
+            return PalinAdaptiveModel(legacyKeys = keys)
+        }
+
+        private fun readHash(buffer: ByteBuffer): String =
+            ByteArray(HASH_LENGTH).also(buffer::get).toString(Charsets.US_ASCII).also {
+                check(it.all { digit -> digit in '0'..'9' || digit in 'a'..'f' })
+            }
     }
 }
+
