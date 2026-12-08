@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.icu.util.Calendar
 import android.icu.util.GregorianCalendar
+import android.os.Build
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
@@ -95,7 +96,10 @@ internal class SmsServices private constructor(context: Context) {
     val palinTraining by lazy {
         PalinTrainingExport(context.applicationContext, checkNotNull(adaptiveSpam.palin), access, metadata, provider)
     }
-    val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings)
+    private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
+    val notifications = SmsNotifications(context, access, provider, metadata, contacts, settings) {
+        notificationRefresh.tryEmit(BADGE_NOTIFICATION_CHANGE)
+    }
     val transport = SmsTransport(
         context, access, provider, database, notifications, classificationLock, adaptiveSpam,
         classifier = routingClassifier, historyScanScheduler = historyScanScheduler,
@@ -144,7 +148,6 @@ internal class SmsServices private constructor(context: Context) {
         routingClassifier,
     )
     val roleChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val notificationRefresh = MutableSharedFlow<SmsChange>(extraBufferCapacity = 1)
     private val manualNotificationRefresh = Channel<NotificationRefresh>(Channel.BUFFERED)
     private val observedAccess = MutableStateFlow<SmsAccess?>(null)
     val inboxDays = callbackFlow {
@@ -255,7 +258,12 @@ internal class SmsServices private constructor(context: Context) {
                         }
                         val revision = contacts.revision.value
                         val refresh = revision != contactRevision
-                        notifications.reconcile(refresh = refresh, threads = change.threadIds.takeUnless { refresh })
+                        val launcherUnread = if (Build.VERSION.SDK_INT >= 26 && access.isDefault() && notifications.enabled()) {
+                            readInboxUnread(countRevision.value.unreadKey())
+                        } else null
+                        notifications.reconcile(
+                            refresh = refresh, threads = change.threadIds.takeUnless { refresh }, launcherUnread = launcherUnread,
+                        )
                         contactRevision = revision
                         batch.completions.forEach { it.complete(Unit) }
                     } catch (error: Exception) {
@@ -287,13 +295,15 @@ internal class SmsServices private constructor(context: Context) {
         completion.await()
     }
 
+    suspend fun refreshDismissedNotification() = awaitRoutingNotifications(emptySet())
+
     fun updateNotificationAccess(state: SmsAccess = access.snapshot()) {
         contacts.updatePermission()
         val previous = observedAccess.getAndUpdate { state }
         if (previous?.read != state.read || previous?.held != state.held) {
             countRevision.update { it.copy(access = it.access + 1) }
         }
-        if (previous?.held != state.held || previous?.read != state.read) {
+        if (previous?.held != state.held || previous?.read != state.read || previous?.notifications != state.notifications) {
             notificationRefresh.tryEmit(GLOBAL_NOTIFICATION_CHANGE)
         }
         if (state.read) adaptiveSpam.schedule()
@@ -466,27 +476,27 @@ internal class SmsServices private constructor(context: Context) {
         .coalesceSmsChanges(120)
 
     fun inboxUnreadCounts() = countRequests(CountRevision::unreadKey)
-        .map { key ->
-            unreadCountLock.withLock {
-                val current = { observedAccess.value?.read == true && countRevision.value.unreadKey() == key }
-                when {
-                    !current() -> null
-                    key.cacheable && lastUnreadCount?.first == key -> lastUnreadCount?.second
-                    else -> {
-                        val count = try {
-                            countInboxUnread(current)
-                        } catch (error: Exception) {
-                            if (error is CancellationException) throw error
-                            null
-                        }
-                        if (count != null && current()) {
-                            if (key.cacheable) lastUnreadCount = key to count
-                            count
-                        } else null
-                    }
+        .map(::readInboxUnread).filterNotNull().distinctUntilChanged()
+
+    private suspend fun readInboxUnread(key: UnreadCountKey): Int? = unreadCountLock.withLock {
+        val current = { observedAccess.value?.read == true && countRevision.value.unreadKey() == key }
+        when {
+            !current() -> null
+            key.cacheable && lastUnreadCount?.first == key -> lastUnreadCount?.second
+            else -> {
+                val count = try {
+                    countInboxUnread(current)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    null
                 }
+                if (count != null && current()) {
+                    if (key.cacheable) lastUnreadCount = key to count
+                    count
+                } else null
             }
-        }.filterNotNull().distinctUntilChanged()
+        }
+    }
 
     private suspend fun countInboxUnread(current: () -> Boolean): Int? = withContext(Dispatchers.IO) {
         if (!current()) return@withContext null
@@ -746,6 +756,7 @@ internal class SmsServices private constructor(context: Context) {
 
     companion object {
         private val GLOBAL_NOTIFICATION_CHANGE = SmsChange(SmsChangeOrigin.App, SmsChangeType.Unknown)
+        private val BADGE_NOTIFICATION_CHANGE = GLOBAL_NOTIFICATION_CHANGE.copy(threadIds = emptySet())
         private const val COUNT_REFRESH_INTERVAL_MILLIS = 120L
         private const val ARCHIVE_REFRESH_INTERVAL_MILLIS = 750L
         private const val CONTACT_REVIEW_DELAY_MILLIS = 750L

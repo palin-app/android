@@ -151,7 +151,9 @@ class BulkUnsubscribeService : Service() {
         val localized = services.notifications.localizedContext()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, localized.getString(R.string.sms_unsubscribe_title), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, localized.getString(R.string.sms_unsubscribe_title), NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
             )
         }
         val format = NumberFormat.getIntegerInstance(

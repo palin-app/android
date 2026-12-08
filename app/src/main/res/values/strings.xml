@@ -362,6 +362,7 @@
     <string name="sms_channel_sound">Incoming messages with sound</string>
     <string name="sms_channel_vibration">Incoming messages with vibration</string>
     <string name="sms_channel_silent">Incoming messages without sound or vibration</string>
+    <string name="sms_channel_launcher_badge">Unread messages on the app icon</string>
     <string name="sms_notification_title">New SMS</string>
     <string name="sms_notification_body">Open the conversation to read the message.</string>
     <string name="sms_notification_you">You</string>

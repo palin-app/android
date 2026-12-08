@@ -20,10 +20,11 @@ import org.persiansms.app.diagnostics.Diagnostics
 
 class SmsNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) return
+        if (intent.action != DISMISS && context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) return
         val data = intent.data?.takeIf { it.scheme == "persiansms" && it.authority == "notification" } ?: return
         val path = data.pathSegments
         val expected = when (intent.action) {
+            DISMISS -> 1
             COPY -> 2
             READ -> 3
             REPLY -> 4
@@ -35,6 +36,16 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
         if (!services.access.isDefault()) return
         val pending = goAsync()
         services.background.launch {
+            if (intent.action == DISMISS) {
+                try {
+                    services.refreshDismissedNotification()
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                } finally {
+                    pending.finish()
+                }
+                return@launch
+            }
             val stage = when (intent.action) {
                 COPY -> DiagnosticStage.COPY_CODE
                 REPLY -> DiagnosticStage.REPLY
@@ -97,6 +108,7 @@ class SmsNotificationActionReceiver : BroadcastReceiver() {
     }
 
     internal companion object {
+        const val DISMISS = "org.persiansms.app.notification.DISMISS"
         const val COPY = "org.persiansms.app.notification.COPY_OTP"
         const val READ = "org.persiansms.app.notification.MARK_READ"
         const val REPLY = "org.persiansms.app.notification.REPLY"
