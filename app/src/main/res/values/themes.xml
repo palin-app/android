@@ -1,7 +1,11 @@
 <resources>
-    <style name="Theme.Palin" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="Theme.Palin.Base" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/launch_background</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/launch_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/launch_light_bars</item>
+    </style>
+    <style name="Theme.Palin" parent="Theme.Palin.Base">
+        <item name="android:windowDisablePreview">true</item>
     </style>
     <style name="ThemeOverlay.Palin.EmojiPicker.Light" parent="ThemeOverlay.AppCompat.Light">
         <item name="colorAccent">#C44E1E</item>
@@ -14,4 +18,5 @@
         <item name="colorControlNormal">#C5C5C8</item>
     </style>
     <color name="launch_background">#F1F1F3</color>
+    <bool name="launch_light_bars">true</bool>
 </resources>

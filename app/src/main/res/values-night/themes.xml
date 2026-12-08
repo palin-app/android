@@ -1,7 +1,4 @@
 <resources>
-    <style name="Theme.Palin" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">@color/launch_background</item>
-        <item name="android:windowLightStatusBar">false</item>
-    </style>
     <color name="launch_background">#000000</color>
+    <bool name="launch_light_bars">false</bool>
 </resources>

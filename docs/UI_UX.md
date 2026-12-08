@@ -4,6 +4,8 @@ This is the canonical design reference for the Android app. It records the curre
 
 ## Theme and design tokens
 
+Android 12 and newer use the saved app night mode for the native splash background and system icon contrast. System mode follows Android, and Dark and Amoled share the black launch background. Older Android versions use the in-app loading view and AppCompat day/night resources.
+
 [PersianTheme.kt](../app/src/main/kotlin/org/persiansms/app/design/PersianTheme.kt) installs a fixed color scheme, shared shapes and localized typography. `ThemeMode` in [SettingsRepository.kt](../app/src/main/kotlin/org/persiansms/app/data/SettingsRepository.kt) persists System, Light, Dark or Amoled. The default is Dark. System selects the light or dark palette from Android. `MainActivity` matches edge-to-edge system bar icon colors to the active app or conversation appearance.
 
 Use `MaterialTheme.colorScheme` for standard surfaces and their paired foregrounds. Panels use surface container roles, secondary text uses `onSurfaceVariant`, primary actions use `primaryContainer` with `onPrimaryContainer`, and destructive text uses `error`. `floatingBarTint()` is `#38383A` in dark modes and `surfaceContainerLow` in light mode. `unreadBadgeColor()` is `#C44E1E` in dark modes and `#E65B17` in light mode. The same accent marks checked switches.

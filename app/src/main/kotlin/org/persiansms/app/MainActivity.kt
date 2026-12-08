@@ -1,9 +1,11 @@
 package org.persiansms.app
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Contacts
@@ -16,6 +18,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.persiansms.app.data.ThemeMode
 import org.persiansms.app.data.updateLauncherLanguage
 import org.persiansms.app.design.PersianTheme
 import org.persiansms.app.diagnostics.DiagnosticComponent
@@ -109,6 +113,9 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
             val smsState by sms.state.collectAsStateWithLifecycle()
+            LaunchedEffect(state.settings.theme, state.loading) {
+                if (!state.loading) applyLaunchTheme(state.settings.theme)
+            }
             LaunchedEffect(state.language, state.loading) {
                 if (!state.loading) withContext(Dispatchers.IO) {
                     updateLauncherLanguage(applicationContext, state.language)
@@ -117,7 +124,10 @@ class MainActivity : AppCompatActivity() {
             LaunchedEffect(state.settings.notifications, state.language, state.loading) {
                 if (!state.loading) refreshNotifications()
             }
-            PersianTheme(state.settings) { dark ->
+            val appearance = if (state.loading && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                state.settings.copy(theme = ThemeMode.System)
+            } else state.settings
+            PersianTheme(appearance) { dark ->
                 val chromeDark = if (smsState.route is SmsRoute.Thread && !smsState.threadCustomizationOpen) {
                     smsState.threadPreferences.resolveStyle(state.settings.conversationStyle).theme.isDark(dark)
                 } else dark
@@ -259,6 +269,24 @@ class MainActivity : AppCompatActivity() {
                 } else if (needs.isNotEmpty()) permissions.launch(needs) else sms.refreshAccess()
             }
             else -> sms.onAction(action)
+        }
+    }
+
+    private fun applyLaunchTheme(theme: ThemeMode) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val mode = when (theme) {
+                ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+                ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+                ThemeMode.Dark, ThemeMode.Amoled -> UiModeManager.MODE_NIGHT_YES
+            }
+            getSystemService(UiModeManager::class.java)?.setApplicationNightMode(mode)
+        } else {
+            val mode = when (theme) {
+                ThemeMode.System -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                ThemeMode.Light -> AppCompatDelegate.MODE_NIGHT_NO
+                ThemeMode.Dark, ThemeMode.Amoled -> AppCompatDelegate.MODE_NIGHT_YES
+            }
+            delegate.localNightMode = mode
         }
     }
 
