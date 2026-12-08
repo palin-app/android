@@ -33,7 +33,7 @@ A confirmed sender rule archives past and future incoming messages from that sen
 
 The UTF-8 JSON format uses `schema: palin-human-feedback` and `schemaVersion: 1`. The offline reader also accepts earlier exports named `palay-human-feedback`. The export includes incoming messages in Spam from manual moves, adaptive routing or user-selected sender rules, including retained copies with qualifying provenance. `falseNegatives` contains manual spam labels that disagree with a recorded engine decision. `otherHumanLabels` carries other manual spam labels. `adaptiveSpam` carries learned and sender-rule results, with `feedbackOrigin` recording the source. `falsePositives` is empty in a spam export. `decisionBeforeFeedback` contains the recorded model and routing context when available.
 
-An export with `textRedacted: false` includes the original SMS text. `contentSha256` hashes the exported UTF-8 text, including line breaks. Each selected message is exported once, so different messages with identical text share a hash. Review the content and verify inferred spam labels before using the file for training. The export has no separate sender fields, provider IDs, message timestamps, model weights or local fingerprints.
+An export with `textRedacted: false` includes the original SMS text. `contentSha256` hashes the exported UTF-8 text, including line breaks. Each eligible message is exported once, so different messages with identical text share a hash. Review the content and verify inferred spam labels before using the file for training. The export has no separate sender fields, provider IDs, message timestamps, model weights or local fingerprints.
 
 ## Rule version 10
 

@@ -2,7 +2,6 @@ package org.persiansms.app.sms
 
 import android.content.Context
 import android.net.Uri
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -12,24 +11,17 @@ import org.json.JSONObject
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.PalinFeedback
 import org.persiansms.app.data.sms.SmsMetadataDao
-import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-internal data class PalinTrainingPreview(
-    val samples: List<PalinTrainingSample>,
-)
-
-internal data class PalinTrainingSample(
-    val id: Long,
-    val date: Long,
+private data class PalinTrainingSample(
     val text: String,
     val kind: PalinTrainingKind,
     val origin: String,
     val before: String?,
 )
 
-internal enum class PalinTrainingKind { FALSE_NEGATIVE, HUMAN_LABEL, ADAPTIVE_SPAM }
+private enum class PalinTrainingKind { FALSE_NEGATIVE, HUMAN_LABEL, ADAPTIVE_SPAM }
 
 internal class PalinTrainingExport(
     private val context: Context,
@@ -38,7 +30,7 @@ internal class PalinTrainingExport(
     private val metadata: SmsMetadataDao,
     private val provider: SmsProvider,
 ) {
-    suspend fun preview(): PalinTrainingPreview = withContext(Dispatchers.IO) {
+    private suspend fun collectSamples(): List<PalinTrainingSample> {
         check(access.canReadSms())
         val prepared = ArrayList<PalinTrainingSample>()
         var before = Long.MAX_VALUE
@@ -69,54 +61,38 @@ internal class PalinTrainingExport(
             before = page.last().smsId
         }
         check(access.canReadSms())
-        PalinTrainingPreview(prepared)
+        return prepared
     }
 
-    suspend fun save(uri: Uri, reviewed: PalinTrainingPreview, selected: Set<Long>) = withContext(Dispatchers.IO) {
+    suspend fun save(uri: Uri): Int = withContext(Dispatchers.IO) {
         require(uri.scheme == "content")
-        val bytes = document(reviewed, selected)
+        val samples = collectSamples()
+        val bytes = document(samples)
+        currentCoroutineContext().ensureActive()
         checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        samples.size
     }
 
-    suspend fun share(reviewed: PalinTrainingPreview, selected: Set<Long>): Uri = withContext(Dispatchers.IO) {
-        val bytes = document(reviewed, selected)
-        val folder = File(context.cacheDir, "palin-training").apply { mkdirs() }
-        val stale = System.currentTimeMillis() - DAY_MILLIS
-        folder.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
-        val output = File.createTempFile("palin-training-", ".json", folder)
-        try {
-            output.writeBytes(bytes)
-            FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", output)
-        } catch (error: Exception) {
-            output.delete()
-            throw error
-        }
-    }
-
-    private suspend fun document(reviewed: PalinTrainingPreview, selected: Set<Long>): ByteArray {
-        val current = preview()
-        val chosen = reviewed.samples.filter { it.id in selected }
-        val currentById = current.samples.associateBy(PalinTrainingSample::id)
-        check(chosen.isNotEmpty() && chosen.all { currentById[it.id] == it })
-        return JSONObject().apply {
+    private suspend fun document(samples: List<PalinTrainingSample>): ByteArray =
+        JSONObject().apply {
             put("schema", "palin-human-feedback")
             put("schemaVersion", 1)
             put("textRedacted", false)
             put("summary", JSONObject().apply {
-                put("sampleCount", chosen.size)
-                put("spamCount", chosen.size)
+                put("sampleCount", samples.size)
+                put("spamCount", samples.size)
                 put("hamCount", 0)
-                put("excludedByUser", reviewed.samples.size - chosen.size)
+                put("excludedByUser", 0)
             })
-            put("falseNegatives", chosen.toJson(PalinTrainingKind.FALSE_NEGATIVE))
+            put("falseNegatives", samples.toJson(PalinTrainingKind.FALSE_NEGATIVE))
             put("falsePositives", JSONArray())
-            put("otherHumanLabels", chosen.toJson(PalinTrainingKind.HUMAN_LABEL))
-            put("adaptiveSpam", chosen.toJson(PalinTrainingKind.ADAPTIVE_SPAM))
+            put("otherHumanLabels", samples.toJson(PalinTrainingKind.HUMAN_LABEL))
+            put("adaptiveSpam", samples.toJson(PalinTrainingKind.ADAPTIVE_SPAM))
         }.toString().toByteArray(Charsets.UTF_8)
-    }
 
-    private fun List<PalinTrainingSample>.toJson(kind: PalinTrainingKind) = JSONArray().apply {
+    private suspend fun List<PalinTrainingSample>.toJson(kind: PalinTrainingKind) = JSONArray().apply {
         for (sample in this@toJson.filter { it.kind == kind }) {
+            currentCoroutineContext().ensureActive()
             put(JSONObject().apply {
                 put("text", sample.text)
                 put("contentSha256", contentDigest(sample.text))
@@ -145,11 +121,10 @@ internal class PalinTrainingExport(
             origin == ArchivedMessage.SENDER_RULE -> "sender_rule"
             else -> "adaptive"
         }
-        return PalinTrainingSample(smsId, checkNotNull(smsDate), text, kind, exportOrigin, label?.before)
+        return PalinTrainingSample(text, kind, exportOrigin, label?.before)
     }
 
     private companion object {
-        const val DAY_MILLIS = 86_400_000L
         const val PAGE_SIZE = 64
         val exportOrigins = setOf(ArchivedMessage.MANUAL, ArchivedMessage.LEARNED, ArchivedMessage.SENDER_RULE, ArchivedMessage.RETAINED)
         val verifiedEngineOrigins = setOf("base", "adaptive", "protection")

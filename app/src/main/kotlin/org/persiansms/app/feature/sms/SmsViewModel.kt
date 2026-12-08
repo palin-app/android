@@ -78,8 +78,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val mutableState = MutableStateFlow(SmsUiState())
     private val threadSendRefresh = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val state = mutableState.asStateFlow()
-    private val backup = SmsBackupActions(services.backup, mutableState, viewModelScope)
-    private val palinTools = PalinLearningActions(services, mutableState, viewModelScope, ::alert)
+    private val backup = SmsBackupActions(services.backup, services.palinTraining, mutableState, viewModelScope)
+    private val palinTools = PalinLearningActions(services, mutableState, viewModelScope)
     val spamScan = services.classification.observeScanProgress()
         .catch { if (it is CancellationException) throw it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -464,7 +464,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
             }
             SmsAction.DismissDailyInbox -> mutableState.update { it.copy(dailyInboxSection = null) }
             is SmsAction.PickBackupDestination, SmsAction.PickBackupSource -> Unit
-            is SmsAction.PalinExport -> palinTools.export(action)
+            is SmsAction.SaveLabeledSpam -> backup.saveLabeledSpam(action.destination, ::alert)
+            SmsAction.PickLabeledSpamDestination -> Unit
             is SmsAction.ShowPalinHistory -> palinTools.setHistoryVisible(action.visible)
             SmsAction.MorePalinHistory -> palinTools.loadHistory()
             is SmsAction.ExportBackup -> backup.prepareExport(action.uri, action.mode)
@@ -1346,7 +1347,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         }
     }
 
-    fun sharePalinTraining(onReady: (android.net.Uri) -> Unit) = palinTools.share(onReady)
 
     private fun restoreSpamNotices() {
         val snapshot = state.value

@@ -186,15 +186,7 @@
     <string name="sms_palin_reset">پاک کردن یادگیری پالین</string>
     <string name="sms_palin_edit_note">این کار فقط روی یادگیری پالین اثر می‌ذاره. پیام‌ها و دسته‌بندی‌هایی که خودت انتخاب کردی سر جاشون می‌مونن.</string>
     <string name="sms_palin_export">خروجی پیامک‌های برچسب‌خورده</string>
-    <string name="sms_palin_export_review">متن کامل پیامک‌ها توی فایل میاد. تیک هر پیامکی رو که نمی‌خوای ذخیره یا بفرستی، بردار.</string>
-    <string name="sms_palin_export_counts">%1$s پیامک انتخاب شده</string>
-    <string name="sms_palin_export_empty">فعلا پیامک هرزنامه‌ای از انتخاب‌های خودت یا یادگیری پالین برای خروجی نیست.</string>
-    <string name="sms_palin_export_failed">فایل آماده نشد. دسترسی پیامک‌ها رو چک کن و پیش‌نمایش رو دوباره باز کن.</string>
     <string name="sms_palin_export_saved">داده‌های آموزشی پالین ذخیره شد</string>
-    <string name="sms_palin_export_save">ذخیره JSON</string>
-    <string name="sms_palin_export_share">اشتراک‌گذاری</string>
-    <string name="sms_palin_false_negative">هرزنامه‌ای که پالین از دست داد</string>
-    <string name="sms_palin_adaptive_spam">هرزنامه از یادگیری یا قانون فرستنده</string>
     <string name="sms_scan_running">در حال بررسی پیامک‌ها…</string>
     <string name="sms_scan_paused">بررسی روی مکثه</string>
     <string name="sms_scan_cancelled">بررسی لغو شد</string>

@@ -3,14 +3,10 @@ package org.persiansms.app.feature.sms
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,11 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import org.persiansms.app.R
 import org.persiansms.app.data.sms.AdaptiveSpamState
 import org.persiansms.app.design.AppAlertDialog
@@ -35,7 +28,6 @@ import org.persiansms.app.design.ExplicitDismissDialogProperties
 import org.persiansms.app.design.InlineLoadingProgress
 import org.persiansms.app.design.Space
 import org.persiansms.app.sms.PalinLearningOverview
-import org.persiansms.app.sms.PalinTrainingKind
 import org.persiansms.app.sms.classification.PalinAdaptiveModel
 import org.persiansms.app.sms.classification.PalinModel
 
@@ -140,9 +132,10 @@ internal fun PalinLearningPanel(
                     DestinationRow(R.string.sms_palin_history, null, R.drawable.ic_thread_category, !busy, onClick = onHistory)
                 }
                 item("export") {
-                    DestinationRow(R.string.sms_palin_export, null, R.drawable.ic_filter, ui.access.read && !busy) {
-                        onAction(SmsAction.PalinExport.Open)
+                    DestinationRow(R.string.sms_palin_export, null, R.drawable.ic_filter, ui.access.read && !busy && !ui.backupBusy) {
+                        onAction(SmsAction.PickLabeledSpamDestination)
                     }
+                    InlineLoadingProgress(ui.backupBusy)
                 }
                 item("actions") {
                     Column {
@@ -157,66 +150,6 @@ internal fun PalinLearningPanel(
             }
         }
     }
-}
-
-@Composable
-internal fun PalinTrainingDialog(state: PalinExportUi, onAction: (SmsAction) -> Unit) {
-    val preview = state.preview
-    val canExport = !state.busy && state.selected.isNotEmpty()
-    AppAlertDialog(
-        onDismissRequest = { onAction(SmsAction.PalinExport.Close) },
-        properties = ExplicitDismissDialogProperties,
-        title = { Text(stringResource(R.string.sms_palin_export)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.small)) {
-                InlineLoadingProgress(state.busy)
-                if (state.failed) Text(stringResource(R.string.sms_palin_export_failed), color = MaterialTheme.colorScheme.error)
-                if (preview != null) {
-                    Text(stringResource(R.string.sms_palin_export_review))
-                    Text(stringResource(R.string.sms_palin_export_counts, localizedNumber(state.selected.size)))
-                    if (preview.samples.isEmpty()) Text(stringResource(R.string.sms_palin_export_empty))
-                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                        items(preview.samples, key = { it.id }) { sample ->
-                            val checked = sample.id in state.selected
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = Space.touch)
-                                    .toggleable(checked, enabled = !state.busy, role = Role.Checkbox) {
-                                        onAction(SmsAction.PalinExport.Toggle(sample.id))
-                                    }.padding(vertical = Space.small),
-                                horizontalArrangement = Arrangement.spacedBy(Space.small),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Checkbox(checked, onCheckedChange = null, enabled = !state.busy)
-                                Column(Modifier.weight(1f)) {
-                                    val label = when (sample.kind) {
-                                        PalinTrainingKind.FALSE_NEGATIVE -> R.string.sms_palin_false_negative
-                                        PalinTrainingKind.HUMAN_LABEL -> R.string.sms_palin_label_spam
-                                        PalinTrainingKind.ADAPTIVE_SPAM -> R.string.sms_palin_adaptive_spam
-                                    }
-                                    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
-                                    Text(sample.text, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                            HorizontalDivider()
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalinExport.PickDestination) }) {
-                Text(stringResource(R.string.sms_palin_export_save))
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = canExport, onClick = { onAction(SmsAction.PalinExport.Share) }) {
-                Text(stringResource(R.string.sms_palin_export_share))
-            }
-            TextButton(enabled = !state.busy, onClick = { onAction(SmsAction.PalinExport.Close) }) {
-                Text(stringResource(R.string.sms_adaptive_cancel))
-            }
-        },
-    )
 }
 
 private fun palinLabel(spam: Boolean): Int = if (spam) R.string.sms_palin_label_spam else R.string.sms_palin_label_ham

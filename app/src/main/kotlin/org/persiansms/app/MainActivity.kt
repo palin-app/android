@@ -100,7 +100,7 @@ class MainActivity : AppCompatActivity() {
         uri?.let { sms.onAction(SmsAction.ExportBackup(it, SmsBackupMode.Training)) }
     }
     private val exportPalin = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let { sms.onAction(SmsAction.PalinExport.Save(it)) }
+        uri?.let { sms.onAction(SmsAction.SaveLabeledSpam(it)) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -234,13 +234,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             SmsAction.PickBackupSource -> openBackupPicker { importSms.launch(arrayOf("*/*")) }
-            SmsAction.PalinExport.PickDestination -> openBackupPicker { exportPalin.launch("palin-feedback.json") }
-            SmsAction.PalinExport.Share -> sms.sharePalinTraining { uri ->
-                val share = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                share.clipData = android.content.ClipData.newRawUri("PALIN training", uri)
-                startActivity(Intent.createChooser(share, getString(R.string.sms_palin_export)))
-            }
+            SmsAction.PickLabeledSpamDestination -> openBackupPicker { exportPalin.launch("palin-feedback.json") }
             SmsAction.RequestRole -> if (!requestSmsRole()) sms.refreshAccess()
             SmsAction.RequestInitialAccess -> {
                 if (initialAccessInProgress) return

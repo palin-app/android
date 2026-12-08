@@ -9,16 +9,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.persiansms.app.R
+import org.persiansms.app.sms.PalinTrainingExport
 import org.persiansms.app.sms.SmsBackup
 import org.persiansms.app.sms.SmsBackupMode
 import org.persiansms.app.sms.SmsBackupResult
 
 internal class SmsBackupActions(
     private val backup: SmsBackup,
+    private val labeledSpam: PalinTrainingExport,
     private val mutableState: MutableStateFlow<SmsUiState>,
     private val scope: CoroutineScope,
 ) {
     private var backupJob: Job? = null
+
+    fun saveLabeledSpam(uri: Uri, alert: (Int) -> Unit) {
+        runBackup {
+            try {
+                val count = labeledSpam.save(uri)
+                alert(R.string.sms_palin_export_saved)
+                SmsBackupResult(importing = false, messages = count)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                alert(R.string.sms_backup_export_error)
+                SmsBackupResult(importing = false, messages = 0, failed = true)
+            }
+        }
+    }
 
     fun prepareExport(uri: Uri, mode: SmsBackupMode) {
         mutableState.update {

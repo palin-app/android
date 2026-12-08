@@ -62,7 +62,7 @@ internal fun SmsBackupSettings(state: SmsUiState, onAction: (SmsAction) -> Unit)
             }
             AppPanelDivider()
             DestinationRow(R.string.sms_palin_export, null, R.drawable.ic_filter, enabled) {
-                onAction(SmsAction.PalinExport.Open)
+                onAction(SmsAction.PickLabeledSpamDestination)
             }
         }
         AppPanel {
