@@ -253,8 +253,6 @@
     <string name="about_contribute_description">باگی دیدی یا پیشنهادی داری؟ توی گیت‌هاب بگو. پالین متن‌بازه و می‌تونی توی کدنویسی یا ترجمه هم کمک کنی.</string>
     <string name="about_github_error">گیت‌هاب روی این دستگاه باز نشد.</string>
     <string name="about_version">نسخه %1$s</string>
-    <string name="about_spam_filter_version">نسخه فیلتر هرزنامه %1$s</string>
-    <string name="about_palin_version">پالین %1$s</string>
     <string name="about_palin_title">P A L I N · PALIN AI</string>
     <string name="offline_title">کارکرد آفلاین</string>
     <string name="offline_description">داده‌ها روی همین دستگاه می‌مانند.</string>

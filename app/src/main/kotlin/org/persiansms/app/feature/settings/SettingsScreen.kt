@@ -49,10 +49,7 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.TonalIcon
 import org.persiansms.app.design.appColorScheme
 import org.persiansms.app.design.localizedAppVersion
-import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.sms.SmsAccess
-import org.persiansms.app.sms.classification.PalinRoutingClassifier
-import org.persiansms.app.sms.classification.PalinModel
 
 internal enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     Appearance(R.string.settings_appearance, R.drawable.ic_thread_appearance),
@@ -163,25 +160,13 @@ internal fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(Space.compact),
                     ) {
                         BrandLockup(Modifier.weight(1f))
-                        Column(
+                        Text(
+                            stringResource(R.string.about_version, localizedAppVersion()),
                             modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.End,
-                        ) {
-                            Text(
-                                stringResource(R.string.about_version, localizedAppVersion()),
-                                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                                textAlign = TextAlign.End,
-                            )
-                            Text(
-                                if (PalinRoutingClassifier.activeVersion == PalinRoutingClassifier.ROUTING_REVISION) {
-                                    stringResource(R.string.about_palin_version, PalinModel.RELEASE_VERSION)
-                                } else {
-                                    stringResource(R.string.about_spam_filter_version, localizedNumber(PalinRoutingClassifier.activeVersion))
-                                },
-                                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant,
-                                textAlign = TextAlign.End,
-                            )
-                        }
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                        )
                         SettingsArrow()
                     }
                 }
