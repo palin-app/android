@@ -14,6 +14,7 @@ val brandingFile = rootProject.layout.projectDirectory.file("config/branding.pro
 val branding = Properties().apply { load(providers.fileContents(brandingFile).asText.get().reader()) }
 val multiAbiRelease = providers.gradleProperty("palinMultiAbiRelease").map(String::toBooleanStrict).orElse(false)
 val releaseConfig = rootProject.layout.projectDirectory.file("config/release.properties")
+val localReviewModel = rootProject.layout.projectDirectory.file("app/src/debug/assets/palin.pack")
 val brandingIconFile = rootProject.layout.projectDirectory.file(
     requireNotNull(branding.getProperty("APP_ICON")?.trim()?.takeIf(String::isNotEmpty)) {
         "config/branding.properties must contain APP_ICON"
@@ -44,6 +45,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "org.persiansms.app.sms.SmsRegressionInstrumentation"
+        buildConfigField("boolean", "PALIN_REVIEW_MODEL", "false")
     }
 
     buildFeatures {
@@ -66,6 +68,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "PALIN_REVIEW_MODEL", providers.fileContents(localReviewModel).asBytes.isPresent.toString())
             val revision = providers.exec {
                 workingDir(rootDir)
                 commandLine("git", "rev-parse", "--short=12", "HEAD")

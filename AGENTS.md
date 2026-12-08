@@ -59,7 +59,7 @@
 
 ## Verification and Git
 
-- After changing app code, resources, or build configuration, run `pnpm dev` to build and install the debug app. Report the installation result.
+- After changing app code, resources, or build configuration, run `pnpm dev` on the owner's connected physical phone to build and install the separate PALIN Debug app. Use `ANDROID_SERIAL` to select the phone when multiple devices are connected. Keep release builds, signing, and publication for separately requested release work. Report the installation result.
 - Preserve existing tests and infrastructure. Run other builds, tests, lint, formatting checks, benchmarks, screenshots, previews, and emulator checks only with explicit developer authorization. Release validation and release APK generation also require explicit authorization. Report exactly what was verified.
 - Review the focused diff, then create local English Conventional Commits and report their hashes. Preserve unrelated work. Do not push, rewrite history, or perform destructive Git operations without explicit authorization.
 

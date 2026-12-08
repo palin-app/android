@@ -4,6 +4,8 @@ PALIN AI powers Android routing. PALIN 1.2 uses model ID `palin`, routing revisi
 
 The shared feature coordinates keep PALIN 1.0 and 1.1 adaptive weights compatible with 1.2. When adaptive training runs again, it refreshes the stored logits from messages it can still verify and retains the earlier vectors for unavailable messages. The new routing revision lets a requested history scan revisit previously classified messages while preserving manual decisions.
 
+PALIN Debug can evaluate the private PALIN 1.3 review checkpoint from the ignored `app/src/debug/assets/palin.pack` path. It uses routing revision 65 with the same feature coordinates, threshold, and protection policy. The Release build uses the PALIN 1.2 checkpoint.
+
 Inference and essential matching in `sms/classification` accept one message and return a deterministic decision. The Android adapter handles asset loading and selects the routing version.
 
 1. `ClassificationText` creates a bounded matching copy with the shared Persian normalizer. The original message stays in Telephony.
