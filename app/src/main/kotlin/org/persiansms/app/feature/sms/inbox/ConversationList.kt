@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,18 +31,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -84,6 +89,7 @@ import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsSim
 import java.text.NumberFormat
+import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -154,6 +160,25 @@ internal fun ConversationList(
             layout.visibleItemsInfo.any { it.key == "inbox-controls" && it.offset <= layout.viewportStartOffset }
         }
     }
+    val tabs = rememberInboxTabNavigation(controls)
+    val swipeEnabled = !spam && active && rows.read && !selecting && !searching &&
+        controls.foldersEnabled && !controls.inboxActionRunning
+    val direction = LocalLayoutDirection.current
+    val dispatch by rememberUpdatedState(onAction)
+    val swipeTabs = if (swipeEnabled) Modifier.pointerInput(tabs, direction) {
+        var drag = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { drag = 0f },
+            onDragEnd = {
+                if (abs(drag) >= maxOf(44.dp.toPx(), size.width * 0.14f)) {
+                    val towardNext = if (direction == LayoutDirection.Rtl) drag > 0 else drag < 0
+                    val target = tabs.selectedIndex + if (towardNext) 1 else -1
+                    tabs.actionAt(target)?.let(dispatch)
+                }
+            },
+            onHorizontalDrag = { _, amount -> drag += amount },
+        )
+    } else Modifier
     BackHandler(active && searching && !selecting, onBack = closeSearch)
     BackHandler(active && selecting) { onAction(SmsAction.ClearInboxSelection) }
 
@@ -207,7 +232,7 @@ internal fun ConversationList(
     val placement = remember { spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
     val fadeOut = remember { tween<Float>(AppMotion.feedbackMillis, easing = AppMotion.standard) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().then(layoutFeedback),
+        modifier = Modifier.fillMaxSize().then(swipeTabs).then(layoutFeedback),
         state = listState,
         userScrollEnabled = active,
         contentPadding = listPadding,
@@ -244,6 +269,7 @@ internal fun ConversationList(
                     } else {
                         InboxToolbar(
                             state = controls,
+                            tabs = tabs,
                             listState = listState,
                             updatingResults = active && (waitingForSearch || conversations.isLoadingFirstPage()),
                             spam = spam,

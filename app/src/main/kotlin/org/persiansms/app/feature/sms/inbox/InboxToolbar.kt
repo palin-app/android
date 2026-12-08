@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -85,10 +85,44 @@ import org.persiansms.app.feature.sms.inboxOverlayActive
 import org.persiansms.app.feature.sms.localizedNumber
 import org.persiansms.app.feature.sms.simLabel
 import org.persiansms.app.feature.sms.title
+import org.persiansms.app.sms.SmsSim
+
+internal data class InboxTabNavigation(
+    val sims: List<SmsSim>,
+    val folders: List<String>,
+    val selectedIndex: Int,
+) {
+    fun actionAt(index: Int): SmsAction? = when (index) {
+        0 -> SmsAction.SelectInboxSim(null)
+        1 -> SmsAction.SelectContactsTab
+        else -> sims.getOrNull(index - 2)?.let { SmsAction.SelectInboxSim(it.id) }
+            ?: folders.getOrNull(index - 2 - sims.size)?.let { SmsAction.SelectInboxFolder(it) }
+    }
+}
+
+@Composable
+internal fun rememberInboxTabNavigation(state: InboxControlsState): InboxTabNavigation {
+    val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
+    val folders = state.folderNames
+    val sim = state.inboxFilters.sim
+    val folder = state.inboxFolder
+    return remember(sims, folders, sim, folder, state.contactsTab) {
+        val folderIndex = folders.indexOf(folder)
+        val simIndex = sims.indexOfFirst { it.id == sim }
+        val selected = when {
+            state.contactsTab -> 1
+            folderIndex >= 0 -> 2 + sims.size + folderIndex
+            simIndex >= 0 -> 2 + simIndex
+            else -> 0
+        }
+        InboxTabNavigation(sims, folders, selected)
+    }
+}
 
 @Composable
 internal fun InboxToolbar(
     state: InboxControlsState,
+    tabs: InboxTabNavigation,
     listState: LazyListState,
     updatingResults: Boolean,
     spam: Boolean,
@@ -180,7 +214,7 @@ internal fun InboxToolbar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InboxTabs(
-                    state, openFolderDialog, onAction, Modifier.weight(1f).then(floatingSurface),
+                    tabs, state.foldersEnabled, openFolderDialog, onAction, Modifier.weight(1f).then(floatingSurface),
                     onRenameFolder = {
                         focusManager.clearFocus()
                         renamingFolder = it
@@ -264,28 +298,19 @@ internal fun InboxToolbar(
 
 @Composable
 private fun InboxTabs(
-    state: InboxControlsState,
+    navigation: InboxTabNavigation,
+    enabled: Boolean,
     onAddFolder: () -> Unit,
     onAction: (SmsAction) -> Unit,
     modifier: Modifier,
     onRenameFolder: (String) -> Unit,
     onDeleteFolder: (String) -> Unit,
 ) {
-    val folders = state.folderNames
-    val sims = remember(state.sims) { state.sims.filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot } }
-    val enabled = state.foldersEnabled
-    val selectedFolder = state.inboxFolder
-    val selectedSim = state.inboxFilters.sim
+    val folders = navigation.folders
+    val sims = navigation.sims
     val tabs = rememberLazyListState()
-    val folderIndex = folders.indexOfFirst { it == selectedFolder }
-    val simIndex = sims.indexOfFirst { it.id == selectedSim }
-    val selectedIndex = when {
-        state.contactsTab -> 1
-        folderIndex >= 0 -> 2 + sims.size + folderIndex
-        simIndex >= 0 -> 2 + simIndex
-        else -> 0
-    }
-    LaunchedEffect(selectedFolder, selectedSim, selectedIndex) {
+    val selectedIndex = navigation.selectedIndex
+    LaunchedEffect(selectedIndex) {
         val layout = tabs.layoutInfo
         val selected = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
         if (selected == null || selected.offset < layout.viewportStartOffset ||
@@ -312,18 +337,18 @@ private fun InboxTabs(
                 }
                 item("contacts", "tab") {
                     val label = stringResource(R.string.sms_contacts_tab)
-                    InboxTab(label, label, selected = state.contactsTab, enabled = enabled) { onAction(SmsAction.SelectContactsTab) }
+                    InboxTab(label, label, selected = selectedIndex == 1, enabled = enabled) { onAction(SmsAction.SelectContactsTab) }
                 }
-                items(sims, key = { "sim-${it.id}" }, contentType = { "tab" }) { sim ->
+                itemsIndexed(sims, key = { _, sim -> "sim-${sim.id}" }, contentType = { _, _ -> "tab" }) { index, sim ->
                     InboxTab(
                         stringResource(R.string.sms_sim_tab_slot, localizedNumber(sim.slot + 1)),
-                        simLabel(sim), selected = selectedSim == sim.id, enabled = enabled,
+                        simLabel(sim), selected = selectedIndex == 2 + index, enabled = enabled,
                     ) { onAction(SmsAction.SelectInboxSim(sim.id)) }
                 }
-                items(folders, key = { "folder-$it" }, contentType = { "folder" }) { folder ->
+                itemsIndexed(folders, key = { _, folder -> "folder-$folder" }, contentType = { _, _ -> "folder" }) { index, folder ->
                     InboxFolderTab(
                         folder,
-                        selected = !state.contactsTab && selectedFolder == folder,
+                        selected = selectedIndex == 2 + sims.size + index,
                         enabled = enabled,
                         onSelect = { onAction(SmsAction.SelectInboxFolder(folder)) },
                         onAdd = { onAction(SmsAction.OpenFolderPicker(folder)) },
