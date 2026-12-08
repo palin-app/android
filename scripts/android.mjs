@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const windows = process.platform === "win32";
 const wrapper = windows ? ".\\gradlew.bat" : "./gradlew";
-const appId = "org.persiansms.app";
+const debugAppId = "org.persiansms.app.debug";
 const debugApk = "app/build/outputs/apk/debug/PALIN-debug.apk";
 const releaseApk = "app/build/outputs/apk/release/PALIN-release-unsigned.apk";
 
@@ -51,10 +51,10 @@ switch (process.argv[2]) {
     const main = "android.intent.action.MAIN";
     const category = "android.intent.category.LAUNCHER";
     const output = run("adb", [
-      "shell", "cmd", "package", "resolve-activity", "--brief", "-a", main, "-c", category, "-p", appId,
+      "shell", "cmd", "package", "resolve-activity", "--brief", "-a", main, "-c", category, "-p", debugAppId,
     ], true);
     const launcher = output.split(/\r?\n/).map((line) => line.trim()).find((line) =>
-      /^org\.persiansms\.app\/(?:org\.persiansms\.app)?\.(?:Persian|English|DeviceLanguage)Launcher$/.test(line),
+      /^org\.persiansms\.app\.debug\/(?:org\.persiansms\.app\.debug)?\.(?:Persian|English|DeviceLanguage)Launcher$/.test(line),
     );
     if (!launcher) {
       console.error("Could not resolve the enabled PALIN launcher.");
@@ -91,9 +91,9 @@ switch (process.argv[2]) {
     gradle(":app:ktlintCheck", ":app:lintDebug", ":app:assembleDebug");
     break;
   case "logs": {
-    const pid = run("adb", ["shell", "pidof", "-s", "org.persiansms.app"], true).trim();
+    const pid = run("adb", ["shell", "pidof", "-s", debugAppId], true).trim();
     if (!/^[0-9]+$/.test(pid)) {
-      console.error("PALIN is not running on the connected Android device.");
+      console.error("PALIN Debug is not running on the connected Android device.");
       process.exit(1);
     }
     run("adb", ["logcat", `--pid=${pid}`]);

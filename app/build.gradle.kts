@@ -65,6 +65,7 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
             val revision = providers.exec {
                 workingDir(rootDir)
                 commandLine("git", "rev-parse", "--short=12", "HEAD")
@@ -97,6 +98,7 @@ androidComponents {
         val branding = tasks.register<GenerateBranding>("generate${variant.name.replaceFirstChar(Char::uppercaseChar)}Branding") {
             config.set(brandingFile)
             icon.set(brandingIconFile)
+            debug.set(variant.buildType == "debug")
             outputDirectory.set(layout.buildDirectory.dir("generated/branding/${variant.name}"))
         }
         variant.sources.res?.addGeneratedSourceDirectory(branding, GenerateBranding::outputDirectory)
@@ -113,6 +115,9 @@ abstract class GenerateBranding : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val icon: RegularFileProperty
 
+    @get:Input
+    abstract val debug: Property<Boolean>
+
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
@@ -127,8 +132,9 @@ abstract class GenerateBranding : DefaultTask() {
             }
             return name
         }
-        val english = name("APP_NAME_EN")
-        val persian = name("APP_NAME_FA")
+        val prefix = if (debug.get()) "DEBUG_" else ""
+        val english = name("${prefix}APP_NAME_EN")
+        val persian = name("${prefix}APP_NAME_FA")
         writeNames("values", mapOf(
             "app_name" to english,
             "app_name_launcher_fa" to persian,

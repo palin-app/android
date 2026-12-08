@@ -38,7 +38,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <activity-alias
-            android:name=".PersianLauncher"
+            android:name="${applicationId}.PersianLauncher"
             android:exported="true"
             android:label="@string/app_name_launcher_fa"
             android:targetActivity=".AppEntryActivity">
@@ -48,7 +48,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".EnglishLauncher"
+            android:name="${applicationId}.EnglishLauncher"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name_launcher_en"
@@ -59,7 +59,7 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".DeviceLanguageLauncher"
+            android:name="${applicationId}.DeviceLanguageLauncher"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"

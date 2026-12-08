@@ -19,7 +19,7 @@
 | `pnpm release:key` | Show the location and public identity of the official signing key |
 | `pnpm lint`, `pnpm check` | Run development verification when explicitly requested |
 
-On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. `org.persiansms.app` is the stable application ID.
+On Unix the scripts invoke `./gradlew`. On Windows they invoke `gradlew.bat`. The app name, version and icon come from `config/branding.properties`. `APP_VERSION_NAME` sets the displayed version and `APP_VERSION_CODE` sets the Android version code. `APP_ICON` points to a square PNG with transparency relative to the project root. Use bright artwork and dark details so the Android notification mask stays readable. Gradle packages the same artwork for the launcher and in-app branding and derives the monochrome notification icon during the build. The Release application ID is `org.persiansms.app`. Debug builds use `org.persiansms.app.debug` and the `DEBUG_APP_NAME_FA` and `DEBUG_APP_NAME_EN` labels, so both versions can be installed together with separate app storage.
 
 ## Build a clean checkout
 
@@ -29,7 +29,7 @@ The production `palin.pack` asset is optional at build time and is excluded from
 
 ## SMS regression tests
 
-Run `./gradlew --parallel :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`. Install the debug and test APKs once on the selected emulator. Run `adb -s SERIAL shell am instrument -w org.persiansms.app.test/org.persiansms.app.sms.SmsRegressionInstrumentation` and check for `INSTRUMENTATION_CODE: -1`. Select a single case with `-e case CASE_NAME`.
+Run `./gradlew --parallel :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`. Install the debug and test APKs once on the selected emulator. Run `adb -s SERIAL shell am instrument -w org.persiansms.app.debug.test/org.persiansms.app.sms.SmsRegressionInstrumentation` and check for `INSTRUMENTATION_CODE: -1`. Select a single case with `-e case CASE_NAME`.
 
 Add `-e syntheticTelephony true` on a dedicated emulator with an empty SMS provider after granting the debug app the default SMS role and its permissions. These cases insert synthetic messages and remove them after testing. Outgoing submissions use a fake transport callback. Both the instrumented cases and the host invocation should have time limits.
 
