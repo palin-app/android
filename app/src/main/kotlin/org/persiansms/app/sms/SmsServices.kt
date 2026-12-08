@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -59,6 +60,7 @@ import org.persiansms.app.data.ConversationWallpapers
 import org.persiansms.app.data.SettingsRepository
 import org.persiansms.app.data.sms.ArchivedMessage
 import org.persiansms.app.data.sms.ArchivedPosition
+import org.persiansms.app.data.sms.ScanStatus
 import org.persiansms.app.data.sms.SeekPagingSource
 import org.persiansms.app.data.sms.SeekWindow
 import org.persiansms.app.data.sms.SmsMetadataDatabase
@@ -157,6 +159,14 @@ internal class SmsServices private constructor(context: Context) {
     }.stateIn(background, SharingStarted.Eagerly, null)
 
     init {
+        background.launch {
+            combine(classification.observeScanProgress(), observedAccess) { progress, permissions ->
+                val running = progress?.scan?.status == ScanStatus.RUNNING && permissions?.notifications == true
+                running to progress?.percent?.takeIf { running }
+            }.distinctUntilChanged().collect { (running, percent) ->
+                notifications.showHistoryScan(running, percent)
+            }
+        }
         background.launch(Dispatchers.Default) {
             delay(2_500)
             routingClassifier.warm()

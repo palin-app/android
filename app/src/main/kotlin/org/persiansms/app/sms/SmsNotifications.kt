@@ -18,6 +18,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.icu.text.NumberFormat
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -59,6 +60,45 @@ internal class SmsNotifications(
     fun enabled(): Boolean = manager.areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+    fun showHistoryScan(running: Boolean, percent: Int?) {
+        if (!running || !enabled()) {
+            manager.cancel(HISTORY_SCAN_TAG, ID)
+            return
+        }
+        val localized = localizedContext()
+        val title = localized.getString(R.string.sms_scan_title)
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(HISTORY_SCAN_TAG) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(HISTORY_SCAN_TAG, title, NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            )
+        }
+        val status = percent?.let {
+            NumberFormat.getPercentInstance(localized.resources.configuration.locales[0]).format(it / 100.0)
+        } ?: localized.getString(R.string.sms_scan_running)
+        val builder = NotificationCompat.Builder(localized, HISTORY_SCAN_TAG)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setContentTitle(title)
+            .setContentText(status)
+            .setProgress(100, percent ?: 0, percent == null)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setShowWhen(false)
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+            builder.setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+        }
+        try {
+            manager.notify(HISTORY_SCAN_TAG, ID, builder.build())
+        } catch (_: SecurityException) {
+            manager.cancel(HISTORY_SCAN_TAG, ID)
+        }
+    }
 
     fun systemSettings(): Intent = if (Build.VERSION.SDK_INT >= 26) {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -492,6 +532,7 @@ internal class SmsNotifications(
         const val MAX_MESSAGES = 25
         const val MAX_PREVIEW = 500
         const val CHANNEL_LEGACY = "incoming_messages"
+        const val HISTORY_SCAN_TAG = "sms_history_scan"
         const val LEGACY_GROUP = "sms_conversations"
         const val LEGACY_GROUP_SUMMARY = "sms-conversations-summary"
         const val LEGACY_LAUNCHER_BADGE = "sms-launcher-badge"

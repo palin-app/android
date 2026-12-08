@@ -125,6 +125,8 @@ Use existing [vector drawables](../app/src/main/res/drawable) and their semantic
 
 - **SMS backup.** The backup panel uses title-only rows for all-message backup, spam backup, training backup, labeled-message export, and restore. The training backup confirmation explains exclusions and the sensitivity of retained messages before document selection and password entry, or opens the existing contacts permission prompt. Progress and cancellation use the shared backup controls. A successful export shows counts, reduction, and file size in the result panel.
 
+The history scan posts a silent progress notification while it runs. The notification shows a percentage when the message count is available and disappears when the scan pauses or stops.
+
 ## Conversation appearance and inheritance
 
 [ThreadCustomizationScreen.kt](../app/src/main/kotlin/org/persiansms/app/feature/sms/ThreadCustomizationScreen.kt) is shared by **Settings → Global conversation appearance** and **Customize conversation**. A sample conversation previews the header, composer and message settings using the shared palette and wallpaper and bubble rendering. Wallpaper, Colors and Layout use a labeled segmented selector. Each section shows the current scope and its reset action beneath the controls. The footer keeps Save and Cancel available. Save applies the draft immediately. Cancel and Back discard unsaved edits.

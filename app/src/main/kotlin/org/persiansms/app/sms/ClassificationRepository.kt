@@ -47,7 +47,7 @@ import org.persiansms.app.sms.classification.classifyOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-internal data class HistoryScanProgress(val scan: SmsScan, val remainingMinutes: Int?)
+internal data class HistoryScanProgress(val scan: SmsScan, val remainingMinutes: Int?, val percent: Int? = null)
 
 internal class ClassificationRepository(
     private val database: SmsMetadataDatabase,
@@ -69,6 +69,7 @@ internal class ClassificationRepository(
     private var scanner: Job? = null
     private val scanFailure = MutableStateFlow<ScanStatus?>(null)
     private val estimatedMinutes = MutableStateFlow<Int?>(null)
+    private val scanTotal = MutableStateFlow<Long?>(null)
 
     fun observeArchiveCount() = database.metadata().observeArchiveCount().distinctUntilChanged()
 
@@ -84,8 +85,14 @@ internal class ClassificationRepository(
         if (scan?.status == ScanStatus.RUNNING) delay(PROGRESS_INTERVAL_MILLIS)
     }
 
-    fun observeScanProgress() = combine(observeScan(), estimatedMinutes) { scan, estimate ->
-        scan?.let { HistoryScanProgress(it, estimate.takeIf { scan.status == ScanStatus.RUNNING }) }
+    fun observeScanProgress() = combine(observeScan(), estimatedMinutes, scanTotal) { scan, estimate, total ->
+        scan?.let {
+            val running = scan.status == ScanStatus.RUNNING
+            val percent = total?.takeIf { running && it > 0 }?.let { count ->
+                (scan.processed.toLong() * 100 / count).coerceIn(0, 99).toInt()
+            }
+            HistoryScanProgress(scan, estimate.takeIf { running }, percent)
+        }
     }
 
     suspend fun start(recoverOnly: Boolean = false): Unit = withContext(Dispatchers.IO) {
@@ -102,6 +109,7 @@ internal class ClassificationRepository(
                 SmsScan(version = version, upperId = upper, lastCompletedAt = previous?.lastCompletedAt, addedToSpam = 0)
             }
             estimatedMinutes.value = null
+            scanTotal.value = null
             dao.saveScan(scan)
             scanFailure.value = null
             scanner = scope.launch(maintenance) { runScan(scan) }
@@ -130,6 +138,7 @@ internal class ClassificationRepository(
             } catch (_: Exception) {
                 null
             }
+            scanTotal.value = remainingAtStart?.let { initial.processed.toLong() + it }
             val started = SystemClock.elapsedRealtime()
             do {
                 scanScheduler.yieldToIncoming()
