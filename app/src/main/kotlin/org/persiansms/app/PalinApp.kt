@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -41,13 +42,15 @@ import org.persiansms.app.design.Space
 import org.persiansms.app.design.showLoadingFeedback
 import org.persiansms.app.feature.onboarding.OnboardingScreen
 import org.persiansms.app.feature.sms.DailyInboxRequest
+import org.persiansms.app.feature.sms.HomeSmsPageLoader
 import org.persiansms.app.feature.sms.SmsAction
 import org.persiansms.app.feature.sms.SmsPagingPresentation
 import org.persiansms.app.feature.sms.SmsRoute
 import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.collectHomeSmsPages
 import org.persiansms.app.feature.sms.conversationBackground
-import org.persiansms.app.feature.sms.inboxPagingRequest
+import org.persiansms.app.feature.sms.homeSmsTab
+import org.persiansms.app.feature.sms.isLoadingFirstPage
 import org.persiansms.app.sms.SmsContacts
 import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsMessageRow
@@ -59,12 +62,11 @@ internal fun PalinApp(
     state: AppUiState,
     onAction: (AppAction) -> Unit,
     smsState: SmsUiState = SmsUiState(),
-    inboxPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
+    loadHomePages: HomeSmsPageLoader? = null,
     dailyInboxRequest: StateFlow<DailyInboxRequest?>? = null,
     dailyInboxMessages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
     folderPickerPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
     threadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
-    spamPages: StateFlow<SmsPagingPresentation<SmsConversation>?>? = null,
     spamThreadPages: StateFlow<SmsPagingPresentation<SmsMessageRow>?>? = null,
     spamScan: Flow<HistoryScanProgress?> = emptyFlow(),
     adaptiveSpam: Flow<AdaptiveSpamState?> = emptyFlow(),
@@ -88,24 +90,28 @@ internal fun PalinApp(
     val openingHome = smsState.openHome != 0L && opened != smsState.openHome
     val requestedHome = if (smsState.openHomeSpam) Destination.Spam else Destination.Inbox
     val visibleDestination = if (openingHome) requestedHome else selection.value
-    val inboxActive = homeReady && visibleDestination == Destination.Inbox
-    val spamActive = homeReady && visibleDestination == Destination.Spam
-    var inboxVisited by rememberSaveable(smsState.readAccessGeneration) { mutableStateOf(false) }
-    var spamVisited by rememberSaveable(smsState.readAccessGeneration) { mutableStateOf(false) }
-    SideEffect {
-        if (inboxActive && smsState.access.read) inboxVisited = true
-        if (spamActive && smsState.access.read) spamVisited = true
+    val homeList = smsState.route == SmsRoute.Inbox && visibleDestination != Destination.Settings
+    val spamVisible = visibleDestination == Destination.Spam
+    val pages = collectHomeSmsPages(
+        smsState,
+        smsState.homeSmsTab(spamVisible).takeIf { homeList },
+        loadHomePages.takeIf { state.loading || homeReady },
+    )
+    val firstPage = if (spamVisible) pages.spam else pages.inbox
+    var startupComplete by remember { mutableStateOf(false) }
+    LaunchedEffect(homeReady, startupComplete) {
+        if (homeReady && !startupComplete) {
+            delay(750)
+            startupComplete = true
+        }
     }
-    val inboxItems = if (homeReady && (inboxVisited || inboxActive)) {
-        inboxPages.collectHomeSmsPages(
-            smsState.inboxPagingRequest(false), smsState.readAccessGeneration, inboxActive && smsState.route == SmsRoute.Inbox,
+    val waitingForFirstPage = !startupComplete && homeReady && homeList && firstPage != null && (
+        !smsState.access.roleReady || smsState.access.read &&
+            (!smsState.inboxPagingReady(spamVisible) || firstPage.isLoadingFirstPage() || pages.warming?.value == true)
         )
-    } else null
-    val spamItems = if (homeReady && (spamVisited || spamActive)) {
-        spamPages.collectHomeSmsPages(
-            smsState.inboxPagingRequest(true), smsState.readAccessGeneration, spamActive && smsState.route == SmsRoute.Inbox,
-        )
-    } else null
+    if (homeReady && !waitingForFirstPage && !startupComplete) {
+        SideEffect { startupComplete = true }
+    }
     LaunchedEffect(homeReady, smsState.openHome) {
         if (homeReady && openingHome) {
             opened = smsState.openHome
@@ -127,7 +133,7 @@ internal fun PalinApp(
     ) {
         Box(Modifier.fillMaxSize()) {
             val page = when {
-                state.loading -> AppPage.Loading
+                state.loading || waitingForFirstPage -> AppPage.Loading
                 state.settings.onboardingComplete -> AppPage.Main
                 else -> AppPage.Onboarding
             }
@@ -156,12 +162,12 @@ internal fun PalinApp(
                             smsState = smsState,
                             selection = selection,
                             visibleDestination = visibleDestination,
-                            inboxItems = inboxItems,
+                            inboxItems = pages.inbox,
                             dailyInboxRequest = dailyInboxRequest,
                             dailyInboxMessages = dailyInboxMessages,
                             folderPickerPages = folderPickerPages,
                             threadPages = threadPages,
-                            spamItems = spamItems,
+                            spamItems = pages.spam,
                             spamThreadPages = spamThreadPages,
                             spamScan = spamScan,
                             adaptiveSpam = adaptiveSpam,

@@ -102,8 +102,7 @@ internal data class SmsUiState(
     val contactRevision: Long = 0,
     val spamQuery: String = "",
     val spamByMessage: Boolean = false,
-    val inboxStartRequest: Int = 0,
-    val spamStartRequest: Int = 0,
+    val homeStartRequests: Map<HomeSmsTab, Int> = emptyMap(),
     val adaptiveSpamBusy: Boolean = false,
     val adaptiveSpamLoadFailed: Boolean = false,
     val adaptiveSpamActionFailed: Boolean = false,
@@ -208,7 +207,7 @@ internal sealed interface SmsAction {
     data object ConfirmThreadDelete : SmsAction
     data object ThreadSettingsUnavailable : SmsAction
     data class Search(val query: String) : SmsAction
-    data class JumpToConversationStart(val spam: Boolean) : SmsAction
+    data class JumpToConversationStart(val tab: HomeSmsTab) : SmsAction
     data object ToggleSpamListMode : SmsAction
     data class EditAddress(val address: String) : SmsAction
     data class EditBody(val body: String) : SmsAction

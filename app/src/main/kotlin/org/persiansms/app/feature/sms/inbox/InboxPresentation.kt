@@ -82,6 +82,7 @@ import org.persiansms.app.feature.sms.SmsUiState
 import org.persiansms.app.feature.sms.ThreadCustomizationScreen
 import org.persiansms.app.feature.sms.ThreadOptions
 import org.persiansms.app.feature.sms.conversationBackground
+import org.persiansms.app.feature.sms.homeSmsTab
 import org.persiansms.app.feature.sms.pagingSearchQuery
 import org.persiansms.app.feature.sms.rememberSmsDateContext
 import org.persiansms.app.feature.sms.threadPagingRequest
@@ -127,7 +128,8 @@ internal fun rememberSmsInboxPresentation(
     val folder = state.inboxFolder.takeUnless { spam || contactsTab }
     val filters = state.inboxFilters(spam)
     val inboxScroll = key(state.readAccessGeneration) { rememberLazyListState() }
-    val startRequest = if (spam) state.spamStartRequest else state.inboxStartRequest
+    val tab = state.homeSmsTab(spam)
+    val startRequest = state.homeStartRequests[tab] ?: 0
     var returnPosition by remember(conversations, state.readAccessGeneration, pagingQuery, filters, startRequest, individual, folder, contactsTab) {
         mutableStateOf<ConversationScrollPosition?>(null)
     }
@@ -137,6 +139,16 @@ internal fun rememberSmsInboxPresentation(
     }
     val dateContext = rememberSmsDateContext()
     val inboxVisible = active && route == SmsRoute.Inbox
+    var previousTab by remember(state.readAccessGeneration) { mutableStateOf(tab to conversations) }
+    SideEffect {
+        val (oldTab, oldItems) = previousTab
+        if (inboxVisible && oldTab != tab && pagingQuery.isBlank() &&
+            oldItems.itemCount > 0 && !oldItems.loadState.prepend.endOfPaginationReached
+        ) {
+            onAction(SmsAction.JumpToConversationStart(oldTab))
+        }
+        previousTab = tab to conversations
+    }
     val inboxActive = rememberUpdatedState(inboxVisible)
     val searchFocused = remember(spam, state.readAccessGeneration) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -185,7 +197,7 @@ internal fun rememberSmsInboxPresentation(
             returnPosition = null
             inboxScroll.requestScrollToItem(0)
             if (conversations.itemCount > 0 && !conversations.loadState.prepend.endOfPaginationReached) {
-                onAction(SmsAction.JumpToConversationStart(spam))
+                onAction(SmsAction.JumpToConversationStart(tab))
             }
         }
     }
@@ -290,7 +302,7 @@ internal fun rememberSmsInboxPresentation(
                                         returnPosition = null
                                         if (hasEarlierPages) {
                                             inboxScroll.requestScrollToItem(0)
-                                            onAction(SmsAction.JumpToConversationStart(spam))
+                                            onAction(SmsAction.JumpToConversationStart(tab))
                                         } else {
                                             scope.launch { inboxScroll.animateScrollToItem(0) }
                                         }

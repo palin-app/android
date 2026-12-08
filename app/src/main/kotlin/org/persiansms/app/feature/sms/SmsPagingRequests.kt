@@ -26,6 +26,14 @@ internal data class InboxOptions(
     val contactsOnly: Boolean,
 ) : SmsPagingRequest
 
+internal sealed interface HomeSmsTab {
+    data object All : HomeSmsTab
+    data object Contacts : HomeSmsTab
+    data class Sim(val id: Int) : HomeSmsTab
+    data class Folder(val name: String) : HomeSmsTab
+    data class Spam(val individual: Boolean) : HomeSmsTab
+}
+
 internal data class ThreadReadMetadata(val request: ThreadOptions, val settled: Set<SmsKey>)
 
 internal data class ThreadOptions(
@@ -38,16 +46,34 @@ internal data class ThreadOptions(
 
 internal data class FolderPickerOptions(val query: String, val contactsRevision: Long?, val members: Set<Long>) : SmsPagingRequest
 
-internal fun SmsUiState.inboxPagingRequest(spam: Boolean): InboxOptions? {
-    val preferences = inboxPreferences?.takeIf { access.read && inboxPagingReady(spam) } ?: return null
-    val contactsOnly = !spam && contactsTab
-    val folder = inboxFolder.takeUnless { spam || contactsOnly }
-    val query = pagingSearchQuery(if (spam) spamQuery else this.query)
+internal fun SmsUiState.homeSmsTab(spam: Boolean): HomeSmsTab = when {
+    spam -> HomeSmsTab.Spam(spamByMessage)
+    contactsTab -> HomeSmsTab.Contacts
+    else -> inboxFolder?.let { HomeSmsTab.Folder(it) }
+        ?: inboxFilters(false).sim?.let { HomeSmsTab.Sim(it) } ?: HomeSmsTab.All
+}
+
+internal fun SmsUiState.homeSmsTabs(): List<HomeSmsTab> = buildList {
+    add(HomeSmsTab.All)
+    add(HomeSmsTab.Spam(false))
+    add(HomeSmsTab.Spam(true))
+    sims.asSequence().filter { it.slot >= 0 }.distinctBy { it.id }.sortedBy { it.slot }
+        .forEach { add(HomeSmsTab.Sim(it.id)) }
+    inboxPreferences?.folderNames.orEmpty().forEach { add(HomeSmsTab.Folder(it)) }
+    add(HomeSmsTab.Contacts)
+}
+
+internal fun SmsUiState.inboxPagingRequest(tab: HomeSmsTab, search: Boolean = false): InboxOptions? {
+    val preferences = inboxPreferences?.takeIf { access.read } ?: return null
+    val spam = tab is HomeSmsTab.Spam
+    val contactsOnly = tab == HomeSmsTab.Contacts
+    val folder = (tab as? HomeSmsTab.Folder)?.name
+    val query = if (search) pagingSearchQuery(if (spam) spamQuery else this.query) else ""
     return InboxOptions(
         spam, query, contactRevision.takeIf { access.contacts && (query.isNotBlank() || contactsOnly) },
-        inboxFilters(spam),
-        preferences.pinned, if (spam) spamStartRequest else inboxStartRequest,
-        spam && spamByMessage, folder, folder?.let { preferences.threadsByFolder[it].orEmpty() }, contactsOnly,
+        preferences.filters.copy(sim = (tab as? HomeSmsTab.Sim)?.id),
+        preferences.pinned, homeStartRequests[tab] ?: 0,
+        (tab as? HomeSmsTab.Spam)?.individual == true, folder, folder?.let { preferences.threadsByFolder[it].orEmpty() }, contactsOnly,
     )
 }
 

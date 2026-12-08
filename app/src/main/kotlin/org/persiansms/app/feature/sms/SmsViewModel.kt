@@ -57,6 +57,7 @@ import org.persiansms.app.sms.SmsChange
 import org.persiansms.app.sms.SmsChangeOrigin
 import org.persiansms.app.sms.SmsChangeType
 import org.persiansms.app.sms.SmsComposeRequest
+import org.persiansms.app.sms.SmsConversation
 import org.persiansms.app.sms.SmsDelivery
 import org.persiansms.app.sms.SmsKey
 import org.persiansms.app.sms.SmsMessageRow
@@ -122,8 +123,6 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
     private val draftWrites = mutableMapOf<Long, Job>()
     private var pendingSmsRetry: SmsMessageRow? = null
 
-    val conversations = conversationPages(spam = false)
-    val spamConversations = conversationPages(spam = true)
     val messages = threadPages(spam = false)
     val spamMessages = threadPages(spam = true)
     val dailyInboxRequest = state.combine(services.inboxDays) { snapshot, day ->
@@ -158,15 +157,11 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
         )
     }
 
-    private fun conversationPages(spam: Boolean) = requestedPages(
-        options = { it.inboxPagingRequest(spam) },
-        query = InboxOptions::query,
-        searchDelay = 60,
-    ) { options ->
-        val active = combine(state, foregroundSurface, conversationTransition) { snapshot, surface, moving ->
-            snapshot.access.read && snapshot.route == SmsRoute.Inbox && surface == smsSurface(options.spam) && !moving
-        }.stateIn(this, SharingStarted.Eagerly, false)
-        if (options.individual) {
+    fun homePages(options: InboxOptions, enabled: StateFlow<Boolean>, scope: CoroutineScope): Flow<PagingData<SmsConversation>> {
+        val active = combine(state, foreground, conversationTransition, enabled) { snapshot, foreground, moving, canLoad ->
+            snapshot.access.read && snapshot.route == SmsRoute.Inbox && foreground && canLoad && !moving
+        }.stateIn(scope, SharingStarted.Eagerly, false)
+        return if (options.individual) {
             services.paging.spamMessages(options.query, options.contactsRevision != null, options.filters, options.pinned, active)
         } else {
             val conversations = services.paging.conversations(
@@ -407,8 +402,8 @@ internal class SmsViewModel(private val services: SmsServices) : ViewModel() {
                 it.copy(spamByMessage = !it.spamByMessage, inboxSelection = emptyMap())
             }
             is SmsAction.JumpToConversationStart -> mutableState.update {
-                if (action.spam) it.copy(spamStartRequest = it.spamStartRequest + 1)
-                else it.copy(inboxStartRequest = it.inboxStartRequest + 1)
+                val tab = action.tab
+                it.copy(homeStartRequests = it.homeStartRequests + (tab to ((it.homeStartRequests[tab] ?: 0) + 1)))
             }
             SmsAction.Write -> if (mutableState.value.access.canSend) show(SmsRoute.Composer(), SmsDraft())
             is SmsAction.PickRecipient -> {
