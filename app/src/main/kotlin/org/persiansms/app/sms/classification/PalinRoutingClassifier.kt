@@ -129,7 +129,7 @@ internal class PalinRoutingClassifier(context: Context) : MessageClassifier {
             }
             return (if (!above && guard.restorationEvidence) decision.copy(supportsRestoration = true) else decision) to guard
         }
-        const val ROUTING_REVISION = 62
+        const val ROUTING_REVISION = 63
         fun representsPalin(revision: Int) = revision in 59..ROUTING_REVISION
         @Volatile var activeVersion = ROUTING_REVISION
             private set

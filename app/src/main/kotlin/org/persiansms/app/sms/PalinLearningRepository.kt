@@ -60,6 +60,7 @@ internal class PalinLearningRepository(
     private val initialization = Mutex()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val featureSpace = "${PalinModel.SOURCE_SHA256}:${PalinAdaptiveVector.VERSION}"
+    private val previousFeatureSpace = "${PalinModel.PREVIOUS_SOURCE_SHA256}:${PalinAdaptiveVector.VERSION}"
 
     data class Runtime(val personalization: PalinPersonalization, val epoch: Long, val legacySalt: String?)
 
@@ -238,7 +239,7 @@ internal class PalinLearningRepository(
     }
 
     private fun compatible(state: PalinLearningState) =
-        state.baseHash == PalinModel.SOURCE_SHA256 && state.baseVersion == PalinModel.RELEASE_VERSION &&
+        (state.baseHash == PalinModel.SOURCE_SHA256 || state.baseHash == PalinModel.PREVIOUS_SOURCE_SHA256) &&
             state.featureVersion == PalinAdaptiveVector.VERSION && state.adaptiveVersion == PalinAdaptiveModel.VERSION
 
     private fun decode(state: PalinLearningState): PalinAdaptiveModel? =
@@ -258,7 +259,7 @@ internal class PalinLearningRepository(
         val model = withContext(Dispatchers.Default) {
             val examples = feedback.asReversed().mapNotNull { row ->
                 currentCoroutineContext().ensureActive()
-                if (row.featureSpace != featureSpace) return@mapNotNull null
+                if (row.featureSpace != featureSpace && row.featureSpace != previousFeatureSpace) return@mapNotNull null
                 val sample = row.sample ?: return@mapNotNull null
                 val vector = row.vector?.let { runCatching { PalinAdaptiveVector.decode(it) }.getOrNull() }
                     ?: return@mapNotNull null
@@ -313,7 +314,11 @@ internal class PalinLearningRepository(
                 }
                 if (access.canReadSms()) {
                     val complete = extracted.mapTo(HashSet()) { it.first }
-                    for (feedback in page) if (feedback.id !in complete) dao.markUnavailable(feedback.id, featureSpace)
+                    for (feedback in page) {
+                        if (feedback.id !in complete && feedback.featureSpace != previousFeatureSpace) {
+                            dao.markUnavailable(feedback.id, featureSpace)
+                        }
+                    }
                 }
             }
             after = page.last().id

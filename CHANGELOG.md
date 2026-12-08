@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update PALIN AI to 1.1 for better detection of recurring Persian promotional campaigns. Preserve essential-message protections and existing adaptive feedback.
+
 - Enable the default SMS role in release builds so users can access conversations and spam filtering after selecting PALIN as their default SMS app.
 - Declare the incoming and outgoing SMS permissions in release builds so Android can grant access after PALIN becomes the default SMS app.
 
